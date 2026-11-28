@@ -100,3 +100,53 @@ not fixed: the code follows what the library actually accepts.
     `data-testid="theme-toggle"` and the second fails with *found multiple
     elements*. Not a bug in the app; it is the cost of the no-globals decision,
     and it will look like a broken component to whoever writes the next test.
+
+## Frontend rewrite — findings from the `web-next/` terminal font face
+
+Seen while carrying the terminal's Nerd face into `web-next/src/fonts/`. Reported,
+not fixed: the fix belongs to the cutover task, which is the one allowed to touch
+the paths involved.
+
+11. **The root `NOTICE` does not name the copies it now has to cover.** Its font
+    section attributes `web/src/fonts/*.woff2` and points at
+    `web/src/fonts/OFL.txt`. While both trees exist, the four terminal faces and
+    the `OFL.txt` beside them also live at `web-next/src/fonts/`, which that glob
+    does not match — so OFL condition 2 ("the licence file must accompany every
+    copy") is satisfied in spirit by the identical `OFL.txt` sitting in the new
+    folder, but the root attribution names only the old path. `NOTICE` was left
+    untouched: rewriting it now would make it describe a tree that is still being
+    built. It becomes true again at the cutover, when `web/` is deleted and
+    `web-next/` is promoted to `web/` — which is exactly what MIGRATION-PLAN §6
+    item 4 checks. If the cutover is ever *not* a rename, that item has to add the
+    new path to the glob.
+
+## Frontend rewrite — findings from the terminal Nerd face (`web-next/src/fonts/`)
+
+Seen while copying the four `@font-face` blocks and rendering them in a probe
+page. Reported, not fixed: the ranges are the specification
+(DESIGN-SYSTEM §4.4) and the subsets are the shipped artefacts, so changing
+either is not this task's call.
+
+12. **The face's first `unicode-range` block is empty — the subset has no glyph
+    for any code point in it.** All four `jetbrains-nerd-*.woff2` files carry
+    1036 code points: 1001 in the private-use area plus 35 arrows in
+    `U+2190-21EA`. Read from the `cmap` of each file, the coverage of the four
+    declared blocks is:
+
+    | Declared range | Glyphs present |
+    |---|---|
+    | `U+2B80-2B83` | **0** |
+    | `U+E0A0-E0FF` | 40 (`U+E0A0-E0D7` — the Powerline separators stop there) |
+    | `U+E700-E7C0` | 193 (complete) |
+    | `U+F000-F2FF` | 768 (complete) |
+
+    So `U+2B80-2B83` can never match: a prompt that emits it gets the browser's
+    missing-glyph box, which is the very symptom the face exists to remove. The
+    arrows the subset *does* hold (`U+2190-21EA`, the plain arrows block) are
+    outside every declared range, so the face is skipped for them and plain
+    JetBrains Mono answers — which is harmless today, because that font has
+    those arrows. The consequence is that the header comment's "box-drawing
+    arrows" names a block the shipped font lacks, and the probe page shows a
+    tofu box on that line. Not corrected here: fixing it means either editing
+    the ranges (and re-subsetting, which changes a shipped font) or accepting
+    that the block is inert.
