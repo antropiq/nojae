@@ -150,3 +150,60 @@ either is not this task's call.
     tofu box on that line. Not corrected here: fixing it means either editing
     the ranges (and re-subsetting, which changes a shipped font) or accepting
     that the block is inert.
+
+## Frontend rewrite — findings from the `web-next/` local ESLint rules
+
+Seen while writing `web-next/eslint-local-rules/` and wiring it into
+`web-next/eslint.config.mjs`. Reported, not fixed: each one is a property of the
+enforcement mechanism, and changing the mechanism is this task's own deliverable,
+so the fix belongs to whoever is blocked by it.
+
+13. **`no-restricted-imports` does not see a dynamic `import()`.** The rule's
+    visitors are `ImportDeclaration`, `ExportNamedDeclaration`,
+    `ExportAllDeclaration` and `TSImportEqualsDeclaration` — there is no
+    `ImportExpression` case, verified against the installed rule source
+    (`eslint@10.16.0`) and by probing. Two consequences:
+
+    * wanted: `src/app/App.tsx`'s `import('../features/editor/EditorView')` stays
+      legal, which is what makes the lazy Editor chunk possible at all;
+    * unwanted: the same hole lets `await import('monaco-editor')` pass from any
+      file, so the vendor-module and lazy-subtree patterns guard only the
+      *static* graph. The build's chunk graph is the backstop, and
+      MIGRATION-PLAN §9 says that check is manual at the end of Phase 4.
+
+    Not closed with a fourth local rule: the task names three, and the dynamic
+    form is how the architecture *wants* the Editor to be loaded.
+
+14. **A later config block *replaces* a core rule's options, it does not add to
+    them.** `no-restricted-imports` and `no-restricted-syntax` each take one
+    options object, so the per-feature blocks and the `fetch` block in
+    `eslint.config.mjs` must repeat every pattern and selector that still
+    applies — dropping one silently stops enforcing it, with no warning and no
+    red gate. `eslint.config.mjs` repeats them and says so in a comment. Anyone
+    adding a block that touches either rule has to do the same.
+
+15. **The private-use rule will reject a marker the app genuinely uses.**
+    `web/src/lib/markdown.js:37` defines `TOOL_LINE_MARKER = '\uE000'` — a PUA
+    character that is not a font glyph but an inter-round separator injected by
+    `useChat.js` and stripped again by the renderer. In the target layout that
+    constant lives in `shared/render/`, which invariant 11 does not exempt, so
+    FE-14's port of `markdown.js` fails `npm run lint` on it. The resolution is a
+    decision, not a mechanical fix: move the marker to a numeric expression
+    (`String.fromCharCode(0xe000)`, which the rule does not and should not flag),
+    or give the rule an allowlist option. Not pre-empted here: the rule is
+    written to the invariant as written, and the marker's home is FE-14's call.
+
+16. **Two `RuleTester` facts that look like a broken test file.**
+
+    * `RuleTester.describe` / `RuleTester.it` must be assigned at **module
+      scope**. Assigned inside `beforeAll`, they arrive after `run()` has already
+      collected its cases, and vitest reports *No test found in suite* for every
+      `describe` in the file — while the rules themselves are fine.
+    * `context.filename` is passed through verbatim: the CLI hands a rule an
+      absolute path, `RuleTester` hands it whatever the test wrote. A rule that
+      reasons about the layout therefore needs its own normalisation
+      (`eslint-local-rules/paths.mjs`), and a test that omits `filename` gets
+      `<input>`, which matches nothing.
+
+    Together: a path-aware local rule and its test are coupled through a string
+    that ESLint does not normalise for either of them.

@@ -1,0 +1,13 @@
+import type { Rule } from 'eslint'
+
+// The plugin itself is plain ESM JavaScript: the ESLint config imports it
+// directly and ESLint has no TypeScript loader. This declaration is only for
+// the test that runs the rules.
+
+export declare const localRules: {
+  rules: {
+    'no-foreign-stream-reader': Rule.RuleModule
+    'private-use-code-point': Rule.RuleModule
+    'require-sanitizer': Rule.RuleModule
+  }
+}
