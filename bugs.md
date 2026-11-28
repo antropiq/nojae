@@ -207,3 +207,43 @@ so the fix belongs to whoever is blocked by it.
 
     Together: a path-aware local rule and its test are coupled through a string
     that ESLint does not normalise for either of them.
+
+## Frontend rewrite — findings from the `web-next/` API client and query keys
+
+Seen while writing `web-next/src/shared/api/`, `web-next/src/app/query-client.ts`
+and their tests. Reported, not fixed: each one is a property of the library or of
+the split the task draws, and the code follows what the library actually answers.
+
+17. **`react-refresh/only-export-components` fires on any non-component export
+    from a file that exports a component.** `providers.tsx` is that file, so the
+    QueryClient's defaults cannot live beside `Providers` without a lint warning.
+    They were moved to `src/app/query-client.ts`, which keeps the config
+    importable by a test without pulling in the theme or MUI. The rule is set to
+    `warn`, so a later task that puts a helper back in `providers.tsx` gets a
+    warning and not a red gate — the gate only says "lint exits 0".
+
+18. **TanStack Query's `retry` predicate is called with the *count of failures so
+    far*, not the failure number of the attempt about to run.** With
+    `retry: shouldRetryFailure` and `TRANSPORT_RETRIES = 2`, the predicate sees
+    `failureCount` 0 and 1 and answers `false` at 2, which is two retries — the
+    same total the old `fetchWithRetry` made. The two paths agree only because
+    that off-by-one was checked; a later change to either constant has to keep
+    the comparison in `shouldRetryFailure` and the loop bound in
+    `fetchWithRetry` in step, and the test asserts both counts.
+
+19. **The retry budget has to sit in exactly one place per request, and the
+    client cannot both offer it and use it.** `fetchWithRetry` retries, and the
+    QueryClient retries; a query whose fetcher called `fetchWithRetry` would get
+    three attempts times three, which is the doubling API-CONTRACT §7 names twice.
+    So `apiGet` — the fetcher a query declares — makes **one** attempt, and
+    `fetchWithRetry` is left for the reads that live outside Query. That split is
+    not written down in the task's deliver list, and it is easy to undo by
+    "helpfully" adding a retry inside `apiGet`; the test
+    *makes one attempt per call, so a query adds exactly one budget* is the guard.
+
+20. **Zod 4's issue message already names the expectation, so a schema error
+    reads `models.0.id: Invalid input: expected number, received string`.** The
+    helper's own prefix is added on top (`Unexpected server response: …`), which
+    makes a long line. Not shortened: the path and the expectation are the two
+    things a person needs to tell which side broke, and the payload travels as the
+    error's `cause` for the console rather than in the sentence.

@@ -1,19 +1,18 @@
+// The provider tree: the QueryClient, the theme, and the boundary that keeps a
+// render failure from taking the tab down with it.
+//
+// The mode is kept under the same key the pre-paint script reads, and its values
+// ('light' | 'dark' | 'system') are the ones that script understands: one stored
+// choice, one precedence, one attribute. The QueryClient's defaults — the retry
+// rule — are in `query-client.ts`, next to the client they build.
+
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react'
 import { CssBaseline, ThemeProvider } from '@mui/material'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
+import { createQueryClient } from './query-client'
 import { theme } from './theme'
 import { THEME_STORAGE_KEY } from './pre-paint'
-
-// The mode is kept under the same key the pre-paint script reads, and its
-// values ('light' | 'dark' | 'system') are the ones that script understands:
-// one stored choice, one precedence, one attribute.
-
-// Retry policy is a product rule, not a library default, so the client is
-// created once, here, where that rule can be written.
-function createQueryClient() {
-  return new QueryClient()
-}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null }
