@@ -1,0 +1,12 @@
+# Build and dependency output
+dist/
+node_modules/
+
+# Test and coverage output
+test-results/
+playwright-report/
+coverage/
+.vitest/
+
+# Lockfiles are written by npm, not by hand
+package-lock.json
