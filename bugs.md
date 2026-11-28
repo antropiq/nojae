@@ -64,3 +64,39 @@ or a warning that will look like a failure to the next person reading the log.
    `allowImportingTsExtensions: true` in `tsconfig.json` (legal only because
    `noEmit` is on). ARCHITECTURE §10's list of compiler options does not mention
    it, and it is not one of the six it names.
+
+## Frontend rewrite — findings from the `web-next/` theme and pre-paint work
+
+Seen while building `web-next/src/app/theme/` and the pre-paint script. Reported,
+not fixed: the code follows what the library actually accepts.
+
+8. **The `createTheme` snippet in `docs/frontend/DESIGN-SYSTEM.md` §2 does not
+   type-check against `@mui/material` 9.6.** The snippet writes
+   `cssVariables: true` and `colorSchemeSelector: 'data-theme'` as siblings.
+   `ThemeOptions` rejects the second key — `tsc` answers *"'colorSchemeSelector'
+   does not exist in type 'ThemeOptions'"* — because in v9 the selector is part of
+   the `cssVariables` object (`cssVariables: { colorSchemeSelector: … }`), which
+   is also what turns variables on. The shipped theme uses the second form; the
+   behaviour is the same, the document's shape is not. Copying the snippet into a
+   later task will fail the build gate.
+
+9. **The stock palettes give the two background tokens the same colour, so
+   "neutral surface levels" has no colour difference to name.** In both schemes
+   `palette.background.default` and `palette.background.paper` are identical
+   (`#fff` light, `#121212` dark). The role map therefore has `surface` and
+   `raised` pointing at two tokens that resolve the same, and the level between a
+   panel and the page is carried by elevation and `palette.divider` instead. That
+   is a consequence of decision 9, not a defect, but it means the surface-level
+   row of the role table is only meaningful once the palette is refined — which
+   is the deferred decision. Recorded so the refinement is not mistaken for a
+   rename of an existing difference.
+
+10. **`vitest.config.ts` sets `globals: false`, so a component test file must
+    import its own matchers and register its own cleanup.** `describe`/`it` come
+    from `vitest`, `toHaveAttribute` and friends come from
+    `@testing-library/jest-dom/vitest`, and because Testing Library only
+    auto-registers cleanup when globals are present, each file has to call
+    `afterEach(cleanup)` itself. Without it, two tests in one file both find
+    `data-testid="theme-toggle"` and the second fails with *found multiple
+    elements*. Not a bug in the app; it is the cost of the no-globals decision,
+    and it will look like a broken component to whoever writes the next test.

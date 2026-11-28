@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState } from 'react'
 import { Box, Button, Stack } from '@mui/material'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
+import { ThemeToggle } from '../features/shell/ThemeToggle'
 import { useSessionStore, type ActiveView } from '../store/session'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
@@ -54,8 +55,12 @@ export function App() {
 
   return (
     <Stack sx={{ height: '100dvh' }}>
-      <header data-testid="appbar">
-        <Stack direction="row" spacing={1} sx={{ p: 1 }} role="tablist" aria-label="Screens">
+      <Box
+        component="header"
+        data-testid="appbar"
+        sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1 }}
+      >
+        <Stack direction="row" spacing={1} role="tablist" aria-label="Screens">
           <ViewButton
             view="workbench"
             label="WorkBench"
@@ -69,7 +74,10 @@ export function App() {
             onSelect={openView}
           />
         </Stack>
-      </header>
+        <Box sx={{ ml: 'auto' }}>
+          <ThemeToggle />
+        </Box>
+      </Box>
 
       <Box
         component="main"

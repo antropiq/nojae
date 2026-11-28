@@ -1,13 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react'
-import { CssBaseline, ThemeProvider, createTheme } from '@mui/material'
+import { CssBaseline, ThemeProvider } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-// Stock Material palettes: the palette is not customised here, and colour is
-// only ever reached through a theme role.
-const theme = createTheme({
-  colorSchemes: { light: {}, dark: {} },
-  cssVariables: true,
-})
+import { theme } from './theme'
+import { THEME_STORAGE_KEY } from './pre-paint'
+
+// The mode is kept under the same key the pre-paint script reads, and its
+// values ('light' | 'dark' | 'system') are the ones that script understands:
+// one stored choice, one precedence, one attribute.
 
 // Retry policy is a product rule, not a library default, so the client is
 // created once, here, where that rule can be written.
@@ -41,7 +41,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={theme} modeStorageKey={THEME_STORAGE_KEY}>
         <CssBaseline />
         <ErrorBoundary>{children}</ErrorBoundary>
       </ThemeProvider>
