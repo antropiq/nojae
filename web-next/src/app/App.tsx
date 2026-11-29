@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
-import { agentsQuery, configQuery } from '../features/shell/install-reads'
+import { agentsQuery, configQuery } from '../shared/api/queries'
 import {
   IDLE_BATCH,
   IDLE_CHAT,
@@ -56,9 +56,10 @@ export function App({
   // first and need no folder, so a tab whose folder has gone away still gets them.
   // Then the tab's own folder.
   //
-  // The catalogue and the agent list are declared once, in the shell, because the
-  // bar reads the same cache entry: two spellings of one key would mean whichever
-  // fetcher ran first decided what the other finds in the cache.
+  // The catalogue and the agent list are declared once, in `shared/api/queries.ts`,
+  // because the bar and the composer read the same cache entry: two spellings of one
+  // key would mean whichever fetcher ran first decided what the other finds in the
+  // cache.
   //
   // Nothing workspace-scoped is asked from this component: each such read keys
   // itself on the folder and stays `enabled` until `booted` turns true, which is

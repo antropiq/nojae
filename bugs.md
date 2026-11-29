@@ -641,3 +641,48 @@ library does.
     screen reader and a trap for a test: an e2e spec that clicks a second
     thumbnail by role while the lightbox is open will time out rather than fail
     with a message naming the reason.
+
+## Frontend rewrite — findings from the `web-next/` composer
+
+Seen while writing `web-next/src/features/workbench/composer/` and its suites.
+Reported, not fixed: each one is a property of Material UI 9 or of React, and the
+code follows what the library answers.
+
+45. **MUI 9's `NativeSelect` sends unknown props to the wrapper, not to the
+    `<select>`.** `<NativeSelect title="…" aria-label="…">` renders the title on the
+    `MuiInputBase` div and leaves the real `select` unnamed, so
+    `screen.getByLabelText('Agent mode')` finds nothing and a spec's
+    `toHaveAttribute('title', …)` reads `null`. Verified against the installed
+    source: `NativeSelect` spreads `...other` onto the cloned `Input` and forwards
+    only `inputProps` to `NativeSelectInput`, which is the component that renders
+    the `select`. The fix is `inputProps={{ 'aria-label', title }}`. Consequence for
+    the rest of the lot: any MUI component whose *label* or *tooltip* must land on
+    the native element (`NativeSelect`, `TextField`'s `htmlInput` slot) needs the
+    slot form, and the rule is invisible in a screenshot — it only shows up as a
+    query that cannot find the control.
+
+46. **React 19's synthetic keyboard event does not carry `isComposing`, so the IME
+    guard has to read the native event.** `web/src/components/WorkBenchInput.vue`
+    tests `event.isComposing` on the event Vue hands it, which *is* the native one;
+    React's `KeyboardEvent` synthetic has no such field (`KeyboardEventInterface` in
+    `react-dom` lists `key`, `code`, the modifiers, `repeat`, `locale`, `charCode`,
+    `keyCode`, `which` — no `isComposing`). A port that keeps the check on the
+    synthetic object reads `undefined` and treats every IME-candidate Enter as a
+    send, which is the exact bug the guard exists for, and the ported test fails
+    with `defaultPrevented: true` where the old one had `false`.
+    `Composer.tsx` reads `event.nativeEvent.isComposing`. Anyone adding another key
+    handler with an IME guard has to do the same, and `tests/composerEnterToggle.test.tsx`
+    is the only thing that notices when they do not.
+
+47. **The composer's own testids replace the class hooks the old e2e spec
+    `10-composer-enter-toggle.spec.js` queries.** That spec reaches the toggle, the
+    Stage button, Send and the textarea through `.chat-enter-mode`, `.chat-stage`,
+    `.chat-send:not(.chat-stop)` and `.chat-textarea`; the new tree names them
+    `composer-enter-toggle`, `composer-send`, `composer-stop`, `composer-draft`
+    (TESTIDS.md), and there is no Stage button until FE-24. This is the intended
+    direction — a testid is the contract and a Material or Pico class is not — but
+    it means the old spec cannot run against `web-next/` unchanged, and
+    MIGRATION-PLAN §7 says specs are re-pointed rather than deleted. FE-29 owns that
+    rewrite; until then the row-order assertions in
+    `tests/composerEnterToggle.test.tsx` pin only the two controls this task ships
+    (the toggle and Send/Stop), not the three-verb row.

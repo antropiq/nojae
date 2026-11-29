@@ -1,0 +1,558 @@
+// The composer: the draft, the images, the verbs, and the one quiet line a wait
+// leaves behind.
+//
+// What the current `WorkBenchInput.vue` does is split three ways: this component
+// renders, `use-composer-keys.ts` answers which Enter means what, and
+// `use-attachments.ts` answers what may be attached. The draft, the images and the
+// strip live in `store/composer.ts`; which dialog is open stays local here.
+//
+// Three rules the component must not re-derive:
+//
+//   * the **agent gate** — an agent with no model, or a list that never loaded,
+//     stops the send and says why, in the same sentence the warning icon carries;
+//   * the **wait** — a `reconnecting` frame puts one quiet caption in this strip,
+//     drawn from the frame alone, with no timer, no new message and no marker. The
+//     composer stays shut through it and Stop ends it;
+//   * the **image budget** — the schema and the count are asked where an image is
+//     picked, and the refusal lands on the one error line.
+//
+// Staging (`Ctrl`/`Cmd`+Enter or the Stage button) is the staged strip's own task:
+// the key handler calls the seam it is given and prevents the textarea's newline,
+// and nothing here invents a second one.
+//
+// The draft is mirrored as rendered markdown, through the same renderer a sent turn
+// uses, so what is previewed is exactly what is sent. The mirror is debounced: a
+// keystroke must not re-cut markdown on every character.
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Box, IconButton, Stack, TextField, Typography } from '@mui/material'
+import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
+import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
+import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined'
+import SendOutlinedIcon from '@mui/icons-material/SendOutlined'
+import StopOutlinedIcon from '@mui/icons-material/StopOutlined'
+
+import { IMAGE_ACCEPT, humanFileSize } from '../../../shared/api/schema/chat'
+import type { AgentRow, AgentsPayload } from '../../../shared/api/schema/agents'
+import type { ConfigPayload } from '../../../shared/api/schema/config'
+import type { ChatImage } from '../../../shared/domain/chat-message'
+import { conversationMarkdown } from '../../../shared/domain/chat-message'
+import { copyText } from '../../../shared/domain/clipboard'
+import { phaseInFlight, type BatchActivityState } from '../../../shared/domain/inference-state'
+import { findingsLine, selectedAgentGateReason } from '../../../shared/domain/agent-rules'
+import { renderMarkdown } from '../../../shared/render/markdown'
+import { ImageLightbox } from '../conversation/ImageLightbox'
+import { endpointWaitLine, useChatStore } from '../../../store/chat'
+import { useComposerStore } from '../../../store/composer'
+import { useAgentsStore } from '../../../store/agents'
+import { AgentSelect } from './AgentSelect'
+import { EnterToggle } from './EnterToggle'
+import { MemoryBullets, type Bullet } from './MemoryBullets'
+import { SaveLoadConversation } from './SaveLoadConversation'
+import { useSessionLoader } from './use-session-loader'
+import { supportsVision, useAttachments } from './use-attachments'
+import { enterGesture, useComposerKeys } from './use-composer-keys'
+import { canSendNow, useComposerSend } from './use-composer-send'
+
+/** How long a keystroke waits before the markdown preview is re-cut. */
+export const DRAFT_PREVIEW_DELAY_MS = 200
+/** How long the copy confirmation stays before the button goes quiet. */
+export const COPY_FEEDBACK_MS = 1500
+
+export interface ComposerProps {
+  /** `GET /api/agents`'s answer — undefined while it has not landed, or failed. */
+  agents: AgentsPayload | undefined
+  /** `GET /api/config`'s answer, for the per-model vision flag and the title. */
+  config: ConfigPayload | undefined
+  batch: BatchActivityState
+  bullets?: readonly Bullet[]
+  /** The pencil's card is the Agents dialog's own task; this is its seam. */
+  onEditAgents?: () => void
+  /** A bullet asks for the registration dialog (addressed by the store's id). */
+  onConfigureBullet?: (id: number | null) => void
+  /** The staged strip's seam for `Ctrl`/`Cmd`+Enter and the Stage button. */
+  onStage?: () => void
+}
+
+export function Composer({
+  agents,
+  config,
+  batch,
+  bullets = [],
+  onEditAgents,
+  onConfigureBullet,
+  onStage,
+}: ComposerProps) {
+  const phase = useChatStore((state) => state.phase)
+  const error = useChatStore((state) => state.error)
+  const endpointWait = useChatStore((state) => state.endpointWait)
+  const pausePending = useChatStore((state) => state.pausePending)
+  const messageCount = useChatStore((state) => state.messages.length)
+
+  const draft = useComposerStore((state) => state.draft)
+  const previewRaw = useComposerStore((state) => state.previewRaw)
+  const pendingImages = useComposerStore((state) => state.pendingImages)
+
+  const draftRef = useRef<HTMLTextAreaElement>(null)
+  const { enterSends, toggleEnterSends } = useComposerKeys()
+  // Which pending image is open full-size is view state: it never leaves here.
+  const [preview, setPreview] = useState<ChatImage | null>(null)
+  // A loaded session's substitution line, which outlives this component only as
+  // long as the conversation it explains does.
+  const notice = useAgentsStore((state) => state.notice)
+  // The agent this tab answers as is session state, read from the slice that owns
+  // it: a prop would be a second copy of the selection, and the one that can go
+  // stale the moment the dropdown moves.
+  const current = useAgentsStore((state) => state.current)
+  const selectAgent = useAgentsStore((state) => state.select)
+
+  const streaming = phaseInFlight(phase)
+  // A batch owns every surface but Stop and Restart: `batch.active` is true for
+  // the whole lot, including the momentary idle between two task turns, which is
+  // why the composer cannot key on `streaming` alone here.
+  const locked = streaming || batch.active
+
+  const rows: readonly AgentRow[] = agents?.agents ?? []
+  const agent = rows.find((row) => row.id === current) ?? null
+  // The selected agent's own "can it run" answer, and the composer's one gate. The
+  // warning icon, the Send button's disabled state and its title all read these two
+  // answers instead of re-deriving the rule.
+  const gateReason = selectedAgentGateReason({ data: agents }, agent)
+  const canAttach = supportsVision(config?.models, agent)
+
+  const { send, hasContent } = useComposerSend({
+    busy: locked,
+    gateReason,
+    agentMode: agent?.id ?? null,
+  })
+  // "Is there anything to send?" counts the strip as well as the composer: the
+  // sending key flushes whatever is waiting, and a strip the user has emptied the
+  // composer on top of is exactly what they mean to send.
+  const canSend = canSendNow({ busy: locked, gateReason, hasContent })
+  const { fileInputRef, pickImage, onFilePicked } = useAttachments({ locked })
+  const loadSession = useSessionLoader({ agents, rows })
+
+  // The draft mirrored as markdown: what is previewed is exactly what is sent.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      useComposerStore.getState().setPreviewRaw(draft.trim())
+    }, DRAFT_PREVIEW_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [draft])
+
+  const appendBullet = useCallback((content: string) => {
+    useComposerStore.getState().appendDraft(content)
+    // A controlled field: the caret goes back once the appended text has reached
+    // the DOM.
+    requestAnimationFrame(() => {
+      const el = draftRef.current
+      if (el && document.activeElement !== el) el.focus()
+    })
+  }, [])
+
+  // Which Enter sends, which writes a newline, and which stages. The toggle
+  // inverts the send/newline pair; staging is read *before* the toggle, because a
+  // gesture whose meaning flipped with a keyboard habit would be unusable. An
+  // Enter from an IME candidate window belongs to the IME and does neither.
+  const onKeydown = useCallback(
+    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      // React's synthetic keyboard event does not carry `isComposing`, so the IME
+      // flag is read off the native event it wraps.
+      const gesture = enterGesture(
+        {
+          key: event.key,
+          shiftKey: event.shiftKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          isComposing: event.nativeEvent.isComposing,
+        },
+        enterSends,
+      )
+      if (gesture.stages) {
+        // The textarea would otherwise insert a newline into the draft a stage just
+        // emptied.
+        event.preventDefault()
+        onStage?.()
+        return
+      }
+      if (!gesture.sends) return
+      // The newline is what the textarea would have done on its own, so only the
+      // sending branch has to prevent anything. The send's own gates — busy, the
+      // agent, and whether there is anything to send — are read from the store at
+      // the moment of the keypress, not from this closure.
+      event.preventDefault()
+      void send()
+    },
+    [enterSends, onStage, send],
+  )
+
+  // Restart stays live during a batch and means Stop + wipe: the only way back to a
+  // launchable state after a stopped batch.
+  const canRestart = messageCount > 0 || streaming || batch.active
+
+  const waitLine = endpointWaitLine(endpointWait)
+
+  return (
+    <Box data-testid="composer" sx={{ p: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+      <input
+        ref={fileInputRef}
+        data-testid="composer-image-input"
+        type="file"
+        accept={IMAGE_ACCEPT}
+        tabIndex={-1}
+        aria-hidden="true"
+        style={{ display: 'none' }}
+        onChange={onFilePicked}
+      />
+
+      {/* The wait's status line: one quiet caption in the composer strip, so it
+          stays on screen while the conversation scrolls away above it. Drawn from
+          the frame alone — no timer and no client-side guess fills it in or takes
+          it down — and the endpoint's sentence is quoted verbatim as plain text,
+          never markdown, never HTML. A wait is not a failure, so this is a status
+          and not an alert. It renders **nothing at all** when no wait is in
+          progress, and it adds no control: Stop is already here, because the
+          composer is locked through the wait. */}
+      {endpointWait ? (
+        <Typography
+          data-testid="composer-endpoint-wait"
+          component="p"
+          variant="body2"
+          role="status"
+          title={waitLine}
+          sx={{ color: 'info.main', fontFamily: 'mono.fontFamily' }}
+        >
+          {waitLine}
+        </Typography>
+      ) : null}
+
+      {/* The one error line: where a refused attach, a refused send or the server's
+          own sentence is announced. It sits above the field, where the strip is, and
+          is visible whenever the WorkBench is. */}
+      {error ? (
+        <Typography
+          data-testid="composer-error"
+          component="p"
+          variant="body2"
+          role="alert"
+          sx={{ color: 'error.main' }}
+        >
+          {error}
+        </Typography>
+      ) : null}
+
+      {/* One row above the textarea: the session controls flanking the memory
+          bullets, which stay centered between the two groups. */}
+      <Stack
+        direction="row"
+        spacing={1}
+        data-testid="composer-actions-row"
+        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+      >
+        <Stack
+          direction="row"
+          spacing={0.5}
+          data-testid="composer-actions-left"
+          sx={{ alignItems: 'center' }}
+        >
+          {/* Attaching appends: a message may carry several images, so with one
+              already pending the button offers another rather than a replacement.
+              Its accessible name stays distinct from every other control's in this
+              column. */}
+          <IconButton
+            data-testid="composer-attach"
+            size="small"
+            disabled={!canAttach || locked}
+            aria-label={
+              canAttach
+                ? pendingImages.length > 0
+                  ? 'Add another image'
+                  : 'Attach image'
+                : 'Image input not supported'
+            }
+            title={
+              !canAttach
+                ? 'The configured model does not support image input (enable it in Settings → LLM)'
+                : pendingImages.length > 0
+                  ? 'Add another image'
+                  : 'Attach image'
+            }
+            onClick={pickImage}
+          >
+            <ImageOutlinedIcon fontSize="small" />
+          </IconButton>
+          <ConversationCopyButton hasThread={messageCount > 0} batchActive={batch.active} />
+          <SaveLoadConversation
+            locked={locked}
+            hasThread={messageCount > 0}
+            agentMode={agent?.id ?? null}
+            onLoadSession={loadSession}
+          />
+          <AgentSelect
+            agents={rows}
+            current={current}
+            models={config?.models ?? []}
+            batchActive={batch.active}
+            streaming={streaming}
+            notice={notice}
+            findings={findingsLine(agents?.findings)}
+            onSelect={(id) => selectAgent(id, rows)}
+            onEditAgents={onEditAgents ?? (() => undefined)}
+          />
+        </Stack>
+
+        <Box sx={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+          <MemoryBullets
+            bullets={bullets}
+            disabled={batch.active}
+            onAppend={appendBullet}
+            onConfigure={onConfigureBullet ?? (() => undefined)}
+          />
+        </Box>
+
+        <Stack
+          direction="row"
+          spacing={0.5}
+          data-testid="composer-actions-right"
+          sx={{ alignItems: 'center' }}
+        >
+          <IconButton
+            data-testid="composer-restart"
+            size="small"
+            disabled={!canRestart}
+            aria-label="Restart conversation"
+            title="Restart conversation"
+            onClick={() => {
+              useChatStore.getState().stop()
+              // Restart is the one verb that empties the draft, the images and the
+              // strip as well as the thread: the store owns that sweep, so a batch's
+              // between-task wipe cannot miss it.
+              useChatStore.getState().reset()
+            }}
+          >
+            <RestartAltOutlinedIcon fontSize="small" />
+          </IconButton>
+          {/* Pause: the non-destructive twin of Stop, and it only exists while a
+              reply streams — the `pause_ack` returns the app to idle, so it leaves
+              the row exactly when Send comes back. Blinking means the request is
+              armed and the button is not clickable. Hidden during a batch: pausing
+              one turn while the loop carries on to the next task would contradict
+              "Stop is the only control". */}
+          {streaming && !batch.active ? (
+            <IconButton
+              data-testid="composer-pause"
+              size="small"
+              disabled={pausePending}
+              aria-label={
+                pausePending ? 'Pausing…' : 'Pause — keep the partial reply, add a comment'
+              }
+              title={pausePending ? 'Pausing…' : 'Pause'}
+              onClick={() => void useChatStore.getState().pause()}
+              sx={pausePending ? { opacity: 0.45 } : undefined}
+            >
+              <PauseOutlinedIcon fontSize="small" />
+            </IconButton>
+          ) : null}
+          <EnterToggle enterSends={enterSends} onToggle={toggleEnterSends} />
+          {/* Send and Stop swap on `streaming`, except during a batch: the lot keeps
+              Stop live across the moment its own loop spends between two task turns,
+              and Send is inert for the whole lot anyway. */}
+          {!streaming && !batch.active ? (
+            <IconButton
+              data-testid="composer-send"
+              size="small"
+              disabled={!canSend}
+              aria-label="Send message"
+              title={gateReason ?? 'Send'}
+              onClick={() => void send()}
+            >
+              <SendOutlinedIcon fontSize="small" />
+            </IconButton>
+          ) : (
+            <IconButton
+              data-testid="composer-stop"
+              size="small"
+              aria-label="Stop generating"
+              title={batch.active ? 'Stop the batch' : 'Stop'}
+              onClick={() => useChatStore.getState().stop()}
+            >
+              <StopOutlinedIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Stack>
+      </Stack>
+
+      {/* One chip per attached image, in attachment order: each carries its own
+          thumbnail and its own remove button, so a set of mockups is individually
+          editable before it is sent. */}
+      {pendingImages.length > 0 ? (
+        <Stack
+          direction="row"
+          spacing={1}
+          data-testid="composer-pending-images"
+          sx={{ mt: 1, flexWrap: 'wrap' }}
+        >
+          {pendingImages.map((image, index) => (
+            <PendingImageChip
+              key={`${image.name}-${index}`}
+              image={image}
+              index={index}
+              onPreview={setPreview}
+            />
+          ))}
+        </Stack>
+      ) : null}
+
+      {/* The draft, mirrored as rendered markdown below the field that holds it. */}
+      {previewRaw ? (
+        <Box
+          data-testid="composer-draft-preview"
+          aria-label="Message preview (not sent yet)"
+          sx={{ mt: 1, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+        >
+          <Box
+            component="div"
+            // The same seam the transcript renders through, so the preview cannot
+            // drift from what is sent, and cannot bypass the sanitizer.
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(previewRaw) }}
+          />
+        </Box>
+      ) : null}
+
+      <TextField
+        // The field's own element carries the testid, so a spec reads the textarea's
+        // value rather than the wrapper's.
+        inputRef={draftRef}
+        slotProps={{
+          htmlInput: {
+            'data-testid': 'composer-draft',
+            'aria-label': batch.active
+              ? 'WorkBench input (unavailable while a batch runs)'
+              : streaming
+                ? 'WorkBench input (reply streaming)'
+                : 'WorkBench input',
+            onKeyDown: onKeydown,
+          },
+        }}
+        multiline
+        minRows={3}
+        fullWidth
+        disabled={batch.active}
+        value={draft}
+        placeholder={
+          batch.active
+            ? 'A batch is running — only Stop and Restart are live.'
+            : enterSends
+              ? 'Ask the model something… (Enter to send, Shift+Enter for a new line, Ctrl+Enter to stage)'
+              : 'Ask the model something… (Shift+Enter to send, Enter for a new line, Ctrl+Enter to stage)'
+        }
+        onChange={(event) => useComposerStore.getState().setDraft(event.target.value)}
+      />
+
+      <ImageLightbox image={preview} onClose={() => setPreview(null)} />
+    </Box>
+  )
+}
+
+// One attached image, before it is sent: its own thumbnail, its own lightbox
+// target and its own remove button, so a set of mockups is individually editable
+// before it goes.
+function PendingImageChip({
+  image,
+  index,
+  onPreview,
+}: {
+  image: ChatImage
+  index: number
+  onPreview: (image: ChatImage) => void
+}) {
+  return (
+    <Box
+      data-testid={`composer-pending-image-${index + 1}`}
+      aria-label={`Attached image: ${image.name} (not sent yet)`}
+      sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
+    >
+      <IconButton
+        size="small"
+        aria-label={`View ${image.name} at full size`}
+        title={`View ${image.name} at full size`}
+        onClick={() => onPreview(image)}
+        sx={{ p: 0.25 }}
+      >
+        <Box
+          component="img"
+          src={image.dataUrl}
+          alt={image.name}
+          loading="lazy"
+          sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 1 }}
+        />
+      </IconButton>
+      <Typography variant="body2">{image.name}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+        {humanFileSize(image.size)}
+      </Typography>
+      <IconButton
+        size="small"
+        aria-label={`Remove attached image ${image.name}`}
+        title={`Remove ${image.name}`}
+        onClick={() => useComposerStore.getState().removeImage(index)}
+      >
+        <CloseOutlinedIcon fontSize="small" />
+      </IconButton>
+    </Box>
+  )
+}
+
+// The composer's copy verb: the **whole** conversation as markdown. Each reply has
+// its own chip in the transcript; this one answers about the thread.
+function ConversationCopyButton({
+  hasThread,
+  batchActive,
+}: {
+  hasThread: boolean
+  batchActive: boolean
+}) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  async function copy() {
+    if (!hasThread || batchActive) return
+    const ok = await copyText(conversationMarkdown(useChatStore.getState().messages))
+    setState(ok ? 'copied' : 'failed')
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setState('idle'), COPY_FEEDBACK_MS)
+  }
+
+  return (
+    <IconButton
+      data-testid="composer-copy"
+      size="small"
+      disabled={!hasThread || batchActive}
+      aria-label={state === 'copied' ? 'Conversation copied' : 'Copy conversation as markdown'}
+      title={
+        state === 'copied'
+          ? 'Copied'
+          : state === 'failed'
+            ? 'Copy failed'
+            : 'Copy conversation (markdown)'
+      }
+      onClick={() => void copy()}
+    >
+      {state === 'copied' ? (
+        <CheckOutlinedIcon fontSize="small" />
+      ) : (
+        <ContentCopyOutlinedIcon fontSize="small" />
+      )}
+    </IconButton>
+  )
+}

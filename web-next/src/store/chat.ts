@@ -59,6 +59,8 @@ import {
 import { type ServerFrame } from '../shared/stream/frames'
 import { readChatStream, type StreamOutcome } from '../shared/stream/reader'
 import { freezeHubs, hubAllowlists, unlockHubs, type HubAllowlists } from './hubs'
+import { useComposerStore } from './composer'
+import { useAgentsStore } from './agents'
 import { useWorkspaceStore } from './workspace'
 
 export type { ChatPhase } from '../shared/domain/inference-state'
@@ -564,6 +566,14 @@ export const useChatStore = create<ChatStore>()((set, get) => ({
       // occupancy or speed.
       session: { startedAt: 0, spentMs: 0, agentMode: null },
     })
+    // Restart wipes everything, so the composer's draft, its images and the strip
+    // go with the conversation: a queue that outlived it would be the only survivor
+    // of a thread nobody can see. Silent on purpose — Restart already means wipe.
+    // Asked here rather than at the button, because every entry point to a new
+    // conversation (Restart, a batch's between-task wipe) owes the same sweep.
+    useComposerStore.getState().clear()
+    // The notice explained a conversation that no longer exists.
+    useAgentsStore.getState().clearNotice()
     // A new conversation unlocks the toggles against freshly fetched snapshots,
     // keeping the previous on/off choices. `refetchHubs: false` is batch mode's
     // between-task wipe: the allowlist must NOT be re-seeded, or a connector that

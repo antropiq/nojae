@@ -3,44 +3,19 @@
 // Both are the **install's**, not the folder's: servers, models and agents are
 // rows of the settings store, so a tab moving to another folder changes neither
 // and the bar re-reads nothing. They are issued at boot (`app/App.tsx`) and read
-// back here from the same cache entry — one key, one fetch — which is what makes
-// "a workspace switch does not re-read the connection" true by construction.
+// back here from the same cache entry — one key, one fetcher, declared once in
+// `shared/api/queries.ts` — which is what makes "a workspace switch does not
+// re-read the connection" true by construction.
 //
 // A failed config read is an answer, not a gap: an unusable store refuses the
 // read with 422 and its own sentence naming the path, and that sentence is what
 // the bar shows.
 
-import { useQuery, type QueryKey, type QueryFunction } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
-import { apiGet, parseResponse } from '../../shared/api/client'
-import { queryKeys } from '../../shared/api/keys'
-import { agentsPayload, type AgentsPayload } from '../../shared/api/schema/agents'
-import {
-  configPayload,
-  type ConfigPayload,
-  type ConfigStoreState,
-} from '../../shared/api/schema/config'
-
-/** The read's declaration, so the boot and the bar cannot spell it twice. */
-export function configQuery(): {
-  queryKey: QueryKey
-  queryFn: QueryFunction<ConfigPayload>
-} {
-  return {
-    queryKey: queryKeys.config(),
-    queryFn: async () => parseResponse(configPayload, await apiGet('/api/config')),
-  }
-}
-
-export function agentsQuery(): {
-  queryKey: QueryKey
-  queryFn: QueryFunction<AgentsPayload>
-} {
-  return {
-    queryKey: queryKeys.agents(),
-    queryFn: async () => parseResponse(agentsPayload, await apiGet('/api/agents')),
-  }
-}
+import { agentsQuery, configQuery } from '../../shared/api/queries'
+import type { AgentsPayload } from '../../shared/api/schema/agents'
+import { type ConfigPayload, type ConfigStoreState } from '../../shared/api/schema/config'
 
 /** `GET /api/config` — the catalogue and the store's own state. */
 export function useConfigRead() {

@@ -21,11 +21,26 @@ export const agentRow = z.object({
   modelName: z.string().nullable().optional(),
   readonly: z.boolean().optional(),
   deletable: z.boolean().optional(),
+  /** Whether this agent's turn may reach the tool hubs. Absent means it may. */
+  mcpEnable: z.boolean().optional(),
+  lspEnable: z.boolean().optional(),
+  maxToolIteration: z.number().nullable().optional(),
+  systemMessage: z.string().optional(),
+})
+
+/** What the store's read noticed about a row it could not use. */
+export const agentFinding = z.object({
+  kind: z.string().optional(),
+  message: z.string(),
 })
 
 export const agentsPayload = z.object({
   agents: z.array(agentRow),
+  /** The numbers the dialog's form enforces, so none is spelled in the client. */
+  caps: z.record(z.string(), z.unknown()).optional(),
+  findings: z.array(agentFinding).optional(),
 })
 
 export type AgentRow = z.infer<typeof agentRow>
+export type AgentFinding = z.infer<typeof agentFinding>
 export type AgentsPayload = z.infer<typeof agentsPayload>
