@@ -1103,3 +1103,68 @@ that belongs to an earlier task's file.
     `tool_call` → `tool_result` → `token` → `done` and asserts
     `reasoning-tool-badge` and the iteration gauge — both are stub-frame tests, so
     they cost no model and no timer.
+
+## Frontend rewrite — findings from the `web-next/` editor and notices stores
+
+Seen while porting `web/src/composables/useEditorFiles.js` (1 463 lines),
+`useEditorNotices.js`, `useEditorMode.js` and `useEditorStatus.js` into
+`web-next/src/store/`. Reported, not fixed: each one is a gap between the task's
+file list and what the project's own rules or the code being ported require.
+
+73. **A literal port of `useEditorFiles.js` lands at ~1 660 lines, which breaks
+    AGENTS.md's 1 000-line cap, and the task's file list names only
+    `store/editor.ts`.** ARCHITECTURE §4 says the file splits into
+    `store/editor.ts` + `features/editor/tree/` + `shared/api/schema/fs.ts`, but
+    the buffers-and-tabs half alone is still over the cap once the save path, the
+    probe and the conflict logic come with it. It is therefore three files:
+    `store/editor.ts` (buffers, tabs, delete, rename, view state),
+    `store/editor-writes.ts` (the guarded save, the freshness probe, the
+    conflict) and `store/editor-types.ts` (the shape both slices implement, so
+    neither imports the other). The record shapes, the key/label rules and the
+    payload-to-record mapping went to `shared/domain/editor-buffers.ts`. One
+    store, not three: the write slice mutates the records the tab strip renders.
+    A later task that "helpfully" merges them back puts the cap over again.
+
+74. **`queryKeys.fsStat` exists and nothing uses it — the probe must not be
+    cached.** FE-06's key builder is documented as "the freshness probe for the
+    buffers that are open", keyed by the sorted path list. But the whole point of
+    the tick is that the disk may have moved since the last one, so serving a
+    stored answer would hide exactly what is being asked about. The probe is
+    therefore a one-shot `apiGet` (`statFsPaths`), never a Query read, and the
+    key stays unused. `tests/fsSchema.test.ts` asserts the two ticks make two
+    requests so nobody re-decides this by "fixing" the missing key. Either the
+    key goes from `keys.ts` or the comment there says it is identity-only; not
+    this task's call, since `keys.ts` is FE-06's file.
+
+75. **The status field's trigger has no import-time owner in the target, so it
+    needs an explicit call that a component must not forget.** The old
+    `useEditorStatus.js` arms its watcher at module import, inside
+    `effectScope(true)`: any import of the file starts the answering, and the
+    scope is detached so an unmounting bar cannot stop it. A Zustand store has no
+    safe equivalent — an import-time `subscribe` survives HMR by stacking a
+    second listener each reload. So the trigger is `armEditorStatusWatch()`,
+    idempotent and returning a disposer, and **FE-38's status bar has to call
+    it**; a port that renders the field without arming it shows
+    `no buffer on screen` / a blank forever, with every unit test still green
+    because the tests call `ask` or arm it themselves.
+
+76. **The task's "Done when" asks for a 409 test that its own file list has no
+    home for.** "A test proves a stale `mtime` produces a 409 path and not an
+    overwrite" is a save-guard case, and the three named suites are the notices,
+    the status field and the mode. It lives in `tests/editorBuffers.test.ts`
+    (the guard, the close path, the three record kinds, the per-tab view state,
+    the rename re-key, the folder-switch forget) alongside `tests/fsSchema.test.ts`
+    for the schema and the keys. Same case counts as the originals elsewhere:
+    `editorNotices` 13, `editorStatus` 15, `editorMode` 13.
+
+77. **`useEditorStatus.test.js`'s LSP-gesture case cannot be ported as written,
+    because the gesture slot does not exist in `web-next/` yet.** The old case
+    calls `lsp.query({ action: 'definition', … })` from `useEditorLsp`, which is
+    FE-40's deliverable. What the case actually proves — that the two slots are
+    separate, so a status read never discards a definition request — is asserted
+    against the route instead: a `definition` request is left in flight on
+    `POST /api/lsp/query` while the field answers, and the field is then checked
+    to hold only its own envelope. FE-40 should re-run the pairing with the real
+    gesture slot; until then this is the weaker of the two assertions, and it is
+    the one place in the three ported suites where the target is not yet the
+    same shape as the reference.
