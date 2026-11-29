@@ -607,3 +607,37 @@ of the split the task draws, and the code follows what the library answers.
     `queryKeys.workspace(stored)`, because there the folder is known in advance and
     the answer is cacheable. Anyone who adds a `POST /api/workspace` to the backend
     gets to collapse this; until then the one-route shape is the contract.
+
+## Frontend rewrite — findings from the `web-next/` conversation rendering
+
+Seen while writing `web-next/src/features/workbench/conversation/`. Reported, not
+fixed: both are properties of Material UI 9, and the code follows what the
+library does.
+
+43. **MUI 9's slot props reject a `data-*` key, so a testid on a slot is a type
+    error.** `Dialog`'s `slotProps.paper` is typed as
+    `SlotProps<ElementType<PaperProps>, …>`, and `tsc` answers *"'data-testid'
+    does not exist in type …"* — MUI widens slot props through
+    `WithDataAttributes<T>`, which is a **no-op until the consumer opts in** by
+    augmenting `DataAttributesOverrides` in `@mui/utils/types`. The package
+    documents the opt-in and its two forms (a loose `` data-${string} `` index
+    signature, or explicit keys). `src/mui-testids.d.ts` declares the one key the
+    convention uses, because the loose form would let a misspelt testid through
+    the gate that exists to catch exactly that. Two consequences for the rest of
+    the lot: any task putting a testid on a MUI **slot** (`slotProps.paper`,
+    `slotProps.backdrop`, …) needs that declaration, and a task putting one on a
+    component that forwards its own props (`Paper`, `Box`, `Button`) does not —
+    which is why the trap looks arbitrary. The same widening covers `ownerState`
+    callbacks: a slot prop written as a function needs the key inside the
+    returned object, not beside it.
+
+44. **An open MUI modal marks the rest of the document `aria-hidden`, so a role
+    query cannot reach the surface behind it.** With the lightbox open,
+    `screen.getByRole('button', …)` finds nothing outside the dialog — Testing
+    Library honours `aria-hidden`, and the thumbnails that opened it are now
+    unreachable by name. `chatImagesPerMessage.test.tsx` therefore reaches a
+    thumbnail through the card's own `[aria-label^="View "]` when a second card
+    has to be clicked while the lightbox is up. This is correct behaviour for a
+    screen reader and a trap for a test: an e2e spec that clicks a second
+    thumbnail by role while the lightbox is open will time out rather than fail
+    with a message naming the reason.

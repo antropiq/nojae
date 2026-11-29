@@ -1,0 +1,160 @@
+// One message of the transcript, and the only thing that re-renders when it
+// changes.
+//
+// The card subscribes to **its own** message by id: the store publishes a new
+// transcript array on every flush, but only the streaming reply's object is new
+// in it, so a token reaching this selector leaves every neighbour's reference —
+// and therefore its render — alone.
+//
+// What the two roles carry is the current view's, unchanged in substance:
+//
+//   * a user turn: its own text, and one thumbnail per image it was sent with —
+//     images belong to *their* message, never to the pane;
+//   * an assistant reply: its text, the copy chip (one per reply, none on a
+//     user turn), and the captions that say why the reply stopped — a server cut
+//     is a fault, the user's interruption is not, and both keep their fragment.
+
+import { memo } from 'react'
+import { Box, IconButton, Paper, Stack, Typography } from '@mui/material'
+import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined'
+import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
+import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
+
+import { useChatStore } from '../../../store/chat'
+import { messageClipboardText } from '../../../shared/domain/message-clipboard'
+import { type ChatImage } from '../../../shared/domain/chat-message'
+import { CopyChip } from './CopyChip'
+import { MarkdownStream } from './MarkdownStream'
+
+export interface MessageCardProps {
+  /** The handle the subscription is made on. Positions are not handles. */
+  messageId: string
+  /** 1-based place in the transcript, carried by the testid a spec asserts on. */
+  ordinal: number
+  /** Ask the pane to show this image full-size. */
+  onPreview: (image: ChatImage) => void
+}
+
+export const MessageCard = memo(function MessageCard({
+  messageId,
+  ordinal,
+  onPreview,
+}: MessageCardProps) {
+  const message = useChatStore((state) => state.messages.find((row) => row.id === messageId))
+  // The caption's other half: a streaming reply with no text yet is also what a
+  // wait on the endpoint looks like, and the two must not be confusable. The
+  // composer strip already carries the one line naming the wait, so the card
+  // suppresses its caption rather than rewording it. Scoped to this turn's
+  // reply, so a wait frame cannot re-render a card that is not in the turn.
+  const waitInProgress = useChatStore(
+    (state) => state.endpointWait !== null && state.turn?.id === messageId,
+  )
+
+  if (!message) return null
+
+  if (message.role === 'user') {
+    return (
+      <Paper
+        variant="outlined"
+        data-testid={`message-card-${ordinal}`}
+        sx={{ p: 1, bgcolor: 'background.default', borderColor: 'divider' }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+          {/* The turn's mark, and nothing to act on: the old view drew it as a
+              chip, not a button, and a button that does nothing is a trap. */}
+          <Box sx={{ pt: 0.25, color: 'text.secondary' }} aria-hidden="true">
+            <AccountCircleOutlinedIcon fontSize="small" />
+          </Box>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            {message.images.map((image, index) => (
+              <IconButton
+                key={`${image.name}-${index}`}
+                size="small"
+                aria-label={`View ${image.name} at full size`}
+                title={`View ${image.name} at full size`}
+                onClick={() => onPreview(image)}
+                sx={{ p: 0.25, mr: 0.5, verticalAlign: 'top' }}
+              >
+                <Box
+                  component="img"
+                  src={image.dataUrl}
+                  alt={image.name}
+                  loading="lazy"
+                  sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 1 }}
+                />
+              </IconButton>
+            ))}
+            {message.raw ? <MarkdownStream raw={message.raw} sx={{ '& p': { m: 0 } }} /> : null}
+          </Box>
+        </Stack>
+      </Paper>
+    )
+  }
+
+  return (
+    <Paper
+      data-testid={`message-card-${ordinal}`}
+      sx={{
+        p: 1.5,
+        position: 'relative',
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: 'divider',
+        // The reply's own copy affordance: quiet at rest, and it answers the
+        // pointer the moment the card does. The hook is a plain class, not the
+        // testid — a testid is a contract with the specs and must not be what a
+        // style hangs on.
+        '&:hover .message-copy, &:focus-within .message-copy': {
+          opacity: 1,
+        },
+      }}
+    >
+      <CopyChip
+        text={messageClipboardText(message)}
+        sx={{ position: 'absolute', top: 0.5, right: 0.5, opacity: 0.4 }}
+      />
+      <MarkdownStream raw={message.raw} mermaid />
+      {message.truncated ? (
+        <Caption tone="error" icon>
+          Cut short by the server — this reply is incomplete.
+        </Caption>
+      ) : null}
+      {message.paused ? (
+        <Caption tone="info" icon>
+          Interrupted by you — the partial reply above is kept in the conversation.
+        </Caption>
+      ) : null}
+      {message.streaming && !message.raw && !waitInProgress ? (
+        <Caption tone="muted">Thinking…</Caption>
+      ) : null}
+    </Paper>
+  )
+})
+
+// A caption about the turn, announced as a status: it appears when the reply
+// ends, and the user may not be looking at it when it does.
+function Caption({
+  children,
+  tone,
+  icon = false,
+}: {
+  children: string
+  tone: 'error' | 'info' | 'muted'
+  icon?: boolean
+}) {
+  const color = tone === 'error' ? 'error.main' : tone === 'info' ? 'info.main' : 'text.secondary'
+  return (
+    <Stack direction="row" spacing={0.75} role="status" sx={{ mt: 1, alignItems: 'center' }}>
+      {icon ? (
+        tone === 'error' ? (
+          <ErrorOutlineOutlinedIcon fontSize="small" sx={{ color }} />
+        ) : (
+          <PauseOutlinedIcon fontSize="small" sx={{ color }} />
+        )
+      ) : null}
+      <Typography variant="body2" sx={{ color }}>
+        {children}
+      </Typography>
+    </Stack>
+  )
+}

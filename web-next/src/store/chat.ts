@@ -69,7 +69,6 @@ export {
   emptyAssistant,
   flushGateReason,
   lastUserGroupStart,
-  messageClipboardText,
   messagePayload,
   nextMessageId,
   type AssistantMessage,

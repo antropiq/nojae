@@ -207,12 +207,6 @@ export function messagePayload(message: {
   return { role: message.role, content: parts }
 }
 
-/** The text one message's copy chip puts on the clipboard: what the model said. */
-export function messageClipboardText(message: { raw: string } | undefined): string {
-  if (!message) return ''
-  return (message.raw ?? '').split(TOOL_LINE_MARKER).join('')
-}
-
 /**
  * The thread as markdown — what the composer's whole-conversation copy gives.
  *
