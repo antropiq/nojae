@@ -4,12 +4,13 @@ import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
 import { agentsQuery, configQuery } from '../shared/api/queries'
 import {
-  IDLE_BATCH,
   IDLE_CHAT,
   type BarBatchState,
   type BarChatState,
 } from '../features/shell/bar-state'
+import { BatchDialog } from '../features/workbench/batch/BatchDialog'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
+import { useBatchStore } from '../store/batch'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
 import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { apiGet } from '../shared/api/client'
@@ -29,13 +30,19 @@ const EditorView = lazy(() =>
 
 export function App({
   chat = IDLE_CHAT,
-  batch = IDLE_BATCH,
+  batch,
 }: {
   chat?: BarChatState
+  /** The lot's two readings. Handed in by a spec; read from the batch slice by
+   * the app itself, because "a batch is running" is what the bar, the pill, the
+   * tab title and the chime all lock on. */
   batch?: BarBatchState
 } = {}) {
   const activeView = useSessionStore((s) => s.activeView)
   const setActiveView = useSessionStore((s) => s.setActiveView)
+  const lotActive = useBatchStore((s) => s.active)
+  const lotStatus = useBatchStore((s) => s.status)
+  const lot: BarBatchState = batch ?? { active: lotActive, status: lotStatus }
 
   // The lazy subtree is mounted only once the Editor has been opened, so the
   // default screen never pays for the chunk. It is never unmounted again: that
@@ -52,7 +59,7 @@ export function App({
   // The browser tab is the only thing on screen when the app is not, so it
   // carries the one bit that matters there. Started here because this is where
   // the two state halves are mounted.
-  useTabTitle({ chat, batch })
+  useTabTitle({ chat, batch: lot })
 
   // The boot order, and it is an order. The three **installation-scoped** reads go
   // first and need no folder, so a tab whose folder has gone away still gets them.
@@ -87,7 +94,7 @@ export function App({
         activeView={activeView}
         onSelectView={openView}
         chat={chat}
-        batch={batch}
+        batch={lot}
         meters={{ counters: <StatBadges />, clock: <SessionClock /> }}
       />
 
@@ -101,6 +108,10 @@ export function App({
       >
         <WorkBenchView />
       </Box>
+
+      {/* The lot form is a modal of the app, not of the WorkBench: a tab switch
+          never closes it, and no panel owns it. Its state is the batch slice's. */}
+      <BatchDialog />
 
       {editorMounted && (
         <Box

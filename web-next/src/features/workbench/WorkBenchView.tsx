@@ -30,6 +30,7 @@ import { agentsQuery, configQuery } from '../../shared/api/queries'
 import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useAgentsStore } from '../../store/agents'
 import { focusOf, useSessionStore } from '../../store/session'
+import { useBatchStore } from '../../store/batch'
 import { Composer } from './composer/Composer'
 import { CaretColumn } from './caret/CaretColumn'
 import { ReasoningPanel } from './reasoning/ReasoningPanel'
@@ -90,6 +91,11 @@ export function WorkBenchView() {
   const focus = useSessionStore((state) => focusOf(state))
   const leftHidden = useSessionStore((state) => state.leftColumnHidden)
   const dockCollapsed = useSessionStore((state) => state.dockCollapsed)
+
+  // The lot's activity, read from the slice that owns it: the composer, the tool
+  // panels and the dropdown all lock on the same flag, and a prop would be a
+  // second copy of it.
+  const lotActive = useBatchStore((state) => state.active)
 
   const leftColRef = useRef<HTMLDivElement>(null)
   const rightColRef = useRef<HTMLDivElement>(null)
@@ -233,7 +239,7 @@ export function WorkBenchView() {
             minHeight: COMPOSER_MIN_HEIGHT,
           }}
         >
-          <Composer agents={agents.data} config={config.data} batch={{ active: false }} />
+          <Composer agents={agents.data} config={config.data} batch={{ active: lotActive }} />
         </Box>
       </Box>
     </Box>

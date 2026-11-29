@@ -48,7 +48,10 @@ import { phaseInFlight, type BatchActivityState } from '../../../shared/domain/i
 import { findingsLine, selectedAgentGateReason } from '../../../shared/domain/agent-rules'
 import { renderMarkdown } from '../../../shared/render/markdown'
 import { ImageLightbox } from '../conversation/ImageLightbox'
+import { BatchModeButton } from '../batch/BatchModeButton'
+import { BatchProgressBar } from '../batch/BatchProgressBar'
 import { endpointWaitLine, useChatStore } from '../../../store/chat'
+import { useBatchStore } from '../../../store/batch'
 import { useComposerStore } from '../../../store/composer'
 import { useAgentsStore } from '../../../store/agents'
 import { AgentSelect } from './AgentSelect'
@@ -201,6 +204,9 @@ export function Composer({
 
   return (
     <Box data-testid="composer" sx={{ p: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+      {/* The batch meter, above the composer row: it owns the column's full width,
+          and it only renders while a lot runs (or just after it ended). */}
+      <BatchProgressBar />
       <input
         ref={fileInputRef}
         data-testid="composer-image-input"
@@ -288,6 +294,14 @@ export function Composer({
           >
             <ImageOutlinedIcon fontSize="small" />
           </IconButton>
+          {/* Batch mode, right of the session buttons: it belongs to this tab
+              only, so it sits in the composer row instead of the app bar. Live
+              only while the composer is fully idle — a lot always starts on an
+              empty thread. */}
+          <BatchModeButton
+            disabled={locked}
+            reason={batch.active ? 'A batch is already running' : 'Available when no reply is streaming'}
+          />
           <ConversationCopyButton hasThread={messageCount > 0} batchActive={batch.active} />
           <SaveLoadConversation
             locked={locked}
@@ -330,6 +344,10 @@ export function Composer({
             aria-label="Restart conversation"
             title="Restart conversation"
             onClick={() => {
+              // Restart means Stop + wipe for the lot too, and the lot is cleared
+              // **first**: the loop must never be left running on a conversation
+              // that no longer exists.
+              useBatchStore.getState().clearLotRun()
               useChatStore.getState().stop()
               // Restart is the one verb that empties the draft, the images and the
               // strip as well as the thread: the store owns that sweep, so a batch's
@@ -398,7 +416,11 @@ export function Composer({
               size="small"
               aria-label="Stop generating"
               title={batch.active ? 'Stop the batch' : 'Stop'}
-              onClick={() => useChatStore.getState().stop()}
+              // A lot's Stop is the lot's own verb: it clears the loop's flag first
+              // (so the inter-task guard sees it) and aborts the turn in flight.
+              onClick={() =>
+                batch.active ? useBatchStore.getState().stopLot() : useChatStore.getState().stop()
+              }
             >
               <StopOutlinedIcon fontSize="small" />
             </IconButton>
