@@ -181,4 +181,28 @@ export default tseslint.config(
       'no-restricted-globals': ['error', eventSourceRule],
     },
   },
+
+  // `shared/domain/` is the pure layer: the same code a unit test can call with
+  // plain objects. React belongs to `shared/hooks/` and to the features, so a
+  // hook reaching a domain module means the split was drawn in the wrong place.
+  {
+    files: ['src/shared/domain/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            vendorModules,
+            lazySubtree,
+            {
+              group: ['react', 'react-dom', 'react/**', 'react-dom/**'],
+              message:
+                'shared/domain/ holds pure functions and imports no React: the React-facing half of a ' +
+                'helper lives in shared/hooks/.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )
