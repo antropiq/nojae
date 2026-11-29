@@ -1,25 +1,31 @@
 import { expect, test } from '@playwright/test'
 
+import {
+  APP_BAR,
+  COMPOSER,
+  LOCATION_FIELD,
+  SESSION_INPUT,
+  openWorkBench,
+} from './support/workbench'
+
 // The first spec of the new tree — level: UI state. Nothing here streams: it
 // checks what the shell tells the user at boot, and that the shell is talking to
 // the real API rather than to itself.
 //
-// What it deliberately does **not** assert: the session meters, the settings
-// control, and what a move of the working location does to the rest of the
-// screen. The meters arrive with their own feature, the settings dialog with the
-// dialogs phase, and the folder switch is a scenario of the WorkBench gate — each
-// gets its spec where the behaviour it checks exists.
+// What it deliberately does **not** assert: the settings control and what a move
+// of the working location does to the rest of the screen. The settings dialog
+// arrives with the dialogs phase, and the folder switch is `03-workspace-switch`'s
+// scenario — each gets its spec where the behaviour it checks exists.
 //
-// Every handle is a `data-testid` or a role + name, never a Material class, and
-// nothing waits on a sleep: the assertions wait on app state the stores own.
+// Every expected string is read from `GET /api/config` and `GET /api/workspace`
+// instead of being written here, so the spec follows the suite's fixture rather
+// than hard-coding it. Every handle is a `data-testid` or a role + name, never a
+// Material class, and nothing waits on a sleep: the assertions wait on app state
+// the stores own.
 
-// The shell, opened on its default screen.
-//
-// The health read is taken **through the browser first**, from the same origin the
-// page is served on, so `/api` is proven to reach FastAPI through `preview.proxy`
-// before the app is asked to reflect it. A proxy that is not wired would fail here,
-// naming the request, instead of showing up three assertions later as an app that
-// cannot find its server.
+// The shell, opened on its default screen, and the two reads the assertions below
+// are built from. The workspace read names **no** folder: a fresh tab remembers
+// none, and the answer is the folder the server boots on.
 async function bootShell(page: import('@playwright/test').Page) {
   const health = await page.request.get('/api/health')
   expect(health.ok(), `GET /api/health should succeed, got ${health.status()}`).toBe(true)
@@ -29,7 +35,19 @@ async function bootShell(page: import('@playwright/test').Page) {
   // or cached answer would not carry the run's own flags.
   expect(payload.boot, 'the health payload carries no boot block').toBeTruthy()
 
+  const configRes = await page.request.get('/api/config')
+  expect(configRes.ok(), `GET /api/config should succeed, got ${configRes.status()}`).toBe(true)
+  const config = await configRes.json()
+
+  const workspaceRes = await page.request.get('/api/workspace')
+  expect(workspaceRes.ok(), `GET /api/workspace should succeed, got ${workspaceRes.status()}`).toBe(
+    true,
+  )
+  const workspace = await workspaceRes.json()
+
   await page.goto('/')
+
+  return { config, workspace }
 }
 
 test.describe('App boot: the shell, the two tabs, the connection', () => {
@@ -89,22 +107,33 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     expect(address.hash, 'a hash appeared in the URL bar').toBe('')
   })
 
+  // A usable store that holds at least one model has nothing to say in the app
+  // bar: which model a turn runs on is the composer's answer, and the bar only
+  // speaks when the store is unusable or empty. The line is a testid rather than
+  // a text query because the brand's own name sits next to it.
+  test('the app bar stays quiet about a configured store', async ({ page }) => {
+    const { config } = await bootShell(page)
+
+    // `GET /api/config` answers per model: the suite's fixture is materialised
+    // into the temporary store as one server with one model.
+    expect(config.models.length).toBeGreaterThan(0)
+    expect(config.models[0].name).toBeTruthy()
+    expect(config.models[0].serverName).toBeTruthy()
+
+    await expect(page.getByTestId('appbar-brand-line')).toHaveCount(0)
+  })
+
   // The working location is *editable* in the bar, not just displayed: the field
   // holds the folder this tab is on, and a fresh tab has nothing pending to apply.
-  // What a move does to the rest of the screen is the WorkBench gate's scenario.
-  test('the app bar shows the tab\u2019s folder and offers to move it', async ({ page }) => {
-    await bootShell(page)
+  // What a move does to the rest of the screen is `03-workspace-switch`'s scenario.
+  test('the app bar shows the tab’s folder and offers to move it', async ({ page }) => {
+    const { workspace } = await bootShell(page)
 
-    // The same read the app makes: a fresh tab remembers no folder, so the request
-    // names none and the answer is the folder the server boots on.
-    const read = await page.request.get('/api/workspace')
-    expect(read.ok(), `GET /api/workspace should succeed, got ${read.status()}`).toBe(true)
-    const answered = (await read.json()) as { workspace?: unknown }
-    expect(typeof answered.workspace, 'the boot read names no folder').toBe('string')
-
-    const field = page.getByTestId('appbar-location-field')
-    await expect(field).toHaveValue(String(answered.workspace))
-    // Field and folder hold one value, so there is no difference to apply.
+    const field = page.locator(LOCATION_FIELD)
+    await expect(field).toHaveValue(workspace.workspace)
+    // A fresh tab has no stored folder, so the field is the server's `default` —
+    // the installation folder — and nothing is pending to apply.
+    await expect(field).toHaveValue(workspace.default)
     await expect(page.getByTestId('appbar-location-set')).toBeDisabled()
 
     // Typing a folder makes the gesture available; the URL bar still says nothing
@@ -114,6 +143,32 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     const address = new URL(page.url())
     expect(address.search).toBe('')
     expect(address.hash).toBe('')
+  })
+
+  // The clock and the two counters belong to the whole app, which has one session
+  // at a time (a WorkBench reply or a batch turn). A fresh tab has no conversation
+  // yet, so they read blank; they keep their figures once a turn has been measured,
+  // and only Restart clears them (`tests/sessionStats.test.tsx`).
+  test('the app bar carries the shared session meters', async ({ page }) => {
+    await bootShell(page)
+
+    await expect(page.getByTestId('session-clock')).toHaveText('00:00:00')
+    await expect(page.getByTestId('session-rate')).toHaveText('— t/s')
+    await expect(page.getByTestId('session-context')).toHaveText('— ctx')
+
+    // They are the **bar's** meters, not the composer's: the old app drew them in a
+    // column beside the textarea and asserted that removing that column made the
+    // input row full-width. This tree stacks the composer, so the equivalent fact is
+    // structural — the readings sit in the bar, they survive a switch to the Editor,
+    // and the composer holds none of them.
+    const bar = page.locator(APP_BAR)
+    for (const meter of ['session-clock', 'session-rate', 'session-context']) {
+      await expect(bar.getByTestId(meter)).toHaveCount(1)
+    }
+    await openWorkBench(page)
+    await expect(page.locator(COMPOSER).getByTestId('session-clock')).toHaveCount(0)
+    await page.getByTestId('tab-editor').click()
+    await expect(bar.getByTestId('session-clock')).toHaveText('00:00:00')
   })
 
   // Light and dark, without a reload: the toggle writes the same stored choice
@@ -142,5 +197,22 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     // the provider wrote, before the bundle runs.
     await page.reload()
     await expect(scheme).toHaveAttribute('data-theme', after)
+  })
+
+  // The bar is the container most of the WorkBench specs scope their queries to,
+  // and the composer is the surface they act on: if either is missing, every spec
+  // after this one fails for a reason that is not its own.
+  test('the bar and the composer are the handles the other specs use', async ({ page }) => {
+    await bootShell(page)
+
+    await expect(page.locator(APP_BAR)).toBeVisible()
+    await openWorkBench(page)
+    await expect(page.locator(COMPOSER)).toBeVisible()
+    await expect(page.getByTestId('composer-send')).toBeVisible()
+    await expect(page.getByTestId('conversation-panel')).toBeVisible()
+    // The two file inputs are the session round-trip's and the attach's: a spec
+    // drives them directly, so they have to exist and be reachable.
+    await expect(page.locator(SESSION_INPUT)).toBeAttached()
+    await expect(page.getByTestId('composer-image-input')).toBeAttached()
   })
 })

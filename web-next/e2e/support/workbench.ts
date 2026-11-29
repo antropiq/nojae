@@ -1,0 +1,316 @@
+/// <reference types="node" />
+
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
+
+// The handles every WorkBench spec reaches the same way.
+//
+// A testid is a contract with the specs, so the names are spelled once here: a
+// rename in `src/` then fails the specs that use it in the same change instead of
+// turning an assertion into a no-op. Nothing below is a Material class, a generated
+// `Mui-` id or a `theme.css` class — the hooks the old specs reached through do not
+// exist in this tree.
+
+export const APP_BAR = '[data-testid="appbar"]'
+export const LOCATION_FIELD = '[data-testid="appbar-location-field"]'
+export const LOCATION_SET = '[data-testid="appbar-location-set"]'
+export const AGENT_SELECT = '[aria-label="Agent mode"]'
+
+export const CONVERSATION = '[data-testid="conversation-panel"]'
+/** One card per message, in transcript order: `message-card-<ordinal>`. */
+export const MESSAGE_CARD = '[data-testid^="message-card-"]'
+// A reply is the only card that carries its own copy chip, so the chip — a testid,
+// not a class — is what tells the two roles apart.
+export const USER_CARD = '[data-testid^="message-card-"]:not(:has([data-testid="message-copy"]))'
+export const REPLY_CARD = '[data-testid^="message-card-"]:has([data-testid="message-copy"])'
+/** A thumbnail inside a card. Relative on purpose: it is chained onto the card. */
+export const MESSAGE_THUMB = 'img[alt]'
+export const MESSAGE_EDIT = '[data-testid="message-edit-last"]'
+export const MESSAGE_COPY = '[data-testid="message-copy"]'
+
+export const COMPOSER = '[data-testid="composer"]'
+export const DRAFT = '[data-testid="composer-draft"]'
+export const SEND = '[data-testid="composer-send"]'
+export const STOP = '[data-testid="composer-stop"]'
+export const PAUSE = '[data-testid="composer-pause"]'
+export const STAGE = '[data-testid="composer-stage"]'
+export const ENTER_TOGGLE = '[data-testid="composer-enter-toggle"]'
+export const ATTACH = '[data-testid="composer-attach"]'
+export const RESTART = '[data-testid="composer-restart"]'
+export const IMAGE_INPUT = '[data-testid="composer-image-input"]'
+export const SESSION_INPUT = '[data-testid="composer-session-input"]'
+export const PENDING_IMAGE = '[data-testid^="composer-pending-image-"]'
+export const COMPOSER_ERROR = '[data-testid="composer-error"]'
+export const AGENT_WARNING = '[data-testid="composer-agent-warning"]'
+
+export const STAGED_STRIP = '[data-testid="composer-staged-strip"]'
+export const STAGED_ROW = '[data-testid^="staged-message-"]'
+export const STAGED_THUMB = '[data-testid^="staged-message-"] img[alt]'
+
+export const FOCUS_GUTTER = '[data-testid="workbench-focus-gutter"]'
+/** The thin column the gutter sits in: the box the marks are measured against. */
+export const CARET_COLUMN = '[data-testid="workbench-caret"]'
+export const GUTTER_FOCUS = '[data-testid="workbench-gutter-focus"]'
+export const GUTTER_HIDE = '[data-testid="workbench-gutter-hide"]'
+export const GUTTER_LIVE = '[data-testid="workbench-gutter-live-view"]'
+export const LEFT_COLUMN = '[data-testid="workbench-left-column"]'
+export const RIGHT_COLUMN = '[data-testid="workbench-right-column"]'
+export const REASONING_PANEL = '[data-testid="reasoning-panel"]'
+export const REASONING_SCROLLER = '[data-testid="reasoning-scroller"]'
+export const TOOLS_DOCK = '[data-testid="workbench-tools-dock"]'
+export const DOCK_RESIZER = '[data-testid="workbench-dock-resizer"]'
+
+// A 1×1 PNG. The app never decodes the bytes: it checks the type and the size and
+// carries the data URL, so a real image is the honest fixture.
+export const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+)
+
+/**
+ * A chat-template control-token run, assembled from its characters so this file
+ * never carries a complete one. The server strips such a run from incoming text,
+ * so a message made of nothing else looks non-empty in the strip and arrives
+ * empty — the blank user turn a whole request is refused over.
+ */
+const PIPE = '|'
+export const controlRun = (name: string): string => `<${PIPE}${name}${PIPE}>`
+export const BLANK_MESSAGE = controlRun('im_start')
+
+// The app spells a path the way `resolve()` does, so a canonical root carries the
+// host separator. A comparison that must survive both spellings folds both sides.
+export const foldPath = (value: string): string => value.replaceAll('\\', '/')
+
+/** The WorkBench, on its own screen, with its composer on screen. */
+export async function openWorkBench(page: Page): Promise<void> {
+  await page.goto('/')
+  await page.getByTestId('tab-workbench').click()
+  await expect(page.getByTestId('workbench-view')).toBeVisible()
+  await expect(page.locator(DRAFT)).toBeVisible()
+}
+
+/** The separator this run's paths use, asked of the app rather than assumed. */
+export async function pathSeparator(request: APIRequestContext): Promise<string> {
+  const root = await installationRoot(request)
+  return root.includes('\\') ? '\\' : '/'
+}
+
+/** The folder a new tab lands on: the boot read names none, so it answers the installation. */
+export async function installationRoot(request: APIRequestContext): Promise<string> {
+  const res = await request.get('/api/workspace')
+  expect(res.ok(), `GET /api/workspace failed: ${await res.text()}`).toBe(true)
+  return String((await res.json()).workspace)
+}
+
+/**
+ * The move as a user performs it: the app bar's field, then its Set button.
+ *
+ * The wait is for the **response**, not for the field — `fill()` has already put
+ * the target there, so polling the field alone would be satisfied whether or not
+ * the server answered. A refused move leaves the field holding what was typed, so
+ * the status is checked and its sentence reported.
+ */
+export async function setRoot(page: Page, target: string): Promise<void> {
+  const field = page.locator(LOCATION_FIELD)
+  await field.fill(target)
+  const button = page.locator(LOCATION_SET)
+  await expect(button).toBeEnabled()
+  const applied = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname === '/api/workspace' &&
+      res.request().method() === 'GET' &&
+      res.url().includes('workspace='),
+  )
+  await button.click()
+  const res = await applied
+  expect(res.ok(), `the workspace move failed: ${await res.text()}`).toBe(true)
+  await expect.poll(async () => foldPath(await field.inputValue())).toBe(foldPath(target))
+}
+
+/** The agent this tab answers as, read from the composer's own control. */
+export async function selectedAgent(page: Page): Promise<string> {
+  return page.locator(AGENT_SELECT).inputValue()
+}
+
+/**
+ * A store whose every agent has no model: no turn can run, so Send refuses. The
+ * rest of the payload is the server's, so the selection and the labels are real.
+ */
+export async function refuseAgents(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/agents',
+    async (route) => {
+      const body = await (await route.fetch()).json()
+      body.agents = (body.agents ?? []).map((agent: Record<string, unknown>) => ({
+        ...agent,
+        modelId: null,
+        modelName: null,
+      }))
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+    },
+  )
+}
+
+/**
+ * The suite's model need not take images, so the catalogue the composer reads is
+ * re-served with every model declared vision-capable — the attach button's one
+ * gate. Everything else in the payload is the server's own answer.
+ */
+export async function enableVision(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/config',
+    async (route) => {
+      const body = await (await route.fetch()).json()
+      for (const model of body.models ?? []) model.supportsVision = true
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+    },
+  )
+}
+
+/**
+ * One SSE block in the shape the backend writes it (`src/api/events.py`): the
+ * sequence number, the name twice, and a payload whose `event` key agrees with
+ * the `event:` line — the reader refuses a block whose two spellings disagree.
+ */
+export function sseBlock(sequence: number, payload: Record<string, unknown>): string {
+  return (
+    `id: ${sequence}\n` +
+    `event: ${String(payload.event)}\n` +
+    `data: ${JSON.stringify(payload)}\n` +
+    '\n'
+  )
+}
+
+/** `done` carries all of its fields: the frame union requires them. */
+export function donePayload(took: number, ttft: number, decode: number): Record<string, unknown> {
+  return {
+    event: 'done',
+    took,
+    ttft,
+    decode,
+    waited: 0,
+    tokens: 12,
+    tokensEstimated: false,
+    contextTokens: 240,
+    contextEstimated: false,
+  }
+}
+
+/** The frames of one complete answer: a token, then the terminal `done`. */
+export function replyFrames(text: string): string {
+  return sseBlock(0, { event: 'token', text }) + sseBlock(1, donePayload(0.2, 0.1, 0.1))
+}
+
+export interface ChatStub {
+  /** The body of each intercepted request, in the order they were made. */
+  bodies: Record<string, unknown>[]
+  /** Let the held turn read its frames: the conversation goes idle again. */
+  release: () => void
+}
+
+/**
+ * Every `/api/chat` the app makes is answered here, never forwarded: `'reply'`
+ * streams a complete answer at once, `'hold'` keeps the turn in flight until
+ * `release()` is called — which is how a busy conversation and a Stop or Pause are
+ * reached without a timer and without a model.
+ */
+export async function stubChat(
+  page: Page,
+  {
+    mode = 'reply',
+    body = replyFrames('e2e stub reply'),
+  }: { mode?: 'reply' | 'hold'; body?: string } = {},
+): Promise<ChatStub> {
+  const bodies: Record<string, unknown>[] = []
+  let gate: Promise<void> | null = null
+  let open: (() => void) | null = null
+  let released = false
+  await page.route(
+    (url) => url.pathname === '/api/chat',
+    async (route) => {
+      bodies.push(route.request().postDataJSON() as Record<string, unknown>)
+      if (mode === 'hold') {
+        gate ??= new Promise((resolve) => {
+          open = resolve
+        })
+        if (!released) await gate
+      }
+      try {
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body,
+        })
+      } catch {
+        // A Stop aborts the fetch, so there is nobody left to answer.
+      }
+    },
+  )
+  return {
+    bodies,
+    release() {
+      released = true
+      open?.()
+    },
+  }
+}
+
+/** The pause route the app arms before it waits for the stream's own ack. */
+export async function stubPause(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/chat/pause',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ paused: 'requested' }),
+      }),
+  )
+}
+
+/** Staging as the user does it: the draft moves to the strip and the composer empties. */
+export async function stageDraft(page: Page, text: string): Promise<void> {
+  await page.locator(DRAFT).fill(text)
+  await expect(page.locator(STAGE)).toBeEnabled()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator(DRAFT)).toHaveValue('')
+}
+
+/**
+ * Attach one image through the input the attach button opens, and wait for the
+ * chip the file reader produces — the list grows asynchronously, so counting it
+ * right after the pick would measure nothing. The button being live is the
+ * catalogue's own answer, so it is awaited rather than assumed.
+ */
+export async function attach(page: Page, name: string): Promise<void> {
+  await expect(page.locator(ATTACH)).toBeEnabled()
+  const before = await page.locator(PENDING_IMAGE).count()
+  await page.locator(IMAGE_INPUT).setInputFiles({ name, mimeType: 'image/png', buffer: PNG })
+  await expect(page.locator(PENDING_IMAGE)).toHaveCount(before + 1)
+}
+
+/** "No request has been made" — polled once, so a request that was issued has time to appear. */
+export async function expectNoRequest(chat: ChatStub): Promise<void> {
+  await expect.poll(() => chat.bodies.length, { timeout: 1000 }).toBe(0)
+}
+
+/** The `image_url` parts of one posted message. */
+export function imageParts(message: unknown): unknown[] {
+  const content = (message as { content?: unknown } | undefined)?.content
+  return Array.isArray(content)
+    ? content.filter((part) => (part as { type?: string } | undefined)?.type === 'image_url')
+    : []
+}
+
+/** The messages one intercepted `/api/chat` body posted, in flush order. */
+export function postedMessages(body: Record<string, unknown> | undefined): unknown[] {
+  const messages = body?.messages
+  return Array.isArray(messages) ? messages : []
+}

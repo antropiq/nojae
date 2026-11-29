@@ -17,6 +17,7 @@
 
 import { useCallback } from 'react'
 
+import { useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 
@@ -68,6 +69,27 @@ export function pullStagedRowBack(id: string, busy: boolean): boolean {
   const composer = useComposerStore.getState()
   if (!composer.staged.some((row) => row.id === id)) return false
   composer.pullBackStagedRow(id)
+  return true
+}
+
+/**
+ * The group gesture: pull the last unanswered run of user turns out of the thread
+ * and back to the front of the strip.
+ *
+ * The whole group, never one message — a flush opens one turn carrying several user
+ * turns, so the group is what "unanswered" means, and a partial reply the model left
+ * after the last of them goes with it. The chat slice owns the verdict and the drop;
+ * this only moves the rows, with every image travelling on the message it was
+ * attached to. The image budget is not re-checked: these are the same images changing
+ * hands.
+ */
+export function editLastGroup(busy: boolean): boolean {
+  if (busy) return false
+  const group = useChatStore.getState().dropLastUserGroup()
+  if (group.length === 0) return false
+  useComposerStore
+    .getState()
+    .prependStagedRows(group.map((row) => ({ raw: row.raw, images: row.images })))
   return true
 }
 

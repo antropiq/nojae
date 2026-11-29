@@ -294,7 +294,7 @@ describe('the working location field', () => {
 
   // One gesture, two entries: a key reaches the request without ever meeting the
   // button, so the same rule answers for both.
-  it('applies on Enter, and asks for nothing else', async () => {
+  it('applies on Enter, and asks for nothing but the folder’s own reads', async () => {
     const asked: string[] = []
     const answer = healthyBackend()
     vi.stubGlobal(
@@ -312,9 +312,17 @@ describe('the working location field', () => {
     await userEvent.type(field(), '/srv/typed{Enter}')
 
     await waitFor(() => expect(useWorkspaceStore.getState().workspace).toBe('/srv/typed'))
-    // The move is the only request: the model connection, the agent list and the
-    // prompt helpers are the install's, so a folder change re-reads none of them.
-    expect(asked).toEqual(['/api/workspace?workspace=%2Fsrv%2Ftyped'])
+    // A move re-reads the **folder's** tools and nothing else. The model
+    // connection, the agent list and the prompt helpers are the install's, so a
+    // folder change re-reads none of them; the two hub snapshots are the folder's,
+    // and the dock holds them under a key that names the folder — so a move gives
+    // them a new key and they fetch on their own (`store/hubs.ts`). The
+    // e2e spec `03-workspace-switch` asserts the same pair from the browser.
+    expect(asked).toEqual([
+      '/api/workspace?workspace=%2Fsrv%2Ftyped',
+      '/api/mcp?workspace=%2Fsrv%2Ftyped',
+      '/api/lsp?workspace=%2Fsrv%2Ftyped',
+    ])
   })
 
   // A reply streaming **here** owns the tools and the lot of this folder, so the

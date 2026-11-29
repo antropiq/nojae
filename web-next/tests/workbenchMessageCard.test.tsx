@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { emptyAssistant, nextMessageId, useChatStore } from '../src/store/chat'
+import { useComposerStore } from '../src/store/composer'
 import type { ChatMessage } from '../src/shared/domain/chat-message'
 
 // ---------------------------------------------------------------------------
@@ -109,4 +110,62 @@ describe('the captions a reply carries', () => {
     expect(cardText(1)).not.toContain('Thinking')
     expect(cardText(1)).not.toContain('Cut short')
   })
+})
+
+// The group gesture's affordance. The store half — which run, and what the thread
+// loses — is `chatEditGroup.test.ts`; what the card owns is where the pencil draws
+// and that pressing it hands the group over.
+describe('the pencil on the last unanswered group', () => {
+  function userTurn(raw: string): ChatMessage {
+    return { id: nextMessageId(), role: 'user', raw, streaming: false, images: [] }
+  }
+
+  function pencil() {
+    return screen.queryByTestId('message-edit-last')
+  }
+
+  beforeEach(() => {
+    useComposerStore.getState().clear()
+  })
+
+  it('draws once, on the group’s first message', () => {
+    seed([userTurn('one'), userTurn('two'), userTurn('three'), assistant('the reply')])
+    render(<MessageList />)
+
+    expect(screen.getAllByTestId('message-edit-last')).toHaveLength(1)
+    expect(card(1)).toHaveTextContent('one')
+    expect(withinCard(2)).not.toContain('Edit the last unanswered')
+  })
+
+  it('is absent while a reply is in flight, and returns when it ends', () => {
+    seed([userTurn('one'), assistant('', { streaming: true })])
+    useChatStore.setState({ phase: 'answering' })
+    render(<MessageList />)
+
+    expect(pencil()).toBeNull()
+
+    // The same tree, one store write: the pencil comes back with the idle phase.
+    act(() => useChatStore.setState({ phase: 'idle' }))
+    expect(pencil()).not.toBeNull()
+  })
+
+  it('pulls the whole group back into the strip and out of the thread', () => {
+    seed([userTurn('one'), userTurn('two'), assistant('a reply the group leaves behind')])
+    render(<MessageList />)
+
+    fireEvent.click(screen.getByTestId('message-edit-last'))
+
+    // The thread lost the group and everything after it; the strip holds both turns
+    // in flush order, and the composer's draft was not touched.
+    expect(useChatStore.getState().messages).toEqual([])
+    expect(useComposerStore.getState().staged.map((row) => row.raw)).toEqual(['one', 'two'])
+  })
+
+  function card(ordinal: number): HTMLElement {
+    return screen.getByTestId(`message-card-${ordinal}`)
+  }
+
+  function withinCard(ordinal: number): string {
+    return card(ordinal).textContent ?? ''
+  }
 })

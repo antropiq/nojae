@@ -17,12 +17,15 @@
 import { memo } from 'react'
 import { Box, IconButton, Paper, Stack, Typography } from '@mui/material'
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
 import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
 
 import { useChatStore } from '../../../store/chat'
+import { lastUserGroupStart } from '../../../shared/domain/chat-message'
 import { messageClipboardText } from '../../../shared/domain/message-clipboard'
 import { type ChatImage } from '../../../shared/domain/chat-message'
+import { editLastGroup } from '../composer/use-composer-staging'
 import { CopyChip } from './CopyChip'
 import { MarkdownStream } from './MarkdownStream'
 
@@ -41,6 +44,15 @@ export const MessageCard = memo(function MessageCard({
   onPreview,
 }: MessageCardProps) {
   const message = useChatStore((state) => state.messages.find((row) => row.id === messageId))
+  // The group gesture draws on the group's **first** message and nowhere else, so it
+  // is discoverable at the start of the run. The selected value is a boolean, so a
+  // streamed token — which cannot move the group's start — costs this card nothing.
+  const startsLastGroup = useChatStore(
+    (state) => lastUserGroupStart(state.messages) + 1 === ordinal,
+  )
+  // A reply in flight, or a lot holding the conversation, owns the thread: pulling
+  // messages out of it mid-turn is not a gesture the user can undo.
+  const busy = useChatStore((state) => state.busy())
   // The caption's other half: a streaming reply with no text yet is also what a
   // wait on the endpoint looks like, and the two must not be confusable. The
   // composer strip already carries the one line naming the wait, so the card
@@ -65,6 +77,21 @@ export const MessageCard = memo(function MessageCard({
           <Box sx={{ pt: 0.25, color: 'text.secondary' }} aria-hidden="true">
             <AccountCircleOutlinedIcon fontSize="small" />
           </Box>
+          {/* The gesture returns the whole unanswered group to the strip, so it draws
+              on the group's first message and says what it does rather than claiming
+              to touch one message. */}
+          {startsLastGroup && !busy ? (
+            <IconButton
+              size="small"
+              data-testid="message-edit-last"
+              aria-label="Edit the last unanswered messages"
+              title="Pull the last unanswered messages back into the strip"
+              onClick={() => editLastGroup(useChatStore.getState().busy())}
+              sx={{ p: 0.25, mr: 0.5, verticalAlign: 'top' }}
+            >
+              <EditOutlinedIcon fontSize="small" />
+            </IconButton>
+          ) : null}
           <Box sx={{ minWidth: 0, flex: 1 }}>
             {message.images.map((image, index) => (
               <IconButton

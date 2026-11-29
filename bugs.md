@@ -973,3 +973,133 @@ Reported, not fixed: the file that owns it belongs to an earlier task.
     correct behaviour that the older assertion predates. Not fixed and not
     re-asserted here: deciding whether the test or the read is wrong belongs to
     FE-26's perimeter (or to FE-29, which rewrites the workspace-switch specs).
+
+## Frontend rewrite — findings from the Phase 2 e2e gate (`web-next/e2e/`)
+
+Seen while porting the seven WorkBench specs. Reported, not fixed: each one is a
+gap between what a spec needs and what the Phase 2 tree ships, or a measurement
+that belongs to an earlier task's file.
+
+66. **The `done` frame's occupancy gap is now confirmed end to end, and it is the
+    one meter the two trees do **not** match on.** The Phase 2 gate asks for the
+    meters to be compared on the same conversation, so the same scenario ran
+    against both builds on one API and one stub model server: open the app, send
+    `Reply with exactly one word.`, wait for Send to come back (the stream's own
+    end), read the three readings once they stop moving.
+
+    ```
+    web/       clock 00:00:03   rate 19.5 t/s   ctx  ctx 1.1k / 8.2k
+    web-next/  clock 00:00:03   rate 19.3 t/s   ctx  — ctx
+    ```
+
+    The reply is identical (294 characters, no truncation caption, no error line),
+    the clock agrees to the tick, and the rate agrees inside the timing noise of a
+    0.05 s frame gap. The occupancy badge is the one figure that differs, and it is
+    finding 64 exactly: the `done` frame carries `contextTokens` and nothing copies
+    it onto the message, so `contextUsage()` — which reads the newest *message* with
+    a figure, as the old composable does — finds none. Not fixed here: the fix is
+    one line in FE-21's `turn-writer.ts`. **No spec asserts the `ctx` figure after a
+    tool-less turn**, so the gate stays green over it; when the line lands, the
+    assertion worth adding is the one above (`ctx <n> / 8.2k` after one plain
+    reply), and it belongs to FE-21's suite, not to a spec.
+
+67. **Three cases of `web/e2e/03-workspace-switch.spec.js` and one of
+    `11-two-tabs.spec.js` drive surfaces Phase 2 does not ship, and no task's file
+    list names them.** The old `03` has five tests; three of them are Editor
+    cases — *a move closes the tabs of the root it leaves*, *unsaved edits are
+    reported when the move closes their tab*, and *a delete in a moved workspace
+    trashes under that workspace* — and the old `11` proves "each tab lists its own
+    files" through `.tree-row[data-path=…]`. The Editor's tree, buffers and notices
+    arrive in FE-30 → FE-41, and **FE-41's deliver list is `02`, `06`, `07`, `08`,
+    `14`** — it does not name `03` or `11`. So those four cases currently have no
+    owner in the lot.
+
+    They are **not deleted** (MIGRATION-PLAN §7's rule): the ported `03` states in
+    its header which cases moved out and where they go, and the ported `11` proves
+    the per-tab rule where it is decided in this phase — the **requests** each tab
+    makes, each naming its own folder and never the other's, which is the same fact
+    the tree listing used to show. Whoever owns the four cases still has to re-add
+    `11-two-tabs`'s `waitForShellsGone` teardown: once a spec opens the Editor
+    again, a live shell holds the scratch folder as its cwd and `rmSync` fails with
+    `EPERM` on Windows (win-02). Not decided here: re-opening `03` and `11` in
+    Phase 3 is a plan decision, not a test to write blind against a tree that does
+    not exist yet.
+
+68. **How `05-workbench-focus` answers "a different icon per state" in a
+    production build** — the decision finding 59 left to FE-29. The spec compares
+    the `<path d>` of the one `svg` each control draws, and asserts only that two
+    marks **differ** (three marks three ways; the focus control's mark changes when
+    the state changes; the other two do not). It never compares a path against a
+    spelled-out string, so a Material release that redraws an icon cannot break it,
+    and it never reads a `data-testid` off the icon, because `createSvgIcon`
+    writes that only when `NODE_ENV !== 'production'` and the suite drives
+    `web-next/dist`. The unit suite keeps asserting the Material **names**
+    (`tests/workbenchGutter.test.tsx`), which is honest: it runs in development
+    mode, where the name is present. The two layers therefore check the same rule
+    by different handles, and the e2e half is deliberately weaker on identity and
+    stronger on "the mechanism is an icon, not a code point" — which it checks
+    directly: the strip's `textContent` is empty.
+
+69. **The edit-last affordance landed with the gate, and it is the one source
+    change the specs forced.** Finding 49 said FE-29 must add the pencil or three
+    cases of `12-staged-messages` have nothing to click. It is now
+    `data-testid="message-edit-last"` on the user card that starts the last
+    unanswered group (`conversation/MessageCard.tsx`), calling
+    `editLastGroup()` in `composer/use-composer-staging.ts`, which is the wiring
+    `dropLastUserGroup()` → `prependStagedRows()` that had no caller. Two notes for
+    whoever touches this next. (a) The card subscribes to
+    `lastUserGroupStart(messages) + 1 === ordinal` — a **boolean**, not the index —
+    so a streamed token cannot re-render the card; a selector returning the index
+    would compare unequal on every flush and defeat the per-card subscription rule
+    ARCHITECTURE §3.4 is built on. (b) The pencil is hidden rather than disabled
+    while `busy()`, matching the old view's `state.phase === 'idle' &&
+    !batch.active` gate; `docs/frontend/TESTIDS.md` does not yet list the id, and
+    FE-47's testid sweep is the task that updates that file.
+
+70. **`appBar.test.tsx`'s folder-move case was red before this task (finding 65)
+    and is resolved in favour of the read, not the assertion.** The Phase 2 gate
+    now *depends* on that behaviour: `03-workspace-switch` arms
+    `waitForResponse` on `GET /api/mcp?workspace=<new root>` and `GET /api/lsp?…`
+    before pressing Set, and passes — so the two hub snapshots re-reading on a move
+    is what the app does and what the architecture wants (the dock holds them under
+    a key that names the folder, so a move gives them a new key and they fetch on
+    their own). The unit case was re-asserted to the three requests it actually
+    makes, with the reason in its comment, and the case is renamed to say so. The
+    install-scoped reads (`/api/config`, `/api/agents`, `/api/prompt-helpers`) are
+    still asserted absent — that half of the original intent is unchanged, and
+    `03-workspace-switch`'s "a move leaves the store unchanged" case is the
+    end-to-end version of it.
+
+71. **A `:has()` chain cannot repeat its own prefix.** Two of the ported specs
+    first failed on `CONVERSATION → USER_CARD → MESSAGE_THUMB` where `MESSAGE_THUMB`
+    was spelled `[data-testid^="message-card-"] img[alt]`: the descendant combinator
+    asked for a card **inside** a card, and the count came back 0 for reasons that
+    looked like a rendering bug. The helper is card-relative (`img[alt]`) now. Worth
+    remembering because the role split itself is expressed with `:has()` — a reply
+    card is the one that contains `message-copy`, a user card is the one that does
+    not — so the same trap is one edit away for any future card-scoped handle.
+
+72. **Two of Phase 2's seven exit-criterion behaviours have no e2e case in any of
+    the 14 specs, and no spec file owns them.** The criterion is "the WorkBench is
+    usable end to end against the stub: send, stream, pause, stop, tool loop,
+    reconnecting, restart conversation". After the WorkBench gate: **send, stream,
+    pause, stop and restart are covered** (`12-staged-messages` drives all five
+    through the real reader and the real store with a stubbed `/api/chat`, and
+    `03-workspace-switch`'s last case streams from the real stub model server);
+    **the tool loop and `reconnecting` are covered only by unit tests**
+    (`chatBadToolCallFrames`, `workbenchBadToolCall`, `chatReconnectingPhase`,
+    `chatEndpointWaitLine`, `composerEndpointWait`).
+
+    That matters because ARCHITECTURE §3.4 rule 4 says the streaming path is
+    *verified by e2e, not by unit tests*, and the two paths it names by hand —
+    "reconnect, the tool loop, the session clock excluding waits, tok/s" — are
+    exactly the two that are missing. None of the 14 is about them: the old suite
+    had no spec for either either, so this is a hole inherited from `web/e2e/`, not
+    one the port created. Not closed here by inventing an eighth file: the task's
+    file list is the seven, and a spec nobody asked for is a design choice. The
+    cheapest honest closure is a case in one of the existing WorkBench specs that
+    answers `/api/chat` with `reconnecting` → `token` → `done` and asserts
+    `composer-endpoint-wait` appears and then disappears, plus one that answers
+    `tool_call` → `tool_result` → `token` → `done` and asserts
+    `reasoning-tool-badge` and the iteration gauge — both are stub-frame tests, so
+    they cost no model and no timer.
