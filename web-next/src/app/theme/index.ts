@@ -2,6 +2,7 @@ import { createTheme } from '@mui/material/styles'
 
 import { THEME_ATTRIBUTE } from '../pre-paint'
 import { density } from './density'
+import { mono } from './mono'
 
 // The app drives its colour through CSS variables, so the theme type has to
 // carry the variable accessors (`getCssVar`, `vars`) and not only values.
@@ -34,7 +35,9 @@ export const theme = createTheme({
   shape: { borderRadius: 6 },
   spacing: 8,
   density,
+  mono,
 })
 
 export { colorRoles, roleColor, type ColorRole } from './roles'
 export { density } from './density'
+export { MONO_FONT_FAMILY_CSS_VAR, mono } from './mono'

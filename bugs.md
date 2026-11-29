@@ -484,3 +484,53 @@ code follows what the library actually answers.
     `if (!ok)` test is unchanged. Not a bug in mermaid; it is the one place where
     porting "unchanged" still needs a type note, and a later task copying the old
     file's shape into a `.ts` signature will hit it.
+
+## Frontend rewrite — findings from porting the Monaco surface and the LSP bridge
+
+Seen while porting `web/src/lib/{monaco-surface,monaco-lsp}.js` into
+`web-next/src/features/editor/`. Reported, not fixed: each one is a property of a
+dependency or of the layout, and the code follows what the library answers.
+
+35. **Material UI 9 has no monospace typography token to read.** DESIGN-SYSTEM §5
+    says `monoFontFamily()` is renamed to "read the MUI theme token", and §4.5
+    repeats it — but `@mui/material@9.6` declares no `fontFamilyMono`: it is
+    absent from `FontStyle`/`FontStyleOptions` (`styles/createTypography.d.ts`),
+    absent from the emitted variables (the `--mui-font-*` set is exactly the 14
+    variants — `grep -rl fontFamilyMono node_modules/@mui` answers nothing), and
+    `theme.typography.fontFamilyMono` is `undefined` at runtime. There is
+    therefore **no existing token to point the reader at**, and the rewrite has to
+    name one. `web-next/src/app/theme/mono.ts` adds a `mono.fontFamily` theme key
+    (the same augmentation pattern FE-03 used for `density`), which MUI's variable
+    layer publishes as `--mui-mono-fontFamily`; `monoFontFamily()` reads that
+    variable and falls back to the same token. Two consequences for later tasks:
+    the variable's *name* is a string the reader spells, so
+    `web-next/tests/monacoSurface.test.ts` pins it against
+    `theme.getCssVar('mono-fontFamily')` — renaming the theme key without that
+    test makes the reader silently fall back forever; and FE-35's custom Monaco
+    theme should derive its colours the same way, through
+    `theme.getCssVar(...)`, because that is the only form both sides can read.
+
+36. **The monospace variable does not exist until React has mounted, which is a
+    real change from the Pico tree.** In `web/`, `--pico-font-family-monospace`
+    came from `src/styles/theme.css`, a static stylesheet: it was on
+    `<html>` before any script ran, so `monoFontFamily()` could never miss it. In
+    the target the variables are injected at runtime by `ThemeProvider`, so a
+    Monaco surface that asks before the provider has written its style sheets
+    reads an empty string. The port handles it by falling back to the theme
+    token itself rather than to a browser default, and
+    `web-next/tests/monacoSurface.test.ts` asserts both halves (the published
+    variable wins; the token answers when nothing is published). The same
+    difference applies to every colour role in `app/theme/roles.ts` — they are all
+    CSS variables now, so a non-React surface that reads one at boot gets nothing
+    unless it is under the provider. Not a defect; it is what "the theme lives in
+    `app/theme/`" costs, and it is the reason the fallback has to be the token.
+37. **`monaco-editor@0.57`'s `typings` field points at a file the package does not
+    ship.** `package.json` says `"typings": "./esm/vs/editor/editor.main.d.ts"`,
+    and that path does not exist in the installed tree; the real type entry is the
+    `exports` map's `"."` → `./esm/vs/index.d.ts`. It costs nothing today because
+    every resolver used here (tsc with `moduleResolution: bundler`, Vite, Vitest)
+    reads `exports`, but it is why `web-next/src/env.d.ts` exists: the surface
+    module imports only `?worker` specifiers, never `monaco-editor` itself, so
+    nothing loads the package's `declare global { var MonacoEnvironment }`, and
+    without that reference the worker assignment is implicit `any` and the
+    type-check gate stays green on a lie.
