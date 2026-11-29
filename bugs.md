@@ -927,3 +927,49 @@ discipline, or of a testid contract this task renames.
     `web/tests/hubPanelsCarryWorkspace.test.js` also drove the two **Settings**
     hub reads (`useAppShell.loadMcp/loadLsp`); those are the Settings task's, and
     the ported file covers the conversation-scoped pair and the restarts.
+
+## Frontend rewrite — finding from the `web-next/` session meters
+
+Seen while porting `sessionStats` (the clock, the two counters, the gauge).
+Reported, not fixed: the file that owns it belongs to an earlier task.
+
+64. **A `done` frame's `contextTokens` never reaches the transcript message, so
+    the occupancy badge reads `— ctx` for every turn that ran no tool round.**
+    `web-next/src/shared/stream/turn-writer.ts` `done` handler builds the
+    occupancy pair and puts it **only** into the `turn` effects
+    (`ask({ turn: { …, ...occupancy } })`); `store/chat.ts` `applyEffects` merges
+    that into `state.turn` and nowhere else. The message's own
+    `contextTokens` is written by the `usage` handler alone — and the backend
+    emits `usage` only around a tool round (`src/core/chat.py`: the two `usage`
+    emits are inside the tool-loop branches), so a plain answer carries its
+    occupancy on `done` and nothing copies it.
+
+    The old composable writes it to the message (`web/src/composables/useChat.js`
+    `case 'done'`: `if (typeof data.contextTokens === 'number' && … > 0)
+    assistant.contextTokens = …`), which is why the same fixture reads
+    `ctx 900 / 8.2k` in `web/tests/sessionStats.test.js` and `— ctx` in the
+    ported one. Verified by dumping the transcript after a `DONE`-only turn:
+    the assistant message holds `contextTokens: 0` while `state.turn` holds
+    `contextTokens: 120`.
+
+    Consequence for the meters: the occupancy badge and the context gauge are
+    blank between turns for a conversation that never called a tool — the figure
+    the badge is supposed to **keep until the conversation is restarted** never
+    arrives. `contextUsage()` reads the newest *message* with a figure, exactly
+    as the old composable does, so the derivation is right and the write is
+    missing. Not fixed here: the fix is one line in the `done` handler
+    (`assistant.contextTokens = frame.contextTokens` when it is > 0), which is
+    FE-21's file and its suite. The ported `sessionStats` case asserts the
+    occupancy path through a `usage` frame, which is the one that works today,
+    and says so where it stands.
+
+65. **One `web-next/` unit test is red before this task, and it is not the meters'.
+    ** `tests/appBar.test.tsx` › "applies on Enter, and asks for nothing else"
+    asserts that a folder move asks for **one** request; it now sees three, the
+    two extra being `GET /api/mcp` and `GET /api/lsp` for the new folder. Verified
+    red on a clean tree (`git stash` of the FE-27 changes, same failure), so it
+    landed with FE-26's component-driven hub read — which finding 61 already
+    describes as the trap, and the dock's snapshot on a folder move is arguably
+    correct behaviour that the older assertion predates. Not fixed and not
+    re-asserted here: deciding whether the test or the read is wrong belongs to
+    FE-26's perimeter (or to FE-29, which rewrites the workspace-switch specs).

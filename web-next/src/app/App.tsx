@@ -10,6 +10,8 @@ import {
   type BarChatState,
 } from '../features/shell/bar-state'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
+import { SessionClock } from '../features/workbench/stats/SessionClock'
+import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { apiGet } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
 import { useSessionStore, type ActiveView } from '../store/session'
@@ -76,7 +78,18 @@ export function App({
 
   return (
     <Stack sx={{ height: '100dvh' }}>
-      <AppBar activeView={activeView} onSelectView={openView} chat={chat} batch={batch} />
+      {/* The meters are the WorkBench's readings and the bar is where they are
+          shown, so they are handed in as children: the bar owns the placement,
+          the stats own the figures, and neither feature imports the other. They
+          are mounted here rather than inside the WorkBench because they describe
+          the conversation and must keep advancing while the Editor is on screen. */}
+      <AppBar
+        activeView={activeView}
+        onSelectView={openView}
+        chat={chat}
+        batch={batch}
+        meters={{ counters: <StatBadges />, clock: <SessionClock /> }}
+      />
 
       <Box
         component="main"

@@ -20,28 +20,11 @@ import { useCallback, useRef, type ChangeEvent, type RefObject } from 'react'
 import { attachRefusal, dataUrlRefusal } from '../../../shared/api/schema/chat'
 import type { ConfigModel } from '../../../shared/api/schema/config'
 import type { AgentRow } from '../../../shared/api/schema/agents'
+import { modelInView } from '../../../shared/domain/model-in-view'
 import { useChatStore } from '../../../store/chat'
 import { imageBudgetRefusal, useComposerStore } from '../../../store/composer'
 
-/**
- * The model the next send will run on: the selected agent's, because that is the
- * agent the turn runs as. An agent with no model falls back to the catalogue's
- * first entry — the same answer the old composer gave, and the reason the vision
- * flag is still a real flag rather than a guess.
- */
-export function modelInView(
-  models: readonly ConfigModel[] | undefined,
-  agent: AgentRow | null,
-): ConfigModel | null {
-  const list = models ?? []
-  if (list.length === 0) return null
-  if (agent && agent.modelId !== null) {
-    return list.find((model) => model.id === agent.modelId) ?? null
-  }
-  return list[0] ?? null
-}
-
-/** Is that model declared able to take image input? */
+/** Is the model the next send runs on declared able to take image input? */
 export function supportsVision(
   models: readonly ConfigModel[] | undefined,
   agent: AgentRow | null,

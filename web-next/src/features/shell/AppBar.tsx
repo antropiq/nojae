@@ -19,6 +19,7 @@
 // The settings control arrives with the dialog it opens: a button that opens
 // nothing is a control a spec would then assert on for the wrong reason.
 
+import type { ReactNode } from 'react'
 import { AppBar as MaterialAppBar, Box, Stack, Toolbar, Typography } from '@mui/material'
 import ShowChartOutlinedIcon from '@mui/icons-material/ShowChartOutlined'
 
@@ -34,16 +35,29 @@ import { ThemeToggle } from './ThemeToggle'
 import { ViewTabs } from './ViewTabs'
 import { storeLineOf, useConfigRead } from './install-reads'
 
+/**
+ * The two meters the bar carries, handed in rather than imported: the readings
+ * belong to the WorkBench's `stats/`, and a feature does not import a sibling.
+ * The bar owns where they sit — the counters left of the tab strip, the clock
+ * beside the status pill — and says nothing about what they compute.
+ */
+export interface AppBarMeters {
+  counters?: ReactNode
+  clock?: ReactNode
+}
+
 export function AppBar({
   activeView,
   onSelectView,
   chat = IDLE_CHAT,
   batch = IDLE_BATCH,
+  meters = {},
 }: {
   activeView: ActiveView
   onSelectView: (view: ActiveView) => void
   chat?: BarChatState
   batch?: BarBatchState
+  meters?: AppBarMeters
 }) {
   const config = useConfigRead()
   const running = inferenceRunning({ chat, batch })
@@ -61,12 +75,17 @@ export function AppBar({
           </Box>
         </Stack>
 
+        {meters.counters}
+
         <ViewTabs activeView={activeView} onSelect={onSelectView} batchActive={batch.active} />
 
         <LocationField locked={running} />
 
         <Stack direction="row" spacing={1} sx={{ ml: 'auto', alignItems: 'center' }}>
           <ConnectionIndicator />
+          {/* The clock sits immediately left of the pill: one pair, the session's
+              length and its state. */}
+          {meters.clock}
           <BusyPill chat={chat} batch={batch} />
           <SoundToggle chat={chat} batch={batch} />
           <ThemeToggle />

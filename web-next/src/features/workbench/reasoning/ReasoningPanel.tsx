@@ -21,12 +21,13 @@
 // are locked while a reply streams.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Stack, Typography } from '@mui/material'
+import { Box, Stack } from '@mui/material'
 
 import { MIN_BUDGET, TAB_WIDTH } from '../../../shared/domain/reasoning-lines'
 import { boxCapacity } from '../../../shared/domain/reasoning-window'
 import { useAutoScroll } from '../../../shared/hooks/use-auto-scroll'
 import { useChatStore } from '../../../store/chat'
+import { GaugeBar } from '../stats/GaugeBar'
 import { ReasoningLine } from './ReasoningLine'
 import { ToolBadge } from './ToolBadge'
 import { pruneRowCaches, timelineOf, windowOf } from './timeline'
@@ -294,6 +295,9 @@ export function ReasoningPanel() {
 // The gauge's place is here — the tool-loop position of the current reply, read
 // off the `tool_call` frames the server reports. The gauge itself is a meter, and
 // the meters are the stats folder's.
+const ITERATION_LABEL =
+  'Tool-loop iterations of the current reply vs MAX_TOOL_ITERATION — MCP tool rounds only; language-server tool rounds are not counted. One iteration may run several calls (badges count individual calls)'
+
 function IterationGauge() {
   const messages = useChatStore((state) => state.messages)
   // Walked backwards without copying the transcript: this re-runs on every
@@ -310,20 +314,15 @@ function IterationGauge() {
   }
   return (
     <Stack
-      direction="row"
-      spacing={1}
       sx={{
         flex: 'none',
-        alignItems: 'center',
         px: 0.75,
         py: 0.5,
         borderTop: '1px solid',
         borderColor: 'divider',
       }}
     >
-      <Typography variant="body2" sx={{ color: 'text.secondary', fontFamily: 'mono.fontFamily' }}>
-        tool loop {iteration}/{max}
-      </Typography>
+      <GaugeBar value={iteration} max={max} label={`tool loop — ${ITERATION_LABEL}`} />
     </Stack>
   )
 }
