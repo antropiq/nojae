@@ -8,8 +8,9 @@ import { isUnder, projectPath } from './paths.mjs'
 const OWNER = 'shared/render'
 
 // The exports that sanitise: `shared/render/sanitize.ts` and the markdown
-// renderer that calls it.
-const DEFAULT_SANITIZERS = ['sanitize', 'sanitizeMarkdown', 'renderMarkdown']
+// renderer that calls it. Only names the render layer actually exports belong
+// here — a name nothing writes would let a look-alike local function pass.
+const DEFAULT_SANITIZERS = ['sanitize', 'renderMarkdown']
 
 // `element.innerHTML = x`, `element.outerHTML = x`.
 function assignmentSink(node) {

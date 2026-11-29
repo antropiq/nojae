@@ -106,6 +106,13 @@ describe('local/require-sanitizer', () => {
         errors: [{ messageId: 'unsanitized' }],
       },
       {
+        // The allow-list names only what `shared/render/` actually exports, so a
+        // renderer-shaped name that nothing writes is not a pass.
+        code: 'el.innerHTML = sanitizeMarkdown(html)',
+        filename: 'src/features/workbench/conversation/MessageCard.tsx',
+        errors: [{ messageId: 'unsanitized' }],
+      },
+      {
         code: "el.insertAdjacentHTML('beforeend', html)",
         filename: 'src/features/workbench/reasoning/ReasoningPanel.tsx',
         errors: [{ messageId: 'unsanitized' }],

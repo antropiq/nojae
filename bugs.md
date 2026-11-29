@@ -427,3 +427,60 @@ them. The four sink rules are behavioural and are not covered by any lint rule,
 so nothing in the plan re-tests them. Whoever lands FE-35 or FE-38 has to give
 the sink a home and carry those four cases with it; the "absent, not stale" rule
 DESIGN-SYSTEM §1 states for a diff tab is the path-keying rule in that sink.
+
+## Frontend rewrite — findings from porting the render layer
+
+Seen while porting `web/src/lib/{markdown,markdown-preview,hljs,mermaid}.js` and
+`markedKatexBrackets.js` into `web-next/src/shared/render/`. Reported, not fixed:
+each one is a property of the enforcement mechanism or of a dependency, and the
+code follows what the library actually answers.
+
+31. **The private-use collision finding 15 predicted is resolved, and the
+    resolution leaves a blind spot.** `TOOL_LINE_MARKER` now lives in
+    `web-next/src/shared/render/markdown.ts` as
+    `String.fromCharCode(0xe000)` — the same code point the current app uses, so a
+    transcript written by either tree renders the same way, and `npm run lint`
+    stays green. The consequence nobody should mistake for safety: `local/private-use-code-point`
+    reads a literal's *value*, so a code point assembled by a call is invisible to
+    it by construction. The rule cannot tell "a rendering sentinel" from "a Nerd
+    glyph creeping back", and the only thing keeping that marker honest is the
+    test `keeps the sentinel the chat store injects, spelled as a number` in
+    `web-next/tests/sanitize.test.ts`. FE-21 (the chat store injects the marker)
+    and FE-22 (the copy chip strips it) inherit that dependency.
+
+32. **`local/require-sanitizer` matches a *name*, not an *origin*, so a direct
+    DOMPurify call satisfies it.** Probed: `el.innerHTML = DOMPurify.sanitize(html)`
+    in `src/features/workbench/` passes `npm run lint`. Invariant 9 is not broken
+    by that line — DOMPurify does run — but the "one sanitizer entry point"
+    discipline is: a second call site configures its own profile, and finding 21
+    (DOMPurify empties a bare SVG fragment) is exactly what a locally configured
+    call gets wrong. The same hole accepts any local function named `sanitize`.
+    Closing it means checking the *import* of the name against
+    `shared/render/sanitize.ts` — `eslint-local-rules/paths.mjs` already exports
+    an unused `resolvesTo()` for that shape of question — and it would break every
+    existing `RuleTester` case in `web-next/tests/eslint-local-rules.test.ts`,
+    whose snippets declare no imports at all. Not done here: FE-14 authorises
+    fixing the rule only when it fails to fire on a raw assignment, and it does
+    fire (`el.innerHTML = html` → `local/require-sanitizer`, verified by probe).
+
+33. **`renderMarkdown`'s `mermaid: true` placeholder is invisible to the
+    sanitizer only because DOMPurify's default profile allows `data-*`.** The
+    fence's source travels as `data-src`, base64 of UTF-8, and survives
+    `sanitize()` with no options — an earlier draft of `sanitize.ts` passed
+    `ADD_ATTR: ['data-src']` and that option is dead weight, since DOMPurify
+    accepts `data-*` by default. Verified both ways: with the option the output is
+    byte-identical. Recorded because the next person to touch `sanitize.ts` will
+    reach for an allow-list when a placeholder stops hydrating, and the real
+    answer is in `shouldMutateType`-style DOMPurify defaults, not in this file.
+    The behaviour itself is pinned by `a closed mermaid fence survives as a
+    placeholder carrying its source`.
+
+34. **Mermaid's `parse` answers `ParseResult | false`, not `boolean`.** The old
+    `mermaid.js` is untyped and tests the return value for truthiness, which still
+    works; the typed port cannot *declare* it as `Promise<boolean>` —
+    `mermaid.d.ts` answers `parse(text, { suppressErrors: true }): Promise<ParseResult | false>`.
+    `web-next/src/shared/render/mermaid.ts` therefore imports mermaid's own
+    `Mermaid` type for the lazy promise instead of restating a signature, and the
+    `if (!ok)` test is unchanged. Not a bug in mermaid; it is the one place where
+    porting "unchanged" still needs a type note, and a later task copying the old
+    file's shape into a `.ts` signature will hit it.
