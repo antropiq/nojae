@@ -386,3 +386,21 @@ dependency, and the code follows what the tool actually does.
     writes `EXECUTABLE_PATH ? { executablePath: EXECUTABLE_PATH } : {}`. The old
     file is JavaScript and is never type-checked, so it carries the mistake
     unnoticed; a later task copying that line into a `.ts` config will hit it.
+
+## Frontend rewrite — findings from porting the domain rules to TypeScript
+
+Seen while porting `web/src/lib/{fuzzy-match,path-location-policy,search-scope}.js`
+into `web-next/src/shared/domain/`. Reported, not fixed: `web/` is the reference
+tree until the cutover.
+
+29. **`web/src/lib/fuzzy-match.js` returns a span of `[undefined, NaN]` for a
+    one-character query that is absent from the path.** Verified against the old
+    module: `fuzzyMatch('z', 'a.py')` answers `{ score: -4, spans: [[undefined,
+    NaN]] }`. The query's only character can be the one the skip tolerance drops,
+    which leaves `bestSubsequence([])` succeeding with `indices: []`; the span
+    merge then reads `indices[0]`, which is not there. `web/src/components/QuickOpenDialog.vue`'s
+    `slices()` survives it by accident — `path.slice(undefined, NaN)` is `''` —
+    so it renders an empty `<span>` rather than breaking. The port
+    (`web-next/src/shared/domain/fuzzy-match.ts`) emits **no spans** when nothing
+    was matched, and pins that with a case. Not fixed in `web/`: it is the
+    reference tree until the cutover, and the ranking itself is unaffected.
