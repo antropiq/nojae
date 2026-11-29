@@ -10,3 +10,7 @@ coverage/
 
 # Lockfiles are written by npm, not by hand
 package-lock.json
+
+# Written by tools/file-icons-generate.mjs, which is the only formatter it
+# recognises. Reformatting it makes the generator's --check answer "stale".
+src/shared/domain/file-icons.generated.ts

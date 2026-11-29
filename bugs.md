@@ -247,3 +247,80 @@ the split the task draws, and the code follows what the library actually answers
     makes a long line. Not shortened: the path and the expectation are the two
     things a person needs to tell which side broke, and the payload travels as the
     error's `cause` for the console rather than in the sentence.
+
+## Frontend rewrite — findings from the `web-next/` file-icon pipeline probe
+
+Seen while writing `web-next/tools/file-icons-generate.mjs`, the generated
+`src/shared/domain/file-icons.generated.ts` and the probe page. Reported, not
+fixed: each one is a property of the icon package or of the DOM, and the probe's
+job was to find them, not to redesign around them. The decision and the number
+are in `docs/frontend/ICON-BUNDLE-NOTES.md`.
+
+21. **DOMPurify empties an SVG fragment. A mark has to be sanitised wrapped in
+    its own `<svg>` root.** `sanitize('<path fill="#29b6f6" d="…"/>')` returns
+    `''` — for all 105 marks, not some of them. The sanitiser parses its input in
+    the HTML namespace, where `<path>` is not a known element, so everything is
+    removed. `sanitize('<svg viewBox="…"><path …/></svg>')` keeps the mark
+    intact. The probe does the wrap/sanitise/unwrap dance for that reason.
+    Consequences nobody should rediscover:
+    * `local/require-sanitizer` (FE-05) accepts
+      `dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(x) }}`, so a bare
+      mark passes the lint gate and renders **nothing** — a silent failure with a
+      green gate.
+    * FE-18's resolver and FE-31's tree row must both wrap before sanitising.
+      The rule is "sanitise the whole `<svg>` element, never its content".
+    Not fixed by exempting these marks from invariant 9: the invariant is right,
+    the call shape was wrong.
+
+22. **An inlined SVG's `id`s are global to the document, and two marks in the
+    package use the same one.** `kotlin.svg` and `maven.svg` each define
+    `<linearGradient id="a">` and paint themselves with `fill="url(#a)"`. Inlined
+    into one page, `#a` resolves to whichever appears first in document order, so
+    a `.kt` row sitting below a `pom.xml` row is painted with Maven's gradient.
+    The generator now prefixes every `id` (and every reference to it) with the
+    mark's name — `id="mit-kotlin-a"` — and the probe page puts `Main.kt` and
+    `pom.xml` on screen together so the fix is visible. Two things follow:
+    * the fallback route in DESIGN-SYSTEM §4.3 (hand-built tables pointing at
+      SVGs) hits the same trap and needs the same namespacing;
+    * a mark must never be rendered twice with its ids left as they are, which
+      rules out `<use>`-based deduplication as an optimisation.
+
+23. **`material-icon-theme`'s runtime entry has nothing the frontend can use.**
+    The task says to inspect "the manifest and its typed helpers". The helpers
+    (`fileIcons`, `folderIcons`, `generateManifest`, `Manifest`) are the
+    *generator's* API — the code that builds a VS Code theme — and the shipped
+    `dist/module/index.cjs` exports only `availableIconPacks` and
+    `generateManifest`. There is no lookup function to call and no icon to
+    import, so the only consumable surface is `dist/material-icons.json` plus the
+    `icons/*.svg` files beside it, which is what the generator reads. Worth
+    knowing before someone tries to "just import the package".
+    Side note: importing it whole costs 136 689 B raw / 26 598 B gzip — the same
+    size as the generated module, because the package is a table of *paths*, not
+    the icons. The 1.68 MB never enters the bundle either way; the reason not to
+    import it is that it answers no question, not that it is heavy.
+
+24. **The marks carry their own colours, and the light scheme is where they
+    wash out.** The old tree drew monochrome glyphs that inherited
+    `--pico-muted-color`, so the tree's text colour set the contrast and it was
+    the same for every file type. An SVG mark brings its own palette, and that
+    colour is no longer the tree's to choose. Measured against the two stock
+    surfaces — `#fff` (light `background.paper`) and `#121212` (dark) — taking
+    the *best* contrast any part of a mark reaches:
+
+    * **light: 9 of 105 marks reach nothing above 1.7:1** — effectively invisible
+      at 16 px: `editorconfig` 1.21, `babel` 1.40, `deno` 1.45, `javascript`
+      (`js`/`cjs`/`mjs`) 1.53, `database` (`db`/`sql`/`sqlite`/`psql`/`rdb`) 1.53,
+      `ejs` 1.53, `mdx` 1.53, `contributing` 1.53, `tune` (`.env*`) 1.66.
+      Widening the bar to 3:1 takes it to **43 marks**, and that includes
+      `json`, `xml`, `zip`, `image`, `markdown`, `console` and
+      the three state marks (`file`, `folder`, `folder-open`).
+    * **dark: 1 mark** — `word` (`doc`, `docx`) at 2.53.
+
+    So the light scheme is the problem, and it is a property of the icon set, not
+    of one bad entry. Not fixed here: recolouring the marks would fork them from
+    upstream and weaken the MIT attribution. It is a finding for the deferred
+    palette decision (MIGRATION-PLAN §10) and for FE-31, which renders the rows
+    and can put a surface behind the mark. The probe page shows both schemes side
+    by side so the judgement is made against the real marks, and
+    `docs/frontend/DESIGN-SYSTEM.md` §8 item 4 (a contrast check on the text the
+    app renders) has to include the tree's icons, not only its labels.
