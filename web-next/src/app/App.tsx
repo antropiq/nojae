@@ -1,8 +1,12 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
+import { apiGet } from '../shared/api/client'
+import { queryKeys } from '../shared/api/keys'
 import { useSessionStore, type ActiveView } from '../store/session'
+import { loadWorkspace } from '../store/workspace'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
 // default screen — it must never download them. The Editor's first open pays
@@ -28,6 +32,26 @@ export function App() {
     if (view === 'editor') setEditorMounted(true)
     setActiveView(view)
   }
+
+  // The boot order, and it is an order. The two **installation-scoped** reads go
+  // first and need no folder, so a tab whose folder has gone away still gets them
+  // (their schemas arrive with the settings screens; the reads and their order are
+  // what belongs here). Then the tab's own folder.
+  //
+  // Nothing workspace-scoped is asked from this component: each such read keys
+  // itself on the folder and stays `enabled` until `booted` turns true, which is
+  // the target's version of the old `await loadWorkspace()` before the hub reads.
+  // Issued early, one of those reads would name no folder and answer about the
+  // server's own.
+  useQuery({ queryKey: queryKeys.config(), queryFn: () => apiGet('/api/config') })
+  useQuery({
+    queryKey: queryKeys.promptHelpers(),
+    queryFn: () => apiGet('/api/prompt-helpers'),
+  })
+
+  useEffect(() => {
+    void loadWorkspace()
+  }, [])
 
   return (
     <Stack sx={{ height: '100dvh' }}>

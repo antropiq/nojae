@@ -9,6 +9,7 @@ import {
   type SplitterOrientation,
 } from '../src/shared/hooks/use-splitter'
 import {
+  LAYOUT_FLAG_KEYS,
   PANEL_SIZE_KEYS,
   loadPanelSize,
   useSessionStore,
@@ -358,6 +359,66 @@ describe('the bar and the shell it sizes', () => {
 
     w.unmount()
     expect(observed.size).toBe(0)
+  })
+})
+
+// The two preferences that are a flag rather than a size. They live in the same
+// store as the widths because both belong to the screen, and they are flags so a
+// fold can never destroy a dragged height.
+describe('the layout flags', () => {
+  it('names one key per flag the shell owns', () => {
+    expect(LAYOUT_FLAG_KEYS).toEqual(['chatLeftHidden', 'chatToolsCollapsed'])
+  })
+
+  it('remembers the hidden left column, so a reload comes back conversation-focused', () => {
+    act(() => {
+      useSessionStore.getState().setLeftColumnHidden(true)
+    })
+
+    expect(useSessionStore.getState().leftColumnHidden).toBe(true)
+    expect(window.localStorage.getItem('nojae:chatLeftHidden')).toBe('1')
+
+    act(() => {
+      useSessionStore.getState().setLeftColumnHidden(false)
+    })
+    expect(window.localStorage.getItem('nojae:chatLeftHidden')).toBe('0')
+  })
+
+  it('remembers the dock fold as a flag, and leaves the dragged height alone', () => {
+    render(<Shell sizeKey="chatToolsColumn" orientation="vertical" />)
+    layOut('chatToolsColumn', { shell: 800, pane: 300 })
+    dragged('chatToolsColumn', 'x', 300, 360)
+
+    act(() => {
+      useSessionStore.getState().setDockCollapsed(true)
+    })
+
+    expect(window.localStorage.getItem('nojae:chatToolsCollapsed')).toBe('1')
+    // Folding never writes a size: expanding comes back at exactly the height the
+    // user left it at.
+    expect(storedSize('chatToolsColumn')).toBe(360)
+    expect(loadPanelSize('chatToolsColumn')).toBe(360)
+  })
+
+  // The store hydrates its flags at module load, so the only way to watch that
+  // happen is to load the module again against storage that already holds them.
+  it('starts from what storage holds, so a reload restores the layout', async () => {
+    window.localStorage.setItem('nojae:chatLeftHidden', '1')
+    window.localStorage.setItem('nojae:chatToolsCollapsed', '1')
+
+    vi.resetModules()
+    const fresh = await import('../src/store/session')
+
+    expect(fresh.useSessionStore.getState().leftColumnHidden).toBe(true)
+    expect(fresh.useSessionStore.getState().dockCollapsed).toBe(true)
+  })
+
+  it('starts unhidden and unfolded when nothing was stored', async () => {
+    vi.resetModules()
+    const fresh = await import('../src/store/session')
+
+    expect(fresh.useSessionStore.getState().leftColumnHidden).toBe(false)
+    expect(fresh.useSessionStore.getState().dockCollapsed).toBe(false)
   })
 })
 

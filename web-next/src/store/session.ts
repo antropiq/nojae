@@ -59,11 +59,55 @@ function hydratedPanelSizes(): Partial<Record<PanelSizeKey, number>> {
   return sizes
 }
 
+/**
+ * The two layout preferences that are a flag rather than a size.
+ *
+ * Both are `localStorage` and both are written only through this store, so a
+ * reload comes back to the screen the user left. They are flags and not sizes on
+ * purpose: folding the dock, or taking the left column out of the flow, must
+ * leave a dragged width untouched, so expanding comes back at exactly the size it
+ * was left at.
+ *
+ * `chatLeftHidden` is the *conversation-focused* preference, and it persists. The
+ * reasoning-focused half of the WorkBench's focus axis deliberately does not —
+ * reloading into it would boot the app with no composer, a screen with no way to
+ * speak to the model — so it is session state and lives nowhere near here.
+ */
+export const LAYOUT_FLAG_KEYS = ['chatLeftHidden', 'chatToolsCollapsed'] as const
+
+export type LayoutFlagKey = (typeof LAYOUT_FLAG_KEYS)[number]
+
+function flagStorageKey(key: LayoutFlagKey): string {
+  return `nojae:${key}`
+}
+
+function loadFlag(key: LayoutFlagKey): boolean {
+  try {
+    return window.localStorage.getItem(flagStorageKey(key)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveFlag(key: LayoutFlagKey, value: boolean): void {
+  try {
+    window.localStorage.setItem(flagStorageKey(key), value ? '1' : '0')
+  } catch {
+    // Storage disabled: the layout still works for the session.
+  }
+}
+
 interface SessionState {
   activeView: ActiveView
   setActiveView: (view: ActiveView) => void
   panelSizes: Partial<Record<PanelSizeKey, number>>
   setPanelSize: (key: PanelSizeKey, size: number | null) => void
+  /** The WorkBench's left column (reasoning + tools) is out of the flow. */
+  leftColumnHidden: boolean
+  setLeftColumnHidden: (hidden: boolean) => void
+  /** The tools dock is folded to its summary line. */
+  dockCollapsed: boolean
+  setDockCollapsed: (collapsed: boolean) => void
 }
 
 export const useSessionStore = create<SessionState>()((set) => ({
@@ -81,5 +125,17 @@ export const useSessionStore = create<SessionState>()((set) => ({
       else panelSizes[key] = size
       return { panelSizes }
     })
+  },
+
+  leftColumnHidden: loadFlag('chatLeftHidden'),
+  setLeftColumnHidden: (leftColumnHidden) => {
+    saveFlag('chatLeftHidden', leftColumnHidden)
+    set({ leftColumnHidden })
+  },
+
+  dockCollapsed: loadFlag('chatToolsCollapsed'),
+  setDockCollapsed: (dockCollapsed) => {
+    saveFlag('chatToolsCollapsed', dockCollapsed)
+    set({ dockCollapsed })
   },
 }))

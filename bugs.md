@@ -534,3 +534,76 @@ dependency or of the layout, and the code follows what the library answers.
     nothing loads the package's `declare global { var MonacoEnvironment }`, and
     without that reference the worker assignment is implicit `any` and the
     type-check gate stays green on a lie.
+
+## Frontend rewrite — findings from the `web-next/` session and workspace stores
+
+Seen while writing `web-next/src/store/workspace.ts`, `web-next/src/store/session.ts`
+and their tests. Reported, not fixed: each one is a property of TanStack Query or
+of the split the task draws, and the code follows what the library answers.
+
+38. **`invalidateQueries` refetches a workspace-scoped key *for the folder that was
+    just left*, unless `refetchType: 'none'` is set.** The default is
+    `refetchType: 'active'`, and a workspace-scoped query is still `active` at the
+    instant of the move: the component that holds it has not re-rendered with its
+    new key yet, so the old key (`['fs','tree',OLD_ROOT,…]`) is live and gets
+    refetched. Verified by probe — with the default, a switch to a second folder
+    put a third `GET /api/fs/tree?workspace=<old folder>` on the wire after the
+    `POST`-equivalent read had already adopted the new one. That is the exact stale
+    request the feature exists to prevent, and it is invisible in the UI because
+    the answer lands under a key nobody reads. `invalidateWorkspaceScoped()`
+    therefore passes `refetchType: 'none'`: the group is marked stale and dropped,
+    and each holder re-fetches on its **own new key**, which it gets by selecting
+    the folder from the store. Anyone who "simplifies" that call back to the
+    one-argument form reintroduces the request; `tests/workspaceSwitch.test.ts`
+    asserts the folder each listing named, in order.
+
+39. **A store that invalidates has to reach the *same* `QueryClient` the components
+    render against, so the instance is now a module export.** `providers.tsx` used
+    to build its own client with `useState(createQueryClient)`; a store calling
+    `createQueryClient()` would have invalidated a copy and left every answer the
+    screen was showing exactly as stale as it was, with a green test suite either
+    way. `src/app/query-client.ts` now exports `queryClient` (the instance) beside
+    `createQueryClient` (the factory, kept so a test can set its own waits), and
+    `Providers` uses the instance. Consequence for the rest of the lot: a unit test
+    that renders a query holder must wrap it in
+    `QueryClientProvider client={queryClient}` — the app's client, not a fresh one —
+    or the invalidation under test cannot be observed. `tests/apiClient.test.ts`
+    still tests the *defaults* through the factory, which is the split the export
+    comment states.
+
+40. **An invalidated query is not removed from the cache, so `getQueryData` is the
+    wrong thing to assert after a switch.** With `refetchType: 'none'` and no
+    observer left, the old key's entry keeps its previous `data` and only flips
+    `isInvalidated: true`; it disappears when the garbage collector runs, which in
+    a test is a `gcTime` away. The first version of `workspaceSwitch.test.ts`
+    asserted `toBeUndefined()` and failed with the old root's rows still in hand —
+    a genuinely correct cache being read as a bug. The suite asserts
+    `getQueryState(key)?.isInvalidated === true` plus "no later request names the
+    old folder", which is the behaviour that actually matters. A later task that
+    wants the entry gone has to wait for `gcTime`, not for the switch.
+
+41. **`sessionStorage` and `localStorage` are read at module load, so a suite that
+    wants to watch hydration must `vi.resetModules()`.** `store/session.ts`
+    hydrates its panel widths and its two layout flags when it is imported, and
+    `store/workspace.ts` does the same for the tab's folder. That is deliberate (a
+    splitter's first paint is the width the user left, and a reload shows its
+    folder instead of an empty box while the boot read is in flight), but it means
+    "what a reload restores" is not observable through the already-imported
+    singleton. `tests/chatLayoutFocus.test.tsx` imports a fresh instance of the
+    store for that one case. Writing the stored value and then asserting against
+    the live store — the obvious shortcut — tests nothing.
+
+42. **There is no `POST /api/workspace`, so "set the workspace as a mutation" cannot
+    be a mutation against a write route.** The task's deliver list says *"the `POST`
+    that sets it as a mutation"*; `src/api/routes/workspace.py` declares one route,
+    `@router.get("/workspace")`, and API-CONTRACT §2's inventory lists only that GET.
+    The gesture is a **read asked about the typed folder** — the client asks *before*
+    adopting the answer, which is what makes the server's canonicalisation the value
+    the tab stores. `setWorkspace()` is therefore written as a mutation in behaviour
+    but not in transport: one attempt (`apiGet`, no retry — a second attempt would be
+    the doubling API-CONTRACT §7 refuses), no cache entry (a folder the user was
+    refused must not be able to answer a later request), and the workspace-scoped key
+    group invalidated on success. The boot read *is* a Query read, under
+    `queryKeys.workspace(stored)`, because there the folder is known in advance and
+    the answer is cacheable. Anyone who adds a `POST /api/workspace` to the backend
+    gets to collapse this; until then the one-route shape is the contract.

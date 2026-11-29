@@ -12,6 +12,16 @@ import { QueryClient } from '@tanstack/react-query'
 
 import { shouldRetryFailure, transportRetryDelay } from '../shared/api/client'
 
+/**
+ * The app's one cache.
+ *
+ * A store slice that changes what a group of reads is about has to reach this
+ * instance: invalidating a copy would leave the answers the components are
+ * rendering exactly as stale as they were. `createQueryClient` stays exported so
+ * a test can build its own client with its own waits.
+ */
+export const queryClient = createQueryClient()
+
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
