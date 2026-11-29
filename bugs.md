@@ -324,3 +324,65 @@ are in `docs/frontend/ICON-BUNDLE-NOTES.md`.
     by side so the judgement is made against the real marks, and
     `docs/frontend/DESIGN-SYSTEM.md` §8 item 4 (a contrast check on the text the
     app renders) has to include the tree's icons, not only its labels.
+
+## Frontend rewrite — findings from the `web-next/` e2e harness
+
+Seen while building `web-next/playwright.config.ts`, `web-next/e2e/` and the
+preview proxy. Reported, not fixed: each one is a property of the harness or of a
+dependency, and the code follows what the tool actually does.
+
+25. **Playwright starts its `webServer` entries *before* it runs `globalSetup`, so
+    a build cannot be triggered from a global setup hook.** The task asks
+    `web-next/e2e/global-setup.ts` to "build `web-next/dist` … instead of trusting
+    a stale build". Read in the installed runner (`playwright@1.65.1`,
+    `lib/runner/index.js`), `createGlobalSetupTasks` returns, in order:
+    `createRemoveOutputDirsTask`, the **plugin setup** tasks — which is what
+    `webServer` is turned into (`webServerPluginsForConfig` pushes a
+    `WebServerPlugin` per entry) — then the global teardowns, then the global
+    setups. Verified by probe: a marker written by the server process and one
+    written by `globalSetup` land in that order. `web/`'s config gets away with a
+    hook only because FastAPI serves `index.html` from a folder that already
+    exists; `vite preview` **refuses to start** when `dist` is absent
+    (`The directory "dist" does not exist. Did you build your project?`), so a
+    hook that runs after the preview entry would only ever see the refusal. The
+    new `global-setup.ts` therefore exports `prepareRun()` and the config calls it
+    at evaluation time; the rule about a stale build still lives in that file, only
+    the moment it is applied moves. Anyone who "restores" the registration loses
+    the build and the run dies before a spec is loaded.
+
+26. **The two suites pin different Chromium builds, so `web-next/` needs its own
+    browser download.** `web/` has `@playwright/test` 1.64.1 (browser build
+    `chromium-1248`) and `web-next/` resolves `^1.64` to 1.65.1 (`chromium-1255`).
+    A machine that has run the old suite for months fails the new one with
+    *"The Chromium this suite drives is not installed"* and a path under
+    `~/Library/Caches/ms-playwright/chromium-1255/`. `cd web-next && npx playwright
+    install chromium` fixes it. `docs/SETUP.md` names the command only for `web/`,
+    and FE-49's documentation sweep should say it once per tree while both exist —
+    or the harness's own error message (which does name the command) is the only
+    guide.
+
+27. **The preview proxy has to be configured in `vite.config.ts`, which the task's
+    file list does not name.** `preview.proxy` is real and works in Vite 8.4
+    (`PreviewOptions extends CommonServerOptions`, and `resolvePreviewConfig`
+    answers `proxy: preview?.proxy ?? server.proxy`), but a Playwright `webServer`
+    entry can only pass **command-line** options to `vite preview` — and
+    `vite preview --help` lists no proxy flag. So the proxy lives in the config
+    file, and the port it targets is handed to the preview process through the
+    `NOJAE_API_ORIGIN` environment variable that entry sets. Verified end to end:
+    with the API entry running, `GET /api/health` on the preview origin answers the
+    real payload; with the API entry removed and the origin pointed at a free port,
+    it answers **502** and the app's indicator reads `Disconnected`. `ws: true` is
+    what will carry the terminal's socket through the same prefix in Phase 3 —
+    Vite's proxy handles the `upgrade` event for a context whose `ws` is on.
+
+28. **`tsconfig.json` now includes `playwright.config.ts`, and that immediately
+    rejected the old config's `launchOptions` shape.** The quality gate says one
+    tsconfig covers `src`, `tests` and `e2e`; the harness lives at
+    `playwright.config.ts`, so it was added to `include`. With
+    `exactOptionalPropertyTypes: true`, the shape `web/playwright.config.js` uses —
+    `launchOptions: { executablePath: EXECUTABLE_PATH }` where the variable is
+    `string | undefined` — is a type error (`TS2769`), because a key holding
+    `undefined` is not the same to the launcher as an absent key. The new config
+    writes `EXECUTABLE_PATH ? { executablePath: EXECUTABLE_PATH } : {}`. The old
+    file is JavaScript and is never type-checked, so it carries the mistake
+    unnoticed; a later task copying that line into a `.ts` config will hit it.
