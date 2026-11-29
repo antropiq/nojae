@@ -404,3 +404,26 @@ tree until the cutover.
     (`web-next/src/shared/domain/fuzzy-match.ts`) emits **no spans** when nothing
     was matched, and pins that with a case. Not fixed in `web/`: it is the
     reference tree until the cutover, and the ranking itself is unaffected.
+
+## Frontend rewrite — finding from porting the editor facts and the tree menu
+
+Seen while porting `web/src/lib/{editor-keys,editor-facts,tree-menu}.js` into
+`web-next/src/shared/domain/`. Reported, not fixed: the fix is a decision about
+who owns the state, and no task in the lot was written to make it.
+
+30. **The status bar's buffer-facts sink has no owner in the target layout.** In
+`web/`, `lib/editor-facts.js` formats the four labels and
+`composables/useEditorFacts.js` *holds* them — a reactive object keyed by path,
+with `reportFile` / `reportCursor` / `clearEditorFacts` as the only writers, and
+`MonacoEditor.vue` as the only reporter. `web/tests/editorFacts.test.js` asserts
+both halves: ten label cases and four sink cases (a cursor report is dropped for
+a path it does not describe; a partial report replaces the whole set). The
+target's `shared/domain/editor-facts.ts` is the label half only — `shared/` holds
+pure functions, and a sink is session state, so it belongs in `store/`. But
+`docs/frontend/ARCHITECTURE.md` §2 lists no `store/editor-facts.ts`, and no task
+in the lot names it: FE-30 (`store/editor.ts`) delivers buffers, tabs and cursor
+*memory*, FE-35 (Monaco) reports the facts, FE-38 (`DiagnosticsStrip`) renders
+them. The four sink rules are behavioural and are not covered by any lint rule,
+so nothing in the plan re-tests them. Whoever lands FE-35 or FE-38 has to give
+the sink a home and carry those four cases with it; the "absent, not stale" rule
+DESIGN-SYSTEM §1 states for a diff tab is the path-keying rule in that sink.
