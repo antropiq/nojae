@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState } from 'react'
-import { Box, Button, Stack } from '@mui/material'
+import { Box, Stack } from '@mui/material'
+import { AppBar } from '../features/shell/AppBar'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
-import { ThemeToggle } from '../features/shell/ThemeToggle'
 import { useSessionStore, type ActiveView } from '../store/session'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
@@ -12,30 +12,6 @@ const EditorView = lazy(() =>
     default: m.EditorView,
   })),
 )
-
-function ViewButton({
-  view,
-  label,
-  selected,
-  onSelect,
-}: {
-  view: ActiveView
-  label: string
-  selected: boolean
-  onSelect: (view: ActiveView) => void
-}) {
-  return (
-    <Button
-      data-testid={`tab-${view}`}
-      role="tab"
-      variant={selected ? 'contained' : 'text'}
-      aria-selected={selected}
-      onClick={() => onSelect(view)}
-    >
-      {label}
-    </Button>
-  )
-}
 
 export function App() {
   const activeView = useSessionStore((s) => s.activeView)
@@ -55,29 +31,7 @@ export function App() {
 
   return (
     <Stack sx={{ height: '100dvh' }}>
-      <Box
-        component="header"
-        data-testid="appbar"
-        sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1 }}
-      >
-        <Stack direction="row" spacing={1} role="tablist" aria-label="Screens">
-          <ViewButton
-            view="workbench"
-            label="WorkBench"
-            selected={activeView === 'workbench'}
-            onSelect={openView}
-          />
-          <ViewButton
-            view="editor"
-            label="Editor"
-            selected={activeView === 'editor'}
-            onSelect={openView}
-          />
-        </Stack>
-        <Box sx={{ ml: 'auto' }}>
-          <ThemeToggle />
-        </Box>
-      </Box>
+      <AppBar activeView={activeView} onSelectView={openView} />
 
       <Box
         component="main"

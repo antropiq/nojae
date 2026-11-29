@@ -121,6 +121,8 @@ Detail lives in these documents:
   rule, the Pico removal, the fonts.
 - [MIGRATION-PLAN.md](frontend/MIGRATION-PLAN.md) — the six phases, per-feature
   acceptance criteria, and the exit criteria for the whole effort.
+- [TESTIDS.md](frontend/TESTIDS.md) — the `data-testid` convention the specs are
+  written against, and the ids the shell already uses.
 
 ## 5. Where the real cost is
 

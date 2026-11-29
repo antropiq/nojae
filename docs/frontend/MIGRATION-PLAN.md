@@ -339,7 +339,8 @@ Four rules:
    instead of silently turning an assertion into a no-op.
 
 Unit tests follow the same convention, so a component's Testing Library queries
-and its e2e spec use the same names.
+and its e2e spec use the same names. The convention as contributors see it, with
+the ids the shell already uses, is [TESTIDS.md](TESTIDS.md).
 
 ## 8. Test-suite triage
 
