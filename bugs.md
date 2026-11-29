@@ -763,3 +763,83 @@ that owns the surface.
     to read in a tree with no stylesheet, so the two that carried real behaviour —
     the refused row is marked by more than colour, and the strip is a scroll box —
     are ported against computed styles instead.
+
+## Frontend rewrite — findings from the `web-next/` reasoning panel and caret column
+
+Seen while writing `web-next/src/features/workbench/reasoning/`,
+`caret/CaretColumn.tsx`, the rewritten `WorkBenchView.tsx` and the focus axis in
+`store/session.ts`. Reported, not fixed: each one is a property of React, of
+Material UI, or of a seam this task opens for the next.
+
+53. **The row cache cannot be keyed on the block object, which is what the ported
+    module's comment implies.** `web/src/components/WorkBenchToolPanel.vue` keeps
+    its line caches in a `WeakMap` keyed by the block, and that works because
+    Vue's reactivity mutates `block.text` on the *same* object. The target's
+    transcript is immutable: `snapshotAssistant` copies every block on every
+    flush (`shared/domain/chat-message.ts`), so a `WeakMap` keyed by the block
+    misses on every painted frame and re-wraps the whole session each time — the
+    exact cost `shared/domain/reasoning-lines.ts` exists to avoid.
+    `features/workbench/reasoning/timeline.ts` therefore keys on
+    `${message.id}:${blockIndex}`, which is stable through every flush, and
+    `pruneRowCaches` releases the entries of a thread that left (Restart, the
+    edit gesture) so the cache is bounded by the conversation. Anyone reading the
+    FE-15 module's "keyed by the block" note against the new tree should not
+    take it literally.
+
+54. **`sx` does not scale `height` by the spacing factor, and a 1.25 px splitter
+    is an un-draggable one.** `barStyle` in `WorkBenchView.tsx` first read
+    `height: 1.25`, expecting the 8 px spacing unit that `p`, `m`, `gap` and
+    `width` use. `height` is not one of MUI system's scaled keys, so the number
+    went through as raw CSS: the bar rendered 1.25 px tall, `elementFromPoint`
+    answered the composer instead of the separator, and the drag silently did
+    nothing — a green unit suite (jsdom lays nothing out) and a broken splitter
+    in the browser. Found only by driving a real Chromium and reading
+    `getBoundingClientRect()`. Written as `'10px'` now. The rule for the rest of
+    the lot: in `sx`, a bare number is a spacing multiple only for the properties
+    the system scales; anything that is a plain CSS length (`height`,
+    `min-height`, `line-height`, `fontSize`) needs its unit.
+
+55. **ESLint 10 with `react-hooks/recommended-latest` rejects a `setState` in an
+    effect body, so the frozen window has to be adjusted while rendering.**
+    `web/`'s panel decides its pinned row count in a `watch(busy, …)`; the
+    React-port equivalent — `useEffect(() => setPinnedRows(busy ? rows : 0),
+    [busy, …])` — fails `npm run lint` with
+    `react-hooks/set-state-in-effect`. The accepted form is the documented
+    "adjust state when a prop changes" pattern: compare during render and
+    `setState` from the render body (`if (pinned.busy !== busy) setPinned(...)`),
+    which also removes the one frame at the unfrozen size an effect would paint
+    first. Later tasks hitting the same rule (FE-27's clock, FE-30's editor
+    state) should reach for that form rather than for an effect.
+
+56. **`useSplitter`'s handle props had to become a named type, and it gained
+    `onPointerCancel`.** FE-16 returned `handleProps` as an inline `as const`
+    object, whose literal `cursor`/`role` types fight MUI's `Box` prop types once
+    the same element also carries `sx` and `data-testid`. `SplitterHandleProps` is
+    now exported from `shared/hooks/use-splitter.ts` so a caller can name what it
+    spreads. The same edit re-added `onPointerCancel`, which `web/`'s template
+    bound (`@pointercancel="…onPointerUp"`) and the React hook did not: a touch
+    gesture the OS takes over left the drag armed, so the next move resized without
+    a button held. FE-30/FE-34 reuse the same hook and get both changes for free.
+
+57. **The tools dock is a wired empty pane until FE-26, and its geometry is
+    already fixed.** `workbench-tools-dock` carries the ref the splitter
+    measures, the dragged `chatToolsColumn` basis, the 104 px floor and the
+    `display: none` that the reasoning focus puts on it; the dock's panels, its
+    head strip and its fold control are FE-26's deliverables and are not here.
+    FE-26 renders *into* that box and must not re-do the wiring — and the fold's
+    busy guard is already in `store/session.ts` as `foldDock(collapsed, busy)`,
+    so the dock's button only has to be disabled beside it. The column's width is
+    likewise a JS constant here (`2 × 248 + 8`); if FE-26 wants the panels' width
+    in the theme instead, that constant is the one place to change.
+
+58. **The focus axis lives in `store/session.ts`, not in a `store/layout.ts`.**
+    The task's file list names `store/session.ts` (layout fields) and
+    ARCHITECTURE §2 lists `session.ts — active view, layout, panel visibility`,
+    so the axis is three fields of that store (`focusView`, plus the two
+    persisted flags) read through the exported `focusOf(state)` selector. An
+    earlier draft put it in its own slice with a `useSessionStore.subscribe`
+    keeping the derived value in step; that worked but added a second store and a
+    subscription whose only job was to prevent a stale derived field. `focusOf`
+    is computed at read time, so no field can lag. Recorded because
+    `docs/frontend/ARCHITECTURE.md` §2 does not name the axis at all, and a later
+    task looking for `store/layout.ts` will not find one.

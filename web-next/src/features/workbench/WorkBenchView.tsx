@@ -1,7 +1,20 @@
-// The WorkBench screen: the transcript above, the composer below.
+// The WorkBench screen: two columns and the caret column between them.
 //
-// Both halves stay mounted with the screen (invariant 8), so a glance at the
-// Editor costs the conversation nothing. The composer's own state lives in
+// The left column is the reasoning timeline above the tools dock, the right is
+// the conversation above the composer, and every splitter sizes only its own
+// column — the composer bar never reaches the left one. The caret column holds
+// the controls that move the screen's focalisation.
+//
+// The focalisation reaches the DOM as a display value on the two columns, never
+// as conditional rendering: the reasoning panel caches its displayed rows and its
+// measured column width, so unmounting it would re-cut every reasoning line of
+// the session and lose the scroll position. Hiding keeps the splitters and the
+// auto-scroll's refs alive (invariant 8). Nothing here resizes — a state leaves
+// elements out of the flow — so `normal` finds both columns exactly as they were
+// dragged.
+//
+// Both halves of the right column stay mounted with the screen, so a glance at
+// the Editor costs the conversation nothing. The composer's own state lives in
 // `store/composer.ts`, which is why a tab switch does not empty a written brief.
 //
 // The two **installation-scoped** reads the composer answers from — the agent list
@@ -9,19 +22,99 @@
 // the same cache entry through the declarations in `shared/api/queries.ts`.
 // Nothing here re-fetches them, and a folder change re-reads neither.
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Stack } from '@mui/material'
+import { Box } from '@mui/material'
 
 import { agentsQuery, configQuery } from '../../shared/api/queries'
+import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useAgentsStore } from '../../store/agents'
-import { MessageList } from './conversation/MessageList'
+import { focusOf, useSessionStore } from '../../store/session'
 import { Composer } from './composer/Composer'
+import { CaretColumn } from './caret/CaretColumn'
+import { ReasoningPanel } from './reasoning/ReasoningPanel'
+import { MessageList } from './conversation/MessageList'
+
+// The dock keeps its bar plus two switches and their hub titles. 200 px is what
+// leaves the timeline above it its own 160 px floor (`ReasoningPanel.tsx`) plus
+// the bar and the column gaps: any less and the clamp and the flex floor cannot
+// both be honoured, and the column overflows. 104 px is the dock's own floor —
+// its head strip and its two switches.
+const DOCK_MIN_HEIGHT = 104
+const TIMELINE_MIN_OTHER = 200
+
+// The composer's floor: its button row plus a usable textarea. It is the same
+// number the splitter clamps to, so the flex floor and the drag clamp agree.
+const COMPOSER_MIN_HEIGHT = 96
+
+// One tool panel's width: the dock stacks the two side by side, so the column is
+// twice this plus the gap between them. The width is fixed — both panels are
+// always rendered, so a workspace whose hub declaration files hold nothing costs
+// the reasoning timeline no width at all.
+const TOOL_PANEL_WIDTH = 248
+const LEFT_COLUMN_WIDTH = 2 * TOOL_PANEL_WIDTH + 8
+
+/** The thin bar of a column's splitter: a 10 px hit area showing a pill. */
+const barStyle = {
+  flex: '0 0 auto',
+  height: '10px',
+  my: -0.5,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  touchAction: 'none',
+  border: 0,
+  borderRadius: 999,
+  bgcolor: 'transparent',
+  '&::before': {
+    content: '""',
+    width: '48px',
+    height: '3px',
+    borderRadius: 999,
+    bgcolor: 'divider',
+  },
+  '&:hover::before, &:focus-visible::before': {
+    width: '72px',
+    bgcolor: 'primary.main',
+  },
+} as const
+
+/** The pill grows again while a drag is under way. */
+const draggingStyle = { '&::before': { width: '96px' } } as const
 
 export function WorkBenchView() {
   const agents = useQuery(agentsQuery())
   const config = useQuery(configQuery())
   const adopt = useAgentsStore((state) => state.adopt)
+
+  const focus = useSessionStore((state) => focusOf(state))
+  const leftHidden = useSessionStore((state) => state.leftColumnHidden)
+  const dockCollapsed = useSessionStore((state) => state.dockCollapsed)
+
+  const leftColRef = useRef<HTMLDivElement>(null)
+  const rightColRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
+
+  // Two splitters, one per column: the right one sizes the composer row, the left
+  // one the tools dock under the reasoning timeline. Each takes its own *column*
+  // as its shell, so it measures the column it lives in and sizes the pane after
+  // its bar.
+  const dockSplit = useSplitter({
+    shellRef: leftColRef,
+    resizedRef: dockRef,
+    sizeKey: 'chatToolsColumn',
+    minResized: DOCK_MIN_HEIGHT,
+    minOther: TIMELINE_MIN_OTHER,
+    ariaLabel: 'Resize the tool panels (drag, arrow keys, double-click to reset)',
+  })
+  const composerSplit = useSplitter({
+    shellRef: rightColRef,
+    resizedRef: composerRef,
+    sizeKey: 'chatSplit',
+    minResized: COMPOSER_MIN_HEIGHT,
+    ariaLabel: 'Resize the message input (drag, arrow keys, double-click to reset)',
+  })
 
   // The read's rows resolve the selection the first time they land: a tab that
   // remembered an agent keeps it, a tab that did not gets the list's first entry.
@@ -31,15 +124,116 @@ export function WorkBenchView() {
     if (agents.data) adopt(agents.data.agents)
   }, [agents.data, adopt])
 
+  // `reasoning` takes the dock and its bar out as well as the right column: left
+  // in the flow the dock would still claim its minimum height, so the timeline
+  // would gain width but not height.
+  const reasoning = focus === 'reasoning'
+  const dockInFlow = !reasoning
+
   return (
-    <Stack
+    <Box
       data-testid="workbench-view"
       role="tabpanel"
       aria-label="WorkBench"
-      sx={{ height: '100%', minHeight: 0 }}
+      sx={{
+        display: 'flex',
+        flexDirection: 'row',
+        gap: 1,
+        height: '100%',
+        minHeight: 0,
+        boxSizing: 'border-box',
+        p: 1,
+      }}
     >
-      <MessageList />
-      <Composer agents={agents.data} config={config.data} batch={{ active: false }} />
-    </Stack>
+      <Box
+        ref={leftColRef}
+        data-testid="workbench-left-column"
+        sx={{
+          // Hidden, never unmounted: the panel's row caches, its measured width
+          // and its scroll position survive every focalisation.
+          display: leftHidden ? 'none' : 'flex',
+          flexDirection: 'column',
+          gap: 0,
+          minHeight: 0,
+          minWidth: 0,
+          flex: reasoning ? '1 1 auto' : `0 0 ${LEFT_COLUMN_WIDTH}px`,
+        }}
+      >
+        <ReasoningPanel />
+        {/* The bar belongs to the dock's body: folding takes both out of the flow,
+            and the dock then sizes itself by its head strip. The reasoning state
+            hides it rather than removing it — a state moves elements out of the
+            flow, it does not rebuild them. The column's width is not the dock's to
+            decide: it is the two panels' width whatever the hub files hold. */}
+        {!dockCollapsed ? (
+          <Box
+            data-testid="workbench-dock-resizer"
+            {...dockSplit.handleProps}
+            sx={{
+              ...barStyle,
+              ...(dockSplit.dragging ? draggingStyle : {}),
+              display: dockInFlow ? 'flex' : 'none',
+            }}
+          />
+        ) : null}
+        {/* The dock's panels and its fold control are the tools task; the geometry
+            they sit in — this pane, its bar, and the height the bar drags — is the
+            layout's, and is wired here. */}
+        <Box
+          ref={dockRef}
+          component="section"
+          data-testid="workbench-tools-dock"
+          aria-label="Conversation tools"
+          sx={{
+            display: dockInFlow ? 'block' : 'none',
+            // A folded dock takes its own height from its content, so the dragged
+            // basis goes with the fold and comes back with it: the fold is a flag,
+            // never a size.
+            ...(dockCollapsed ? {} : { ...dockSplit.sizedPaneStyle, minHeight: DOCK_MIN_HEIGHT }),
+          }}
+        />
+      </Box>
+
+      <CaretColumn />
+
+      <Box
+        ref={rightColRef}
+        data-testid="workbench-right-column"
+        sx={{
+          display: reasoning ? 'none' : 'flex',
+          flexDirection: 'column',
+          gap: 0,
+          minHeight: 0,
+          minWidth: 0,
+          flex: '1 1 auto',
+        }}
+      >
+        <Box
+          sx={{
+            ...(composerSplit.otherPaneStyle ?? { flex: '4 1 0' }),
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <MessageList />
+        </Box>
+        <Box
+          data-testid="workbench-composer-resizer"
+          {...composerSplit.handleProps}
+          sx={composerSplit.dragging ? { ...barStyle, ...draggingStyle } : barStyle}
+        />
+        <Box
+          ref={composerRef}
+          data-testid="workbench-composer-pane"
+          sx={{
+            ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }),
+            minHeight: COMPOSER_MIN_HEIGHT,
+          }}
+        >
+          <Composer agents={agents.data} config={config.data} batch={{ active: false }} />
+        </Box>
+      </Box>
+    </Box>
   )
 }

@@ -42,6 +42,22 @@ export type SizeVar = `--${string}`
 /** The style object a shell carries while a size is set. */
 export type ShellStyle = CSSProperties & { [property: SizeVar]: string }
 
+/** What goes on the separator element, spread as-is. */
+export type SplitterHandleProps = {
+  role: 'separator'
+  'aria-orientation': SplitterOrientation
+  'aria-label': string
+  'aria-valuenow': number | undefined
+  tabIndex: 0
+  style: { cursor: 'col-resize' | 'row-resize' }
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void
+  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void
+  onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void
+  onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void
+  onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void
+  onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => void
+}
+
 export interface SplitterOptions {
   /** The element the two panes live in — the box the clamps measure against. */
   shellRef: RefObject<HTMLElement | null>
@@ -200,7 +216,7 @@ export function useSplitter({
   }, [shellRef, vertical, clamp, setPanelSize, sizeKey])
 
   // Spread onto the separator element.
-  const handleProps = {
+  const handleProps: SplitterHandleProps = {
     role: 'separator',
     'aria-orientation': orientation,
     'aria-label': ariaLabel,
@@ -210,9 +226,12 @@ export function useSplitter({
     onPointerDown,
     onPointerMove,
     onPointerUp,
+    // A cancelled pointer (a touch gesture the OS takes over) ends the drag the
+    // same way: left armed, the next move would resize without a button held.
+    onPointerCancel: onPointerUp,
     onKeyDown,
     onDoubleClick,
-  } as const
+  }
 
   return { dragging, size, shellStyle, sizedPaneStyle, otherPaneStyle, handleProps }
 }

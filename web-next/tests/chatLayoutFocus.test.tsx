@@ -9,10 +9,14 @@ import {
   type SplitterOrientation,
 } from '../src/shared/hooks/use-splitter'
 import {
+  FOCUS_VALUES,
   LAYOUT_FLAG_KEYS,
   PANEL_SIZE_KEYS,
+  foldDock,
+  focusOf,
   loadPanelSize,
   useSessionStore,
+  type FocusValue,
   type PanelSizeKey,
 } from '../src/store/session'
 
@@ -127,6 +131,7 @@ class FakeObserver {
 beforeEach(() => {
   window.localStorage.clear()
   useSessionStore.setState({ panelSizes: {} })
+  resetLayout()
   observed.clear()
   observers = 0
   vi.stubGlobal('ResizeObserver', FakeObserver)
@@ -443,5 +448,283 @@ describe('storage that refuses', () => {
     } finally {
       if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The focus axis — the behavioural half of the layout suite.
+//
+// The axis is three values on one field, so the state that would empty the
+// screen is not a state the store can be in: the exclusivity lives in the type
+// and in the one setter, not in a CSS rule. Nothing here touches a CSS file or a
+// template — the widths the caret column must never move are asserted above.
+//
+// The Vue composable was a factory and each case called it afresh; this is one
+// owner, so a "re-mount" is a reset of the in-memory half with the persisted half
+// read back from storage, exactly as hydration does it.
+// ---------------------------------------------------------------------------
+
+const HIDDEN_KEY = 'nojae:chatLeftHidden'
+const COLLAPSE_KEY = 'nojae:chatToolsCollapsed'
+const [DOCK_SIZE_KEY, COMPOSER_SIZE_KEY] = ['nojae:chatToolsColumn', 'nojae:chatSplit']
+
+function resetLayout(): void {
+  const hidden = window.localStorage.getItem(HIDDEN_KEY) === '1'
+  useSessionStore.setState({
+    leftColumnHidden: hidden,
+    dockCollapsed: false,
+    focusView: 'normal',
+  })
+}
+
+// The axis lives in the session store, beside the widths and the flags it must
+// never move on its own.
+function axis(): [FocusValue, boolean] {
+  const state = useSessionStore.getState()
+  return [focusOf(state), state.leftColumnHidden]
+}
+
+// What each state looks like from the outside, so the exclusivity table is one
+// lookup rather than a hand-written expectation per transition.
+const SHAPE: Record<FocusValue, [FocusValue, boolean]> = {
+  normal: ['normal', false],
+  reasoning: ['reasoning', false],
+  conversation: ['conversation', true],
+}
+
+describe('the focus axis', () => {
+  it('names three values, and no more', () => {
+    expect(FOCUS_VALUES).toEqual(['normal', 'reasoning', 'conversation'])
+  })
+
+  it('reaches the three values and round-trips through the control', () => {
+    expect(axis()).toEqual(SHAPE.normal)
+
+    act(() => useSessionStore.getState().toggleFocus())
+    expect(axis()).toEqual(SHAPE.reasoning)
+    act(() => useSessionStore.getState().toggleFocus())
+    expect(axis()).toEqual(SHAPE.normal)
+
+    act(() => useSessionStore.getState().setFocus('conversation'))
+    expect(axis()).toEqual(SHAPE.conversation)
+  })
+
+  // All six ordered pairs: from any state to any other, the pair that comes out
+  // is the target's own shape — never a leftover of the one left behind.
+  it('never leaves two focalisations on at once', () => {
+    for (const from of FOCUS_VALUES) {
+      for (const to of FOCUS_VALUES) {
+        if (from === to) continue
+        resetLayout()
+        act(() => useSessionStore.getState().setFocus(from))
+        expect(axis()).toEqual(SHAPE[from])
+        act(() => useSessionStore.getState().setFocus(to))
+        expect(axis()).toEqual(SHAPE[to])
+      }
+    }
+  })
+
+  it('uncovers the column and maximises in one step from conversation', () => {
+    act(() => useSessionStore.getState().setFocus('conversation'))
+    act(() => useSessionStore.getState().toggleFocus())
+    expect(axis()).toEqual(SHAPE.reasoning)
+  })
+
+  it('ignores a value that is not on the axis', () => {
+    act(() => useSessionStore.getState().toggleFocus())
+    const junk = ['nonsense', undefined, null, '', 0, 'reasoning'] as unknown as FocusValue[]
+    for (const value of junk) {
+      act(() => useSessionStore.getState().setFocus(value))
+      expect(axis()).toEqual(SHAPE.reasoning)
+    }
+  })
+
+  // The axis is the only thing that moves the persisted flag, and the flag is
+  // the only thing that can carry `conversation`: writing the flag directly must
+  // still leave one honest value on the axis.
+  it('follows the flag when another writer moves it', () => {
+    act(() => useSessionStore.getState().setLeftColumnHidden(true))
+    expect(axis()).toEqual(SHAPE.conversation)
+    act(() => useSessionStore.getState().setLeftColumnHidden(false))
+    expect(axis()).toEqual(SHAPE.normal)
+  })
+})
+
+describe('persistence of the axis', () => {
+  // The asymmetry is a decision, not an oversight: `conversation` is a
+  // furnishing preference and comes back; `reasoning` would boot the app with no
+  // composer, a screen with no way to speak to the model, so it does not.
+  it('keeps conversation across a re-mount, and reasoning not', () => {
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(useSessionStore.getState().leftColumnHidden).toBe(true)
+
+    resetLayout()
+    expect(axis()).toEqual(SHAPE.conversation)
+
+    resetLayout()
+    act(() => useSessionStore.getState().setFocus('reasoning'))
+    resetLayout()
+    expect(axis()).toEqual(SHAPE.normal)
+  })
+
+  it('flips the flag through the control and writes it through', () => {
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('1')
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
+    expect(axis()).toEqual(SHAPE.normal)
+  })
+
+  // There is no key for the reasoning half, and adding one is the mistake this
+  // names: the axis persists exactly one of its three values.
+  it('persists one flag for the axis, and no reasoning key', () => {
+    expect(LAYOUT_FLAG_KEYS).toEqual(['chatLeftHidden', 'chatToolsCollapsed'])
+
+    act(() => useSessionStore.getState().setFocus('reasoning'))
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
+    expect(window.localStorage.length).toBe(1)
+  })
+
+  it('leaves the splitter keys alone', () => {
+    window.localStorage.setItem(DOCK_SIZE_KEY, '320')
+    window.localStorage.setItem(COMPOSER_SIZE_KEY, '140')
+
+    for (const from of FOCUS_VALUES) {
+      for (const to of FOCUS_VALUES) {
+        act(() => useSessionStore.getState().setFocus(from))
+        act(() => useSessionStore.getState().setFocus(to))
+        act(() => useSessionStore.getState().toggleFocus())
+        act(() => useSessionStore.getState().toggleLeftHidden())
+      }
+    }
+
+    expect(window.localStorage.getItem(DOCK_SIZE_KEY)).toBe('320')
+    expect(window.localStorage.getItem(COMPOSER_SIZE_KEY)).toBe('140')
+  })
+
+  // The screen's two independent flags — the dock's fold and the axis — are
+  // never silently merged: the fold survives every state, in both orders.
+  it('stays independent of the dock fold', () => {
+    act(() => foldDock(true, false))
+    expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
+
+    for (const gesture of ['toggleFocus', 'toggleLeftHidden', 'toggleFocus'] as const) {
+      act(() => useSessionStore.getState()[gesture]())
+    }
+    act(() => useSessionStore.getState().setFocus('normal'))
+
+    expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
+    expect(axis()).toEqual(SHAPE.normal)
+  })
+
+  it('works for the session when storage throws', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('storage disabled')
+      },
+    })
+
+    try {
+      expect(axis()).toEqual(SHAPE.normal)
+      act(() => useSessionStore.getState().toggleFocus())
+      expect(axis()).toEqual(SHAPE.reasoning)
+      act(() => useSessionStore.getState().toggleLeftHidden())
+      expect(axis()).toEqual(SHAPE.conversation)
+      act(() => useSessionStore.getState().toggleFocus())
+      expect(axis()).toEqual(SHAPE.reasoning)
+      act(() => useSessionStore.getState().setFocus('normal'))
+      expect(axis()).toEqual(SHAPE.normal)
+      act(() => foldDock(true, false))
+      expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    } finally {
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+    }
+  })
+})
+
+// The walk rather than one hop per case: a bug that only shows on the third hop
+// (a leftover `view` behind a persisted flag, say) is invisible to the
+// single-hop table. Every step is the gesture a user actually has.
+describe('a walk through the states', () => {
+  it('keeps the pair honest over a full cycle of both controls', () => {
+    const steps: [() => void, FocusValue][] = [
+      [() => useSessionStore.getState().toggleFocus(), 'reasoning'],
+      [() => useSessionStore.getState().toggleFocus(), 'normal'],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'conversation'],
+      // From `conversation` the focus control uncovers the column and maximises
+      // in one gesture, so the pair must be reasoning's.
+      [() => useSessionStore.getState().toggleFocus(), 'reasoning'],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'conversation'],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'normal'],
+    ]
+
+    expect(axis()).toEqual(SHAPE.normal)
+    for (const [gesture, expected] of steps) {
+      act(gesture)
+      expect(axis()).toEqual(SHAPE[expected])
+    }
+
+    // Storage agrees with the live pair at the end of the walk, which is what a
+    // reload reads back.
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
+  })
+
+  it('leaves the dock fold alone when the axis walks, and the reverse', () => {
+    act(() => foldDock(true, false))
+    act(() => useSessionStore.getState().toggleFocus())
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    act(() => useSessionStore.getState().toggleFocus())
+    act(() => useSessionStore.getState().setFocus('normal'))
+    expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    expect(axis()).toEqual(SHAPE.normal)
+
+    resetLayout()
+    act(() => useSessionStore.getState().toggleFocus())
+    act(() => foldDock(true, false))
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    act(() => useSessionStore.getState().toggleFocus())
+    expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    expect(axis()).toEqual(SHAPE.reasoning)
+  })
+})
+
+// The fold's lock. Folding resizes the box the reasoning timeline paints into,
+// and that box is measured once per inference and then frozen, so a fold
+// mid-reply leaves the stream flowing in the window computed before it. The busy
+// verdict is the caller's — the chat store's own rule — read at the moment of
+// the write, so no writer can slip past it: the dock's button is disabled for
+// the reader, this is the guard.
+describe('the fold while an inference runs', () => {
+  it('refuses the fold, in both directions, and persists nothing', () => {
+    act(() => foldDock(true, true))
+    expect(useSessionStore.getState().dockCollapsed).toBe(false)
+    expect(window.localStorage.getItem(COLLAPSE_KEY)).toBeNull()
+
+    // And the same rule takes the fold as soon as it says idle.
+    act(() => foldDock(true, false))
+    expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
+  })
+
+  it('refuses to unfold as well', () => {
+    window.localStorage.setItem(COLLAPSE_KEY, '1')
+    useSessionStore.setState({ dockCollapsed: true })
+
+    act(() => foldDock(false, true))
+    expect(useSessionStore.getState().dockCollapsed).toBe(true)
+    expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
+  })
+
+  // The lock is the fold's only rule: the axis it shares the screen with is
+  // untouched by it, so a reply cannot strand a focalisation.
+  it('leaves the focus axis free while it holds the fold', () => {
+    act(() => useSessionStore.getState().toggleFocus())
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(axis()).toEqual(SHAPE.conversation)
+    act(() => foldDock(true, true))
+    expect(useSessionStore.getState().dockCollapsed).toBe(false)
   })
 })
