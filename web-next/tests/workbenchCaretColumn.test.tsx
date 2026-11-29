@@ -70,15 +70,15 @@ function renderShell() {
 }
 
 function focusButton(): HTMLElement {
-  return screen.getByTestId('workbench-caret-focus')
+  return screen.getByTestId('workbench-gutter-focus')
 }
 
 function hideButton(): HTMLElement {
-  return screen.getByTestId('workbench-caret-hide')
+  return screen.getByTestId('workbench-gutter-hide')
 }
 
 function liveButton(): HTMLElement {
-  return screen.getByTestId('workbench-caret-live-view')
+  return screen.getByTestId('workbench-gutter-live-view')
 }
 
 /** The display value each column carries — the only thing a state may change. */
@@ -103,7 +103,7 @@ describe('the caret column', () => {
   it('renders three controls, focus on top, in that order', () => {
     renderShell()
 
-    const buttons = screen.getByTestId('workbench-caret').querySelectorAll('button')
+    const buttons = screen.getByTestId('workbench-focus-gutter').querySelectorAll('button')
     expect(buttons).toHaveLength(3)
     expect(buttons[0]).toBe(focusButton())
     expect(buttons[1]).toBe(hideButton())

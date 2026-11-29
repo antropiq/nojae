@@ -1,0 +1,178 @@
+// The tools dock: the bottom of the Chat left column — the conversation-scoped
+// MCP panel beside the LSP panel, plus the control that folds them away so the
+// reasoning timeline above gets the whole column.
+//
+// The fold belongs to the view, not to this component: folding changes how much
+// height the column's splitter gives the timeline, so the flag is the session
+// store's and the write goes through `foldDock`, whose guard holds for every
+// writer. The fold is inert while a reply streams: it changes the height of the
+// box the reasoning timeline paints into, and that box is measured once per
+// inference and then frozen, so a fold mid-reply would leave the stream flowing
+// in the window computed before it. The control stays visible while locked — a
+// button that vanished and returned would read as a bug.
+//
+// The dock always has its body: each panel says what is missing, so an
+// unconfigured workspace still gets the same column and the same dock height.
+//
+// Folded, the strip still answers which hubs are switched on for this
+// conversation — counts, because the folded strip is a single line.
+
+import { useEffect } from 'react'
+import { Box, IconButton, Stack, Typography } from '@mui/material'
+import ExpandLessOutlinedIcon from '@mui/icons-material/ExpandLessOutlined'
+import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
+import { useQuery } from '@tanstack/react-query'
+
+import { agentsQuery } from '../../../shared/api/queries'
+import { hubsSummary } from '../../../shared/domain/chat-hubs'
+import { agentCanRun, agentNoModelSentence } from '../../../shared/domain/agent-rules'
+import { useAgentsStore, agentInPlay } from '../../../store/agents'
+import { useChatStore } from '../../../store/chat'
+import { useHubStore } from '../../../store/hubs'
+import { foldDock, useSessionStore } from '../../../store/session'
+import { useWorkspaceStore } from '../../../store/workspace'
+import { LspPanel } from './LspPanel'
+import { McpPanel, SET_ME_UP_LABEL } from './McpPanel'
+
+/** One panel's width; the dock stacks the two side by side. */
+export const TOOL_PANEL_WIDTH = 248
+
+export interface ToolsDockProps {
+  /** The connector wizard's entry point. The wizard's own task wires it. */
+  onOpenWizard?: (family: 'mcp' | 'lsp') => void
+}
+
+export function ToolsDock({ onOpenWizard }: ToolsDockProps) {
+  const collapsed = useSessionStore((state) => state.dockCollapsed)
+  const mcp = useHubStore((state) => state.mcp)
+  const lsp = useHubStore((state) => state.lsp)
+  const setToggle = useHubStore((state) => state.setToggle)
+  const restart = useHubStore((state) => state.restart)
+  const busy = useChatStore((state) => state.busy())
+  const lotActive = useChatStore((state) => state.lotActive)
+  const workspace = useWorkspaceStore((state) => state.workspace)
+  const booted = useWorkspaceStore((state) => state.booted)
+
+  // The conversation's snapshot of this folder's declared tools. The read is the
+  // store's and it names the folder in its query key, so a move gives it a new key
+  // and the panels re-snapshot **from the new folder** — the previous folder's rows
+  // are gone, not appended to. A locked (already-started) conversation keeps its
+  // frozen list: `load` is a no-op then.
+  //
+  // It waits for the boot read, like every workspace-scoped read: issued early, it
+  // would name no folder and answer about the server's own.
+  useEffect(() => {
+    if (!booted) return
+    void useHubStore.getState().loadAll()
+  }, [booted, workspace])
+
+  // The agent in play can switch a whole hub off, and it is also the gate the
+  // wizard's entry point answers to. The list is the installation's, read from
+  // the cache entry the shell issued at boot.
+  const agents = useQuery(agentsQuery())
+  const current = useAgentsStore((state) => state.current)
+  const agent = agentInPlay(agents, current)
+
+  const expanded = !collapsed
+  const summary = hubsSummary({ mcp, lsp })
+
+  // The wizard's one verdict, read for this family: the agent's own "can it run"
+  // answer, and the app's no-model sentence when it cannot. Deliberately **not**
+  // `locked` / the hub gate / the restart's rules — preparing an entry touches no
+  // hub and no conversation, so it stays live while a reply streams, while a lot
+  // runs, while the toggles are locked and while the agent switches this hub off.
+  const setup = {
+    label: agentCanRun(agent) ? SET_ME_UP_LABEL : agentNoModelSentence(agent),
+    disabled: !agentCanRun(agent),
+  }
+
+  return (
+    // The pane that holds the dock — the section, its label and the height its
+    // splitter drags — is the view's; this is its body.
+    <Box
+      data-testid="workbench-tools-dock-body"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minHeight: 0 }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <Typography variant="overline" data-testid="workbench-dock-title" noWrap>
+          Tools
+        </Typography>
+        {/* Folded, the counts say which hubs are switched on. An empty summary
+            would be announced as a change that says nothing, so it renders only
+            when there is something to count. */}
+        {!expanded && summary ? (
+          <Typography
+            data-testid="workbench-dock-summary"
+            component="span"
+            variant="body2"
+            role="status"
+            title="Tool hubs enabled for this conversation — expand to change them"
+            sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}
+          >
+            {summary}
+          </Typography>
+        ) : null}
+        <IconButton
+          data-testid="workbench-dock-toggle"
+          size="small"
+          disabled={busy}
+          aria-expanded={expanded}
+          aria-controls={expanded ? 'workbench-tools-dock-panels' : undefined}
+          aria-label={expanded ? 'Hide the tool panels' : 'Show the tool panels'}
+          title={
+            busy
+              ? 'Locked while the model is replying — the reasoning panel sizes itself once per reply'
+              : expanded
+                ? 'Hide the tool panels — the reasoning timeline takes the column'
+                : 'Show the MCP and LSP panels'
+          }
+          onClick={() => foldDock(expanded, busy)}
+          sx={{ ml: 'auto' }}
+        >
+          {expanded ? (
+            <ExpandLessOutlinedIcon fontSize="small" />
+          ) : (
+            <ExpandMoreOutlinedIcon fontSize="small" />
+          )}
+        </IconButton>
+      </Box>
+
+      {/* Both panels are always rendered while the dock is open: the column's
+          width is theirs whatever the hub declaration files hold. */}
+      {expanded ? (
+        <Stack
+          data-testid="workbench-tools-dock-panels"
+          id="workbench-tools-dock-panels"
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'stretch', minWidth: 0 }}
+        >
+          <Box sx={{ flex: `1 1 ${TOOL_PANEL_WIDTH}px`, minWidth: 0 }}>
+            <McpPanel
+              hub={mcp}
+              gatedByAgent={!!agent && agent.mcpEnable === false}
+              agentLabel={agent?.label ?? 'this agent'}
+              busy={busy}
+              batchActive={lotActive}
+              setup={{ ...setup, onOpen: () => onOpenWizard?.('mcp') }}
+              onToggle={(id, on) => setToggle('mcp', id, on)}
+              onRestart={() => void restart('mcp')}
+            />
+          </Box>
+          <Box sx={{ flex: `1 1 ${TOOL_PANEL_WIDTH}px`, minWidth: 0 }}>
+            <LspPanel
+              hub={lsp}
+              gatedByAgent={!!agent && agent.lspEnable === false}
+              agentLabel={agent?.label ?? 'this agent'}
+              busy={busy}
+              batchActive={lotActive}
+              setup={{ ...setup, onOpen: () => onOpenWizard?.('lsp') }}
+              onToggle={(id, on) => setToggle('lsp', id, on)}
+              onRestart={() => void restart('lsp')}
+            />
+          </Box>
+        </Stack>
+      ) : null}
+    </Box>
+  )
+}

@@ -34,6 +34,7 @@ import { Composer } from './composer/Composer'
 import { CaretColumn } from './caret/CaretColumn'
 import { ReasoningPanel } from './reasoning/ReasoningPanel'
 import { MessageList } from './conversation/MessageList'
+import { TOOL_PANEL_WIDTH, ToolsDock } from './tools/ToolsDock'
 
 // The dock keeps its bar plus two switches and their hub titles. 200 px is what
 // leaves the timeline above it its own 160 px floor (`ReasoningPanel.tsx`) plus
@@ -51,7 +52,6 @@ const COMPOSER_MIN_HEIGHT = 96
 // twice this plus the gap between them. The width is fixed — both panels are
 // always rendered, so a workspace whose hub declaration files hold nothing costs
 // the reasoning timeline no width at all.
-const TOOL_PANEL_WIDTH = 248
 const LEFT_COLUMN_WIDTH = 2 * TOOL_PANEL_WIDTH + 8
 
 /** The thin bar of a column's splitter: a 10 px hit area showing a pill. */
@@ -176,7 +176,7 @@ export function WorkBenchView() {
             }}
           />
         ) : null}
-        {/* The dock's panels and its fold control are the tools task; the geometry
+        {/* The dock's panels and its fold control are the tools' own; the geometry
             they sit in — this pane, its bar, and the height the bar drags — is the
             layout's, and is wired here. */}
         <Box
@@ -191,7 +191,9 @@ export function WorkBenchView() {
             // never a size.
             ...(dockCollapsed ? {} : { ...dockSplit.sizedPaneStyle, minHeight: DOCK_MIN_HEIGHT }),
           }}
-        />
+        >
+          <ToolsDock />
+        </Box>
       </Box>
 
       <CaretColumn />

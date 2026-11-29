@@ -843,3 +843,87 @@ Material UI, or of a seam this task opens for the next.
     is computed at read time, so no field can lag. Recorded because
     `docs/frontend/ARCHITECTURE.md` §2 does not name the axis at all, and a later
     task looking for `store/layout.ts` will not find one.
+
+## Frontend rewrite — findings from the `web-next/` tools dock and focus gutter
+
+Seen while writing `web-next/src/features/workbench/tools/` and its six suites.
+Reported, not fixed: each one is a property of Material UI, of the read
+discipline, or of a testid contract this task renames.
+
+59. **A Material icon's `data-testid` exists only in a development build.**
+    `@mui/material/SvgIcon/createSvgIcon.js` writes
+    `"data-testid": process.env.NODE_ENV !== 'production' ? `${displayName}Icon` : undefined`,
+    so the name that identifies *which* icon was drawn — `OpenInFullOutlinedIcon`,
+    `ChevronLeftOutlinedIcon`, … — is **absent from `web-next/dist`**. Verified
+    against the built app in Chromium: the three gutter marks render as
+    `<svg class="MuiSvgIcon-root …">` with `data-testid` `null`, and the only
+    thing that distinguishes them is their `<path d>`.
+
+    Consequence, and it is FE-29's: the rewritten `05-workbench-focus.spec.js` is
+    told to assert "each mark is one `SvgIcon`, each state draws a different one".
+    It cannot do that by testid against the built app. It has to either compare
+    the `d` attribute (a Material path string is a design detail, so that is a
+    brittle contract), or the marks need their own `data-testid` written by the
+    app (`<OpenInFullOutlinedIcon data-testid="…">` — `SvgIcon` spreads `...other`
+    onto the `<svg>`, so it works, and `src/mui-testids.d.ts` already types the
+    key). Not done here: the unit suite runs in development mode, where the
+    Material name *is* present, so `tests/workbenchGutter.test.tsx` asserts on it
+    and is honest about what it reads. Whoever lands FE-29 decides the e2e form.
+
+60. **MUI 9's `Switch` sends `aria-label` to the wrapper, not to the
+    `role="switch"` input** — the same trap finding 45 records for
+    `NativeSelect`, on a different component. `<Switch aria-label="…">` puts the
+    name on the `MuiSwitch-root` span, which carries no role, and leaves the
+    element that *is* the switch unnamed: `getByRole('switch')` then answers an
+    element with no accessible name, and a spec reaching a hub row by name times
+    out. Verified in the browser: `input[role=switch]` had `aria-label` `null`
+    while its ancestor span held the sentence. The fix is
+    `slotProps={{ input: { 'aria-label', 'data-testid' } }}`, which is also where
+    the testid has to go for the same reason (TESTIDS rule 1: the attribute belongs
+    on the element the user acts on). `tests/workbenchLspPanel.test.tsx` now
+    asserts the name and that the testid and the role resolve to one element.
+
+61. **The dock is the first component-driven workspace-scoped read, and it has to
+    wait for `booted` like every other one.** `store/hubs.ts` reads `GET /api/mcp`
+    and `GET /api/lsp` through `queryKeys.mcp(root)` / `queryKeys.lsp(root)`, and
+    `ToolsDock` triggers the snapshot on mount. Mounted at boot, it fires before
+    `loadWorkspace()` has answered, so the folder it names is `''` and the server
+    refuses with **422** — two red console errors on every load, and the panels
+    start empty until the next move. `App.tsx`'s comment already states the rule
+    ("each such read stays `enabled` until `booted` turns true … issued early, one
+    of those reads would name no folder and answer about the server's own"), but
+    nothing enforces it, so the effect now checks `booted` first. Verified in
+    Chromium: before, `GET /api/mcp` and `GET /api/lsp` with no `workspace` param
+    answered 422; after, zero console errors and the rows arrive. The same trap is
+    open for every workspace-scoped read FE-30 → FE-41 mount from a component
+    (the tree, git status, batch tasks, search): none of them is gated by a lint
+    rule, and a jsdom suite that seeds the store never sees the failure.
+
+62. **Two testid renames landed in this change, and the specs that use them are
+    FE-29's.** The caret column's three controls were `workbench-caret-focus /
+    -hide / -live-view` in FE-25; the strip that holds them is now a component of
+    its own (`tools/FocusGutter.tsx`), so they are `workbench-gutter-focus /
+    -hide / -live-view` and the strip is `workbench-focus-gutter`. The dock adds
+    `workbench-tools-dock-body` (the dock's own element) beside the existing
+    `workbench-tools-dock` (the pane the splitter sizes) — the two are different
+    elements and a spec that means one must name it. `tests/workbenchCaretColumn.test.tsx`
+    was updated in the same change, per TESTIDS rule 4; `web/e2e/05-workbench-focus.spec.js`
+    is untouched by instruction and is rewritten by FE-29.
+
+63. **Three of the ported files' structural halves had nothing to read, and where
+    their assertions went instead.** `web/tests/workbenchToolsColumnWidth.test.js`
+    read `src/styles/theme.css` for two cases: the selector list that reaches
+    `.chat-col--left` (proof that no width variant targets the column) and the
+    `.chat-hub-empty { overflow-wrap: break-word }` rule. The target ships no
+    stylesheet — the geometry is `sx` on the elements — so both are ported as
+    assertions on the rendered elements: the column's `flex` basis is one value in
+    all four hub states, each panel keeps `1 1 248px`, and the empty line resolves
+    to `overflow-wrap: break-word`. `web/tests/workbenchGutter.test.js`'s
+    `BI-UI-GLYPHS` block check is **dropped, not converted** (MIGRATION-PLAN §8:
+    a lint rule forbidding a marker nothing writes would enforce nothing); what
+    replaces it is the FE-05 PUA rule, which was proven to fire — pasting
+    `\uF066` into `FocusGutter.tsx` fails `npm run lint` with
+    `Private-use code point U+F066 … Use a Material Icon or an SVG instead`.
+    `web/tests/hubPanelsCarryWorkspace.test.js` also drove the two **Settings**
+    hub reads (`useAppShell.loadMcp/loadLsp`); those are the Settings task's, and
+    the ported file covers the conversation-scoped pair and the restarts.
