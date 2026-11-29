@@ -46,6 +46,12 @@ export interface SequenceGap {
 
 export interface StreamHandlers {
   onFrame: (frame: ServerFrame) => void
+  /**
+   * The request was taken: the server answered OK and opened the body. This is the
+   * acceptance point a caller marks its conversation on — it happens before any
+   * frame, so a stream that broke before answering still counts as started.
+   */
+  onAccepted?: () => void
   /** A malformed frame: logged and named, and the stream stays open. */
   onInvalidFrame?: (frame: InvalidFrame) => void
   onSequenceGap?: (gap: SequenceGap) => void
@@ -258,6 +264,8 @@ export async function readChatStream(
     }
   }
   if (!response.body) return { kind: 'incomplete' }
+
+  handlers.onAccepted?.()
 
   try {
     const terminal = await readSseBlocks(response.body, handlers)

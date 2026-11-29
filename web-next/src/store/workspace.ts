@@ -108,7 +108,7 @@ interface WorkspaceState {
   booted: boolean
   setField: (value: string) => void
   /** Adopt a hub route's `built` flag (`GET /api/mcp`, `GET /api/lsp`). */
-  noteHubPayload: (payload: { built?: boolean } | null | undefined) => void
+  noteHubPayload: (payload: { built?: boolean | undefined } | null | undefined) => void
   /** Adopt the `hubs` block of a workspace read. */
   noteWorkspaceHubs: (hubs: WorkspaceHubs | undefined, root?: string) => void
   /** Record the pool's sentence when a hub route refused this workspace (HTTP 429). */
