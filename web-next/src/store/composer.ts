@@ -49,6 +49,9 @@ interface ComposerActions {
   removeImage: (index: number) => void
   clearImages: () => void
   appendDraft: (text: string) => void
+  /** What a stage takes off the composer: its text and its images, never the strip. */
+  clearDraftAndImages: () => void
+  /** Moves the draft (with its images) to the end of the strip. */
   addStagedRow: (raw: string, images?: ChatImage[]) => StagedRow
   /** Rows joined to the front of the strip, in order — the edit gesture's shape. */
   prependStagedRows: (rows: { raw: string; images?: ChatImage[] }[]) => void
@@ -119,6 +122,11 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
     const existing = get().draft
     set({ draft: existing.trim() ? `${existing}\n\n${text}` : text })
   },
+
+  // The preview goes with the draft: a stage empties the field, and a mirror of a
+  // draft that is no longer there would be a second copy of a message that is now
+  // a strip row.
+  clearDraftAndImages: () => set({ draft: '', previewRaw: '', pendingImages: [] }),
 
   addStagedRow: (raw, images = []) => {
     const row: StagedRow = {

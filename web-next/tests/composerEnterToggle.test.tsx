@@ -27,7 +27,7 @@ import type { AgentsPayload } from '../src/shared/api/schema/agents'
 // toggle, so it means the same thing in both settings. The staging cases below run
 // twice, once under each setting, and assert the two runs left the same state
 // behind. What staging *does* — the strip, the flush — is the staged strip's own
-// suite; here the chord is asserted as the seam it reaches and the newline it
+// suite; here the chord is asserted as the verb it reaches and the newline it
 // swallows.
 //
 // Two things are asserted for every case: whether a send was *attempted* (the
@@ -81,22 +81,23 @@ function chatPosts(calls: RecordedCall[]): number {
   return calls.filter((call) => call.method === 'POST' && call.url.startsWith('/api/chat')).length
 }
 
-function renderComposer({
-  onStage,
-  batchActive = false,
-}: { onStage?: () => void; batchActive?: boolean } = {}) {
+function renderComposer({ batchActive = false }: { batchActive?: boolean } = {}) {
   return render(
     <Composer
       agents={agentsBody()}
       config={{ models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab' }] }}
       batch={{ active: batchActive }}
-      {...(onStage ? { onStage } : {})}
     />,
   )
 }
 
 function typeDraft(text: string): void {
   useComposerStore.getState().setDraft(text)
+}
+
+/** What the chord moved: the strip's rows, which is the verb's only visible answer. */
+function stagedTexts(): string[] {
+  return useComposerStore.getState().staged.map((row) => row.raw)
 }
 
 function textarea(): HTMLTextAreaElement {
@@ -266,14 +267,21 @@ describe('the row’s verbs, in the order the keys reach them', () => {
     const button = toggle()
     const send = sendButton()
     // The three verbs of the row are the keys in the order they reach them:
-    // Enter/Shift+Enter first, then the staging chord, then the sending key. The
-    // Stage button is the staged strip's, so what is pinned here is the pair this
-    // task ships: the toggle joins Send's group and sits ahead of it.
+    // Enter/Shift+Enter first, then the staging chord, then the sending key.
     expect(button.parentElement).toBe(send.parentElement)
     expect(send.parentElement).toBe(screen.getByTestId('composer-actions-right'))
     const group = send.parentElement
     expect(group?.children[group.children.length - 1]).toBe(send)
     expect(Array.from(group?.children ?? []).indexOf(button)).toBeLessThan(
+      Array.from(group?.children ?? []).indexOf(send),
+    )
+    // Stage sits between the two, so the row reads in key order.
+    const stage = screen.getByTestId('composer-stage')
+    expect(stage.parentElement).toBe(group)
+    expect(Array.from(group?.children ?? []).indexOf(button)).toBeLessThan(
+      Array.from(group?.children ?? []).indexOf(stage),
+    )
+    expect(Array.from(group?.children ?? []).indexOf(stage)).toBeLessThan(
       Array.from(group?.children ?? []).indexOf(send),
     )
   })
@@ -376,17 +384,17 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
   for (const [label, inverted] of SETTINGS) {
     it(`stages the draft and sends nothing under ${label}`, async () => {
       const calls = stubRoutes()
-      const staged: string[] = []
-      renderComposer({ onStage: () => staged.push('stage') })
+      renderComposer()
       if (inverted) await toggleOff()
       typeDraft('a first thought')
 
       const event = pressEnter({ ctrl: true })
       await settled()
 
-      // The chord reached the staging seam, and the textarea's own newline was
+      // The chord reached the stage verb, and the textarea's own newline was
       // prevented, so nothing landed in its place.
-      expect(staged).toEqual(['stage'])
+      expect(stagedTexts()).toEqual(['a first thought'])
+      expect(useComposerStore.getState().draft).toBe('')
       expect(event.defaultPrevented).toBe(true)
       // A stage is not a turn: no request, no phase change, no bubble.
       expect(useChatStore.getState().phase).toBe('idle')
@@ -396,15 +404,14 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
 
     it(`stages on Cmd+Enter under ${label}`, async () => {
       const calls = stubRoutes()
-      const staged: string[] = []
-      renderComposer({ onStage: () => staged.push('stage') })
+      renderComposer()
       if (inverted) await toggleOff()
       typeDraft('a first thought')
 
       const event = pressEnter({ meta: true })
       await settled()
 
-      expect(staged).toEqual(['stage'])
+      expect(stagedTexts()).toEqual(['a first thought'])
       expect(event.defaultPrevented).toBe(true)
       expect(chatPosts(calls)).toBe(0)
     })
@@ -413,8 +420,7 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
   it('does the same thing in both settings, byte for byte', async () => {
     async function stageWith(inverted: boolean) {
       const calls = stubRoutes()
-      const staged: string[] = []
-      renderComposer({ onStage: () => staged.push('stage') })
+      renderComposer()
       if (inverted) await toggleOff()
       typeDraft('a first thought')
 
@@ -422,7 +428,7 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
       await settled()
 
       const result = {
-        staged,
+        staged: stagedTexts(),
         draft: useComposerStore.getState().draft,
         prevented: event.defaultPrevented,
         requests: chatPosts(calls),
@@ -440,8 +446,8 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
     expect(on).toEqual(off)
     // Spelled out as well, so a change to `equal` cannot soften the pin.
     expect(off).toEqual({
-      staged: ['stage'],
-      draft: 'a first thought',
+      staged: ['a first thought'],
+      draft: '',
       prevented: true,
       requests: 0,
       phase: 'idle',
@@ -451,22 +457,20 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
 
   it('keeps Ctrl+Shift+Enter on the staging chord', async () => {
     const calls = stubRoutes()
-    const staged: string[] = []
-    renderComposer({ onStage: () => staged.push('stage') })
+    renderComposer()
     typeDraft('a first thought')
 
     // Shift does not join the chord, so the combination still stages.
     const chord = pressEnter({ ctrl: true, shift: true })
     await settled()
-    expect(staged).toEqual(['stage'])
+    expect(stagedTexts()).toEqual(['a first thought'])
     expect(chord.defaultPrevented).toBe(true)
     expect(chatPosts(calls)).toBe(0)
   })
 
   it('leaves Alt+Enter out of the chord, so it still sends', async () => {
     const calls = stubRoutes()
-    const staged: string[] = []
-    renderComposer({ onStage: () => staged.push('stage') })
+    renderComposer()
     typeDraft('a first thought')
 
     // Alt is not part of the chord: the key keeps the meaning the toggle gives it —
@@ -474,15 +478,14 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
     const alt = pressEnter({ alt: true })
     await settled()
 
-    expect(staged).toHaveLength(0)
+    expect(stagedTexts()).toHaveLength(0)
     expect(alt.defaultPrevented).toBe(true)
     expect(chatPosts(calls)).toBe(1)
   })
 
   it('stages nothing for an empty draft, with no error line', async () => {
     const calls = stubRoutes()
-    const staged: string[] = []
-    renderComposer({ onStage: () => staged.push('stage') })
+    renderComposer()
 
     const event = pressEnter({ ctrl: true })
     await settled()
@@ -496,8 +499,7 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
 
   it('neither sends nor stages an Enter that came from an IME', async () => {
     const calls = stubRoutes()
-    const staged: string[] = []
-    renderComposer({ onStage: () => staged.push('stage') })
+    renderComposer()
     typeDraft('a first thought')
 
     // The candidate window's Enter belongs to the IME, whatever modifier is held.
@@ -507,7 +509,7 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
 
     expect(plain.defaultPrevented).toBe(false)
     expect(chord.defaultPrevented).toBe(false)
-    expect(staged).toHaveLength(0)
+    expect(stagedTexts()).toHaveLength(0)
     expect(useComposerStore.getState().draft).toBe('a first thought')
     expect(chatPosts(calls)).toBe(0)
   })
@@ -519,14 +521,14 @@ describe('Ctrl/Cmd+Enter stages, under both settings of the toggle', () => {
     act(() => {
       useChatStore.setState({ phase: 'answering' })
     })
-    renderComposer({ onStage: () => undefined })
+    renderComposer()
     pressEnter({ ctrl: true })
     await settled()
     expect(useComposerStore.getState().staged).toHaveLength(0)
 
     cleanup()
     useChatStore.setState({ phase: 'idle' })
-    renderComposer({ onStage: () => undefined, batchActive: true })
+    renderComposer({ batchActive: true })
     pressEnter({ ctrl: true })
     await settled()
     expect(useComposerStore.getState().staged).toHaveLength(0)

@@ -16,9 +16,11 @@
 //   * the **image budget** — the schema and the count are asked where an image is
 //     picked, and the refusal lands on the one error line.
 //
-// Staging (`Ctrl`/`Cmd`+Enter or the Stage button) is the staged strip's own task:
-// the key handler calls the seam it is given and prevents the textarea's newline,
-// and nothing here invents a second one.
+// Staging (`Ctrl`/`Cmd`+Enter or the Stage button) moves the draft to the strip:
+// the key handler and the button call the **same** verb, and both prevent the
+// textarea's newline, so the chord and the affordance cannot drift apart. The strip
+// itself renders here, above the draft preview, and opens the composer's own
+// lightbox — a staged row is the next thing to be sent, never part of the thread.
 //
 // The draft is mirrored as rendered markdown, through the same renderer a sent turn
 // uses, so what is previewed is exactly what is sent. The mirror is debounced: a
@@ -34,6 +36,7 @@ import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
 import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined'
 import SendOutlinedIcon from '@mui/icons-material/SendOutlined'
 import StopOutlinedIcon from '@mui/icons-material/StopOutlined'
+import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 
 import { IMAGE_ACCEPT, humanFileSize } from '../../../shared/api/schema/chat'
 import type { AgentRow, AgentsPayload } from '../../../shared/api/schema/agents'
@@ -51,6 +54,8 @@ import { useAgentsStore } from '../../../store/agents'
 import { AgentSelect } from './AgentSelect'
 import { EnterToggle } from './EnterToggle'
 import { MemoryBullets, type Bullet } from './MemoryBullets'
+import { StagedStrip } from './StagedStrip'
+import { useComposerStaging } from './use-composer-staging'
 import { SaveLoadConversation } from './SaveLoadConversation'
 import { useSessionLoader } from './use-session-loader'
 import { supportsVision, useAttachments } from './use-attachments'
@@ -73,8 +78,6 @@ export interface ComposerProps {
   onEditAgents?: () => void
   /** A bullet asks for the registration dialog (addressed by the store's id). */
   onConfigureBullet?: (id: number | null) => void
-  /** The staged strip's seam for `Ctrl`/`Cmd`+Enter and the Stage button. */
-  onStage?: () => void
 }
 
 export function Composer({
@@ -84,7 +87,6 @@ export function Composer({
   bullets = [],
   onEditAgents,
   onConfigureBullet,
-  onStage,
 }: ComposerProps) {
   const phase = useChatStore((state) => state.phase)
   const error = useChatStore((state) => state.error)
@@ -133,6 +135,7 @@ export function Composer({
   // composer on top of is exactly what they mean to send.
   const canSend = canSendNow({ busy: locked, gateReason, hasContent })
   const { fileInputRef, pickImage, onFilePicked } = useAttachments({ locked })
+  const { stage, canStage, stageTitle } = useComposerStaging({ busy: locked })
   const loadSession = useSessionLoader({ agents, rows })
 
   // The draft mirrored as markdown: what is previewed is exactly what is sent.
@@ -173,9 +176,10 @@ export function Composer({
       )
       if (gesture.stages) {
         // The textarea would otherwise insert a newline into the draft a stage just
-        // emptied.
+        // emptied. The verb answers for itself when the composer is shut or there is
+        // nothing written to move, so the chord needs no gate of its own.
         event.preventDefault()
-        onStage?.()
+        stage()
         return
       }
       if (!gesture.sends) return
@@ -186,7 +190,7 @@ export function Composer({
       event.preventDefault()
       void send()
     },
-    [enterSends, onStage, send],
+    [enterSends, send, stage],
   )
 
   // Restart stays live during a batch and means Stop + wipe: the only way back to a
@@ -357,6 +361,23 @@ export function Composer({
             </IconButton>
           ) : null}
           <EnterToggle enterSends={enterSends} onToggle={toggleEnterSends} />
+          {/* Stage: the visible half of `Ctrl`/`Cmd`+Enter, because a keyboard-only
+              affordance for a state the user has never seen is undiscoverable. It
+              renders in every state — the row's verbs keep their order whatever the
+              conversation is doing — and it is inert, with the reason in its title,
+              exactly when the verb would refuse. Its names avoid "Send message":
+              staging does not send, and neither a reader nor a query may be told
+              that it does. */}
+          <IconButton
+            data-testid="composer-stage"
+            size="small"
+            disabled={!canStage}
+            aria-label="Stage the draft as a message not yet sent"
+            title={stageTitle}
+            onClick={stage}
+          >
+            <LayersOutlinedIcon fontSize="small" />
+          </IconButton>
           {/* Send and Stop swap on `streaming`, except during a batch: the lot keeps
               Stop live across the moment its own loop spends between two task turns,
               and Send is inert for the whole lot anyway. */}
@@ -405,6 +426,12 @@ export function Composer({
           ))}
         </Stack>
       ) : null}
+
+      {/* The strip: messages the composer accepted that no turn has carried yet,
+          in flush order, above the draft preview because that is the order they
+          will be sent in. It renders nothing until the first stage, and it is not
+          part of the transcript: a row never reaches `messages`. */}
+      <StagedStrip locked={locked} onPreview={setPreview} />
 
       {/* The draft, mirrored as rendered markdown below the field that holds it. */}
       {previewRaw ? (

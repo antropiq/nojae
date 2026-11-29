@@ -22,8 +22,8 @@ export function MessageList() {
   // The transcript reference is what the store replaces on every flush, so this
   // component re-renders on a flush — and only it: the cards below subscribe to
   // their own message by id. The same value is what the auto-scroll re-anchors
-  // on. The composer's own contributions (its draft, its staged rows) join that
-  // value when those features render here.
+  // on. The composer's draft, its images and its staged rows are not in this box,
+  // so they change neither the pane's height nor what it scrolls to.
   const transcript = useChatStore((state) => state.messages)
   const panelRef = useRef<HTMLDivElement>(null)
   const { onScroll } = useAutoScroll(panelRef, transcript)

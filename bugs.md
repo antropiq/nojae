@@ -686,3 +686,80 @@ code follows what the library answers.
     rewrite; until then the row-order assertions in
     `tests/composerEnterToggle.test.tsx` pin only the two controls this task ships
     (the toggle and Send/Stop), not the three-verb row.
+
+## Frontend rewrite — findings from the `web-next/` staged strip
+
+Seen while writing `web-next/src/features/workbench/composer/StagedStrip.tsx`,
+`use-composer-staging.ts` and the two ported suites. Reported, not fixed: each one
+is a difference the task's own file list creates, and the fix belongs to the task
+that owns the surface.
+
+48. **The strip moved out of the conversation pane, so the pane's auto-scroll no
+    longer counts a stage.** In `web/`, `WorkBenchView.vue` draws
+    `StagedMessageStrip` **inside** `.chat-output`, and `contentVersion` (line 75)
+    feeds `state.staged` into the string the pane's auto-scroll re-anchors on — so
+    staging scrolls the pane the way typing does, and `workbenchStagedStrip.test.js`
+    asserts exactly that ("the pane's auto-scroll tracks the strip"). ARCHITECTURE
+    §2 puts `StagedStrip` in `features/workbench/composer/`, and the composer is a
+    sibling of `MessageList`, not a child: a stage now changes neither the pane's
+    height nor its scroll source, and the case is **dropped with the mechanism**.
+    Nothing is lost that the user can notice (the flush, which does grow the pane,
+    still re-anchors), but the old assertion cannot be ported and FE-29 must not
+    re-add it. `MessageList`'s comment now states the new fact.
+
+49. **The edit-last gesture has no affordance in `web-next/`, and no task names
+    one.** `store/chat.ts` owns both halves of the verdict — `lastUserGroup()` and
+    `dropLastUserGroup()` — and `tests/chatEditGroup.test.ts` holds the store to
+    them, including "the group's first message is the strip's first row". But
+    `prependStagedRows()` has **no caller** in `src/`, and no card draws the pencil
+    `web/src/components/WorkBenchView.vue` renders on the group's first message
+    (`aria-label="Edit the last unanswered messages"`). Three cases of the e2e spec
+    `12-staged-messages` drive that button, and FE-29 is told to port the spec; the
+    Phase 2 task list (FE-22 conversation rendering, FE-23 composer, FE-24 staged
+    strip) never names the affordance. Whoever lands FE-29 either adds the pencil
+    and the `dropLastUserGroup` → `prependStagedRows` wiring, or the spec's three
+    cases have nothing to click. Not added here: FE-24's deliver list is the strip,
+    the Stage control and the flush.
+
+50. **A folder move no longer discards the strip, and the old app reported the
+    loss.** `web/src/composables/useChat.js:299` `discardStagedForReRoot()` empties
+    `state.staged` when the tab's working location is replaced, and writes the
+    sentence "`N staged messages were discarded before being sent`" to the chat
+    error line — through the `registerReRootHandler('chatStrip', …)` registry that
+    ARCHITECTURE §3.2 deletes. The target's replacement for that registry is
+    `invalidateWorkspaceScoped()` (`store/workspace.ts`), which invalidates query
+    keys only and reaches no store slice, so staged rows now **survive a move** to
+    a folder they were not written for. FE-24's own rule list says "a restart of the
+    conversation and a flush are the only things that empty it", so this task
+    implements the survival rather than the discard; the discarded-and-reported
+    behaviour is unowned by any task in the lot. If it is wanted, it is one call in
+    `setWorkspace()`'s success path — and it needs its sentence, because a silent
+    loss is what the old comment refused.
+
+51. **`stageDraft`/`dropStagedRow`/`pullStagedRowBack` take `busy` as an argument,
+    which is not the shape the other composer hooks have.** `use-attachments.ts`
+    receives `{ locked }` and `use-composer-send.ts` receives `{ busy }`, so the
+    staging verbs follow them rather than reading the chat slice: the composer's
+    busy answer is `phaseInFlight(phase) || batch.active`, and `batch.active` is a
+    **prop** (the lot is FE-28's), so a verb that asked `useChatStore.busy()` alone
+    would stage into a strip it could not empty while a lot ran — the first version
+    of this file did exactly that, and `composerEnterToggle.test.tsx`'s
+    batch case caught it. Consequence for FE-28: the batch store's `lotActive` flag
+    and the `batch` prop must stay in step, or the Stage button and the Send button
+    disagree about who owns the conversation.
+
+52. **A staged row carries no `html`, so the strip renders `raw` — a deliberate
+    change from the old row shape.** `web/`'s rows hold `html`, produced by
+    `flushDraftHtml()` at stage time, and `StagedMessageStrip.vue` paints it with
+    `MarkdownStream :html=`. The target's transcript holds `raw` everywhere
+    (`shared/domain/chat-message.ts`) and `MarkdownStream` is the one seam that
+    renders it, so a row that carried pre-rendered HTML would put a second copy of
+    one message in the state and a second render path in the feature. The old
+    suite's assertion that a row's `html` is the renderer's output is therefore
+    ported as its opposite: the row's `raw` is the trimmed text as typed and
+    `html` is **absent** (`chatStaging.test.tsx`, "keeps the row's text raw"), and
+    the rendered result is asserted on the DOM (`<strong>` in the row). The
+    `chatStagedRow`-class and `theme.css` assertions of the original have no target
+    to read in a tree with no stylesheet, so the two that carried real behaviour —
+    the refused row is marked by more than colour, and the strip is a scroll box —
+    are ported against computed styles instead.
