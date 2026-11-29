@@ -4,9 +4,11 @@ import { expect, test } from '@playwright/test'
 // checks what the shell tells the user at boot, and that the shell is talking to
 // the real API rather than to itself.
 //
-// What it deliberately does **not** assert: the session meters, the working
-// location field, the brand's store line. Those controls do not exist in this tree
-// yet, and each arrives with its own phase's gate spec.
+// What it deliberately does **not** assert: the session meters, the settings
+// control, and what a move of the working location does to the rest of the
+// screen. The meters arrive with their own feature, the settings dialog with the
+// dialogs phase, and the folder switch is a scenario of the WorkBench gate — each
+// gets its spec where the behaviour it checks exists.
 //
 // Every handle is a `data-testid` or a role + name, never a Material class, and
 // nothing waits on a sleep: the assertions wait on app state the stores own.
@@ -85,6 +87,33 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     const address = new URL(page.url())
     expect(address.search, 'a query string appeared in the URL bar').toBe('')
     expect(address.hash, 'a hash appeared in the URL bar').toBe('')
+  })
+
+  // The working location is *editable* in the bar, not just displayed: the field
+  // holds the folder this tab is on, and a fresh tab has nothing pending to apply.
+  // What a move does to the rest of the screen is the WorkBench gate's scenario.
+  test('the app bar shows the tab\u2019s folder and offers to move it', async ({ page }) => {
+    await bootShell(page)
+
+    // The same read the app makes: a fresh tab remembers no folder, so the request
+    // names none and the answer is the folder the server boots on.
+    const read = await page.request.get('/api/workspace')
+    expect(read.ok(), `GET /api/workspace should succeed, got ${read.status()}`).toBe(true)
+    const answered = (await read.json()) as { workspace?: unknown }
+    expect(typeof answered.workspace, 'the boot read names no folder').toBe('string')
+
+    const field = page.getByTestId('appbar-location-field')
+    await expect(field).toHaveValue(String(answered.workspace))
+    // Field and folder hold one value, so there is no difference to apply.
+    await expect(page.getByTestId('appbar-location-set')).toBeDisabled()
+
+    // Typing a folder makes the gesture available; the URL bar still says nothing
+    // about it (invariant 6).
+    await field.fill('/tmp')
+    await expect(page.getByTestId('appbar-location-set')).toBeEnabled()
+    const address = new URL(page.url())
+    expect(address.search).toBe('')
+    expect(address.hash).toBe('')
   })
 
   // Light and dark, without a reload: the toggle writes the same stored choice

@@ -2,11 +2,19 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
+import { agentsQuery, configQuery } from '../features/shell/install-reads'
+import {
+  IDLE_BATCH,
+  IDLE_CHAT,
+  type BarBatchState,
+  type BarChatState,
+} from '../features/shell/bar-state'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { apiGet } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
 import { useSessionStore, type ActiveView } from '../store/session'
 import { loadWorkspace } from '../store/workspace'
+import { useTabTitle } from '../shared/hooks/use-tab-title'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
 // default screen — it must never download them. The Editor's first open pays
@@ -17,7 +25,13 @@ const EditorView = lazy(() =>
   })),
 )
 
-export function App() {
+export function App({
+  chat = IDLE_CHAT,
+  batch = IDLE_BATCH,
+}: {
+  chat?: BarChatState
+  batch?: BarBatchState
+} = {}) {
   const activeView = useSessionStore((s) => s.activeView)
   const setActiveView = useSessionStore((s) => s.setActiveView)
 
@@ -33,21 +47,27 @@ export function App() {
     setActiveView(view)
   }
 
-  // The boot order, and it is an order. The two **installation-scoped** reads go
-  // first and need no folder, so a tab whose folder has gone away still gets them
-  // (their schemas arrive with the settings screens; the reads and their order are
-  // what belongs here). Then the tab's own folder.
+  // The browser tab is the only thing on screen when the app is not, so it
+  // carries the one bit that matters there. Started here because this is where
+  // the two state halves are mounted.
+  useTabTitle({ chat, batch })
+
+  // The boot order, and it is an order. The three **installation-scoped** reads go
+  // first and need no folder, so a tab whose folder has gone away still gets them.
+  // Then the tab's own folder.
+  //
+  // The catalogue and the agent list are declared once, in the shell, because the
+  // bar reads the same cache entry: two spellings of one key would mean whichever
+  // fetcher ran first decided what the other finds in the cache.
   //
   // Nothing workspace-scoped is asked from this component: each such read keys
   // itself on the folder and stays `enabled` until `booted` turns true, which is
   // the target's version of the old `await loadWorkspace()` before the hub reads.
   // Issued early, one of those reads would name no folder and answer about the
   // server's own.
-  useQuery({ queryKey: queryKeys.config(), queryFn: () => apiGet('/api/config') })
-  useQuery({
-    queryKey: queryKeys.promptHelpers(),
-    queryFn: () => apiGet('/api/prompt-helpers'),
-  })
+  useQuery(configQuery())
+  useQuery(agentsQuery())
+  useQuery({ queryKey: queryKeys.promptHelpers(), queryFn: () => apiGet('/api/prompt-helpers') })
 
   useEffect(() => {
     void loadWorkspace()
@@ -55,7 +75,7 @@ export function App() {
 
   return (
     <Stack sx={{ height: '100dvh' }}>
-      <AppBar activeView={activeView} onSelectView={openView} />
+      <AppBar activeView={activeView} onSelectView={openView} chat={chat} batch={batch} />
 
       <Box
         component="main"

@@ -1,15 +1,22 @@
 import '@testing-library/jest-dom/vitest'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { App } from '../src/app/App'
 import { Providers } from '../src/app/providers'
 import { THEME_ATTRIBUTE, THEME_STORAGE_KEY } from '../src/app/pre-paint'
+import { stubAudioPlayback } from './support/audio-stub'
 
 // This suite runs without vitest globals, so Testing Library does not register
 // its automatic cleanup: take the rendered tree back down here.
 afterEach(cleanup)
+
+// The shell carries the session-sound toggle, whose autoplay unlock reaches for
+// a media element on the first click. jsdom has no media playback.
+beforeEach(() => {
+  stubAudioPlayback()
+})
 
 // jsdom answers no `matchMedia`, and the colour-scheme provider asks for one.
 // In the browser that question is answered by the OS; the inline script in

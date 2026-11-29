@@ -1,0 +1,31 @@
+// Speaker on / speaker muted: the audible twin of the tab glyph, switchable from
+// the same bar. Turning it back on plays the clip once — that click is the one
+// moment the browser is guaranteed to let it through.
+//
+// The switch and the clip belong to `shared/hooks/use-session-sound.ts`, which is
+// the one owner of both: several components reading the toggle must not ring
+// several clips on one edge.
+
+import { IconButton } from '@mui/material'
+import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
+import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined'
+
+import { useSessionSound } from '../../shared/hooks/use-session-sound'
+import type { BarBatchState, BarChatState } from './bar-state'
+
+export function SoundToggle({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
+  const { enabled, toggle } = useSessionSound({ chat, batch })
+
+  return (
+    <IconButton
+      data-testid="sound-toggle"
+      color="inherit"
+      aria-pressed={enabled}
+      aria-label={enabled ? 'Mute the session-ended sound' : 'Unmute the session-ended sound'}
+      title={enabled ? 'Session sound: on' : 'Session sound: muted'}
+      onClick={toggle}
+    >
+      {enabled ? <VolumeUpOutlinedIcon /> : <VolumeOffOutlinedIcon />}
+    </IconButton>
+  )
+}
