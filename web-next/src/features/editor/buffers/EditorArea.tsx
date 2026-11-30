@@ -25,7 +25,7 @@
 // Each tab's scroll line and caret are the store's (`viewStates`, keyed by tab), so a
 // switch restores them and a view switch keeps them (invariant 8).
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
@@ -37,7 +37,7 @@ import {
   stopFreshnessProbe,
   useEditorStore,
 } from '../../../store/editor'
-import { usePaneEditable } from '../../../store/editor-mode'
+import { usePaneEditable, writeBufferText } from '../../../store/editor-mode'
 import { useSessionStore } from '../../../store/session'
 import { useChatStore } from '../../../store/chat'
 import { useTreeStore } from '../../../store/tree'
@@ -46,6 +46,8 @@ import { applyEditorChord } from '../../../shared/domain/editor-keys'
 import { sanitize } from '../../../shared/render/sanitize'
 import { hydrateMermaid } from '../../../shared/render/mermaid'
 import type { FileRecord } from '../../../shared/domain/editor-buffers'
+import type { MonacoLocation } from '../monaco-lsp'
+import { MonacoEditor, type MonacoEditorHandle } from './MonacoEditor'
 import { TabStrip } from './TabStrip'
 import { CloseTabDialog } from './CloseTabDialog'
 import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
@@ -142,8 +144,38 @@ export function EditorArea() {
   }, [])
 
   // The buffer's text has one writer: `writeBufferText`, which refuses while the gate
-  // is shut. The code surface (FE-35) calls it, and a surface that ignored its
-  // read-only state cannot put bytes into the record through the back door.
+  // is shut. The code surface calls it, and a surface that ignored its read-only state
+  // cannot put bytes into the record through the back door.
+
+  // The code pane's one instance, for the three imperative things it accepts: the reveal
+  // of a search hit or a definition target, the focus return after a quick-open pick, and
+  // the marker set. It is `null` whenever the branch that renders it is not — a diff tab,
+  // a preview tab, or no active tab at all — which is what makes a stale hit a no-op
+  // rather than a throw.
+  const surface = useRef<MonacoEditorHandle>(null)
+
+  // A definition answer that names *another* file. The surface never opens a buffer — the
+  // pane owns that — so the target arrives here as `{path, lineNumber, column}` in the
+  // pane's own 1-based coordinates.
+  //
+  // The open goes through the existing `openFile` flow, so a refused open (binary, over
+  // the cap, gone since) is answered by the pane's own message. The reveal then goes
+  // through the surface's queue and clamp — the same one a search hit uses — which absorbs
+  // the timing: the surface may still be swapping its model.
+  //
+  // A target in the *same* file reveals directly: there is no buffer to open.
+  const onDefinition = useCallback(async (target: MonacoLocation) => {
+    if (!target?.path) return
+    const position = { line: target.lineNumber, column: target.column, path: target.path }
+    const { active, openFile, recordForKey } = useEditorStore.getState()
+    if (recordForKey(active ?? '')?.path === target.path) {
+      surface.current?.revealPosition(position)
+      return
+    }
+    const record = await openFile(target.path)
+    if (!record) return
+    surface.current?.revealPosition(position)
+  }, [])
 
   const revealTab = useCallback(
     (path: string) => void revealTabPath(client, folder, path),
@@ -267,7 +299,12 @@ export function EditorArea() {
                     {deletedNote(tab)}
                   </Typography>
                 ) : null}
-                <CodeSurface record={tab} labelledBy={`editor-tab-${activeIndex}`} />
+                <CodeSurface
+                  record={tab}
+                  labelledBy={`editor-tab-${activeIndex}`}
+                  surfaceRef={surface}
+                  onDefinition={onDefinition}
+                />
               </>
             ) : null}
           </Stack>
@@ -343,16 +380,31 @@ function EmptyPane({ loading, rootLabel }: { loading: boolean; rootLabel: string
   )
 }
 
-/** The code pane's host: the tabpanel the chips point at, and the element the
- * surface mounts inside (the surface itself is `MonacoEditor.tsx`, and its one
- * writer of buffer text is `writeBufferText`). The wrapper is app-owned and stays
- * empty of anything else, and the two facts the surface needs are stated on it:
+/** The code pane's host: the tabpanel the chips point at, and the element the Monaco
+ * surface mounts inside (the surface itself is `MonacoEditor.tsx`, and its one writer
+ * of buffer text is `writeBufferText`). The wrapper is app-owned and stays empty of
+ * anything but the surface, and the three facts the surface needs are stated on it:
  *
  *   * `data-readonly` — the gate. The pane is read/write only while the chat is
  *     idle; the same verdict the tree's badge shows.
  *   * `data-view-state` — whether the store holds this tab's scroll line and caret,
- *     which is what a tab switch restores them from. */
-function CodeSurface({ record, labelledBy }: { record: FileRecord; labelledBy: string }) {
+ *     which is what a tab switch restores them from.
+ *   * `data-path` / `data-language` — the buffer and the grammar the surface is handed.
+ *
+ * The surface is created **once** for the pane and swapped between file buffers, so a
+ * tab switch is a model swap: the scroll line, the caret and the worker session ride
+ * across it. */
+function CodeSurface({
+  record,
+  labelledBy,
+  surfaceRef,
+  onDefinition,
+}: {
+  record: FileRecord
+  labelledBy: string
+  surfaceRef: RefObject<MonacoEditorHandle | null>
+  onDefinition: (target: MonacoLocation) => void
+}) {
   const editable = usePaneEditable()
   const remembered = useEditorStore((state) => state.viewStates[record.key])
 
@@ -368,7 +420,18 @@ function CodeSurface({ record, labelledBy }: { record: FileRecord; labelledBy: s
       data-language={record.language}
       data-view-state={remembered === undefined ? 'none' : 'saved'}
       sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
-    />
+    >
+      <MonacoEditor
+        ref={surfaceRef}
+        content={record.text}
+        language={record.language}
+        path={record.path}
+        readonly={!editable}
+        ariaLabel={`Contents of ${record.path}`}
+        onDefinition={onDefinition}
+        onTextChange={(text) => writeBufferText(record.path, text)}
+      />
+    </Box>
   )
 }
 

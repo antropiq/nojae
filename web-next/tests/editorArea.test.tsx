@@ -2,6 +2,14 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
+// The code surface is replaced before either module loads: a real Monaco needs a browser
+// (it measures its layout and wants a canvas), and this file is about the *pane* — the
+// gate, the three no-tab cases, the preview render, the close path. The surface's own
+// decisions are `monacoEditorLsp.test.tsx`'s, and what Monaco really draws is e2e's.
+vi.mock('../src/features/editor/buffers/MonacoEditor', () => ({
+  MonacoEditor: () => null,
+}))
+
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { EditorArea, PANE_ID } from '../src/features/editor/buffers/EditorArea'
@@ -34,9 +42,8 @@ import {
 //   * **the preview tab renders through the app's one renderer**, and the pane says
 //     that what it shows is a snapshot.
 //
-// The code surface itself is FE-35's (a real Monaco cannot be driven in jsdom), so
-// the gate is asserted on the element the surface mounts inside and on the record
-// the pane would write to.
+// The code surface itself is stubbed (see the mock above), so the gate is asserted on the
+// element the surface mounts inside and on the record the pane would write to.
 // ---------------------------------------------------------------------------
 
 const disk: Disk = { extra: false }

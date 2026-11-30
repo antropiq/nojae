@@ -1375,3 +1375,41 @@ consequence of the role-only colour rule.
     suite cannot show — the listener bound to the real scroller with `passive: false`,
     and the two overflow states (scrolls when the chips overflow, cancels nothing when
     they fit) asserted on the element.
+
+91. **The Editor's pane host has no height, so a real Monaco draws a 5 px tall
+    surface.** Measured in Chromium against the built `web-next/dist` while verifying
+    FE-35's live re-theme claim — the first time a Monaco surface has been mounted in a
+    browser in this tree:
+
+    ```
+    [data-testid="editor-view"]        1280 x 658
+    [data-testid="editor-area-slot"]    165 x 658   (starts at x=275, ends at x=440)
+    [data-testid="editor-area"]         165 x  33
+    [data-testid="editor-code-surface"] 165 x   5
+    .monaco-editor                      165 x   5
+    ```
+
+    Two separate causes, both in FE-34's layout rather than in the surface:
+
+    * **height** — `EditorArea`'s root `Box` sets `display: flex`,
+      `flexDirection: column` and `minHeight: 0` but no height of its own, so the
+      section is content-sized; the inner `Box` that carries `flex: 1` (the row the
+      three surfaces live in) therefore has nothing to fill, and the tab strip's 33 px
+      is the whole pane. `WorkBenchView`'s root does set `height: '100%'`, which is why
+      the same shape works there.
+    * **width** — `useSplitter` answers `sizedPaneStyle`/`otherPaneStyle` as `undefined`
+      until a size exists (`web-next/src/shared/hooks/use-splitter.ts:137-138`), and
+      `EditorView` spreads those into its two `Box`es with no fallback. With no
+      `panelSizes.editorSidebar` stored, neither pane gets a `flex`, so the row is
+      content-sized and stops at 440 px of a 1280 px window. `WorkBenchView` guards the
+      same pair with `?? { flex: '4 1 0' }` / `?? { flex: '1 1 0' }`; the Editor does
+      not.
+
+    Not fixed: it is FE-34's delivered perimeter, and FE-35's own criteria do not depend
+    on the pane's size — the re-theme and the mono family both verified at 5 px of
+    height. It **is** a blocker for FE-41's `02-editor-write` / `08-editor-lsp` /
+    `14-editor-diagnostics` specs, which click in `.view-lines` and measure line numbers:
+    Playwright reports the click as intercepted by `editor-area-slot` and the AppBar's
+    toolbar. Whoever takes it should also decide whether the splitter's unset-size state
+    belongs in the hook (a default basis) or at each call site, since the two answers
+    differ per surface.
