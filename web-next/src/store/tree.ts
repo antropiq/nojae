@@ -90,6 +90,22 @@ export interface TreeSelection {
   source?: 'tab' | undefined
 }
 
+/** The batch move's question, as the dialog renders it.
+ *
+ * Store state rather than component state: the list is settled when the menu
+ * opens (`batchFor`), and a half-filled modal must survive a re-render and a view
+ * switch the same way a half-typed name does. `paths` is a *copy* — by the time a
+ * button is pressed the marks may have moved. `value` is the destination folder,
+ * prefilled with the sources' own parent so the common case is an edit and the
+ * no-op case shows its own sentence. */
+export interface TreeMovePrompt {
+  paths: string[]
+  parent: string
+  value: string
+  error: string | null
+  busy: boolean
+}
+
 /** A row, as its listing spells it. */
 export type TreeRowInput = FsTreeEntry
 
@@ -128,6 +144,8 @@ export interface TreeState {
   markAnchor: string | null
   /** The inline name input, or null while nothing is being named. */
   editing: TreeEditing | null
+  /** The batch move's question, or null. */
+  movePrompt: TreeMovePrompt | null
 
   setFocused: (path: string) => void
   setExpanded: (path: string, isOpen: boolean) => void
@@ -147,6 +165,15 @@ export interface TreeState {
   cancelEditing: () => void
   updateEditingValue: (value: string) => void
   setEditingError: (text: string | null) => void
+  /** Ask where to move `batch` — the `{ paths, parent }` object `batchFor` settled
+   * for the row the menu was opened on. An empty batch opens nothing. */
+  startMove: (batch: { paths: readonly string[]; parent: string } | null) => boolean
+  updateMoveDestination: (value: string) => void
+  setMoveError: (text: string | null) => void
+  setMoveBusy: (busy: boolean) => void
+  /** Cancel keeps every path where it is: the destructive answer is the second
+   * button, so Esc, the backdrop and Enter-on-first-focus all mean this. */
+  cancelMove: () => void
   commandTarget: (entryFor: Lookup) => CommandTarget | null
   toggleMark: (target: string | TreeRowInput, entryFor: Lookup) => void
   rangeMark: (toPath: string, context: TreeContext) => void
@@ -169,6 +196,7 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
   marked: [],
   markAnchor: null,
   editing: null,
+  movePrompt: null,
 
   setFocused: (focused) => set({ focused }),
 
@@ -305,6 +333,31 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
 
   setEditingError: (error) =>
     set((state) => (state.editing ? { editing: { ...state.editing, error } } : {})),
+
+  // The batch is copied in at once, for the reason `batchFor` states: the marks are
+  // read when the menu opens, not when the button is pressed.
+  startMove: (batch) => {
+    const paths = [...(batch?.paths ?? [])]
+    if (!paths.length) return false
+    const parent = batch?.parent ?? parentOf(paths[0] ?? '')
+    set({ movePrompt: { paths, parent, value: parent, error: null, busy: false } })
+    return true
+  },
+
+  // A new attempt is a new answer, exactly as for the name input: the old refusal
+  // stops being about this text.
+  updateMoveDestination: (value) =>
+    set((state) =>
+      state.movePrompt ? { movePrompt: { ...state.movePrompt, value, error: null } } : {},
+    ),
+
+  setMoveError: (error) =>
+    set((state) => (state.movePrompt ? { movePrompt: { ...state.movePrompt, error } } : {})),
+
+  setMoveBusy: (busy) =>
+    set((state) => (state.movePrompt ? { movePrompt: { ...state.movePrompt, busy } } : {})),
+
+  cancelMove: () => set({ movePrompt: null }),
 
   // The subject of every tree command: the focused row, as its path, its name and
   // the folder it lives in ("" for a root child). Built from the listing's own
@@ -445,6 +498,9 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
       editing: null,
       marked: [],
       markAnchor: null,
+      // A prompt naming paths of the folder that was left would ask about files of
+      // a tree that no longer exists, so it is cancelled rather than re-rooted.
+      movePrompt: null,
     }),
 }))
 

@@ -21,7 +21,7 @@
 // up, and this status belongs to the pane, not to one tab.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { MouseEvent, ReactNode, SyntheticEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from 'react'
 import { Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import UnfoldLessOutlinedIcon from '@mui/icons-material/UnfoldLessOutlined'
@@ -34,13 +34,26 @@ import { copyText } from '../../../shared/domain/clipboard'
 import { treeMenuItems, type TreeMenuItem } from '../../../shared/domain/tree-menu'
 import type { FsTreeEntry } from '../../../shared/api/schema/fs'
 import { TRASH_RETENTION_DAYS, useEditorStore } from '../../../store/editor'
+import {
+  dispatchTreeCommand,
+  invalidateGitMarks,
+  treeCommandSubject,
+} from '../../../store/editor-commands'
 import { badgeLabel, badgeTitle } from '../../../store/editor-mode'
 import { useSessionStore } from '../../../store/session'
 import { useWorkspaceStore } from '../../../store/workspace'
-import { ROOT, useTreeStore, type CommandTarget, type TreeContext, type TreeEditing } from '../../../store/tree'
+import {
+  ROOT,
+  useTreeStore,
+  type CommandTarget,
+  type TreeContext,
+  type TreeEditing,
+} from '../../../store/tree'
 import { TreeItemRow } from './TreeItem'
 import { TreeNameInput } from './TreeNameInput'
 import { TreeContextMenu, type MenuActionMap } from './TreeContextMenu'
+import { TreeDialogs } from './TreeDialogs'
+import { useTreeMutations } from './use-tree-mutations'
 import { rootEntry, useTreeReads, type TreeListing } from './use-tree-reads'
 import { TREE_PAGE_STEP, pageOf } from '../../../shared/domain/tree-rows'
 
@@ -53,7 +66,8 @@ export interface WorkspaceNavigatorProps {
    * while a caller can honour them — an item that does nothing is worse than no
    * item. */
   onSearch?: (target: CommandTarget) => void
-  /** The batch move flow (FE-32), on the subject `batchFor` settles for the row. */
+  /** Notified with the batch *Move to…* settled for the clicked row. The navigator
+   * raises the dialog itself; this is the observer a test or a layout can watch. */
   onMove?: (batch: { paths: string[]; parent: string }) => void
 }
 
@@ -72,6 +86,10 @@ interface BranchModel {
   pageRest: (path: string) => ReactNode
   onRowClick: (event: MouseEvent, entry: FsTreeEntry) => void
   onContextMenu: (event: MouseEvent, entry: FsTreeEntry) => void
+  /** The name input's request — the create or the rename flow, decided by `mode`. */
+  submitName: (pending: TreeEditing) => Promise<{ ok: boolean }>
+  /** Where the caret goes when the input leaves. */
+  returnCaret: () => void
 }
 
 /** A pointer gesture, as opposed to a keystroke. */
@@ -95,6 +113,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   const marked = useTreeStore((state) => state.marked)
   const editing = useTreeStore((state) => state.editing)
   const selected = useTreeStore((state) => state.selected)
+  const startMove = useTreeStore((state) => state.startMove)
   const setFocused = useTreeStore((state) => state.setFocused)
   const setExpandedItems = useTreeStore((state) => state.setExpandedItems)
   const setMarked = useTreeStore((state) => state.setMarked)
@@ -105,6 +124,10 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   const reads = useTreeReads(booted ? folder : '', expanded, limits)
   const { entryFor, entriesOf, listingFor, visiblePaths, error, rootLabel, workspace, refresh } =
     reads
+
+  // The three writes. The name input and the move dialog are views over the store's
+  // prompts; the request and everything it reconciles live here.
+  const mutations = useTreeMutations(reads)
 
   // The one answer to "which rows are on screen, and what is each one?". Every
   // gesture that needs the rendered order — a `Shift` range, a batch hint — goes
@@ -126,11 +149,15 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   // performs the refresh button's whole promise.
   //
   // It is skipped while the inline name input is open: re-listing the folder a
-  // half-typed name is sitting in would rebuild the rows around the caret.
+  // half-typed name is sitting in would rebuild the rows around the caret. The marks
+  // still re-read, because they cost one query and change no row. The guard is the
+  // input's *presence*, not its value — a keystroke must not re-read anything.
+  const naming = editing !== null
   useEffect(() => {
-    if (activeView !== 'editor' || editing) return
-    void refresh()
-  }, [activeView, editing, refresh])
+    if (activeView !== 'editor') return
+    if (!naming) void refresh()
+    invalidateGitMarks()
+  }, [activeView, naming, refresh])
 
   const expandedItems = useMemo(() => Object.keys(expanded), [expanded])
 
@@ -180,6 +207,48 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
     },
     [context, select],
   )
+
+  // The four chords, dispatched by one handler. The library owns the arrows, the
+  // edges and the open/close pair; what lives here is the command half — `n`/`N`,
+  // `F2`, `Delete`, `r` — and the caret follow, which only the component can do.
+  //
+  // The container sees the keydowns of everything inside it, including the inline
+  // name input, so the caret moves only for a key the tree acted on: otherwise a
+  // typed character throws the caret out of a half-typed name — and out of it before
+  // `Escape` reaches it, which is how a cancel appeared to do nothing.
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLUListElement>) => {
+      const subject = treeCommandSubject(
+        {
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+        },
+        entryFor,
+      )
+      if (!subject) return
+      event.preventDefault()
+      dispatchTreeCommand(subject.name, subject.target, entryFor)
+    },
+    [entryFor],
+  )
+
+  /** Where the caret goes when the name input leaves: the row the tree is about. The
+   * library owns the caret while a row holds it, and the input takes it while it is
+   * up — this is the one moment the tree would otherwise be left focus-less, which is
+   * what makes the next chord unreachable from the keyboard. Rows are matched by
+   * identity, because a path may hold any character and no selector escaping is
+   * attempted. */
+  const returnCaret = useCallback(() => {
+    const path = useTreeStore.getState().focused
+    for (const row of document.querySelectorAll('[data-path]')) {
+      if (row.getAttribute('data-path') !== path) continue
+      ;(row as HTMLElement).focus()
+      return
+    }
+  }, [])
 
   // -- context menu ----------------------------------------------------------
   //
@@ -250,22 +319,25 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       'new-file': (target) => useTreeStore.getState().startCreate(target.path, false, entryFor),
       'new-folder': (target) => useTreeStore.getState().startCreate(target.path, true, entryFor),
       rename: (target) => useTreeStore.getState().startRename(target.path, entryFor),
-      refresh: (target) => void refreshBranch(target.path),
+      // The same promise as the header button, for one folder — listing and marks.
+      refresh: (target) => {
+        void refreshBranch(target.path)
+        invalidateGitMarks()
+      },
       // The root row has no relative path to copy; the workspace's own absolute
       // path is the only thing a reader can act on there.
-      'copy-path': (target) =>
-        void copyText(target.path === ROOT ? workspace : target.path),
+      'copy-path': (target) => void copyText(target.path === ROOT ? workspace : target.path),
       ...(onSearch ? { search: (target: CommandTarget) => onSearch(target) } : {}),
-      ...(onMove
-        ? {
-            // The batch is resolved *here*, once, because by the time the item is
-            // clicked the marks may have moved.
-            'move-batch': (target: CommandTarget) =>
-              onMove(useTreeStore.getState().batchFor(target.path)),
-          }
-        : {}),
+      // The batch is resolved *here*, once, because by the time the item is clicked
+      // the marks may have moved. The dialog renders the tree store's prompt, so the
+      // menu raises that rather than keeping one of its own.
+      'move-batch': (target: CommandTarget) => {
+        const batch = useTreeStore.getState().batchFor(target.path)
+        startMove(batch)
+        onMove?.(batch)
+      },
     }),
-    [context, entryFor, onMove, onSearch, refreshBranch, select, workspace],
+    [context, entryFor, onMove, onSearch, refreshBranch, select, startMove, workspace],
   )
 
   const canCollapse = Object.keys(expanded).some((path) => path !== ROOT)
@@ -329,6 +401,8 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
     pageRest,
     onRowClick,
     onContextMenu: openMenu,
+    submitName: mutations.submitName,
+    returnCaret,
   }
 
   return (
@@ -356,7 +430,10 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
               data-testid="tree-refresh"
               disabled={refreshing}
               aria-label="Refresh the file tree"
-              onClick={() => void refresh()}
+              onClick={() => {
+                void refresh()
+                invalidateGitMarks()
+              }}
             >
               <RefreshOutlinedIcon sx={{ fontSize: density.iconSize }} />
             </IconButton>
@@ -416,6 +493,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
         onSelectedItemsChange={onSelectedItemsChange}
         onItemSelectionToggle={onItemSelectionToggle}
         onItemFocus={onItemFocus}
+        onKeyDown={onKeyDown}
         multiSelect
         aria-label="Workspace files"
         data-testid="tree"
@@ -471,6 +549,18 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           onClose={closeMenu}
         />
       ) : null}
+
+      {/* The two modals the tree raises. The delete's request lives in the buffer
+          store; the tree bookkeeping that follows it is this hook's, so the trash
+          move and the re-list stay in one order. */}
+      <TreeDialogs
+        onSubmitMove={mutations.submitMove}
+        onConfirmDelete={async () => {
+          const result = await useEditorStore.getState().confirmDelete()
+          if (result.ok && result.path) await reads.forgetBranch(result.path)
+        }}
+        shownEntriesOf={(path) => reads.listingFor(path).entries.length}
+      />
     </Box>
   )
 }
@@ -535,6 +625,8 @@ function BranchExtras({
         <TreeNameInput
           key={`${editing.mode}:${path}:${editing.path ?? ''}:${editing.isDir}`}
           taken={branch.namesOf(path)}
+          onSubmit={branch.submitName}
+          onSettled={branch.returnCaret}
         />
       ) : null}
       {listing.error ? (

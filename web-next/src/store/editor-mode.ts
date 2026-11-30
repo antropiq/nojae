@@ -56,6 +56,15 @@ export function paneEditableNow(): boolean {
   return isEditable(editorModeFacts())
 }
 
+/** The same verdict, subscribed to. A control that has to shut the moment a reply
+ * starts — and open again when it ends — cannot sample the two stores once per
+ * render: it has to re-render when they change. */
+export function usePaneEditable(): boolean {
+  useChatStore((state) => state.phase)
+  useBatchStore((state) => state.active)
+  return paneEditableNow()
+}
+
 export function viewTabNow(): boolean {
   return isViewTab(activeKindOf())
 }

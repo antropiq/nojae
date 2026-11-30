@@ -25,9 +25,14 @@ import { apiGet, apiSend, parseResponse, withWorkspace } from './client'
 import { queryKeys } from './keys'
 import type { QueryDeclaration } from './queries'
 import {
+  fsCreateInput,
   fsDiffPayload,
   fsFilePayload,
   fsFilesPayload,
+  fsMoveBatchInput,
+  fsRenameInput,
+  fsMoveBatchPayload,
+  fsRenamePayload,
   fsSearchPayload,
   fsStatPayload,
   fsStatusPayload,
@@ -37,6 +42,8 @@ import {
   type FsDiffPayload,
   type FsFilePayload,
   type FsFilesPayload,
+  type FsMoveBatchPayload,
+  type FsRenamePayload,
   type FsSearchPayload,
   type FsStatEntry,
   type FsStatusPayload,
@@ -103,6 +110,53 @@ export async function trashFsPath(root: string, path: string): Promise<FsTrashPa
     'DELETE',
   )
   return parseResponse(fsTrashPayload, answer)
+}
+
+// -- the tree's three writes --------------------------------------------------
+//
+// Each body is validated before it is sent, because the shape the route documents
+// is the shape the ancestor-chain gate reads: `create` carries the whole path of
+// the thing, `rename` the whole target, and `move-batch` the sources plus the
+// destination *folder* — the server joins each basename, so a client that joined
+// one could hide a target the gate never saw.
+
+/** `POST /api/fs/create` — one empty file, or one folder. */
+export async function createFsPath(
+  root: string,
+  input: { path: string; dir: boolean },
+): Promise<FsWritePayload> {
+  const body = parseResponse(fsCreateInput, input)
+  return parseResponse(
+    fsWritePayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/create', root), body),
+  )
+}
+
+/** `POST /api/fs/rename` — a rename, which is therefore also a move. */
+export async function renameFsPath(
+  root: string,
+  input: { from: string; to: string },
+): Promise<FsRenamePayload> {
+  const body = parseResponse(fsRenameInput, input)
+  return parseResponse(
+    fsRenamePayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/rename', root), body),
+  )
+}
+
+/** `POST /api/fs/move-batch` — every source of a batch, in **one** request. */
+export async function moveFsBatch(
+  root: string,
+  input: { paths: string[]; toParent: string },
+): Promise<FsMoveBatchPayload> {
+  const body = parseResponse(fsMoveBatchInput, {
+    paths: input.paths,
+    to_parent: input.toParent,
+  })
+  return parseResponse(
+    fsMoveBatchPayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/move-batch', root), body),
+  )
 }
 
 // -- the cached reads: one key, one fetcher ----------------------------------

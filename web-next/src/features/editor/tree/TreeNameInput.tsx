@@ -4,9 +4,9 @@
 // `rename` gives the row at `path` a new name (possibly a whole path, which is how a
 // move is typed).
 //
-// The row owns the *shape* half of the answer (`tree-name-rules`), so the input
-// replies at once. Whether a name is *allowed* is the server's rule and arrives as a
-// refusal through `onSubmit` — there is no deny-list here to argue with.
+// The row owns the *shape* half of the answer (`shared/domain/tree-names`), so the
+// input replies at once. Whether a name is *allowed* is the server's rule and arrives
+// as a refusal through `onSubmit` — there is no deny-list here to argue with.
 //
 // `onSubmit` is the flow's request. The tree's read model never issues a write, so a
 // caller that has not wired one gets the shape check and nothing else.
@@ -19,7 +19,7 @@ import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import { density } from '../../../app/theme/density'
 import { useTreeStore, type TreeEditing } from '../../../store/tree'
 import { FileIconMarkView } from './FileIconMark'
-import { validateTreeName } from './tree-name-rules'
+import { validateTreeName } from '../../../shared/domain/tree-names'
 
 export interface TreeNameInputProps {
   /** The names the listing this input sits in already shows. */
@@ -93,11 +93,7 @@ export function TreeNameInput({ taken = [], onSubmit, onSettled }: TreeNameInput
           pl: 3,
         }}
       >
-        <FileIconMarkView
-          name={editing.value}
-          dir={editing.isDir}
-          testid="tree-name-input-icon"
-        />
+        <FileIconMarkView name={editing.value} dir={editing.isDir} testid="tree-name-input-icon" />
         <InputBase
           inputRef={field}
           inputProps={{ 'data-testid': 'tree-name-input' }}

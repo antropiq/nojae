@@ -31,7 +31,8 @@ export function jsonResponse(body: unknown, ok = true, status = 200): Response {
 /** The listings of the demo workspace, read at request time. */
 export function demoListings(disk: Disk): (path: string) => FixtureEntry[] {
   return (path: string) => {
-    if (path === 'src') return [{ name: 'a.py', path: 'src/a.py', dir: false, size: 4, mtime: 1000 }]
+    if (path === 'src')
+      return [{ name: 'a.py', path: 'src/a.py', dir: false, size: 4, mtime: 1000 }]
     if (path === 'empty') return []
     if (path !== '') return []
     const root: FixtureEntry[] = [
@@ -52,13 +53,27 @@ export function demoListings(disk: Disk): (path: string) => FixtureEntry[] {
 
 export interface StubOptions {
   listings?: (path: string) => FixtureEntry[]
-  status?: { repo: boolean; entries: { path: string; kind: string; comparable: boolean }[] }
+  status?: {
+    repo: boolean
+    root?: string | null
+    atToplevel?: boolean
+    truncated?: boolean
+    entries: { path: string; kind: string; comparable: boolean }[]
+  }
   workspace?: string
+  /** The body of `GET /api/fs/file` for one path, so a case can open a buffer whose
+   * text and mtime it controls. */
+  file?: (path: string) => { text?: string; mtime?: number; binary?: boolean }
+  /** Answers a write (`POST`/`PUT`/`DELETE`). Returning null falls through to the
+   * default empty answer, so a case only spells the route it cares about. A promise
+   * lets a case hold the answer open, which is how the in-flight rule is tested. */
+  write?: (url: string, init?: RequestInit) => Response | Promise<Response> | null
 }
 
 export interface RecordedCall {
   url: string
   method: string
+  body?: string
 }
 
 /** Records every request the tree makes and answers the fs routes. */
@@ -73,9 +88,23 @@ export function stubTreeRoutes(options: StubOptions = {}): RecordedCall[] {
     'fetch',
     vi.fn(async (url: unknown, init?: RequestInit) => {
       const key = String(url)
-      calls.push({ url: key, method: init?.method ?? 'GET' })
+      const method = init?.method ?? 'GET'
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      calls.push(body === undefined ? { url: key, method } : { url: key, method, body })
+      if (method !== 'GET') {
+        const answer = options.write?.(key, init)
+        if (answer) return answer
+      }
       if (key.startsWith('/api/fs/status')) {
-        return jsonResponse(options.status ?? { repo: true, entries: [] })
+        return jsonResponse(
+          options.status ?? {
+            repo: true,
+            root: fallbackWorkspace,
+            atToplevel: true,
+            entries: [],
+            truncated: false,
+          },
+        )
       }
       if (key.startsWith('/api/fs/tree')) {
         const path = param('path', key)
@@ -91,13 +120,15 @@ export function stubTreeRoutes(options: StubOptions = {}): RecordedCall[] {
         })
       }
       if (key.startsWith('/api/fs/file')) {
+        const asked = param('path', key)
+        const body = options.file?.(asked) ?? {}
         return jsonResponse({
-          path: param('path', key),
-          text: '# Title\n',
+          path: asked,
+          text: body.text ?? '# Title\n',
           language: 'markdown',
-          size: 8,
-          mtime: 1000,
-          binary: false,
+          size: (body.text ?? '# Title\n').length,
+          mtime: body.mtime ?? 1000,
+          binary: body.binary ?? false,
           truncated: false,
           encoding: 'utf-8',
         })
@@ -127,6 +158,18 @@ export function callsTo(calls: readonly RecordedCall[], prefix: string): number 
   return calls.filter((call) => call.url.startsWith(prefix)).length
 }
 
+/** The recorded calls whose URL is exactly this route, ignoring the workspace field
+ * every request carries. */
+export function routeCalls(calls: readonly RecordedCall[], route: string): RecordedCall[] {
+  return calls.filter((call) => call.url.split('?')[0] === route)
+}
+
+/** The body of the first recorded call to this route, parsed. */
+export function sentBody(calls: readonly RecordedCall[], route: string): unknown {
+  const body = routeCalls(calls, route)[0]?.body
+  return body === undefined ? null : JSON.parse(body)
+}
+
 /** The entry a path refers to, read straight out of the tree's own cache — the
  * lookup the navigator would hand the store. */
 export function cachedEntryFor(path: string): FixtureEntry | null {
@@ -146,11 +189,13 @@ export function cachedEntryFor(path: string): FixtureEntry | null {
 export function resetTree(workspace = ''): void {
   useTreeStore.setState({
     expanded: { '': true },
+    limits: {},
     focused: '',
     selected: null,
     marked: [],
     markAnchor: null,
     editing: null,
+    movePrompt: null,
   })
   useWorkspaceStore.setState({ workspace, field: workspace, booted: true })
   useEditorStore.setState({

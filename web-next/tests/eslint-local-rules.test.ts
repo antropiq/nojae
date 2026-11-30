@@ -59,6 +59,49 @@ describe('local/no-foreign-stream-reader', () => {
   })
 })
 
+describe('local/no-app-registry', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('no-app-registry', localRules.rules['no-app-registry'], {
+    valid: [
+      // A vendor API named `register*` is called, never defined here.
+      { code: "hljs.registerLanguage('python', python)", filename: 'src/shared/render/hljs.ts' },
+      { code: 'monaco.editor.defineTheme(id, theme)', filename: 'src/features/editor/monaco-surface.ts' },
+      // A plain helper whose name happens to start with the lowercase word.
+      { code: 'function registered(id) { return id }', filename: 'src/store/editor.ts' },
+      // The dispatch the registries were replaced by.
+      {
+        code: 'export function dispatchTreeCommand(name, target) {}',
+        filename: 'src/store/editor-commands.ts',
+      },
+    ],
+    invalid: [
+      {
+        // The chord slot this rewrite forbids: a key that silently does nothing
+        // when nobody fills the slot.
+        code: 'export function registerCreateChord(handler) {}',
+        filename: 'src/store/tree.ts',
+        errors: [{ messageId: 'registry' }],
+      },
+      {
+        code: 'const registerReRootHandler = (key, handler) => {}',
+        filename: 'src/store/workspace.ts',
+        errors: [{ messageId: 'registry' }],
+      },
+      {
+        code: 'export const tree = { registerDeleteChord(h) {} }',
+        filename: 'src/features/editor/tree/use-tree-reads.ts',
+        errors: [{ messageId: 'registry' }],
+      },
+      {
+        code: 'const registerBatchGuard = () => () => {}',
+        filename: 'src/store/batch.ts',
+        errors: [{ messageId: 'registry' }],
+      },
+    ],
+  })
+})
+
 describe('local/require-sanitizer', () => {
   const ruleTester = new RuleTester({ languageOptions: jsxLanguageOptions })
 

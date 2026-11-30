@@ -6,6 +6,7 @@ import type { Rule } from 'eslint'
 
 export declare const localRules: {
   rules: {
+    'no-app-registry': Rule.RuleModule
     'no-foreign-stream-reader': Rule.RuleModule
     'private-use-code-point': Rule.RuleModule
     'require-sanitizer': Rule.RuleModule

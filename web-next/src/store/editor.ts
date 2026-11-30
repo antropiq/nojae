@@ -523,10 +523,10 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     }
 
     // A trashed *folder* leaves its cached listings, everything below them and their
-    // expanded flags behind, and the folder the row lived in may just have gone empty —
-    // so the tree's group is invalidated rather than patched here.
+    // expanded flags behind — that is the tree's own bookkeeping (`dropBranch`), not
+    // this layer's. What the buffers need is the git marks asked for again, and only
+    // the listings the row left are re-fetched by the caller that owns the tree.
     for (const record of recordsUnder(get().open, path)) closeTab(record.key)
-    void queryClient.invalidateQueries({ queryKey: queryKeys.fsTree(workspace()) })
     void queryClient.invalidateQueries({ queryKey: queryKeys.fsStatus(workspace()) })
 
     const trashedTo = body.trashedTo ?? ''

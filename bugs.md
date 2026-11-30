@@ -1228,3 +1228,43 @@ the library itself.
     FE-32's chords. What FE-31 owns — the shape half of the name answer, the store's
     create/rename state, the reads and what a refresh costs, the paging — is all
     here. `editorTabTreeRefresh` is 4 and 4.
+
+81. **`web/tests/editorChordWiring.test.js` cannot be ported at all, and its name is
+    misleading.** Its four cases are the *code pane's* wiring — the Monaco
+    `quick-open` emit, a pick returning focus through `registerPaneFocus`, and the
+    window-level `Ctrl`+P chord on the Editor tab. None of those surfaces exists in
+    `web-next/` yet (the pane is FE-34/FE-35, Quick Open is FE-39), and the
+    `registerPaneFocus` slot is deliberately not a global any more (ARCHITECTURE
+    §3.2: "a `ref` registry inside the editor feature"). What the file's title
+    promises — that the tree's four chords reach the flow that owns the answer —
+    was never in it: the old suite only proved that four `register*Chord` slots had
+    been filled. In the target that fact is a lint rule
+    (`local/no-app-registry`, which forbids *defining* a `register*` function) plus
+    13 behavioural cases in `web-next/tests/editorChordWiring.test.tsx`, which
+    dispatch the real keystrokes against real rows of the mounted navigator. So the
+    "same case count as the originals" criterion of this task cannot be met for
+    that file, and the structural half is a lint rule rather than a deliberate drop
+    (MIGRATION-PLAN §8, ARCHITECTURE §6). The three pane cases must be re-asserted
+    where the pane lands.
+
+    The other four counts differ for the same kind of reason, all of them moves
+    rather than losses: `useWorkspaceTreeCommands.test.js` 33 → 35 (the four
+    slot-filled assertions became a dispatch table — `treeCommand` answers which
+    command a key means, `dispatchTreeCommand` routes it, and two new cases cover
+    the row a re-list dropped and the root row declining rename/delete);
+    `useEditorRename.test.js` 27 → 26 (its two `F2` cases are the chord wiring's
+    subject now, and one new case covers the name input running the rename flow);
+    `useEditorMove.test.js` 20 → 20, but the working-location case sits in
+    `workspaceTreeCommands.test.ts` because the re-root is store behaviour, and the
+    one-request-per-batch claim is asserted twice on purpose — once against the
+    flow, once through the mounted navigator in `editorMoveDialog.test.tsx`.
+
+    One invariant worth stating rather than leaving to be inferred: invariant 4
+    ("writes are refused while a reply streams") has exactly **one** client-side
+    gate in the ported surface — the move dialog's submit, which is disabled by
+    `usePaneEditable()`. The create, rename and delete flows have none, and the
+    refusal comes back from the server as its own sentence. That matches the old
+    `EditorTreeDialogs.vue`, whose delete button is disabled only by `busy`, and
+    the server-side gate is asserted in `tests/test_editorfs_write.py`; but it means
+    a `grep` for a streaming guard in `features/editor/tree/` finds one file out of
+    four, which reads like an omission.

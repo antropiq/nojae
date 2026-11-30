@@ -119,6 +119,10 @@ export interface TreeReads {
    * change happened in, but only when that row's `children` flag would otherwise lie
    * about a branch the user may be staring at. */
   refreshListingOfParent: (path: string) => Promise<void>
+  /** Forget a path that has left the tree — deleted, or moved out of it — without
+   * re-listing anything it no longer has: its own cached listing, its descendants'
+   * and their expanded flags go, then the folders that showed it are re-listed. */
+  forgetBranch: (path: string) => Promise<void>
   /** Drop every listing of this folder and re-list what is on screen. The opened
    * branches stay open — a refresh is not a collapse. */
   refresh: () => Promise<void>
@@ -234,6 +238,21 @@ export function useTreeReads(
     [entryFor, refreshBranch],
   )
 
+  // A trashed folder leaves its cached listing, everything below it and their
+  // expanded flags behind: those keys name the deleted path, so a folder re-created
+  // under the same name would otherwise expand into children that are on no disk.
+  const forgetBranch = useCallback(
+    async (path: string) => {
+      if (!path) return
+      useTreeStore.getState().dropBranch(path)
+      await refreshBranch(parentOf(path))
+      // The folder this row lived in may just have gone empty, and the arrow on *its*
+      // row is drawn from the listing above.
+      await refreshListingOfParent(path)
+    },
+    [refreshBranch, refreshListingOfParent],
+  )
+
   const reveal = useCallback(
     async (path: string) => {
       if (!path || !folder) return false
@@ -270,7 +289,10 @@ export function useTreeReads(
       const parent = parentOf(path)
       const siblings =
         client.getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parent))?.entries ?? []
-      useTreeStore.getState().revealRow(parent, siblings.findIndex((item) => item.path === path))
+      useTreeStore.getState().revealRow(
+        parent,
+        siblings.findIndex((item) => item.path === path),
+      )
       return !!listed(path)
     },
     [client, folder, load, refreshBranch],
@@ -288,6 +310,7 @@ export function useTreeReads(
     load,
     refreshBranch,
     refreshListingOfParent,
+    forgetBranch,
     refresh,
     reveal,
   }

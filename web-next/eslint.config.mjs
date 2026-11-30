@@ -141,6 +141,7 @@ export default tseslint.config(
       'no-restricted-imports': ['error', { patterns: [vendorModules, lazySubtree] }],
 
       'local/no-foreign-stream-reader': 'error',
+      'local/no-app-registry': 'error',
       'local/require-sanitizer': 'error',
       'local/private-use-code-point': 'error',
     },

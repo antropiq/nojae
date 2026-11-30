@@ -180,6 +180,29 @@ export const fsSaveInput = z.object({
   ifUnmodifiedSince: z.number().nullable().optional(),
 })
 
+// The three write bodies the tree sends. They mirror the Pydantic models in
+// `src/api/routes/inputs.py`, and the field names are the server's: `to_parent`
+// travels as spelled, because the route — not the client — joins each basename to
+// it, which is what keeps the ancestor-chain gate honest.
+
+/** `POST /api/fs/create` — the whole path of the thing, and what kind. */
+export const fsCreateInput = z.object({
+  path: z.string().min(1),
+  dir: z.boolean(),
+})
+
+/** `POST /api/fs/rename` — `to` is a whole target path, so a move is this route. */
+export const fsRenameInput = z.object({
+  from: z.string().min(1),
+  to: z.string().min(1),
+})
+
+/** `POST /api/fs/move-batch` — the sources, and the destination folder ("" is the root). */
+export const fsMoveBatchInput = z.object({
+  paths: z.array(z.string().min(1)).min(1),
+  to_parent: z.string(),
+})
+
 export type FsFilePayload = z.infer<typeof fsFilePayload>
 export type FsStatEntry = z.infer<typeof fsStatEntry>
 export type FsStatPayload = z.infer<typeof fsStatPayload>
@@ -197,3 +220,6 @@ export type FsTrashPayload = z.infer<typeof fsTrashPayload>
 export type FsRenamePayload = z.infer<typeof fsRenamePayload>
 export type FsMoveBatchPayload = z.infer<typeof fsMoveBatchPayload>
 export type FsSaveInput = z.infer<typeof fsSaveInput>
+export type FsCreateInput = z.infer<typeof fsCreateInput>
+export type FsRenameInput = z.infer<typeof fsRenameInput>
+export type FsMoveBatchInput = z.infer<typeof fsMoveBatchInput>

@@ -1,30 +1,53 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 
 import { Providers } from '../src/app/providers'
+import { queryClient } from '../src/app/query-client'
+import { fsStatusQuery } from '../src/shared/api/fs'
+import { queryKeys } from '../src/shared/api/keys'
 import { TREE_PAGE_SIZE, TREE_PAGE_STEP } from '../src/shared/domain/tree-rows'
-import { validateTreeName } from '../src/features/editor/tree/tree-name-rules'
+import { validateTreeName } from '../src/shared/domain/tree-names'
 import { TreeNameInput } from '../src/features/editor/tree/TreeNameInput'
 import { WorkspaceNavigator } from '../src/features/editor/tree/WorkspaceNavigator'
+import { useTreeMutations } from '../src/features/editor/tree/use-tree-mutations'
 import { useTreeReads } from '../src/features/editor/tree/use-tree-reads'
+import type { FsTreeEntry } from '../src/shared/api/schema/fs'
+import { useEditorStore } from '../src/store/editor'
+import { useNoticesStore } from '../src/store/notices'
 import { ROOT, useTreeStore, type Lookup } from '../src/store/tree'
 import { useWorkspaceStore } from '../src/store/workspace'
-import { callsTo, demoListings, resetTree, stubTreeRoutes, type Disk } from './support/tree-harness'
+import {
+  callsTo,
+  demoListings,
+  jsonResponse,
+  resetTree,
+  routeCalls,
+  sentBody,
+  stubTreeRoutes,
+  type Disk,
+  type RecordedCall,
+} from './support/tree-harness'
 
 // ---------------------------------------------------------------------------
 // The create flow as the *tree* owns it: the shape half of the name answer, the
 // inline input's state, and what a refresh costs.
 //
-// The request itself — `POST /api/fs/create`, the server's refusal shown in its own
-// words, the new file opening as a tab — is FE-32's, and the route's rules (the
-// write gate, the 409 on a taken name, the streaming refusal) are asserted
-// server-side in tests/test_editorfs_write.py. Nothing here re-litigates them, and
-// in particular nothing here knows the deny-list.
+// The route's own rules (the write gate, the 409 on a taken name, the streaming
+// refusal) are asserted server-side in tests/test_editorfs_write.py. Nothing here
+// re-litigates them, and in particular nothing here knows the deny-list.
 // ---------------------------------------------------------------------------
 
 const disk: Disk = { extra: false }
-let calls: { url: string; method: string }[] = []
+let calls: RecordedCall[] = []
 
 beforeEach(() => {
   disk.extra = false
@@ -161,6 +184,263 @@ describe('the create input: the tree store half', () => {
     })
     expect(useTreeStore.getState().startRename(ROOT, entryFor)).toBe(false)
     expect(useTreeStore.getState().startRename('gone.py', entryFor)).toBe(false)
+  })
+})
+
+describe('the create request and its answers', () => {
+  /** The reads and the writes, over the store's opened branches — the pair the
+   * navigator holds. */
+  function flows(view: { result: { current: ReturnType<typeof useTreeReads> } }) {
+    return renderHook(() => useTreeMutations(view.result.current), { wrapper: Providers })
+  }
+
+  function pending(): NonNullable<ReturnType<typeof useTreeStore.getState>['editing']> {
+    const editing = useTreeStore.getState().editing
+    if (!editing) throw new Error('no name input is open')
+    return editing
+  }
+
+  /** The listings a create inside `src` needs on screen, with `extra` as that
+   * folder's rows. */
+  function srcListings(
+    extra: FsTreeEntry[] = [{ name: 'a.py', path: 'src/a.py', dir: false, size: 4, mtime: 1000 }],
+  ) {
+    return (path: string) => (path === 'src' ? extra : demoListings(disk)(path))
+  }
+
+  /** The reads, with `src` listed as well as the root. */
+  async function seedSrc() {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    expand('src')
+    await view.result.current.load('src')
+    return view
+  }
+
+  // The body is the whole path of the thing, joined here from the listing the name
+  // was typed into: the route takes no name-only field, because a client that joined
+  // a name to a folder itself could hide the joining from the ancestor-chain gate.
+  it('submitting sends one POST with the joined path', async () => {
+    calls = stubTreeRoutes({ listings: srcListings() })
+    const view = await seedSrc()
+    act(() => useTreeStore.getState().startCreate('src', false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('new.py'))
+    calls = stubTreeRoutes({
+      listings: srcListings(),
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse({ path: 'src/new.py', dir: false, size: 0, mtime: 5000 })
+          : null,
+    })
+
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.ok).toBe(true)
+    expect(routeCalls(calls, '/api/fs/create')).toHaveLength(1)
+    expect(sentBody(calls, '/api/fs/create')).toEqual({ path: 'src/new.py', dir: false })
+  })
+
+  it('a root create sends the bare name, not a leading slash', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, true, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('scratch'))
+    calls = stubTreeRoutes({
+      listings: () => [],
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse({ path: 'scratch', dir: true, size: 0, mtime: 5000 })
+          : null,
+    })
+
+    await flows(view).result.current.submitCreate(pending())
+    expect(sentBody(calls, '/api/fs/create')).toEqual({ path: 'scratch', dir: true })
+  })
+
+  it('a name already in the listing is refused without a request', async () => {
+    calls = stubTreeRoutes({
+      listings: srcListings([
+        { name: 'taken.py', path: 'src/taken.py', dir: false, size: 4, mtime: 1000 },
+      ]),
+    })
+    const view = await seedSrc()
+    act(() => useTreeStore.getState().startCreate('src', false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('taken.py'))
+
+    const before = calls.length
+    const result = await flows(view).result.current.submitCreate(pending())
+
+    expect(result.ok).toBe(false)
+    expect(result.reason).toBe('invalid-name')
+    expect(useTreeStore.getState().editing?.error).toMatch(/already in this folder/)
+    // Only the listing calls so far, never a POST.
+    expect(calls.slice(before).some((call) => call.method === 'POST')).toBe(false)
+  })
+
+  it('a name with a slash is refused without a request', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('nested/x.py'))
+
+    const before = calls.length
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.reason).toBe('invalid-name')
+    expect(useTreeStore.getState().editing?.error).toMatch(/slash/)
+    expect(calls.slice(before).some((call) => call.method === 'POST')).toBe(false)
+  })
+
+  // The one that surprises people: a name that looks fine and sits under a rule the
+  // workspace wrote. The server's sentence is the answer, verbatim — and it quotes
+  // the pattern, so the user can go find that line.
+  it('a 422 from the server surfaces its own wording, with no local rule added', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('.env'))
+    calls = stubTreeRoutes({
+      listings: () => [],
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse(
+              { detail: 'Refused by the workspace policy: "**/.env**" (hidden)' },
+              false,
+              422,
+            )
+          : null,
+    })
+
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.ok).toBe(false)
+    expect(result.reason).toBe('refused')
+    // The input stays open with the refusal under the caret: the fix is to type
+    // another name. The notice stack carries the same refusal for a user whose eyes
+    // are on the code pane, prefixed by what was attempted.
+    expect(useTreeStore.getState().editing?.error).toContain('workspace policy')
+    expect(useNoticesStore.getState().notices[0]?.text).toBe(
+      'Could not create .env: Refused by the workspace policy: "**/.env**" (hidden)',
+    )
+    expect(useNoticesStore.getState().notices[0]?.path).toBe('.env')
+  })
+
+  it('a 409 on a taken name keeps the input and phrases both copies from the server', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('README.md'))
+    calls = stubTreeRoutes({
+      listings: () => [],
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse(
+              { detail: { reason: 'exists', path: 'README.md', dir: false } },
+              false,
+              409,
+            )
+          : null,
+    })
+
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.reason).toBe('refused')
+    // The object the server answers with is phrased for the input, from the reason
+    // the server gave — no local guess about the name.
+    expect(useTreeStore.getState().editing?.error).toBe('README.md is already a file on disk')
+    expect(useNoticesStore.getState().notices[0]?.text).toBe(
+      'Could not create README.md: README.md is already a file on disk',
+    )
+  })
+
+  it('success re-lists the parent, re-reads the marks, and opens a new file', async () => {
+    calls = stubTreeRoutes({ listings: srcListings() })
+    const view = await seedSrc()
+    await queryClient.fetchQuery(fsStatusQuery(useWorkspaceStore.getState().workspace))
+    act(() => useTreeStore.getState().startCreate('src', false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('new.py'))
+    calls = stubTreeRoutes({
+      listings: (path) =>
+        path === 'src'
+          ? [
+              { name: 'a.py', path: 'src/a.py', dir: false, size: 4, mtime: 1000 },
+              { name: 'new.py', path: 'src/new.py', dir: false, size: 0, mtime: 5000 },
+            ]
+          : demoListings(disk)(path),
+      file: () => ({ text: '', mtime: 5000 }),
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse({ path: 'src/new.py', dir: false, size: 0, mtime: 5000 })
+          : null,
+    })
+
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.ok).toBe(true)
+    // The listing the row appears in is the one that was re-fetched — not the whole
+    // tree.
+    await waitFor(() =>
+      expect(view.result.current.entriesOf('src').map((entry) => entry.name)).toEqual([
+        'a.py',
+        'new.py',
+      ]),
+    )
+    expect(callsTo(calls, '/api/fs/tree?path=&')).toBe(0)
+    expect(
+      queryClient.getQueryState(queryKeys.fsStatus(useWorkspaceStore.getState().workspace))
+        ?.isInvalidated,
+    ).toBe(true)
+    // The empty buffer is a tab immediately, clean, with the create's mtime as its
+    // save token.
+    const record = useEditorStore.getState().recordFor('src/new.py')
+    expect(record?.text).toBe('')
+    expect(record?.dirty).toBe(false)
+    expect(record?.mtime).toBe(5000)
+    expect(useTreeStore.getState().editing).toBeNull()
+    expect(useNoticesStore.getState().notices.map((item) => item.text)).toEqual([
+      'Created src/new.py',
+    ])
+  })
+
+  it('a new folder is expanded and focused, and opens no buffer', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, true, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('scratch'))
+    calls = stubTreeRoutes({
+      listings: (path) =>
+        path === ROOT
+          ? [{ name: 'scratch', path: 'scratch', dir: true, children: false, mtime: 4000 }]
+          : [],
+      write: (url) =>
+        url.split('?')[0] === '/api/fs/create'
+          ? jsonResponse({ path: 'scratch', dir: true, size: 0, mtime: 4000 })
+          : null,
+    })
+
+    const result = await flows(view).result.current.submitCreate(pending())
+    expect(result.ok).toBe(true)
+    expect(useTreeStore.getState().expanded.scratch).toBe(true)
+    await waitFor(() => expect(useTreeStore.getState().focused).toBe('scratch'))
+    expect(useEditorStore.getState().open).toHaveLength(0)
+  })
+
+  it('a second Enter while one is in flight issues one request', async () => {
+    const view = renderTree()
+    await view.result.current.load(ROOT)
+    act(() => useTreeStore.getState().startCreate(ROOT, false, view.result.current.entryFor))
+    act(() => useTreeStore.getState().updateEditingValue('one.py'))
+
+    let release: (value: Response) => void = () => {}
+    const waiting = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    calls = stubTreeRoutes({ listings: () => [], write: () => waiting })
+
+    const mutations = flows(view).result.current
+    const first = mutations.submitCreate(pending())
+    const second = mutations.submitCreate(pending())
+    release(jsonResponse({ path: 'one.py', dir: false, size: 0, mtime: 1 }))
+    const [a, b] = await Promise.all([first, second])
+
+    expect(a.ok).toBe(true)
+    expect(b.ok).toBe(true) // joined, not duplicated
+    expect(routeCalls(calls, '/api/fs/create')).toHaveLength(1)
   })
 })
 
@@ -448,9 +728,7 @@ describe('a large listing', () => {
     await waitFor(() => expect(view.result.current.visiblePaths.length).toBe(TREE_PAGE_SIZE + 1))
 
     expect(await view.result.current.reveal(`f${BIG - 1}.py`)).toBe(true)
-    await waitFor(() =>
-      expect(view.result.current.visiblePaths).toContain(`f${BIG - 1}.py`),
-    )
+    await waitFor(() => expect(view.result.current.visiblePaths).toContain(`f${BIG - 1}.py`))
   })
 
   // The rows past the page are *offered*, never hidden: the tree says how many are
@@ -482,7 +760,9 @@ describe('a large listing', () => {
     const more = screen.getByTestId('tree-show-more-root')
     // The offer counts what is actually left, not the step: promising 200 rows of a
     // 40-row remainder would be a lie the click cannot keep.
-    expect(more).toHaveTextContent(`Show ${SMALL - TREE_PAGE_SIZE} of ${SMALL - TREE_PAGE_SIZE} more`)
+    expect(more).toHaveTextContent(
+      `Show ${SMALL - TREE_PAGE_SIZE} of ${SMALL - TREE_PAGE_SIZE} more`,
+    )
 
     fireEvent.click(more)
     await waitFor(() =>
