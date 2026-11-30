@@ -16,15 +16,21 @@
 // The status bar is the row below all of this: chrome the shell gives its own height
 // to, and which the panes above absorb.
 
-import { useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Box } from '@mui/material'
 
 import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useSessionStore } from '../../store/session'
+import { useWorkspaceStore } from '../../store/workspace'
+import { useSearchStore } from '../../store/search'
 import { EditorArea } from './buffers/EditorArea'
 import { DiagnosticsStrip } from './diagnostics/DiagnosticsStrip'
+import { NoticeStack } from './notices/NoticeStack'
+import { SearchDialog } from './search/SearchDialog'
 import { EditorTerminal } from './terminal/EditorTerminal'
 import { TREE_MIN_WIDTH, WorkspaceNavigator } from './tree/WorkspaceNavigator'
+import { workspaceLabel } from './tree/use-tree-reads'
+import type { CommandTarget } from '../../store/tree'
 
 /** The terminal's floor: two lines plus the pane's head strip. The code pane above
  * it keeps 200 px. */
@@ -41,6 +47,22 @@ export function EditorView() {
   const terminalRef = useRef<HTMLDivElement>(null)
 
   const collapsed = useSessionStore((state) => state.terminalCollapsed)
+
+  // The search popup's visibility is this layout's view state: the tree's menu item and
+  // its header button both raise it, and the dialog is mounted once beside them rather
+  // than by each affordance. Everything the dialog shows is the search store's.
+  const [searchOpen, setSearchOpen] = useState(false)
+  const openFor = useSearchStore((state) => state.openFor)
+
+  // The scope comes from the row the gesture was made on, and the store declines when
+  // there is no row to search — the same answer every other tree command gives.
+  const openSearch = useCallback(
+    (target: CommandTarget) => {
+      if (!openFor(target, () => workspaceLabel(useWorkspaceStore.getState().workspace))) return
+      setSearchOpen(true)
+    },
+    [openFor],
+  )
 
   // The sidebar: the pane *before* the bar grows to the right, never past half the
   // shell, so the code pane always keeps a usable width.
@@ -82,7 +104,7 @@ export function EditorView() {
         sx={{ display: 'flex', flexDirection: 'row', flex: '1 1 auto', minHeight: 0 }}
       >
         <Box ref={navRef} sx={sidebar.sizedPaneStyle}>
-          <WorkspaceNavigator />
+          <WorkspaceNavigator onSearch={openSearch} />
         </Box>
 
         <Box
@@ -137,6 +159,14 @@ export function EditorView() {
           well as under the code pane and the terminal. The shell's column gives it the
           height it asks for and nothing else — the panes above absorb it. */}
       <DiagnosticsStrip />
+
+      {/* The search popup, raised by the tree's menu item and its header button. Its
+          answer outlives it: closing the popup is not a search. */}
+      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {/* The write-feedback stack, fixed at the bottom-centre of the app and gated on this
+          view by the component itself. */}
+      <NoticeStack />
     </Box>
   )
 }

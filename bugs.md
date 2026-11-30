@@ -1618,3 +1618,72 @@ already drew.
     `setModelMarkers`, which FE-38 hit the first time it fed the pane from the
     diagnostics answer. `monaco-lsp.ts` now stringifies `code` and `source` and says so
     at the declaration. The old file is the reference tree and was not touched.
+
+## Frontend rewrite — findings from the `web-next/` search, QuickOpen and notice stack
+
+Seen while porting the two dialogs, the reveal path and the notice stack. Reported,
+not fixed: each one is a property of the library, of the wire contract, or a test that
+was already red before this task.
+
+107. **`appBar.test.tsx` › "keeps both views in the DOM across a switch" is red at the
+    Phase 3 tip, and the cause is the lazy boundary, not the assertion.** The case clicks
+    the Editor tab and then `waitFor`s `data-testid="editor-view"`, but that element only
+    exists once `App.tsx`'s `import('../features/editor/EditorView')` resolves — and in
+    jsdom that import alone measures **5.7 s** (Monaco, xterm, mermaid: 14 900 modules
+    transformed by Vite on first touch). Testing Library's `waitFor` defaults to 1 s and
+    vitest's test timeout is 5 s, so the spec cannot go green however invariant 8 is
+    implemented. Verified pre-existing: stashing every file this task touched leaves the
+    same single failure. Not fixed here — the fix is a decision about the suite, either a
+    `vi.mock` of the Editor subtree in that one file (which stops it proving the real
+    thing) or a raised timeout, and invariant 8 is what FE-41's e2e gate proves properly.
+    Whoever runs the Phase 3 gate will see it and has to choose.
+
+108. **The quick-open footer names a backend cap the payload never sends.** The task's
+    rule is that "the footer sentence is the server's", and for the *search* that holds:
+    `GET /api/fs/search` answers `footerNote`, composed in `editorfs/search.py` from its
+    own caps. `GET /api/fs/files` answers only `{files, fileCount, truncated}` — there is
+    no sentence to render — so `QuickOpenDialog` composes
+    `showing the first 5000 files — narrow with the policy or type to filter` and the
+    number `5000` is a second spelling of `MAX_QUICKOPEN_FILES` in
+    `src/core/editorfs/constants.py`. The old `QuickOpenDialog.vue` did the same, so this
+    is a preserved wart rather than a new one, and it is the one place in the three
+    surfaces where the "the caps are backend numbers" rule cannot be honoured as written.
+    The honest fix is a `footerNote` on the files route (backend work, out of this lot).
+
+109. **A Material `Dialog` puts its `data-testid` on the modal root, and `keepMounted`
+    keeps that root in the document while closed.** Both dialogs are mounted-and-hidden
+    rather than unmounted (the old `<dialog>` carried no `v-if` for the same reason: the
+    field's caret and the results' scroll position survive a close). Consequences for the
+    e2e port of `06-tree-search` and `07-quick-open`:
+    * `page.locator('[data-testid="search-dialog"]')` matches **always**, so "closed" has
+      to be `toBeHidden()`, never `toHaveCount(0)` — the same shape the old specs used,
+      but now the element also carries `aria-hidden="true"` and `display: none` on the
+      *root*, while the old code hid the `<dialog>` itself;
+    * the backdrop is `.MuiDialog-container`, not the element the testid sits on, so the
+      old `event.target === dialogEl` trick has no equivalent — the unit suites assert the
+      backdrop gesture through MUI's own container.
+    No Material class belongs in a spec's selector (TESTIDS rule 2), so FE-41's specs
+    should assert on the testids and on `toBeHidden()`, and the row-level hooks
+    (`search-row`, `search-hit`, `search-line`, `search-snippet`, `search-mark`,
+    `quick-open-row`, `quick-open-mark`) are what replace the old class selectors.
+
+110. **The notice line cannot carry `data-path`.** The tree's rows and the code surface
+    already answer to `data-path`, and three unit suites plus the e2e specs reach a row
+    with `[data-path="…"]`; a toast that reuses the attribute makes those selectors match
+    the stack as well. The line therefore carries `data-notice-path`. Recorded because it
+    is a testid that is *not* in the task's list and a later spec that guesses
+    `data-path` on a notice will silently query the tree instead.
+
+111. **Two of the old dialog suites' cases cannot be ported, and they are the two that
+    read the component's own source.** `searchDialog.test.js` asserted
+    `componentSource` contains no `v-html` and no `markdown` import, and
+    `quickOpenDialog.test.js` asserted the same for `v-html`. ARCHITECTURE §6 is explicit
+    that this whole class of test is replaced by the lint gate, and it is: a
+    `dangerouslySetInnerHTML` whose value is not a `sanitize`/`renderMarkdown` call fails
+    `local/require-sanitizer` (proved by `tests/eslint-local-rules.test.ts`). The
+    behavioural half of both cases — a path or a snippet that *looks* like markup stays
+    text — is ported and asserted on the DOM instead, so the five ported suites come out
+    at 19 / 13 / 21 / 19 / 7 cases against the originals' 17 / 11 / 20 / 13 / 6: nothing
+    was dropped, and the extra cases are the ones the target's shape needs (the
+    `keepMounted` closed state, the clamped selection after typing, the Ctrl+P chord, the
+    reveal queue's single owner).

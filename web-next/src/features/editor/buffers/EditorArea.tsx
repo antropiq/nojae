@@ -25,7 +25,7 @@
 // Each tab's scroll line and caret are the store's (`viewStates`, keyed by tab), so a
 // switch restores them and a view switch keeps them (invariant 8).
 
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
@@ -54,7 +54,10 @@ import { TabStrip } from './TabStrip'
 import { CloseTabDialog } from './CloseTabDialog'
 import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
 import { useDiagnosticsReadout } from '../diagnostics/diagnostics-readout'
+import { QuickOpenDialog } from '../search/QuickOpenDialog'
 import { revealTabPath, workspaceLabel } from '../tree/use-tree-reads'
+import { useQuickOpenStore } from '../../../store/quick-open'
+import { useSearchStore } from '../../../store/search'
 
 /** The id exactly one element holds at a time, which is what makes the chips'
  * `aria-controls` honest. */
@@ -119,17 +122,24 @@ export function EditorArea() {
     if (record) void revealTabPath(client, folder, record.path)
   }, [active, folder, client])
 
+  // Whether the finder is up is the pane's own view state: it belongs to the surface that
+  // raises it — the window-level Ctrl+P and Monaco's own command — and nothing else reads
+  // it. The candidates are re-walked on **every** open, so the list stays honest after
+  // renames, deletes and new files made since the last one.
+  const [quickOpen, setQuickOpen] = useState(false)
+  const openQuickOpen = useCallback(() => {
+    setQuickOpen(true)
+    void useQuickOpenStore.getState().load()
+  }, [])
+
   // The window-level chords: Ctrl+S saves the active buffer, Ctrl+Shift+S every dirty
-  // one, Ctrl+W closes the active tab (asking first when it is dirty). Which key means
-  // what — and when the pane may consume it at all — is decided in
+  // one, Ctrl+W closes the active tab (asking first when it is dirty), Ctrl+P raises the
+  // finder. Which key means what — and when the pane may consume it at all — is decided in
   // `shared/domain/editor-keys`; this is the listener and its effects.
   //
   // One owner for all of them, deliberately: a Monaco keybinding is the other way to
   // bind Ctrl+S, but the editor is read-only while a reply streams, and a chord that
   // stops working depending on the pane's mode is worse than one more listener.
-  //
-  // `quick-open` is recognised by the rule and left to the finder (FE-39): consuming
-  // Ctrl+P with no dialog to raise would take a key and answer nothing.
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
       applyEditorChord(
@@ -148,12 +158,14 @@ export function EditorArea() {
             const key = useEditorStore.getState().active
             if (key) useEditorStore.getState().requestCloseTab(key)
           },
+          // The finder, raised the same way from the pane and from inside Monaco.
+          'quick-open': openQuickOpen,
         },
       )
     }
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
-  }, [])
+  }, [openQuickOpen])
 
   // The buffer's text has one writer: `writeBufferText`, which refuses while the gate
   // is shut. The code surface calls it, and a surface that ignored its read-only state
@@ -165,6 +177,27 @@ export function EditorArea() {
   // a preview tab, or no active tab at all — which is what makes a stale hit a no-op
   // rather than a throw.
   const surface = useRef<MonacoEditorHandle>(null)
+
+  // The third, independent watcher: a clicked search hit asks the pane to move the caret.
+  // It watches the queued coordinates *and* the active tab, because the click and the
+  // buffer are not in the same moment: `openHit` queues the reveal and *then* publishes
+  // the selection, so the hit's file may still be fetching, or may not be a tab at all.
+  // Handing the coordinates over too early would move the caret in whatever buffer the
+  // shared surface is showing and spend the queue, so the pane waits until the active tab
+  // *is* the hit's path.
+  //
+  // A diff or preview tab of the hit's path has no caret to move: `surface` is `null` for
+  // those branches, so the `?.` makes a stale hit a no-op instead of a throw, and the
+  // queue is still cleared. A hit whose file never opens leaves the queue alone — the
+  // pane's refused-open message is the answer. Once handed over, the clear keeps a later
+  // re-render from re-applying an old reveal: the queue has one owner, and the clamp
+  // decision is the surface's (`clampReveal`), not this effect's.
+  const reveal = useSearchStore((state) => state.pendingReveal)
+  useEffect(() => {
+    if (!reveal || !tab || tab.path !== reveal.path) return
+    useSearchStore.getState().takeReveal(reveal.path)
+    surface.current?.revealPosition({ line: reveal.line, column: reveal.column })
+  }, [reveal, tab])
 
   // The marker surface's one caller. An accepted answer reaches it here — and *only*
   // here — and a re-application after a buffer swap reaches it through the same effect,
@@ -346,6 +379,7 @@ export function EditorArea() {
                   labelledBy={`editor-tab-${activeIndex}`}
                   surfaceRef={surface}
                   onDefinition={onDefinition}
+                  onQuickOpen={openQuickOpen}
                 />
               </>
             ) : null}
@@ -356,6 +390,16 @@ export function EditorArea() {
       {/* The pane's own confirmation: a dirty buffer is never closed by the gesture
           that asked for it. */}
       <CloseTabDialog />
+
+      {/* The finder, raised by Ctrl+P from either half of the chord rule. Its candidates
+          are the Query cache's; its query and its selection are the quick-open store's. */}
+      <QuickOpenDialog
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        // The caret back in the buffer the pick just opened — the pane owns the surface,
+        // so it is the one that says how.
+        onPicked={() => surface.current?.focus()}
+      />
     </Box>
   )
 }
@@ -441,11 +485,13 @@ function CodeSurface({
   labelledBy,
   surfaceRef,
   onDefinition,
+  onQuickOpen,
 }: {
   record: FileRecord
   labelledBy: string
   surfaceRef: RefObject<MonacoEditorHandle | null>
   onDefinition: (target: MonacoLocation) => void
+  onQuickOpen: () => void
 }) {
   const editable = usePaneEditable()
   const remembered = useEditorStore((state) => state.viewStates[record.key])
@@ -471,6 +517,7 @@ function CodeSurface({
         readonly={!editable}
         ariaLabel={`Contents of ${record.path}`}
         onDefinition={onDefinition}
+        onQuickOpen={onQuickOpen}
         onTextChange={(text) => writeBufferText(record.path, text)}
       />
     </Box>
