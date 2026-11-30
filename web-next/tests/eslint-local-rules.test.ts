@@ -66,7 +66,10 @@ describe('local/no-app-registry', () => {
     valid: [
       // A vendor API named `register*` is called, never defined here.
       { code: "hljs.registerLanguage('python', python)", filename: 'src/shared/render/hljs.ts' },
-      { code: 'monaco.editor.defineTheme(id, theme)', filename: 'src/features/editor/monaco-surface.ts' },
+      {
+        code: 'monaco.editor.defineTheme(id, theme)',
+        filename: 'src/features/editor/monaco-surface.ts',
+      },
       // A plain helper whose name happens to start with the lowercase word.
       { code: 'function registered(id) { return id }', filename: 'src/store/editor.ts' },
       // The dispatch the registries were replaced by.
@@ -166,6 +169,182 @@ describe('local/require-sanitizer', () => {
         code: 'el.innerHTML = prefix + sanitize(html)',
         filename: 'src/features/workbench/conversation/MessageCard.tsx',
         errors: [{ messageId: 'unsanitized' }],
+      },
+    ],
+  })
+})
+
+describe('local/one-diagnostics-timer', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('one-diagnostics-timer', localRules.rules['one-diagnostics-timer'], {
+    valid: [
+      // The one timer the feature is allowed: the settling period after an edit.
+      {
+        code: 'setTimeout(() => ask(path), DIAGNOSTICS_SETTLE_MS)',
+        filename: 'src/store/diagnostics.ts',
+      },
+      {
+        code: 'const t = setTimeout(run, 400); clearTimeout(t)',
+        filename: 'src/store/diagnostics.ts',
+      },
+      // Outside the feature, the rule has nothing to say about a scheduler.
+      {
+        code: 'setInterval(() => probe(), 5000)',
+        filename: 'src/store/editor.ts',
+      },
+      // The owner's one timer.
+      {
+        code: 'setTimeout(() => ask(path), 400)',
+        filename: 'src/store/diagnostics.ts',
+      },
+      // A name that is not the global scheduler.
+      {
+        code: 'frameHandle(() => paint())',
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+      },
+    ],
+    invalid: [
+      {
+        // The failure mode the old source-grep sweep caught: a poll beside the
+        // debounce, which every behavioural trigger test would still pass.
+        code: 'setInterval(() => ask(path), 2000)',
+        filename: 'src/store/diagnostics.ts',
+        errors: [{ messageId: 'poll', data: { name: 'setInterval' } }],
+      },
+      {
+        code: 'window.setInterval(() => ask(path), 2000)',
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+        errors: [{ messageId: 'poll', data: { name: 'setInterval' } }],
+      },
+      {
+        code: 'requestAnimationFrame(() => ask(path))',
+        filename: 'src/store/diagnostics.ts',
+        errors: [{ messageId: 'poll', data: { name: 'requestAnimationFrame' } }],
+      },
+      {
+        // A second timer is a second timing constant in a feature that has one.
+        code: 'setTimeout(askNow, 400); setTimeout(askAgain, 900)',
+        filename: 'src/store/diagnostics.ts',
+        errors: [{ messageId: 'secondTimer', data: { owner: 'store/diagnostics.ts' } }],
+      },
+      {
+        // A timer outside the owner is a second mechanism beside the debounce, even
+        // when the owner itself schedules nothing.
+        code: 'setTimeout(() => ask(path), 400)',
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+        errors: [{ messageId: 'secondTimer', data: { owner: 'store/diagnostics.ts' } }],
+      },
+    ],
+  })
+})
+
+describe('local/one-lsp-status-question and local/one-lsp-diagnostics-question', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('one-lsp-status-question', localRules.rules['one-lsp-status-question'], {
+    valid: [
+      // The owner spells its own question.
+      {
+        code: "post('/api/lsp/query', { action: 'status', path })",
+        filename: 'src/store/editor-status.ts',
+      },
+      // The other question, spelled by its own owner, is nobody else's business.
+      {
+        code: "post('/api/lsp/query', { action: 'diagnostics', path })",
+        filename: 'src/store/diagnostics.ts',
+      },
+      // A gesture path that passes the action through a variable asks three questions
+      // with one spelling, and owns none of them.
+      {
+        code: 'postLspQuery(root, { action, path })',
+        filename: 'src/features/editor/use-monaco-models.ts',
+      },
+      // Not the query action at all.
+      {
+        code: "const step = { action: 'save' }",
+        filename: 'src/store/editor-writes.ts',
+      },
+    ],
+    invalid: [
+      {
+        code: "postLspQuery(root, { action: 'status', path })",
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+        errors: [{ messageId: 'question', data: { owner: 'store/editor-status.ts' } }],
+      },
+      {
+        code: "const body = { action: 'status', path }",
+        filename: 'src/store/diagnostics.ts',
+        errors: [{ messageId: 'question', data: { owner: 'store/editor-status.ts' } }],
+      },
+    ],
+  })
+
+  ruleTester.run('one-lsp-diagnostics-question', localRules.rules['one-lsp-diagnostics-question'], {
+    valid: [
+      {
+        code: "post('/api/lsp/query', { action: 'diagnostics', path })",
+        filename: 'src/store/diagnostics.ts',
+      },
+      {
+        code: "post('/api/lsp/query', { action: 'status', path })",
+        filename: 'src/store/editor-status.ts',
+      },
+      {
+        code: 'const body = { action: otherAction, path }',
+        filename: 'src/features/editor/use-monaco-models.ts',
+      },
+    ],
+    invalid: [
+      {
+        code: "const body = { action: 'diagnostics', path }",
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+        errors: [{ messageId: 'question', data: { owner: 'store/diagnostics.ts' } }],
+      },
+      {
+        code: "postLspQuery(root, { action: 'diagnostics', path })",
+        filename: 'src/store/editor-status.ts',
+        errors: [{ messageId: 'question', data: { owner: 'store/diagnostics.ts' } }],
+      },
+    ],
+  })
+})
+
+describe('local/one-severity-count', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('one-severity-count', localRules.rules['one-severity-count'], {
+    valid: [
+      // The definition's own module, and the one readout that feeds the bar and the
+      // marker set from it.
+      { code: 'diagnosticCounts(items)', filename: 'src/features/editor/monaco-lsp.ts' },
+      {
+        code: 'diagnosticCounts(items)',
+        filename: 'src/features/editor/diagnostics/diagnostics-readout.ts',
+      },
+      // A different function with a count-shaped name.
+      { code: 'countDirty(open)', filename: 'src/features/editor/buffers/TabStrip.tsx' },
+    ],
+    invalid: [
+      {
+        // A second count is a second rule, and the bar's number and the pane's
+        // underlines then disagree about one buffer.
+        code: 'diagnosticCounts(state.items)',
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+        errors: [
+          {
+            messageId: 'count',
+            data: {
+              caller: 'features/editor/diagnostics/diagnostics-readout.ts',
+              owner: 'features/editor/monaco-lsp.ts',
+            },
+          },
+        ],
+      },
+      {
+        code: 'monacoLsp.diagnosticCounts(items)',
+        filename: 'src/store/diagnostics.ts',
+        errors: [{ messageId: 'count' }],
       },
     ],
   })

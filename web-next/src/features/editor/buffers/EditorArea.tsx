@@ -31,6 +31,7 @@ import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 
 import { density } from '../../../app/theme/density'
+import { startDiagnosticsRefresh, stopDiagnosticsRefresh } from '../../../store/diagnostics'
 import {
   humanSize,
   startFreshnessProbe,
@@ -52,6 +53,7 @@ import { MonacoDiffViewer } from './MonacoDiffViewer'
 import { TabStrip } from './TabStrip'
 import { CloseTabDialog } from './CloseTabDialog'
 import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
+import { useDiagnosticsReadout } from '../diagnostics/diagnostics-readout'
 import { revealTabPath, workspaceLabel } from '../tree/use-tree-reads'
 
 /** The id exactly one element holds at a time, which is what makes the chips'
@@ -86,6 +88,15 @@ export function EditorArea() {
     else stopFreshnessProbe()
     return () => stopFreshnessProbe()
   }, [activeView, open.length, phase])
+
+  // The diagnostics triggers are armed while this pane is on screen and disarmed with
+  // it. The store owns the one timer, the subscriptions and the request; the pane only
+  // says when they are wanted. Nothing here is a trigger of its own: no interval, no
+  // poll and no DOM listener in this block.
+  useEffect(() => {
+    startDiagnosticsRefresh()
+    return () => stopDiagnosticsRefresh()
+  }, [])
 
   // A tree click opens the file it selected (append-or-focus, never refetch).
   // Selections published *by* this pane (`source: 'tab'`) are skipped: they are the
@@ -154,6 +165,23 @@ export function EditorArea() {
   // a preview tab, or no active tab at all — which is what makes a stale hit a no-op
   // rather than a throw.
   const surface = useRef<MonacoEditorHandle>(null)
+
+  // The marker surface's one caller. An accepted answer reaches it here — and *only*
+  // here — and a re-application after a buffer swap reaches it through the same effect,
+  // because the path is part of what is watched: a model swap drops its marks with the
+  // model, so the set has to be handed over again when the buffer comes back. Whole
+  // replacement is the surface's own semantics, so what travels is exactly the current
+  // set — including an empty one, which is how a fixed defect's underline is cleared.
+  // The set and the counts the bar shows are the same readout of the same answer, so a
+  // number and the squiggles beside it cannot disagree.
+  const { markers } = useDiagnosticsReadout()
+  useEffect(() => {
+    // Only a *file* buffer has a code surface to mark: a diff tab, a preview tab and an
+    // empty pane have none. The surface's own empty-path rule would make that a no-op
+    // anyway; skipping it here keeps the call sites few.
+    if (tab?.kind !== 'file') return
+    surface.current?.setMarkers(markers)
+  }, [tab?.kind, tab?.path, markers])
 
   // A definition answer that names *another* file. The surface never opens a buffer — the
   // pane owns that — so the target arrives here as `{path, lineNumber, column}` in the

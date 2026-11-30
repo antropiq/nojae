@@ -147,6 +147,24 @@ export default tseslint.config(
     },
   },
 
+  // The diagnostics feature's own owners: one clock, one spelling of each query
+  // action, one severity count. These are the invariants the old source-grep sweep
+  // test asserted, restated where they fire while typing.
+  {
+    files: ['src/store/diagnostics.ts', 'src/features/editor/diagnostics/**/*.{ts,tsx}'],
+    rules: {
+      'local/one-diagnostics-timer': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'local/one-lsp-status-question': 'error',
+      'local/one-lsp-diagnostics-question': 'error',
+      'local/one-severity-count': 'error',
+    },
+  },
+
   // `fetch` is banned everywhere except its two owners, so the owners keep the
   // shorter selector list above and everyone else gets this one.
   {

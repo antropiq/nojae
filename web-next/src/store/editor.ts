@@ -722,6 +722,29 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
   }
 })
 
+// The active *file* buffer's record, or null. A diff tab and a preview tab are records
+// but not *buffers*: they hold no live text a server could analyse. Read from the
+// active tab rather than from a DOM event, because a chip click, a tree click, an arrow
+// key on the strip and a close that reveals its neighbour all move that one value.
+//
+// Exported because the status bar and the diagnostics readouts both ask "which buffer is
+// on screen", and a second spelling of that question is how a field starts describing
+// the tab that was just closed.
+export function activeBufferOf(
+  snapshot: Pick<EditorSnapshot, 'active' | 'open'>,
+): FileRecord | null {
+  if (!snapshot.active) return null
+  const record = snapshot.open.find((item) => item.key === snapshot.active)
+  return record && record.kind === 'file' ? record : null
+}
+
+/** The path of the buffer on screen, or null. */
+export function activeBufferPathOf(
+  snapshot: Pick<EditorSnapshot, 'active' | 'open'>,
+): string | null {
+  return activeBufferOf(snapshot)?.path ?? null
+}
+
 /** The refusal a path currently carries, for a badge that has to explain a dead Ctrl+S
  * where the user is looking. */
 export function refusalFor(path: string): ReturnType<typeof noticeForPath> {

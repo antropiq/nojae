@@ -34,7 +34,7 @@ import { create } from 'zustand'
 import { postLspQuery } from '../shared/api/lsp'
 import { EndpointRefusal } from '../shared/api/client'
 import { lspQueryEnvelope, type LspQueryEnvelope } from '../shared/api/schema/lsp'
-import { useEditorStore } from './editor'
+import { activeBufferPathOf, useEditorStore } from './editor'
 import { useHubStore } from './hubs'
 import { useWorkspaceStore } from './workspace'
 
@@ -87,13 +87,11 @@ function shortReason(reason: unknown): string {
 // The buffer on screen, or null. A diff tab and a preview tab are records but not
 // *buffers*: they have no live text a server could analyse, so they answer null here
 // and the field says `NO_BUFFER_TEXT`. The tab's kind is the record's own — read
-// here, never re-derived from the key's prefix.
+// here, never re-derived from the key's prefix. The question itself is spelled once,
+// in `store/editor.ts`, because this field and the diagnostics readouts ask it
+// together, and two spellings is how one of them starts describing the tab just left.
 function activeBufferPath(): string | null {
-  const { active } = useEditorStore.getState()
-  if (!active) return null
-  const record = useEditorStore.getState().recordForKey(active)
-  if (!record || record.kind !== 'file') return null
-  return record.path
+  return activeBufferPathOf(useEditorStore.getState())
 }
 
 // The conversation-scoped allowlist, read from the Tools panel's own state — the same

@@ -13,8 +13,8 @@
 // the height it was left at. The resizer bar goes with the body: a bar for a pane
 // that is not there would drag nothing.
 //
-// The status bar is the row below all of this and is not here yet; the shell leaves
-// its height to it.
+// The status bar is the row below all of this: chrome the shell gives its own height
+// to, and which the panes above absorb.
 
 import { useRef } from 'react'
 import { Box } from '@mui/material'
@@ -22,6 +22,7 @@ import { Box } from '@mui/material'
 import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useSessionStore } from '../../store/session'
 import { EditorArea } from './buffers/EditorArea'
+import { DiagnosticsStrip } from './diagnostics/DiagnosticsStrip'
 import { EditorTerminal } from './terminal/EditorTerminal'
 import { TREE_MIN_WIDTH, WorkspaceNavigator } from './tree/WorkspaceNavigator'
 
@@ -131,6 +132,11 @@ export function EditorView() {
       >
         <EditorTerminal />
       </Box>
+
+      {/* Chrome, not a pane: the last row of the shell, full width, under the tree as
+          well as under the code pane and the terminal. The shell's column gives it the
+          height it asks for and nothing else — the panes above absorb it. */}
+      <DiagnosticsStrip />
     </Box>
   )
 }

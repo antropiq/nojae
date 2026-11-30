@@ -37,3 +37,30 @@ export const lspQueryInput = z.object({
 
 export type LspQueryEnvelope = z.infer<typeof lspQueryEnvelope>
 export type LspQueryInput = z.infer<typeof lspQueryInput>
+
+// -- the `diagnostics` answer's result -----------------------------------------
+//
+// The route answers this action with `{ analysed, version, items, suppressed }`, and
+// the item shape is the app's own vocabulary: coordinates 0-based, severities spelled
+// by name. It is declared here, at the wire boundary, because two layers read it — the
+// store that holds the answer and the Monaco mapping that draws it — and a shape
+// written in one of them would be the other one's guess.
+
+/** A 0-based coordinate pair, as the query route spells it. */
+export interface WirePosition {
+  line: number
+  character: number
+}
+
+/** The severity names the wire uses. */
+export type WireSeverity = 'error' | 'warning' | 'info' | 'hint'
+
+/** One diagnostic the query route reported for a buffer. */
+export interface WireDiagnostic {
+  range: { start: WirePosition; end: WirePosition }
+  /** Spelled by name; an unrecognised name is treated as an error. */
+  severity?: string
+  message: string
+  code?: string | number | null
+  source?: string | null
+}

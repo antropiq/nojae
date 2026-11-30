@@ -33,11 +33,13 @@
 // defect's underline disappears, is a property of `markersForDiagnostics` never
 // merging with a previous list.
 
-/** LSP's 0-based coordinate pair, as the query route spells it. */
-export interface WirePosition {
-  line: number
-  character: number
-}
+// The wire shapes are the query route's contract, declared once at the boundary
+// (`shared/api/schema/lsp.ts`) because the store that holds the answer and this
+// module that draws it both read them. They are re-exported here so the mapping
+// reads as one module's vocabulary.
+import type { WireDiagnostic, WirePosition, WireSeverity } from '../../shared/api/schema/lsp'
+
+export type { WireDiagnostic, WirePosition, WireSeverity }
 
 /** Monaco's 1-based coordinate pair. */
 export interface MonacoPosition {
@@ -65,19 +67,6 @@ export interface WireHover {
   range: { start: WirePosition; end: WirePosition } | null
 }
 
-/** The severity names the wire uses. */
-export type WireSeverity = 'error' | 'warning' | 'info' | 'hint'
-
-/** One diagnostic the query route reported for a buffer. */
-export interface WireDiagnostic {
-  range: { start: WirePosition; end: WirePosition }
-  /** Spelled by name; an unrecognised name is treated as an error. */
-  severity?: string
-  message: string
-  code?: string | number | null
-  source?: string | null
-}
-
 /** A Monaco marker, as `setModelMarkers` takes it. */
 export interface MonacoMarker {
   startLineNumber: number
@@ -86,7 +75,9 @@ export interface MonacoMarker {
   endColumn: number
   severity: number
   message: string
-  code?: string | number
+  /** Monaco's own marker code is a string (or a link); the wire may carry a number, so
+   * the mapping turns it into the one form the API accepts. */
+  code?: string
   source?: string
 }
 
@@ -373,8 +364,8 @@ export function markerForDiagnostic(item: unknown): MonacoMarker | null {
     severity: markerSeverityFor(wire.severity),
     message: String(wire.message ?? ''),
   }
-  if (wire.code != null) marker.code = wire.code
-  if (wire.source != null) marker.source = wire.source
+  if (wire.code != null) marker.code = String(wire.code)
+  if (wire.source != null) marker.source = String(wire.source)
   return marker
 }
 

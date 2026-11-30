@@ -1588,3 +1588,33 @@ already drew.
     inside `features/editor/terminal/` passes. The pane installs its three output
     verbs (`write` / `fitNow` / `resetScrollback`) into that module while its host is
     mounted, which is also what keeps xterm out of the store (invariant 7).
+
+105. **FE-38 asks `store/diagnostics.ts` to hold the diagnostics state *and* the counts
+    and the Monaco markers to come from one answer — but the FE-05 lint gate forbids
+    `store/` importing `features/editor/`, which is where the mapping module lives.**
+    The old composable imported `diagnosticCounts`/`markersForDiagnostics` from
+    `lib/monaco-lsp.js` and kept the marker array in its own state; in the target that
+    import is the lazy-subtree rule's exact prohibition (invariant 7: the default
+    screen must not reach the Editor chunk, not even for a type). Proved: adding
+    `import { markersForDiagnostics } from '../features/editor/monaco-lsp'` to
+    `src/store/diagnostics.ts` fails `no-restricted-imports`.
+    The split that satisfies both: the store keeps the **answer** (`items`, `version`,
+    `suppressed`, keyed by the path it describes) and
+    `features/editor/diagnostics/diagnostics-readout.ts` turns that one array into the
+    counts *and* the marker set in one call, which `EditorArea` feeds to the pane's
+    `setMarkers` and the strip renders. "The counts and the Monaco markers come from one
+    answer" is then structural — there is one derivation — rather than a shared array
+    the two consumers happen to read. The wire item shape moved to
+    `shared/api/schema/lsp.ts` for the same reason: the store and the mapping both read
+    it, and a shape declared in one of them is the other one's guess.
+
+106. **`web/src/lib/monaco-lsp.js` passes a diagnostic's `code` through untouched, and
+    Monaco's marker API does not accept a number.** LSP allows a numeric `code` and
+    `core/lsphub/rendering.py` prints whatever it is given, so the wire can carry one;
+    `IMarkerData.code` is `string | { value: string; target: Uri }`. The old tree never
+    noticed because it is JavaScript and `setModelMarkers` swallows the number at
+    runtime. In the target the mismatch is a build error: under
+    `exactOptionalPropertyTypes`, `tsc` refuses to hand a `string | number` marker to
+    `setModelMarkers`, which FE-38 hit the first time it fed the pane from the
+    diagnostics answer. `monaco-lsp.ts` now stringifies `code` and `source` and says so
+    at the declaration. The old file is the reference tree and was not touched.
