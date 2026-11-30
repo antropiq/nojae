@@ -69,6 +69,18 @@ export function viewTabNow(): boolean {
   return isViewTab(activeKindOf())
 }
 
+/** The pane's one writer of buffer text.
+ *
+ * It refuses while the gate is shut, so a surface that ignored its read-only state
+ * cannot put bytes into the record through the back door: the verdict the badge shows
+ * and the verdict that lets an edit land are the same call. Answers whether the edit
+ * was taken. */
+export function writeBufferText(path: string, text: string): boolean {
+  if (paneReadonlyNow()) return false
+  useEditorStore.getState().updateText(path, text)
+  return true
+}
+
 export function badgeLabel(): string {
   return badgeLabelOf(editorModeFacts())
 }

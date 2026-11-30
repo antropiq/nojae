@@ -53,6 +53,12 @@ function healthyBackend() {
           lsp: { installed: true, built: false },
         },
       }
+    } else if (key.startsWith('/api/fs/tree')) {
+      // The Editor's own reads appear once the lazy subtree mounts. The shape is the
+      // tree payload, so the query resolves rather than rejecting.
+      body = { path: '', workspace: '/srv/app', entries: [], truncated: false }
+    } else if (key.startsWith('/api/fs/status')) {
+      body = { repo: false, root: null, atToplevel: true, entries: [], truncated: false }
     } else {
       body = {
         status: 'ok',
@@ -177,7 +183,9 @@ describe('the app bar', () => {
 
   // The three install-scoped reads the bar depends on are asked once, whatever
   // the user does with the two screens: a glance at the Editor is not a reason
-  // for the catalogue, the agent list or the helpers to be re-read.
+  // for the catalogue, the agent list or the helpers to be re-read. The Editor's
+  // own reads (the tree, the git marks) are the folder's and belong to the lazy
+  // subtree, so they are not what this is about.
   it('asks for nothing new when the screen changes', async () => {
     const asked: string[] = []
     const answer = healthyBackend()
@@ -190,12 +198,18 @@ describe('the app bar', () => {
     )
     renderShell()
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
+    const barRoutes = (urls: string[]) =>
+      urls.filter((url) =>
+        ['/api/config', '/api/agents', '/api/prompt-helpers', '/api/health'].some((route) =>
+          url.startsWith(route),
+        ),
+      )
     asked.length = 0
 
     await userEvent.click(screen.getByTestId('tab-editor'))
     await userEvent.click(screen.getByTestId('tab-workbench'))
 
-    expect(asked).toEqual([])
+    expect(barRoutes(asked)).toEqual([])
   })
 })
 

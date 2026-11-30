@@ -1354,3 +1354,24 @@ consequence of the role-only colour rule.
     commit"). Consequence for FE-41's e2e gate: a spec that matches a row by
     accessible name now matches those words too, and `data-kind` is the handle that
     does not move with the copy.
+
+89. **The conflict dialog has no owner in the task list.**
+    `EditorTreeDialogs.vue` holds three confirms: delete, close, and the **conflict**
+    answer set (Reload / Compare / Overwrite). FE-34 took the close confirm (it is the
+    other half of `requestCloseTab`, which is this task's deliverable) and FE-32
+    already took the delete one. No remaining task's *Files touched* names the conflict
+    dialog: FE-36 owns the save path and the recorded conflict, FE-38 the status bar,
+    FE-39 the notice stack, FE-40 the LSP wiring. The store half is complete and tested
+    (`raiseConflict`, `dismissConflict`, `openConflictedDiff`,
+    `saveFile(key, { force: true })`), and the tab strip's freshness marker already
+    reaches it, so the missing piece is only the modal — but FE-41's e2e gate cannot
+    assert an answer set that is never rendered. Recorded, not fixed: FE-34 delivered
+    its own perimeter.
+
+90. **`tabStripWheel.test.ts` was already ported, so FE-34 did not re-port it.** The
+    task's *Files touched* names it among the five suites to bring across, but FE-16
+    landed `shared/domain/tab-strip-wheel.ts` and its 9-case suite unchanged. The case
+    count is therefore the same, and what FE-34 added is the *mount* half the helper
+    suite cannot show — the listener bound to the real scroller with `passive: false`,
+    and the two overflow states (scrolls when the chips overflow, cancels nothing when
+    they fit) asserted on the element.

@@ -17,7 +17,7 @@
 // blur.
 
 import { useCallback, useMemo } from 'react'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { fsTreeQuery } from '../../../shared/api/fs'
 import { queryKeys } from '../../../shared/api/keys'
@@ -130,6 +130,92 @@ export interface TreeReads {
    * a denied path, a folder that refuses its listing, a file that disappeared —
    * answers false and leaves the tree as it was. */
   reveal: (path: string) => Promise<boolean>
+  /** The reverse link of the tab strip: whichever way the active buffer changes — a
+   * chip click, an arrow key on the strip, the neighbour a closed tab leaves — the
+   * tree selects that file. It is not a click, so it marks nothing, and it says where
+   * it came from so the pane does not replay it as a selection of its own. */
+  revealTab: (path: string) => Promise<void>
+}
+
+/** Fetch and open every branch down to `path`, so its row is on screen. Failure —
+ * a denied path, a folder that refuses its listing, a file that disappeared —
+ * answers false and leaves the tree as it was.
+ *
+ * It is a function over the QueryClient rather than a hook so the code pane can
+ * reveal a row without declaring the navigator's listings a second time: the cache
+ * entry is the same one, keyed by the same folder. */
+export async function revealPath(
+  client: QueryClient,
+  folder: string,
+  path: string,
+): Promise<boolean> {
+  if (!path || !folder) return false
+  const listed = (candidate: string): FsTreeEntry | null =>
+    client
+      .getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parentOf(candidate)))
+      ?.entries.find((item) => item.path === candidate) ?? null
+
+  let current = ROOT
+  for (const name of path.split('/')) {
+    if (!client.getQueryData(queryKeys.fsTree(folder, current))) {
+      await fetchListing(client, folder, current)
+    }
+    const child = current ? `${current}/${name}` : name
+    let entry = listed(child)
+    // A cached listing that does not carry the path may simply predate the file
+    // (the WorkBench writes files), so that folder is re-listed once before
+    // giving up.
+    if (!entry) {
+      await client.invalidateQueries({ queryKey: queryKeys.fsTree(folder, current) })
+      await fetchListing(client, folder, current)
+      entry = listed(child)
+      if (!entry) return false
+    }
+    if (child === path) break // the last segment is the file's own row
+    // A segment that is not a folder means the listings and the open buffers
+    // disagree; there is no branch to open below it.
+    if (!entry.dir) return false
+    // The branch opens as it is listed: a reveal that left the row inside a
+    // collapsed folder would have fetched a listing nothing shows.
+    useTreeStore.getState().setExpanded(child, true)
+    current = child
+  }
+  // The row also has to be inside the page that branch draws — a revealed row
+  // the tree paged away is a row the user cannot see.
+  const parent = parentOf(path)
+  const siblings =
+    client.getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parent))?.entries ?? []
+  useTreeStore.getState().revealRow(
+    parent,
+    siblings.findIndex((item) => item.path === path),
+  )
+  return !!listed(path)
+}
+
+/** One listing, asked for now. The hook and the reveal share it, so neither can
+ * spell the query differently from the other. */
+async function fetchListing(client: QueryClient, folder: string, path: string): Promise<void> {
+  if (!folder) return
+  await client.fetchQuery({
+    ...fsTreeQuery(folder, path),
+    staleTime: TREE_STALE_TIME_MS,
+  })
+}
+
+/** The reverse link of the tab strip: focusing a tab reveals that file's row and
+ * publishes it as the tree's selection, marked as coming from the tab so the pane
+ * does not replay it as a click of its own. */
+export async function revealTabPath(
+  client: QueryClient,
+  folder: string,
+  path: string,
+): Promise<void> {
+  if (!(await revealPath(client, folder, path))) return
+  const entry =
+    client
+      .getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parentOf(path)))
+      ?.entries.find((item) => item.path === path) ?? null
+  if (entry) useTreeStore.getState().revealSelection(path, entry)
 }
 
 export function useTreeReads(
@@ -207,11 +293,7 @@ export function useTreeReads(
 
   const load = useCallback(
     async (path = ROOT) => {
-      if (!folder) return
-      await client.fetchQuery({
-        ...fsTreeQuery(folder, path),
-        staleTime: TREE_STALE_TIME_MS,
-      })
+      await fetchListing(client, folder, path)
     },
     [client, folder],
   )
@@ -253,49 +335,11 @@ export function useTreeReads(
     [refreshBranch, refreshListingOfParent],
   )
 
-  const reveal = useCallback(
-    async (path: string) => {
-      if (!path || !folder) return false
-      const listed = (candidate: string): FsTreeEntry | null =>
-        client
-          .getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parentOf(candidate)))
-          ?.entries.find((item) => item.path === candidate) ?? null
+  const reveal = useCallback((path: string) => revealPath(client, folder, path), [client, folder])
 
-      let current = ROOT
-      for (const name of path.split('/')) {
-        if (!client.getQueryData(queryKeys.fsTree(folder, current))) await load(current)
-        const child = current ? `${current}/${name}` : name
-        let entry = listed(child)
-        // A cached listing that does not carry the path may simply predate the file
-        // (the WorkBench writes files), so that folder is re-listed once before
-        // giving up.
-        if (!entry) {
-          await refreshBranch(current)
-          await load(current)
-          entry = listed(child)
-          if (!entry) return false
-        }
-        if (child === path) break // the last segment is the file's own row
-        // A segment that is not a folder means the listings and the open buffers
-        // disagree; there is no branch to open below it.
-        if (!entry.dir) return false
-        // The branch opens as it is listed: a reveal that left the row inside a
-        // collapsed folder would have fetched a listing nothing shows.
-        useTreeStore.getState().setExpanded(child, true)
-        current = child
-      }
-      // The row also has to be inside the page that branch draws — a revealed row
-      // the tree paged away is a row the user cannot see.
-      const parent = parentOf(path)
-      const siblings =
-        client.getQueryData<FsTreePayload>(queryKeys.fsTree(folder, parent))?.entries ?? []
-      useTreeStore.getState().revealRow(
-        parent,
-        siblings.findIndex((item) => item.path === path),
-      )
-      return !!listed(path)
-    },
-    [client, folder, load, refreshBranch],
+  const revealTab = useCallback(
+    (path: string) => revealTabPath(client, folder, path),
+    [client, folder],
   )
 
   return {
@@ -313,5 +357,6 @@ export function useTreeReads(
     forgetBranch,
     refresh,
     reveal,
+    revealTab,
   }
 }

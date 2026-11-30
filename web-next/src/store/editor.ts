@@ -82,6 +82,26 @@ export type { EditorBuffersSlice, EditorSnapshot, EditorStore } from './editor-t
 // patchable caps in `editorfs.constants`, so a test can shorten it.
 export const FRESHNESS_POLL_MS = 5000
 
+// The tick itself, owned by the module that owns the interval (invariant 3). The
+// pane says when the answer can be read; this is the one timer, so a second mount
+// of the Editor subtree can never run a second poll.
+let probeTimer: ReturnType<typeof setInterval> | null = null
+
+/** Start the freshness tick, and ask once at once. Idempotent. */
+export function startFreshnessProbe(intervalMs: number = FRESHNESS_POLL_MS): void {
+  if (probeTimer !== null) return
+  probeTimer = setInterval(() => void useEditorStore.getState().probeOpenFiles(), intervalMs)
+  void useEditorStore.getState().probeOpenFiles()
+}
+
+/** Stop it. A background poll of a pane nobody is looking at is a request cost with
+ * no reader. */
+export function stopFreshnessProbe(): void {
+  if (probeTimer === null) return
+  clearInterval(probeTimer)
+  probeTimer = null
+}
+
 // How long the server keeps a trashed path, quoted in the delete confirmation. The
 // mirror of `editorfs.constants.TRASH_RETENTION_DAYS`: the *question* is asked before
 // the request exists, so the promise has to be statable client-side. The server's
