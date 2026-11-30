@@ -60,13 +60,13 @@ function hydratedPanelSizes(): Partial<Record<PanelSizeKey, number>> {
 }
 
 /**
- * The two layout preferences that are a flag rather than a size.
+ * The layout preferences that are a flag rather than a size.
  *
- * Both are `localStorage` and both are written only through this store, so a
+ * All are `localStorage` and all are written only through this store, so a
  * reload comes back to the screen the user left. They are flags and not sizes on
- * purpose: folding the dock, or taking the left column out of the flow, must
- * leave a dragged width untouched, so expanding comes back at exactly the size it
- * was left at.
+ * purpose: folding the dock, or taking the left column or the terminal pane out of
+ * the flow, must leave a dragged size untouched, so expanding comes back at exactly
+ * the size it was left at.
  *
  * `chatLeftHidden` is the *conversation-focused* preference, and it persists. The
  * reasoning-focused half of the WorkBench's focus axis deliberately does not —
@@ -74,7 +74,11 @@ function hydratedPanelSizes(): Partial<Record<PanelSizeKey, number>> {
  * speak to the model — so `focusView` below is the one layout field that is never
  * written to storage.
  */
-export const LAYOUT_FLAG_KEYS = ['chatLeftHidden', 'chatToolsCollapsed'] as const
+export const LAYOUT_FLAG_KEYS = [
+  'chatLeftHidden',
+  'chatToolsCollapsed',
+  'editorTerminalCollapsed',
+] as const
 
 export type LayoutFlagKey = (typeof LAYOUT_FLAG_KEYS)[number]
 
@@ -137,6 +141,9 @@ interface SessionState {
   /** The tools dock is folded to its summary line. */
   dockCollapsed: boolean
   setDockCollapsed: (collapsed: boolean) => void
+  /** The Editor's terminal pane is folded to its head strip. */
+  terminalCollapsed: boolean
+  setTerminalCollapsed: (collapsed: boolean) => void
   /** The unpersisted half of the WorkBench's focus axis. */
   focusView: FocusView
   setFocus: (next: FocusValue) => void
@@ -171,6 +178,15 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   setDockCollapsed: (dockCollapsed) => {
     saveFlag('chatToolsCollapsed', dockCollapsed)
     set({ dockCollapsed })
+  },
+
+  // The terminal's fold is the same kind of preference, and it is a flag rather
+  // than a size: the dragged terminal height is `panelSizes.editorTerminal`, which
+  // the fold never writes, so unfolding comes back at exactly that height.
+  terminalCollapsed: loadFlag('editorTerminalCollapsed'),
+  setTerminalCollapsed: (terminalCollapsed) => {
+    saveFlag('editorTerminalCollapsed', terminalCollapsed)
+    set({ terminalCollapsed })
   },
 
   // -- the focus axis -------------------------------------------------------

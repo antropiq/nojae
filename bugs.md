@@ -1519,3 +1519,72 @@ already drew.
     to make a *non-code* tab prove the absence. Nothing renders those fields yet, so
     the user-visible half of DESIGN-SYSTEM §1's "absent, not stale" sentence lands
     with FE-38's `DiagnosticsStrip`.
+
+99. **The terminal's capacity refusal (4429) cannot reach the browser through the
+    dev/preview proxy, and the old app behaves exactly the same.** The task asks the
+    three close codes to keep their distinct messages. `src/api/routes/terminal.py`
+    checks `hub.is_full()` **before** `websocket.accept()`, so the upgrade is refused
+    at the HTTP layer; Vite's proxy (`ws: true`) then answers the failed handshake
+    with `Unexpected response code: 403`, and the browser's `onclose` carries code
+    **1006** with no reason. The pane therefore shows `Connection closed.` rather
+    than `Too many terminal sessions — close one and retry.` Verified in Chromium
+    against both trees with four live sessions: identical. The 4429 branch in
+    `store/terminal.ts` is kept (it is the server's documented code, and a direct
+    origin without a proxy does deliver it) and is unit-tested at the store level,
+    but it is **not observable end-to-end in this harness**. Not fixed: the fix is
+    server-side (accept, send the `error` frame, then close) and the backend is out
+    of this lot's scope.
+
+100. **`page.close()` does not run the terminal's `pagehide` teardown — a Playwright
+    fact, not an app one.** FE-37's check is "a refresh cannot leave a shell alive".
+    Driving that with `page.close()` leaves the session registered for minutes, which
+    reads as a broken teardown. `page.goto('about:blank')` — the document really
+    going away — reaps it within ~6 s, and so does `page.reload()`. Any future
+    terminal e2e spec must navigate away rather than close the page, or it will
+    assert against a process the browser never told the app about.
+
+101. **The WebLinksAddon's hover tooltip has nothing to hover on, in either tree.**
+    `EditorTerminal` loads the addon with the `{hover, leave}` handler the old
+    composable used, and the `.term-link-tooltip` rule is in the surface block. But
+    with xterm 6's DOM renderer no `.xterm-link` element or decoration is produced
+    for a printed URL — checked against `web/` on the same boot, same result: zero
+    link decorations. The wiring is ported unchanged because the *contract* is the
+    old component's; the addon simply does not decorate in this configuration. A
+    later task that wants the affordance has to look at the addon's options, not at
+    this wrapper.
+
+102. **`EditorTerminal` disposes its emulator when the pane unmounts, and a remount
+    would attach a blank grid to a still-open session.** The old component deliberately
+    left the `Terminal` instance alive (the composable owned it) and only the view's
+    `v-show` ever hid it. In the target the store owns the *session* and the pane owns
+    the *drawing*, so the pane cannot leak an emulator past its own host element —
+    but the trade is that a remount shows an empty scrollback while the header still
+    says `running`. It is latent: `App.tsx` mounts the Editor once and never unmounts
+    it (invariant 8), so the only path to it is a future task that re-mounts the view.
+    Recorded rather than solved, because solving it means either replaying output or
+    keeping the emulator in the store, and both are bigger than this task.
+
+103. **Two of the old fold test's ten cases cannot be ported one-for-one, and the
+    reason is recorded here rather than in a skipped test.** `editorTerminalFold.test.js`
+    asserted the fold's geometry by reading `theme.css`: the 1024 px breakpoint's
+    restated track list, and the `width/height: 28px` + `flex: none` of the fold
+    button. There is no stylesheet to read in the target, so the button's box is now
+    asserted on the element (`editorTerminalFold.test.tsx`, same case count), and the
+    breakpoint case became "the fold's row basis is `auto` whatever the shell's width"
+    — narrow layouts are out of scope for this rewrite (MIGRATION-PLAN §10), so the
+    property that breakpoint existed to protect is stated once. `editorTerminalSurface`
+    and `terminalWorkspace` port at the same count (3 and 7).
+
+104. **FE-37 asks `store/terminal.ts` to hold "the one socket"; the FE-05 lint gate
+    forbids a `WebSocket` outside `features/editor/terminal/`.** The two cannot both
+    be met, and the task's own "Rules it must not break" settles it ("this is the
+    **only** `WebSocket` in the app. The FE-05 rule allows it here and forbids it
+    elsewhere"). The split is therefore: `store/terminal.ts` owns the **state**
+    (`idle → connecting → open → closed|error`, the pid, the path, and the verdict
+    each close code leaves in words) and `features/editor/terminal/terminal-socket.ts`
+    owns the **socket** (the URL, the frame protocol, the keystroke queue, the one
+    debounce timer, the `pagehide` teardown). Proved: a `new WebSocket(...)` in
+    `src/features/editor/buffers/` fails `no-restricted-globals`, and the same call
+    inside `features/editor/terminal/` passes. The pane installs its three output
+    verbs (`write` / `fitNow` / `resetScrollback`) into that module while its host is
+    mounted, which is also what keeps xterm out of the store (invariant 7).

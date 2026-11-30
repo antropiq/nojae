@@ -1,24 +1,45 @@
-// The Editor tab's shell: the file tree on the left and the code pane in the centre,
-// sized by the splitter between them.
+// The Editor tab's shell: the file tree on the left, the code pane in the centre,
+// and the terminal strip under the pane — sized by the two splitters between them.
 //
 // Each region owns its own state in a store, so this component only lays them out —
 // and the whole view staying mounted (`display: none`, never conditional rendering) is
-// what preserves the open files, the tree's opened branches and, from FE-37, the
-// terminal session across a glance at the WorkBench tab.
+// what preserves the open files, the tree's opened branches and the terminal session
+// across a glance at the WorkBench tab.
 //
-// The terminal strip and the status bar are the two rows below the pane and are not
-// here yet; the grid leaves their rows to them.
+// The terminal's fold is held here and persisted through the session store, because
+// folding changes how much of this shell's height the terminal's row gets: only the
+// owner of the layout can answer to it. It is a **flag, not a size** — the dragged
+// terminal height stays in the store untouched, so unfolding comes back at exactly
+// the height it was left at. The resizer bar goes with the body: a bar for a pane
+// that is not there would drag nothing.
+//
+// The status bar is the row below all of this and is not here yet; the shell leaves
+// its height to it.
 
 import { useRef } from 'react'
 import { Box } from '@mui/material'
 
 import { useSplitter } from '../../shared/hooks/use-splitter'
+import { useSessionStore } from '../../store/session'
 import { EditorArea } from './buffers/EditorArea'
+import { EditorTerminal } from './terminal/EditorTerminal'
 import { TREE_MIN_WIDTH, WorkspaceNavigator } from './tree/WorkspaceNavigator'
+
+/** The terminal's floor: two lines plus the pane's head strip. The code pane above
+ * it keeps 200 px. */
+const TERMINAL_MIN_HEIGHT = 96
+const CODE_PANE_MIN_HEIGHT = 200
+
+/** The row's height when nothing was ever dragged — the shell's own default, which
+ * a double-click on the bar puts back. */
+const TERMINAL_DEFAULT_HEIGHT = 220
 
 export function EditorView() {
   const shellRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLDivElement>(null)
+  const terminalRef = useRef<HTMLDivElement>(null)
+
+  const collapsed = useSessionStore((state) => state.terminalCollapsed)
 
   // The sidebar: the pane *before* the bar grows to the right, never past half the
   // shell, so the code pane always keeps a usable width.
@@ -33,6 +54,19 @@ export function EditorView() {
     ariaLabel: 'Resize the file tree (drag, arrow keys, double-click to reset)',
   })
 
+  // The terminal: the pane *after* the bar grows upwards, measured against the
+  // shell's own height — which is why the bar and the pane are the shell's children
+  // rather than the code column's.
+  const terminal = useSplitter({
+    shellRef,
+    resizedRef: terminalRef,
+    sizeKey: 'editorTerminal',
+    orientation: 'horizontal',
+    minResized: TERMINAL_MIN_HEIGHT,
+    minOther: CODE_PANE_MIN_HEIGHT,
+    ariaLabel: 'Resize the terminal (drag, arrow keys, double-click to reset)',
+  })
+
   return (
     <Box
       ref={shellRef}
@@ -40,25 +74,62 @@ export function EditorView() {
       data-testid="editor-view"
       role="tabpanel"
       aria-label="Editor"
-      sx={{ display: 'flex', flexDirection: 'row', height: '100%', minHeight: 0 }}
+      sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
     >
-      <Box ref={navRef} sx={sidebar.sizedPaneStyle}>
-        <WorkspaceNavigator />
+      <Box
+        data-testid="editor-code-row"
+        sx={{ display: 'flex', flexDirection: 'row', flex: '1 1 auto', minHeight: 0 }}
+      >
+        <Box ref={navRef} sx={sidebar.sizedPaneStyle}>
+          <WorkspaceNavigator />
+        </Box>
+
+        <Box
+          component="div"
+          data-testid="editor-sidebar-resizer"
+          sx={{
+            flex: '0 0 4px',
+            bgcolor: 'divider',
+            '&:hover': { bgcolor: 'action.focus' },
+          }}
+          {...sidebar.handleProps}
+        />
+
+        <Box sx={{ ...sidebar.otherPaneStyle, minWidth: 0 }} data-testid="editor-area-slot">
+          <EditorArea />
+        </Box>
       </Box>
 
-      <Box
-        component="div"
-        data-testid="editor-sidebar-resizer"
-        sx={{
-          flex: '0 0 4px',
-          bgcolor: 'divider',
-          '&:hover': { bgcolor: 'action.focus' },
-        }}
-        {...sidebar.handleProps}
-      />
+      {/* The bar belongs to the body: folding takes both out of the flow, so the
+          terminal's row is sized by its head strip alone and the code pane's `1 1
+          auto` takes the room. */}
+      {!collapsed ? (
+        <Box
+          component="div"
+          data-testid="editor-terminal-resizer"
+          sx={{
+            flex: '0 0 4px',
+            bgcolor: 'divider',
+            '&:hover': { bgcolor: 'action.focus' },
+          }}
+          {...terminal.handleProps}
+        />
+      ) : null}
 
-      <Box sx={{ ...sidebar.otherPaneStyle, minWidth: 0 }} data-testid="editor-area-slot">
-        <EditorArea />
+      <Box
+        ref={terminalRef}
+        data-testid="editor-terminal-slot"
+        sx={{
+          minHeight: 0,
+          // Folded, the row takes its own height from the head strip: the dragged
+          // basis goes with the fold and comes back with it. Unfolded with nothing
+          // ever dragged, the shell's own default is what the bar resets to.
+          ...(collapsed
+            ? { flex: '0 0 auto' }
+            : (terminal.sizedPaneStyle ?? { flex: `0 0 ${TERMINAL_DEFAULT_HEIGHT}px` })),
+        }}
+      >
+        <EditorTerminal />
       </Box>
     </Box>
   )

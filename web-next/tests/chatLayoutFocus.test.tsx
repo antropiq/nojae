@@ -372,7 +372,13 @@ describe('the bar and the shell it sizes', () => {
 // fold can never destroy a dragged height.
 describe('the layout flags', () => {
   it('names one key per flag the shell owns', () => {
-    expect(LAYOUT_FLAG_KEYS).toEqual(['chatLeftHidden', 'chatToolsCollapsed'])
+    // Three, and the third is the Editor's terminal fold: the same kind of
+    // preference, and this store is the only writer of those keys.
+    expect(LAYOUT_FLAG_KEYS).toEqual([
+      'chatLeftHidden',
+      'chatToolsCollapsed',
+      'editorTerminalCollapsed',
+    ])
   })
 
   it('remembers the hidden left column, so a reload comes back conversation-focused', () => {
@@ -578,7 +584,9 @@ describe('persistence of the axis', () => {
   // There is no key for the reasoning half, and adding one is the mistake this
   // names: the axis persists exactly one of its three values.
   it('persists one flag for the axis, and no reasoning key', () => {
-    expect(LAYOUT_FLAG_KEYS).toEqual(['chatLeftHidden', 'chatToolsCollapsed'])
+    // Of the shell's flags the axis owns exactly one: `chatLeftHidden` carries
+    // `conversation`, and nothing carries `reasoning`.
+    expect(LAYOUT_FLAG_KEYS.filter((key) => key.includes('reasoning'))).toEqual([])
 
     act(() => useSessionStore.getState().setFocus('reasoning'))
     expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')

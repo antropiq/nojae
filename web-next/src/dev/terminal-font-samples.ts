@@ -1,10 +1,9 @@
 // The two things the terminal font probe is checking, kept apart from the
 // component so the probe page can hot-reload.
 
-// The stack the terminal pane uses: the plain family first, so Latin never
-// falls through to the Nerd face.
-export const TERMINAL_FONT_STACK =
-  "'JetBrains Mono', 'JetBrains Mono Nerd', ui-monospace, SFMono-Regular, monospace"
+// The stack the pane is created with, read from its one owner so the probe and
+// the pane cannot drift.
+export { TERMINAL_FONT_STACK } from '../shared/domain/terminal-font'
 
 // One sample per range of the face's `unicode-range`. Code points are written as
 // numbers, not as string literals: no private-use character may appear as text
