@@ -1,4 +1,4 @@
-// The Settings dialog: the shell that holds the three sections and their one band.
+// The Settings dialog: the shell that holds the four sections and their one band.
 //
 // It is mounted **once at the app shell**, not inside the WorkBench, so a tab switch
 // never closes it and never throws away the form half-typed in it — the same reason
@@ -13,38 +13,31 @@
 // **This component decides nothing.** Every enablement verdict, every tooltip, the
 // detail page that is drawn and the one message the band says are answered by
 // `shared/domain/connection-rules` and assembled by `ServersModels/use-servers-section`;
-// this file turns those answers into a strip, three bodies, a line and one button. A
+// this file turns those answers into a strip, four bodies, a line and one button. A
 // condition here would be a rule that can drift from the control that shows it.
 //
 // Escape and the backdrop count as `Close` in every respect: nothing here has to ask
 // on the way out, because a form is written as it stops changing and `Close` flushes
 // what is still inside the debounce window.
 
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Stack,
-  Tab,
-  Tabs,
-  Typography,
-} from '@mui/material'
+import { Box, Button, Dialog, DialogContent, DialogTitle, Stack, Tab, Tabs } from '@mui/material'
 
 import { useSettingsStore, type SettingsSection } from '../../../store/settings'
+import { BootFlags } from './BootFlags'
+import { WorkspaceNotice } from './Workspace'
 import { ServersModels } from '../ServersModels/ServersModels'
 import { HubSectionPanel } from '../ServersModels/HubSections'
 import { useServersSection } from '../ServersModels/use-servers-section'
 
-/** The three sections, and the strip that chooses between them. The first is named
+/** The four sections, and the strip that chooses between them. The first is named
  * for the tree's root object — a **server**, with its models under it — which is what
- * the toolbar's heading reads too. Boot flags and the store-level note arrive with
- * their own sections. */
+ * the toolbar's heading reads too. The last is the pair of things that are not
+ * settings at all: the flags this run was started with. */
 const SECTIONS: readonly { id: SettingsSection; label: string }[] = [
   { id: 'servers', label: 'Servers' },
   { id: 'mcp', label: 'MCP' },
   { id: 'lsp', label: 'LSP' },
+  { id: 'boot', label: 'Boot flags' },
 ]
 
 export function SettingsDialog() {
@@ -104,36 +97,19 @@ export function SettingsDialog() {
               onTick={(id, on) => void section.actions.tick('lsp', id, on)}
             />
           ) : null}
+          {active === 'boot' ? <BootFlags /> : null}
 
           {/* **The dialog's one message band**, in the shared footer shape: the line
               fills the row left of `Close`, is always there, and carries the text and
               the role `messageFor` answered with. Nothing else in the dialog says
               anything, so no sentence can push a control out of place. `Close` is the
-              footer's only verb for all three sections; it writes nothing, because
+              footer's only verb for every section; it writes nothing, because
               auto-save has written everything by the time it is clicked. */}
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography
-              data-testid="settings-message"
-              component="p"
-              variant="body2"
-              role={section.message.role}
-              aria-live="polite"
-              sx={{ flex: 1, minWidth: 0, m: 0 }}
-            >
-              {section.message.text}
-            </Typography>
-            {/* The one message the user can act on from here: the band renders it as
-                the button that opens the Agent-modes dialog, and which line that is is
-                `messageFor`'s choice, not the template's. */}
-            {section.message.action === 'agentModes' ? (
-              <Button
-                data-testid="settings-message-action"
-                size="small"
-                onClick={section.onRequestAgentModes}
-              >
-                Assign one
-              </Button>
-            ) : null}
+            <WorkspaceNotice
+              message={section.message}
+              onRequestAgentModes={section.onRequestAgentModes}
+            />
             <Button
               data-testid="settings-close"
               size="small"

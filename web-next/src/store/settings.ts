@@ -51,8 +51,9 @@ import {
 /** The section the band speaks for. It is the dialog's own state (a strip nothing
  * deep-links), so the slice holds it rather than the component: the band is one
  * message area, and one section's failure must not be printed while another is on
- * screen. */
-export type SettingsSection = 'servers' | 'mcp' | 'lsp'
+ * screen. `boot` is the fourth: the flags this run was started with, which are the
+ * only settings a restart is needed for. */
+export type SettingsSection = 'servers' | 'mcp' | 'lsp' | 'boot'
 
 /** The row a delete question was asked about, captured with its sentence. */
 export interface PendingDelete {

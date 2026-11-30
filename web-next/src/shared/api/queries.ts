@@ -18,6 +18,18 @@ import { apiGet, parseResponse } from './client'
 import { queryKeys } from './keys'
 import { agentsPayload, type AgentsPayload } from './schema/agents'
 import { configPayload, type ConfigPayload } from './schema/config'
+import { healthPayload } from './schema/health'
+
+/** How often the reachability probe is re-asked.
+ *
+ * A restarted backend sends the browser no event, so the only way the indicator can
+ * be right without a reload is to keep asking. The route reads no file and no
+ * process, so the poll costs nothing on a local network. It belongs to the
+ * declaration rather than to the component that shows the answer: two observers of
+ * one key with different options would leave whichever rendered last deciding
+ * whether the poll runs at all.
+ */
+export const HEALTH_POLL_MS = 5000
 
 /** The read's declaration, so the boot and every reader spell it once. */
 export interface QueryDeclaration<T> {
@@ -38,5 +50,21 @@ export function agentsQuery(): QueryDeclaration<AgentsPayload> {
   return {
     queryKey: queryKeys.agents(),
     queryFn: async () => parseResponse(agentsPayload, await apiGet('/api/agents')),
+  }
+}
+
+/**
+ * `GET /api/health` — reachability, and what this process was booted with.
+ *
+ * The bar's indicator and the Settings dialog's boot-flags section read the same
+ * entry, so the poll belongs to the declaration: two observers of one key with
+ * different options would leave whichever rendered last deciding whether the poll
+ * runs at all.
+ */
+export function healthQuery() {
+  return {
+    queryKey: queryKeys.health(),
+    queryFn: async () => parseResponse(healthPayload, await apiGet('/api/health')),
+    refetchInterval: HEALTH_POLL_MS,
   }
 }

@@ -23,9 +23,24 @@ import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
 
+import { theme } from '../../../app/theme'
+import { roleColor } from '../../../app/theme/roles'
 import type { ConnectionServer } from '../../../shared/api/schema/config'
 import { useSettingsStore } from '../../../store/settings'
 import type { Slot } from '../../../shared/domain/connection-rules'
+
+/** The disclosure arrow's focus ring.
+ *
+ * The arrow is a bare glyph on the dialog's own surface, and Material's ring —
+ * two pixels of the primary colour, two pixels out — reads there as a stray
+ * border around the icon. What is negotiable is the ring's **colour**, and only
+ * that: the outline stays, with its width and its offset, and becomes the surface
+ * it sits on. Deleting it would take the focus affordance with it, so this
+ * retargets the colour and nothing else, and it does so for this control alone —
+ * a rule on the theme or on the page would silence every ring in the app. */
+const DISCLOSURE_RING = {
+  '&.Mui-focusVisible': { outlineColor: roleColor(theme, 'surface') },
+} as const
 
 /** One verb of the toolbar. The slot's one string is the icon's accessible name —
  * the verb when the control is live, the reason when it is not. */
@@ -173,6 +188,7 @@ export function ConnectionTree({
             <Stack direction="row" sx={{ alignItems: 'center' }}>
               <IconButton
                 size="small"
+                data-testid="tree-server-disclosure"
                 aria-expanded={open}
                 aria-label={
                   server.models.length ? 'Show or hide its models' : 'This server has no models yet'
@@ -180,6 +196,7 @@ export function ConnectionTree({
                 title={
                   server.models.length ? 'Show or hide its models' : 'This server has no models yet'
                 }
+                sx={DISCLOSURE_RING}
                 onClick={() => toggleServerExpanded(server.id)}
               >
                 {open ? (

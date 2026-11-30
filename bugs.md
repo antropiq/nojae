@@ -1862,3 +1862,143 @@ Fixed, in `src/`:
     blank-means-keep is genuinely wanted it is a **backend** change first (the write
     would have to distinguish "absent" from "empty"), and a frontend that silently
     re-sent the stored key on a blank field would make the key impossible to remove.
+
+122. **FE-43's `Workspace.tsx` is a footer band, not a section — and the store-level
+    sentence it carries was already wired by FE-42.** The task lists it as the
+    store-level note ("is the store usable, and does it hold at least one model?"),
+    and `messageFor` in `shared/domain/connection-rules.ts` already answered both
+    halves when FE-42 ported it, with the band already rendered inside
+    `SettingsDialog.tsx`. What FE-43 could therefore add was the **component** the
+    band renders (so the note has a named home in the layout ARCHITECTURE §2 draws)
+    and one missing reading: a **failed** `GET /api/config` is also an answer about
+    the store. `web/src/composables/useAppShell.js:448,455` builds
+    `storeState = { usable: false, sentence: configError }` for both the 422 and the
+    transport failure, and `use-servers-section.ts` did not — so an unusable store
+    that refuses the read left the band silent in the target while the app bar spoke.
+    That is now restored, and it is what the ported third case asserts. The old
+    suite's two other cases needed no change of mechanism: `store.usable === false`
+    with a `sentence` was already the shape the route answers with.
+
+123. **`web/tests/settingsDisclosureFocus.test.js` is not a focus test, and its
+    behavioural half was unowned.** Its three cases read `src/styles/theme.css` for
+    the `.models-disclosure` rule — the colour retarget, the absence of
+    `box-shadow: none`, and the single `--pico-primary-focus` redefinition. Per
+    MIGRATION-PLAN §8 that whole file is in the "readFileSync only" bucket, so its
+    fate is *convert to a lint rule or drop*. Neither fits: there is no stylesheet in
+    `web-next/` to grep, and the invariant it guards (a focus ring that is recoloured
+    rather than deleted, on one control rather than app-wide) is not the kind a lint
+    rule can see. Meanwhile the behaviour DESIGN-SYSTEM §7 says **survives** — "the
+    settings disclosure focus test … assert[s] where the caret lands" — was asserted
+    by **no** test in either tree: the caret-landing rule lived only in
+    `SettingsDialog.vue`'s `focusTreeRowId` watcher, and the only test touching it
+    was `settingsServersReadFailure.test.js`, which resets the flag without asserting
+    anything about the focus. So the ported file is the inverse of the original:
+    three cases on the ring, read out of the style tags Emotion actually emits
+    (`tests/support/emotion-rules.tsx` gained `documentRules()` for it), and three
+    on the caret — **3 → 6 cases**, the extra three being the caret behaviour the
+    original never tested. `settingsWorkspaceFileNote` ports at 3 → 3. The same six
+    facts were then confirmed in a real Chromium against `web-next/dist` — keyboard
+    focus gives the arrow `outline: solid 2px` in `rgb(255,255,255)` (= the light
+    surface, so invisible) at `2px` offset while its toolbar siblings keep
+    `rgb(25,118,210)`, and `Enter` on the arrow leaves `document.activeElement` on the
+    arrow, opens the list, and selects no server.
+
+124. **MUI 9 draws no focus ring at all until the theme opts in, so the old test's
+    "the ring is kept" assertion had nothing to assert.** `ButtonBase`'s own root sets
+    `outline: 0`, and the ring is a **theme** feature: `createTheme` only builds
+    `theme.focusVisible` when `focusVisible` is authored, and `ButtonBase` attaches
+    `&.Mui-focusVisible` styles through a variant gated on it. With the FE-03 theme as
+    it stood, `theme.focusVisible` was `undefined` and a keyboard-focused button in
+    Chromium showed **no** ring — a real accessibility regression the Pico tree did
+    not have, and one no spec in either tree would have caught. `web-next/src/app/theme/index.ts`
+    now sets `focusVisible: true`, which resolves per colour scheme to
+    `outline: solid 2px / offset 2px` in that scheme's `primary.main`. Consequence for
+    the rest of the lot: every surface now has a ring, so a task that wants one gone
+    must retarget its **colour** (the disclosure's move) and not delete it — and a
+    test that asserts a ring must run under the app's theme, not a bare
+    `ThemeProvider`.
+
+125. **The boot flags are readable from two routes, and only one carries all four.**
+    FE-43 asks for "the boot flags that still need a restart". The backend has no
+    write route for them (`grep -rn "@router" src/api/routes` lists no flag route) —
+    `docs/CONFIGURATION.md` §"The install's technical settings" is explicit that
+    "Nothing the boot flags decide is editable from the dialog" — so the section can
+    only **state** them, and it does: four read-only lines and the sentence saying a
+    reboot is the only verb. The values arrive twice: `GET /api/config` answers
+    `retryBudget: {maxRetry, waitSeconds}` (`src/api/routes/config.py:86`) and
+    `GET /api/health` answers `boot: {llmDebug, networkMaxRetry, networkWaitFor,
+    port}` (`src/api/server.py:190`). The health block is the only one with all four,
+    so it is what the section reads — and `healthPayload`'s schema comment ("read by
+    the settings screens, not by the bar") turns out to have been written for a
+    reader that did not exist until now. Two consequences: `healthQuery()` moved to
+    `shared/api/queries.ts` with its `refetchInterval` on the declaration, because
+    the bar's indicator and this section now hold **one key** and two observers with
+    different options would leave whichever mounted last deciding whether the poll
+    runs; and `config.retryBudget` remains parsed and unread, the same shape as
+    finding 94's `backedUp` — the contract records it, no surface consumes it.
+
+126. **A Material `Dialog` blocks the app bar's own controls, where the old
+    `<dialog>` did not — and that is a difference FE-47's specs will hit.** The
+    current app uses a native `<dialog>` with `showModal()`, which is modal to
+    everything but its own subtree, so `web/e2e/01-app-boot.spec.js:74-77` can click
+    the section strip and the Close button but never reaches the bar while the dialog
+    is up. MUI's `Dialog` puts a `MuiDialog-container` with `role="presentation"` over
+    the viewport, so a Playwright `click()` on `tab-editor` while Settings is open
+    retries for 30 s and times out with "subtree intercepts pointer events". The
+    behaviour matches the old app from a user's point of view (the bar's buttons are
+    inert behind a modal backdrop in both), so nothing was changed — but "the dialog
+    stays mounted across a tab switch" (invariant 8) cannot be asserted by **clicking**
+    a tab while the dialog is open. It is asserted by what the mount guarantees: the
+    dialog is rendered by `app/App.tsx`, outside both views, and the unit suites reach
+    the switch through the session store instead of the pointer.
+
+127. **FE-43 asks for the dialog's open/close as "local view state (ARCHITECTURE
+    §3.3)"; that shape is unreachable, and FE-42 already settled it.** The control
+    that opens the dialog is the **app bar's** `SettingsButton`, and the control that
+    must react to it is the auto-save (`use-settings-auto-save.ts` refuses a write
+    when `open` is false, and `use-connection-writes.ts` drops the forms when a write
+    lands after a close). A `useState` inside `SettingsDialog` cannot be reached from
+    the bar without a cross-feature registry — which `local/no-app-registry` forbids
+    and ARCHITECTURE §3.2 deletes. So `open` stays a field of `store/settings.ts`,
+    which is what FE-42 shipped and what its two suites drive. What the task's
+    *intent* is about — the dialog surviving a tab switch — is delivered by the other
+    half of the sentence: it is mounted once by `app/App.tsx`, outside both views, and
+    no view owns it. Recorded because the §3.3 wording reads like an open item and is
+    not one. Verified in Chromium against `web-next/dist`: the dialog's element is a
+    direct child of `<body>` (MUI's portal) and is **not** inside the shell's Stack,
+    so neither view contains it and no view switch can unmount it; and a form keeps
+    what was typed across a section switch. What could *not* be driven from the
+    pointer is the view switch itself, for the reason finding 126 records.
+
+128. **`useServersSection` now holds a fourth read, and that is the only way a
+    section's failure can reach the one band.** The dialog has a single message area,
+    and `messageFor` is built in one place (`use-servers-section.ts`) — so a
+    boot-flags read failure has to be visible to that function, which means the hook
+    has to hold the read. `BootFlags.tsx` runs the **same** `healthQuery()` (same key,
+    so no second request — confirmed in the browser: switching through all four
+    sections adds no read beyond the indicator's own 5 s poll) and renders only the
+    flags; the sentence goes to the band. The alternative — the section printing its
+    own error line — is what the old dialog's header comment refuses ("the dialog has
+    one message area and not six that each push different content down at a different
+    moment"), so `boot-flags-error` was deliberately **not** added as a testid. FE-47
+    should assert a failed boot read through `settings-message`, not through a node
+    that does not exist.
+
+129. **Asserting a focus ring needs Material's state class, which the testid rule
+    forbids "in a selector" — and the two are not actually in conflict, but the line
+    is easy to misread.** TESTIDS rule 2 says no `.MuiButton-root` and no generated
+    `Mui-` id in a testid or a selector. `settingsDisclosureFocus.test.tsx` mentions
+    `Mui-focusVisible` and matches selectors ending in `MuiIconButton-root`, so it
+    reads like a breach. It is not one: the rule is about **reaching an element**, and
+    every element in that file is reached by testid. The Material names appear only
+    while reading the document's own style tags, to answer "what CSS applies to this
+    element in its focus state" — which is what the old file answered by grepping
+    `theme.css`, and the same reading `editorTerminalSurface.test.tsx` and
+    `monacoTheme.test.ts` already use for Emotion blocks. Two things keep it honest:
+    the generated `css-<hash>` half is never spelled, it is taken from the element's
+    own `classList`, so a MUI release that renames or re-hashes a class makes the
+    lookup answer nothing and the case **fails** rather than passing vacuously; and
+    `Mui-focusVisible` is MUI's documented public state class (the one
+    `focusVisibleClassName` exists to replace), not an internal hook. FE-47's e2e
+    specs should still assert the ring's *effect* — a screenshot, or
+    `toHaveCSS('outline-style', 'solid')` — and never a class.

@@ -16,9 +16,18 @@ export interface EmittedRule {
 
 export function emotionRules(styles: SerializedStyles): EmittedRule[] {
   const { unmount } = render(<Global styles={styles} />)
-  const css = [...document.querySelectorAll('style')].map((tag) => tag.textContent ?? '').join('\n')
+  const rules = documentRules()
   unmount()
+  return rules
+}
 
+/** Every rule the document's own style tags carry right now.
+ *
+ * The same reading, without rendering anything: what a component puts in `sx`
+ * reaches the document as a generated class, and a rule that has to survive (a
+ * focus ring, say) is only checkable there. */
+export function documentRules(): EmittedRule[] {
+  const css = [...document.querySelectorAll('style')].map((tag) => tag.textContent ?? '').join('\n')
   const rules: EmittedRule[] = []
   for (const chunk of css.split('}')) {
     const [selector, body] = chunk.split('{')

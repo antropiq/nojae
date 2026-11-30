@@ -15,18 +15,7 @@ import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HourglassEmptyOutlinedIcon from '@mui/icons-material/HourglassEmptyOutlined'
 
-import { apiGet, parseResponse } from '../../shared/api/client'
-import { queryKeys } from '../../shared/api/keys'
-import { healthPayload } from '../../shared/api/schema/health'
-
-/**
- * How often the bar re-asks.
- *
- * A restarted backend sends the browser no event, so the only way the indicator
- * can be right without a reload is to keep asking. The route reads no file and
- * no process, so the poll costs nothing on a local network.
- */
-export const HEALTH_POLL_MS = 5000
+import { healthQuery } from '../../shared/api/queries'
 
 type LinkState = 'checking' | 'up' | 'down'
 
@@ -46,11 +35,7 @@ function detailFor(state: LinkState, error: unknown): string {
 }
 
 export function ConnectionIndicator() {
-  const health = useQuery({
-    queryKey: queryKeys.health(),
-    queryFn: async () => parseResponse(healthPayload, await apiGet('/api/health')),
-    refetchInterval: HEALTH_POLL_MS,
-  })
+  const health = useQuery(healthQuery())
 
   const state: LinkState = health.isPending ? 'checking' : health.isError ? 'down' : 'up'
   const Icon =

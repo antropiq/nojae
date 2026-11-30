@@ -36,6 +36,7 @@ export const theme = createTheme({
   spacing: 8,
   density,
   mono,
+  focusVisible: true,
 })
 
 export { colorRoles, roleColor, type ColorRole } from './roles'

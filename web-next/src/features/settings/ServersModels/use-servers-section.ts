@@ -8,7 +8,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 
-import { configQuery } from '../../../shared/api/queries'
+import { configQuery, healthQuery } from '../../../shared/api/queries'
 import {
   connectionCaps,
   connectionServers,
@@ -137,6 +137,10 @@ export interface ServersSection {
 export function useServersSection(): ServersSection {
   const read = useQuery(serversQuery())
   const config = useQuery(configQuery())
+  // The boot-flags section's read, held here because the band is the dialog's one
+  // message area: a section's failure has to reach the band, and the band is built
+  // in this one place.
+  const health = useQuery(healthQuery())
 
   const section = useSettingsStore((state) => state.section)
   const detailTab = useSettingsStore((state) => state.detailTab)
@@ -203,7 +207,13 @@ export function useServersSection(): ServersSection {
     page,
     saving: writes.saving,
     listing: listingInFlight,
-    storeState: config.data?.store ?? null,
+    // A failed config read is an answer about the store too: the route refuses an
+    // unusable one with 422 and its own sentence naming the path, and that sentence
+    // is the store-level state — the same reading the app bar's line uses. The
+    // dialog adds no words of its own to it.
+    storeState:
+      config.data?.store ??
+      (config.error ? { usable: false, sentence: config.error.message } : null),
     serversError: read.error ? read.error.message : null,
     settingsError: writeError,
     fetchError: page === 'server' ? fetchedErrorFor(serverDraft, fetchedModelsErrors) : null,
@@ -219,6 +229,7 @@ export function useServersSection(): ServersSection {
     // configured" is a finding about a store that **did** answer.
     ...(config.data ? { modelCount: config.data.models.length } : {}),
     unassigned,
+    bootError: health.error ? health.error.message : null,
     mcpInstalled: hubSections.mcp.installed,
     mcpError: hubSections.mcp.error,
     mcpExternalsError: hubSections.mcp.fileError,

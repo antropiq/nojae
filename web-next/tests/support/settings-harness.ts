@@ -96,6 +96,22 @@ function configBody(servers: readonly ConnectionServer[]) {
   }
 }
 
+/** The boot block `GET /api/health` answers with — this run's flags, which are the
+ * only settings a restart is needed for. The numbers are the app's own defaults; a
+ * case that wants a flag on says so. */
+export function healthBody(boot: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    status: 'ok',
+    boot: {
+      llmDebug: false,
+      networkMaxRetry: 3,
+      networkWaitFor: 10,
+      port: 8001,
+      ...boot,
+    },
+  }
+}
+
 /** One hub declaration's rows, as the route spells them. */
 function hubRows(kind: 'mcp' | 'lsp', override: unknown) {
   if (override) return override
@@ -133,6 +149,11 @@ export interface StubOptions {
   /** The answer of `GET /api/servers`. A case swaps it for a refusal, a dead link,
    * or a promise it releases by hand. */
   servers?: () => Response | Promise<Response>
+  /** The answer of `GET /api/config`. A case swaps it for the store's own refusal —
+   * 422 with the sentence naming its path — or for a catalogue with no model in it. */
+  config?: () => Response | Promise<Response>
+  /** The answer of `GET /api/health` — reachability and this run's boot flags. */
+  health?: () => Response | Promise<Response>
   /** The rows the fake store keeps. A write mutates this array. */
   store?: ConnectionServer[]
   mcp?: unknown
@@ -143,6 +164,8 @@ export interface StubOptions {
 export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
   const store = options.store ?? tree()
   const serversAnswer = options.servers ?? (() => jsonResponse(envelope(store)))
+  const configAnswer = options.config ?? (() => jsonResponse(configBody(store)))
+  const healthAnswer = options.health ?? (() => jsonResponse(healthBody()))
   const calls: RecordedCall[] = []
 
   const writeServer = (body: Record<string, unknown>) => {
@@ -183,7 +206,8 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
       calls.push({ url: key, method, body })
       const route = key.split('?')[0]
       if (method === 'GET' && route === '/api/servers') return serversAnswer()
-      if (method === 'GET' && route === '/api/config') return jsonResponse(configBody(store))
+      if (method === 'GET' && route === '/api/config') return configAnswer()
+      if (method === 'GET' && route === '/api/health') return healthAnswer()
       if (method === 'GET' && route === '/api/models') return jsonResponse({ models: [] })
       if (route === '/api/mcp' || route === '/api/lsp') {
         const kind = route === '/api/mcp' ? 'mcp' : 'lsp'

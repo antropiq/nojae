@@ -594,7 +594,10 @@ export function hubSelectionDiffers(
 // the user can act on from here — the band renders it as the button that opens the
 // Agent-modes dialog, and the template chooses nothing else.
 
-export type DialogSection = 'servers' | 'mcp' | 'lsp'
+/** The section on screen. `boot` is the fourth strip entry — the flags this run was
+ * started with — and it has no line of its own: the store-level findings below are
+ * app-level, so they stay on the band whatever section is drawn. */
+export type DialogSection = 'servers' | 'mcp' | 'lsp' | 'boot'
 
 export interface BandMessage {
   text: string
@@ -616,6 +619,10 @@ export interface MessageInput {
   refusal?: string | null
   modelCount?: number
   unassigned?: ConnectionUnassigned | null
+  /** The boot-flags section's read failure. The flags are process state, so a
+   * failure to read them is the section's only finding — and it goes to the band
+   * like every other, because the dialog has one message area. */
+  bootError?: string | null
   mcpInstalled?: boolean | null
   mcpError?: string | null
   mcpExternalsError?: string | null
@@ -645,6 +652,7 @@ export function messageFor(input: MessageInput = {}): BandMessage {
     refusal = null,
     modelCount,
     unassigned = null,
+    bootError = null,
     mcpInstalled = true,
     mcpError = null,
     mcpExternalsError = null,
@@ -673,6 +681,9 @@ export function messageFor(input: MessageInput = {}): BandMessage {
   if (section === 'lsp' && lspLoading) {
     return { text: 'Loading language servers…', role: 'status', action: null }
   }
+  // The boot-flags section's one finding: the flags are process state, and the read
+  // that answers them is the only route that can fail there.
+  if (section === 'boot' && bootError) return { text: bootError, role: 'alert', action: null }
 
   // A delete awaiting its answer: the sentence is the store's own copy, put in the
   // band by the verb that asked. It outranks everything the read or a stale failure

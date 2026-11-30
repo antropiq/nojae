@@ -101,7 +101,7 @@ afterEach(() => {
 })
 
 describe('the dialog writes a form as soon as it stops changing', () => {
-  it('has no Save verb in any of its three sections', async () => {
+  it('has no Save verb in any of its sections', async () => {
     mountDialog()
     await flush()
     expect(serverRows()).toBe(2)
@@ -110,7 +110,10 @@ describe('the dialog writes a form as soon as it stops changing', () => {
       (node) => `${node.getAttribute('aria-label') ?? ''} ${node.textContent ?? ''}`,
     )
     expect(names.filter((name) => /\bSave\b/.test(name))).toEqual([])
-    for (const section of ['servers', 'mcp', 'lsp'] as const) {
+    // Including the boot-flags section: a row of read-only values has no verb
+    // because nothing there can be written, which is the same reason the other
+    // three have none — the write is the gesture, not a button.
+    for (const section of ['servers', 'mcp', 'lsp', 'boot'] as const) {
       act(() => useSettingsStore.getState().setSection(section))
       await flush()
       expect(document.body.textContent).not.toMatch(/\bSave\b/)
