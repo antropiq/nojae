@@ -1811,3 +1811,54 @@ Fixed, in `src/`:
     and let two files race the same folder. The old file was 1 222 lines. Flagged rather
     than worked around — the task's own criterion is scoped to `web-next/src`, where the
     largest file is `store/batch.ts` at 953.
+
+119. **A `Set me up!` button's disabled name starts with `Agent`, so a name query for
+    the composer's agent dropdown is no longer unique.** `agentNoModelSentence()`
+    (`shared/domain/agent-rules.ts:59`) is `Agent <label> has no model to run with.
+    Please assign a model in the Agent modes dialog.` — the leading word is how the
+    old app spelled it too (`web/src/composables/useAgentModes.js:236`), and the
+    WorkBench's two hub panels put that whole sentence on their wizard button as both
+    `aria-label` and `title` (`features/workbench/tools/HubPanel.tsx:152`). With the
+    composer's `select` named `Agent mode`, Playwright's `getByLabel('Agent mode')`
+    resolves to **three** elements in strict mode (the select plus `mcp-setup` and
+    `lsp-setup`), and Testing Library's `getByRole('combobox', { name: 'Agent mode' })`
+    is only safe because the role excludes the buttons. Confirmed by reading the
+    two places that spell it: the sentence and the two wizard buttons that put it
+    on their `aria-label`. Not fixed: the sentence is the app's existing
+    copy (MIGRATION-PLAN ground rule 5 — a task may not change what a message says),
+    and FE-44 owns the Agent dialog where the wording could be revisited. **FE-46 and
+    FE-47 must not reach the dropdown by name**: use a testid on the select, or the
+    `combobox` role with `exact: true`. This is the trap TESTIDS.md rule 3 warns about,
+    arriving from the tooltip side rather than the markup side.
+
+120. **`tests/appBar.test.tsx` › "keeps both views in the DOM across a switch" is red
+    on the committed tree, before FE-42.** Confirmed by stashing every FE-42 change and
+    re-running: the same failure, the same line. `await userEvent.click(getByTestId('tab-editor'))`
+    sets `editorMounted`, which mounts `React.lazy(() => import('../features/editor/EditorView'))`.
+    That import **does** settle under jsdom — a probe case with a 20 s `waitFor` and a
+    60 s test timeout passed in **5.1 s** — but the case as written gives it neither:
+    `waitFor`'s default is 1 s and vitest's `testTimeout` is 5 s, so it fails on the
+    *first* assertion (`getByTestId('editor-view')`), before the "still attached" ones
+    that make the point. The Editor chunk is 4.2 MB (`EditorView-*.js`), which is where
+    the 5 s goes. Not fixed: it is Phase 3's surface, and the fix is a decision (stub the
+    import in a `tests/support/` helper, or raise that one case's timeout — a bare
+    `waitFor` bump is not enough, the 5 s test timeout binds first) rather than a
+    correction to FE-42's perimeter. The behaviour itself is guarded by
+    `e2e/01-app-boot.spec.ts`, which runs against the real build. Recorded because the
+    gate for every later task is
+    "`npm run test` passes for the suites in your perimeter", and this one is red for
+    reasons that are not a regression.
+
+121. **FE-42 asks `ApiKeyField.tsx` for a "leave blank to keep" behaviour the current
+    component does not have.** The task names it as something to port "as the current
+    component has it", and the current component is 66 lines: a password input, a
+    show/hide button, and a `not-needed` placeholder — no blank-means-keep logic, no
+    sentence saying so, and no test asserting it (`grep -ri "leave blank" web/src src
+    docs` answers nothing; `git log -- web/src/components/ApiKeyField.vue` has one
+    commit). The backend agrees with the component rather than with the task:
+    `post_servers_save` writes every column, so an empty `apiKey` **clears** the row
+    ("a cleared key clears", `src/api/routes/connection.py:176`). Ported as the source
+    has it — show/hide only — with that rule stated in the new file's header. If
+    blank-means-keep is genuinely wanted it is a **backend** change first (the write
+    would have to distinguish "absent" from "empty"), and a frontend that silently
+    re-sent the stored key on a blank field would make the key impossible to remove.

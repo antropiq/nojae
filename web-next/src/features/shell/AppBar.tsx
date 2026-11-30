@@ -30,6 +30,7 @@ import { BrandLine } from './BrandLine'
 import { BusyPill } from './BusyPill'
 import { ConnectionIndicator } from './ConnectionIndicator'
 import { LocationField } from './LocationField'
+import { SettingsButton } from './SettingsButton'
 import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
 import { ViewTabs } from './ViewTabs'
@@ -87,6 +88,10 @@ export function AppBar({
               length and its state. */}
           {meters.clock}
           <BusyPill chat={chat} batch={batch} />
+          {/* The settings control sits with the other controls, and is inert for the
+              whole time the model is busy — the dialog's hub sections read this
+              folder's declaration, and a turn decides its tools before it runs. */}
+          <SettingsButton busy={running} />
           <SoundToggle chat={chat} batch={batch} />
           <ThemeToggle />
         </Stack>

@@ -30,13 +30,8 @@
 import { create } from 'zustand'
 
 import { queryClient } from '../app/query-client'
-import {
-  apiGet,
-  apiSend,
-  EndpointRefusal,
-  parseResponse,
-  withWorkspace,
-} from '../shared/api/client'
+import { apiSend, EndpointRefusal, parseResponse, withWorkspace } from '../shared/api/client'
+import { activateHubRows, lspQuery, mcpQuery } from '../shared/api/hubs'
 import { queryKeys } from '../shared/api/keys'
 import {
   lspPayload,
@@ -196,18 +191,12 @@ async function loadHub(kind: HubKind, set: Setter, get: Getter): Promise<void> {
   if (get()[kind].locked) return
   const workspace = useWorkspaceStore.getState().workspace
   try {
-    const body = await queryClient.fetchQuery({
-      queryKey: kind === 'mcp' ? queryKeys.mcp(workspace) : queryKeys.lsp(workspace),
-      queryFn: async () => {
-        const url = withWorkspace(`/api/${kind}`, workspace)
-        return kind === 'mcp'
-          ? parseResponse(mcpPayload, await apiGet(url))
-          : parseResponse(lspPayload, await apiGet(url))
-      },
-      // The declaration file is hand-editable, and entering a conversation is
-      // exactly when a fresh scan is wanted.
-      staleTime: 0,
-    })
+    // The two declarations are one union to the compiler and two different payloads
+    // to the cache, so each branch is taken on its own.
+    const body =
+      kind === 'mcp'
+        ? await queryClient.fetchQuery(mcpQuery(workspace))
+        : await queryClient.fetchQuery(lspQuery(workspace))
     // `built` is the visible-restart flag: the bar says the tools are coming back,
     // and the next live answer clears it. A route that answered at all means the
     // pool did not refuse this workspace.
@@ -261,9 +250,7 @@ async function activateHub(
 ): Promise<McpPayload | LspPayload | null> {
   const workspace = useWorkspaceStore.getState().workspace
   try {
-    const parsed = await apiSend(withWorkspace(`/api/${kind}`, workspace), { enabled: ids })
-    const body =
-      kind === 'mcp' ? parseResponse(mcpPayload, parsed) : parseResponse(lspPayload, parsed)
+    const body = await activateHubRows(kind, workspace, ids)
     useWorkspaceStore.getState().noteHubPayload(body)
     void queryClient.invalidateQueries({
       queryKey: kind === 'mcp' ? queryKeys.mcp(workspace) : queryKeys.lsp(workspace),

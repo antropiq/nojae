@@ -1,0 +1,150 @@
+// The Settings dialog: the shell that holds the three sections and their one band.
+//
+// It is mounted **once at the app shell**, not inside the WorkBench, so a tab switch
+// never closes it and never throws away the form half-typed in it — the same reason
+// the current app mounts it outside `WorkBenchView`.
+//
+// The dialog has **no section for the working location**: the folder belongs to the
+// tab and lives in the app bar's field. Nothing here reads a workspace value or
+// spells one on a request as a setting; the hub reads that the sections make carry the
+// tab's folder because the folder is what those rows describe — the tab's own field
+// riding along, not a setting this dialog owns.
+//
+// **This component decides nothing.** Every enablement verdict, every tooltip, the
+// detail page that is drawn and the one message the band says are answered by
+// `shared/domain/connection-rules` and assembled by `ServersModels/use-servers-section`;
+// this file turns those answers into a strip, three bodies, a line and one button. A
+// condition here would be a rule that can drift from the control that shows it.
+//
+// Escape and the backdrop count as `Close` in every respect: nothing here has to ask
+// on the way out, because a form is written as it stops changing and `Close` flushes
+// what is still inside the debounce window.
+
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  Tab,
+  Tabs,
+  Typography,
+} from '@mui/material'
+
+import { useSettingsStore, type SettingsSection } from '../../../store/settings'
+import { ServersModels } from '../ServersModels/ServersModels'
+import { HubSectionPanel } from '../ServersModels/HubSections'
+import { useServersSection } from '../ServersModels/use-servers-section'
+
+/** The three sections, and the strip that chooses between them. The first is named
+ * for the tree's root object — a **server**, with its models under it — which is what
+ * the toolbar's heading reads too. Boot flags and the store-level note arrive with
+ * their own sections. */
+const SECTIONS: readonly { id: SettingsSection; label: string }[] = [
+  { id: 'servers', label: 'Servers' },
+  { id: 'mcp', label: 'MCP' },
+  { id: 'lsp', label: 'LSP' },
+]
+
+export function SettingsDialog() {
+  const open = useSettingsStore((state) => state.open)
+  const active = useSettingsStore((state) => state.section)
+  const setSection = useSettingsStore((state) => state.setSection)
+  const section = useServersSection()
+
+  return (
+    <Dialog
+      open={open}
+      onClose={section.actions.close}
+      aria-labelledby="settings-title"
+      data-testid="settings-dialog"
+      maxWidth="lg"
+      fullWidth
+    >
+      <DialogTitle id="settings-title" data-testid="settings-title">
+        Settings
+      </DialogTitle>
+      <DialogContent dividers>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Tabs
+            value={active}
+            aria-label="Settings sections"
+            onChange={(_event, id: SettingsSection) => setSection(id)}
+          >
+            {SECTIONS.map((entry) => (
+              <Tab
+                key={entry.id}
+                value={entry.id}
+                label={entry.label}
+                data-testid={`settings-section-${entry.id}`}
+              />
+            ))}
+          </Tabs>
+
+          {/* Each section's body is drawn only while it is the one on screen: the band
+              is shared, and a section's fact must not be printed while another section
+              is visible. */}
+          {active === 'servers' ? <ServersModels section={section} /> : null}
+          {active === 'mcp' ? (
+            <HubSectionPanel
+              kind="mcp"
+              title="MCP connectors"
+              section={section.hubSections.mcp}
+              rows={section.hubSections.mcp.rows}
+              onTick={(id, on) => void section.actions.tick('mcp', id, on)}
+            />
+          ) : null}
+          {active === 'lsp' ? (
+            <HubSectionPanel
+              kind="lsp"
+              title="LSP language servers"
+              section={section.hubSections.lsp}
+              rows={section.hubSections.lsp.rows}
+              onTick={(id, on) => void section.actions.tick('lsp', id, on)}
+            />
+          ) : null}
+
+          {/* **The dialog's one message band**, in the shared footer shape: the line
+              fills the row left of `Close`, is always there, and carries the text and
+              the role `messageFor` answered with. Nothing else in the dialog says
+              anything, so no sentence can push a control out of place. `Close` is the
+              footer's only verb for all three sections; it writes nothing, because
+              auto-save has written everything by the time it is clicked. */}
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography
+              data-testid="settings-message"
+              component="p"
+              variant="body2"
+              role={section.message.role}
+              aria-live="polite"
+              sx={{ flex: 1, minWidth: 0, m: 0 }}
+            >
+              {section.message.text}
+            </Typography>
+            {/* The one message the user can act on from here: the band renders it as
+                the button that opens the Agent-modes dialog, and which line that is is
+                `messageFor`'s choice, not the template's. */}
+            {section.message.action === 'agentModes' ? (
+              <Button
+                data-testid="settings-message-action"
+                size="small"
+                onClick={section.onRequestAgentModes}
+              >
+                Assign one
+              </Button>
+            ) : null}
+            <Button
+              data-testid="settings-close"
+              size="small"
+              color="inherit"
+              onClick={section.actions.close}
+            >
+              Close
+            </Button>
+          </Stack>
+        </Box>
+      </DialogContent>
+    </Dialog>
+  )
+}

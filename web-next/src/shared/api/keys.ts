@@ -59,8 +59,15 @@ export const queryKeys = {
   /** `GET /api/servers` */
   servers: () => ['config', 'servers'] as const,
 
-  /** `GET /api/models` */
-  models: () => ['config', 'models'] as const,
+  /**
+   * `GET /api/models` — the live model listing of **one endpoint**.
+   *
+   * The URL and the key are part of the answer's identity, exactly as they are in
+   * the request: a listing fetched from an endpoint is not an answer about another
+   * one, so a save that moves a server cannot leave its old listing behind. It is
+   * still installation-scoped — no folder is involved.
+   */
+  models: (serverUrl = '', apiKey = '') => ['config', 'models', serverUrl, apiKey] as const,
 
   /** `GET /api/agents` */
   agents: () => ['config', 'agents'] as const,

@@ -3,12 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
 import { agentsQuery, configQuery } from '../shared/api/queries'
-import {
-  IDLE_CHAT,
-  type BarBatchState,
-  type BarChatState,
-} from '../features/shell/bar-state'
+import { IDLE_CHAT, type BarBatchState, type BarChatState } from '../features/shell/bar-state'
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
+import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
@@ -112,6 +109,11 @@ export function App({
       {/* The lot form is a modal of the app, not of the WorkBench: a tab switch
           never closes it, and no panel owns it. Its state is the batch slice's. */}
       <BatchDialog />
+
+      {/* The Settings dialog is mounted at the shell for the same reason: a tab
+          switch must not close it, and the form half-typed in it must survive one.
+          Its open flag is the settings slice's. */}
+      <SettingsDialog />
 
       {editorMounted && (
         <Box

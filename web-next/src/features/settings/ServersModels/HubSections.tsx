@@ -1,0 +1,142 @@
+// The MCP and LSP sections: this workspace's declared connectors and language
+// servers, each with the switch that activates it.
+//
+// A tick here is the **workspace's activation** — the declaration file's `enable`
+// flag — and it is written the moment it is made, so these sections have no verb of
+// their own and the footer is **one shape for all three sections**: the band and
+// `Close`. Their top-level lines (package not installed, the read's failure) are the
+// band's; what stays beside a row is that row's own badge and its own error, because
+// a band that carries six connector errors is a list, not a message.
+//
+// The rows come from the same cache entry the WorkBench's tool panels read
+// (`queryKeys.mcp(folder)` / `queryKeys.lsp(folder)`), but the dialog lists **every**
+// declared row rather than only the activated ones: a thing that is switched off is
+// exactly what a user needs to see in order to switch it on.
+//
+// The tool-loop cap is not this section's knob: it is a per-agent column, edited on
+// that agent's tab.
+
+import { Box, Chip, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
+
+import type { HubRow } from '../../../shared/api/schema/hubs'
+import type { HubKind } from '../../../store/hubs'
+import { useSettingsStore } from '../../../store/settings'
+import type { HubSection } from './use-hub-sections'
+
+/** The status badge's tone. The word is the server's, so the tone map is the only
+ * thing the dialog adds to it. */
+const STATUS_TONE: Record<string, 'success' | 'info' | 'error' | 'default'> = {
+  running: 'success',
+  starting: 'info',
+  error: 'error',
+  stopped: 'default',
+}
+
+// Depends on the settings store too: the dialog only renders once the first read
+// filled it, which may land after the open flag flipped.
+const LSP_TOGGLE_TOOLTIP =
+  'Run this server in this workspace: the tick is the whole decision, and it is ' +
+  "saved as the entry's `enable` flag in .nojae/lsp-settings.json"
+
+/** What an MCP row says about itself: its description, or how it is reached. */
+function connectorDetail(row: HubRow & Record<string, unknown>): string {
+  const description = typeof row.description === 'string' ? row.description : ''
+  if (description) return description
+  if (row.kind === 'local') {
+    return Array.isArray(row.command) ? row.command.join(' ') : ''
+  }
+  return typeof row.endpoint === 'string' ? row.endpoint : ''
+}
+
+/** A language-server row: what it handles and where it looks, then its argv
+ * (secrets live in `env`, which the API never sends, so this is safe text). */
+function serverDetail(row: HubRow & Record<string, unknown>): string {
+  const extensions = Array.isArray(row.extensions) ? row.extensions : []
+  const scope = [
+    extensions.length ? `handles ${extensions.join(' ')}` : 'no extensions declared',
+    `root: ${typeof row.workspaceRoot === 'string' ? row.workspaceRoot : '?'}`,
+  ]
+  const command = Array.isArray(row.command) ? row.command.join(' ') : ''
+  const description = typeof row.description === 'string' ? row.description : ''
+  return [description, scope.join(' · '), command].filter(Boolean).join('\n')
+}
+
+export function HubSectionPanel({
+  kind,
+  title,
+  section,
+  rows,
+  onTick,
+}: {
+  kind: HubKind
+  title: string
+  section: HubSection
+  /** The rows as the declaration read answered them, with their live status. */
+  rows: readonly (HubRow & Record<string, unknown>)[]
+  onTick: (id: string, on: boolean) => void
+}) {
+  const activated = useSettingsStore((state) =>
+    kind === 'mcp' ? state.mcpActivated : state.lspActivated,
+  )
+  const detailOf = kind === 'mcp' ? connectorDetail : serverDetail
+
+  return (
+    // The **panel**, not the strip's tab: `settings-section-<kind>` is the tab's id
+    // and the tab is in the DOM while this is drawn, so one name would answer two
+    // elements.
+    <Box data-testid={`settings-hub-panel-${kind}`}>
+      <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
+        <Typography variant="subtitle1" component="h3">
+          {title}
+        </Typography>
+      </Stack>
+      {rows.map((row) => (
+        <Box
+          key={row.id}
+          data-testid="hub-row"
+          sx={{
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 1,
+            p: 1,
+            mb: 1,
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <FormControlLabel
+              data-testid="hub-activate"
+              control={
+                <Switch
+                  size="small"
+                  checked={activated.includes(row.id)}
+                  disabled={section.loading}
+                  onChange={(event) => onTick(row.id, event.target.checked)}
+                />
+              }
+              label={row.label}
+              title={kind === 'lsp' ? LSP_TOGGLE_TOOLTIP : undefined}
+            />
+            {typeof row.toolCount === 'number' && row.toolCount > 0 ? (
+              <Chip size="small" variant="outlined" label={`${row.toolCount} tools`} />
+            ) : null}
+            <Box sx={{ flex: 1 }} />
+            <Chip
+              size="small"
+              color={STATUS_TONE[row.status] ?? 'default'}
+              variant="outlined"
+              label={row.status}
+            />
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
+            {detailOf(row)}
+          </Typography>
+          {row.error ? (
+            <Typography variant="body2" role="alert" color="error.main">
+              {String(row.error)}
+            </Typography>
+          ) : null}
+        </Box>
+      ))}
+    </Box>
+  )
+}
