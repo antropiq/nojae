@@ -1,9 +1,10 @@
 // One module asks the query route one question.
 //
 // The status bar's server field asks `status`; the diagnostics read asks
-// `diagnostics`. A second file spelling either action is a second owner of one
-// answer — the drift the "one server-answer source" rule names, and the reason the
-// two fields can start disagreeing about the same buffer.
+// `diagnostics`; the code pane's gestures ask `definition`, `hover` and
+// `references`. A second file spelling either action is a second owner of one
+// answer — the drift the "one server-answer source" rule names, and the reason two
+// surfaces can start disagreeing about the same buffer.
 //
 // The rule reads the *literal* the `action` property is given, so a call that passes
 // the action through a variable (the gesture path, which asks three questions with
@@ -17,6 +18,9 @@ import { projectPath } from './paths.mjs'
 const OWNERS = [
   { action: 'status', owner: 'store/editor-status.ts' },
   { action: 'diagnostics', owner: 'store/diagnostics.ts' },
+  { action: 'definition', owner: 'features/editor/lsp/providers.ts' },
+  { action: 'hover', owner: 'features/editor/lsp/providers.ts' },
+  { action: 'references', owner: 'features/editor/lsp/providers.ts' },
 ]
 
 function describe(action, owner) {
@@ -57,3 +61,6 @@ function describe(action, owner) {
 
 export const oneLspStatusQuestion = describe('status', 'store/editor-status.ts')
 export const oneLspDiagnosticsQuestion = describe('diagnostics', 'store/diagnostics.ts')
+export const oneLspDefinitionQuestion = describe('definition', 'features/editor/lsp/providers.ts')
+export const oneLspHoverQuestion = describe('hover', 'features/editor/lsp/providers.ts')
+export const oneLspReferencesQuestion = describe('references', 'features/editor/lsp/providers.ts')

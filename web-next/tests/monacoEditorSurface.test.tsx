@@ -13,11 +13,12 @@ import { fakeMonaco } from './support/monaco-fake'
 // buffer facts moving with the buffer, and a live editor re-theming without a reload.
 //
 // The old file's two source-reading cases — "exactly one file calls `setModelMarkers`"
-// and "no `mouseover` handler and no tooltip component" — are not ported. The first is
-// the architecture rule that a feature owns its vendor surface, the same rule that keeps
-// Monaco out of the default screen; the second guarded a hover that was never
-// re-implemented, and what keeps it that way is the option below that pins the marker
-// decoration being rendered by Monaco.
+// and "no `mouseover` handler and no tooltip component" — are not ported as source
+// reading. The first is now a lint rule, `local/one-marker-owner`: it reports the *call*
+// at its line, so a second owner of the marker API fails while it is being written
+// instead of at test time. The second guarded a hover that was never re-implemented, and
+// what keeps it that way is the option below that pins the marker decoration being
+// rendered by Monaco.
 vi.mock('monaco-editor', () => fakeMonaco.module())
 
 // The worker modules `monaco-surface.ts` imports: jsdom has no worker host, and the

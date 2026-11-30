@@ -159,8 +159,12 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
+      'local/one-marker-owner': 'error',
       'local/one-lsp-status-question': 'error',
       'local/one-lsp-diagnostics-question': 'error',
+      'local/one-lsp-definition-question': 'error',
+      'local/one-lsp-hover-question': 'error',
+      'local/one-lsp-references-question': 'error',
       'local/one-severity-count': 'error',
     },
   },

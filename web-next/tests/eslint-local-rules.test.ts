@@ -239,7 +239,53 @@ describe('local/one-diagnostics-timer', () => {
   })
 })
 
-describe('local/one-lsp-status-question and local/one-lsp-diagnostics-question', () => {
+describe('local/one-marker-owner', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('one-marker-owner', localRules.rules['one-marker-owner'], {
+    valid: [
+      // The one owner, twice: the app's set, and the built-in engine's owners being
+      // emptied. Both belong to the pane.
+      {
+        code: "monaco.editor.setModelMarkers(model, 'nojae-editor', markers)",
+        filename: 'src/features/editor/buffers/MonacoEditor.tsx',
+      },
+      {
+        code: 'monaco.editor.setModelMarkers(model, owner, [])',
+        filename: 'src/features/editor/buffers/MonacoEditor.tsx',
+      },
+      // Not the marker API.
+      {
+        code: 'model.markers = []',
+        filename: 'src/features/editor/diagnostics/DiagnosticsStrip.tsx',
+      },
+    ],
+    invalid: [
+      {
+        // A second caller is a second owner marking one model, and each replaces the
+        // other's whole set.
+        code: "monaco.editor.setModelMarkers(model, 'other', markers)",
+        filename: 'src/features/editor/diagnostics/diagnostics-readout.ts',
+        errors: [
+          {
+            messageId: 'owner',
+            data: {
+              owner: 'features/editor/buffers/MonacoEditor.tsx',
+              method: 'setModelMarkers',
+            },
+          },
+        ],
+      },
+      {
+        code: 'editor.setModelMarkers(model, owner, [])',
+        filename: 'src/features/editor/buffers/MonacoDiffViewer.tsx',
+        errors: [{ messageId: 'owner' }],
+      },
+    ],
+  })
+})
+
+describe('local/one-lsp-status-question, local/one-lsp-diagnostics-question and the three gesture questions', () => {
   const ruleTester = new RuleTester({ languageOptions })
 
   ruleTester.run('one-lsp-status-question', localRules.rules['one-lsp-status-question'], {
@@ -308,6 +354,37 @@ describe('local/one-lsp-status-question and local/one-lsp-diagnostics-question',
       },
     ],
   })
+
+  // The code pane's three gesture questions, owned by the module that registers the
+  // providers. The pane's own `F12` command asks through that module rather than
+  // spelling the action a second time.
+  for (const action of ['definition', 'hover', 'references'] as const) {
+    ruleTester.run(`one-lsp-${action}-question`, localRules.rules[`one-lsp-${action}-question`], {
+      valid: [
+        {
+          code: `askLspQuery(root, { action: '${action}', path })`,
+          filename: 'src/features/editor/lsp/providers.ts',
+        },
+        // The slot builds its body from a variable, so it owns no question.
+        {
+          code: 'const body = { action, path }',
+          filename: 'src/features/editor/lsp/gesture-slot.ts',
+        },
+      ],
+      invalid: [
+        {
+          code: `const body = { action: '${action}', path }`,
+          filename: 'src/features/editor/buffers/MonacoEditor.tsx',
+          errors: [
+            {
+              messageId: 'question',
+              data: { owner: 'features/editor/lsp/providers.ts' },
+            },
+          ],
+        },
+      ],
+    })
+  }
 })
 
 describe('local/one-severity-count', () => {

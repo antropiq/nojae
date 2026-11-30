@@ -12,6 +12,11 @@ import { fakeMonaco } from './support/monaco-fake'
 // position converted in `monaco-lsp.ts` and never here, hover markdown handed over with
 // HTML support off, and the shared-server rule — a server switched off in the Tools panel
 // is a dead gesture in the Editor too.
+//
+// The providers and the gesture slot they answer through live in `features/editor/lsp/`;
+// the model handling beside them is `use-monaco-models.ts`. The old file's source-reading
+// case about marker ownership is not ported either — it is `local/one-marker-owner` now,
+// and `monacoEditorSurface.test.tsx` is where that surface is pinned.
 vi.mock('monaco-editor', () => fakeMonaco.module())
 
 // The worker modules `monaco-surface.ts` imports: jsdom has no worker host, and the
@@ -43,8 +48,10 @@ import {
   theOpener,
 } from './support/monaco-surface-harness'
 import { EDITOR_URI_SCHEME, editorUriFor } from '../src/features/editor/monaco-lsp'
+import { useEditorLspStore } from '../src/features/editor/lsp/gesture-slot'
 import { useEditorStore } from '../src/store/editor'
 import { useHubStore } from '../src/store/hubs'
+import { useNoticesStore } from '../src/store/notices'
 
 beforeEach(() => {
   resetSurface()
@@ -456,6 +463,103 @@ describe('the definition provider', () => {
     await callProvider('definition', theModel(), { lineNumber: 1, column: 1 })
 
     expect('lspEnabled' in sentBody(fetchMock)).toBe(false)
+    view.unmount()
+  })
+})
+
+// The gate in the other direction: what the pane *does* with the answer a switched-off
+// server produces. The hub refuses the question rather than the browser doing so — the
+// allowlist is only what travels — so the dead gesture has to be quiet, has to be
+// finished, and has to leave the reason where the bar can name it.
+describe('a server switched off in the panel is a dead gesture here too', () => {
+  beforeEach(() => {
+    useHubStore.setState({
+      lsp: {
+        servers: [{ id: 'pyright', label: 'pyright', status: 'running' }],
+        enabled: { pyright: false },
+        loaded: true,
+        locked: false,
+        restarting: false,
+        error: null,
+      },
+    })
+  })
+
+  it('answers nothing, in one request, and names the hub’s reason', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse(
+          envelope({
+            status: 'no_server',
+            server: null,
+            reason: 'pyright is switched off for this conversation',
+            action: 'definition',
+          }),
+        ),
+      ),
+    )
+    const view = await mountSurface()
+
+    const answer = await callProvider('definition', theModel(), { lineNumber: 1, column: 1 })
+
+    // Dead, and finished: the provider answered, so nothing is left hanging, and the
+    // `no_server` envelope is never retried the way a cold `starting` one is.
+    expect(answer).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentBody(fetchMock).lspEnabled).toEqual([])
+    // The reason is held where the bar can read it, and it is the hub's sentence.
+    expect(useEditorLspStore.getState().answer?.reason).toBe(
+      'pyright is switched off for this conversation',
+    )
+    view.unmount()
+  })
+
+  it('raises no notice for it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse(
+          envelope({
+            status: 'no_server',
+            server: null,
+            reason: 'pyright is switched off for this conversation',
+            action: 'definition',
+          }),
+        ),
+      ),
+    )
+    const view = await mountSurface()
+    await callProvider('definition', theModel(), { lineNumber: 1, column: 1 })
+    await settle()
+
+    expect(useNoticesStore.getState().notices).toHaveLength(0)
+    view.unmount()
+  })
+
+  // The same dead end for the keyboard half of the gesture: `F12` asks the same question
+  // through the same spelling, so it cannot disagree with `Ctrl`+click.
+  it('leaves F12 with nothing to do', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse(
+          envelope({
+            status: 'no_server',
+            server: null,
+            reason: 'pyright is switched off for this conversation',
+            action: 'definition',
+          }),
+        ),
+      ),
+    )
+    const view = await mountSurface()
+    const editor = theEditor()
+    const f12 = fake.state.commands.find((entry) => entry.keybinding === 70)
+
+    act(() => f12?.handler())
+    await settle()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(editor.revealed).toEqual([])
+    expect(pane.definitions).toEqual([])
     view.unmount()
   })
 })

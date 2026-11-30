@@ -1687,3 +1687,42 @@ was already red before this task.
     was dropped, and the extra cases are the ones the target's shape needs (the
     `keepMounted` closed state, the clamped selection after typing, the Ctrl+P chord, the
     reveal queue's single owner).
+
+## Frontend rewrite — findings from the `web-next/` Editor LSP wiring
+
+Seen while wiring the code pane's three providers to the shared hub and verifying the
+gesture against a real backend with a real language server. Reported, not fixed.
+
+112. **`Ctrl`+click is `Cmd`+click on macOS, and the old e2e spec spells it `Control`.**
+    Monaco's go-to-definition modifier is `KeyMod.CtrlCmd`, which on macOS resolves to
+    **Cmd**; a literal `Control`+click there is the platform's secondary click. Verified
+    against the built `web-next/dist` on this machine: a `Control`+click produced **no**
+    `/api/lsp/query` request at all, and the same gesture with `Meta` produced the
+    `definition` request, painted the Ctrl-hover underline and moved the caret to the
+    answered line. `web/e2e/08-editor-lsp.spec.js` clicks with `modifiers: ['Control']`
+    and then *waits for* the `definition` response, so on this platform that spec cannot
+    pass — it is a platform assumption in the spec, not a change this task made. FE-41's
+    port should use Playwright's `ControlOrMeta`, and the DESIGN-SYSTEM §1 wording ("a
+    dead `Ctrl`+click in the Editor") is the platform-generic name for that gesture, not
+    a literal key.
+
+113. **The status bar's server field can name a server the panel has just switched off,
+    until the buffer changes.** With the conversation's LSP switch moved to OFF, the
+    gesture died correctly on the first try (`no_server`, the hub's own sentence, no
+    notice, no hang), but `editor-status-server` still read `fake` — the answer the bar
+    holds from before the switch. It corrected to `no active language server handles
+    .txt` only after the tab was closed and reopened. That follows FE-38's trigger rule
+    exactly (the status read is asked when the buffer on screen changes, never on a
+    toggle), so it is the contract rather than a regression — but it is the one place
+    where the shared-server rule is *not* shown in the same instant it is enforced, and
+    a user who switches a server off and looks at the bar sees the old name. Whether the
+    hub toggle should be a fifth trigger is FE-38's owner's decision, not this task's.
+
+114. **The hover widget did not render in the browser check, although the provider
+    answered.** The `hover` query reached the hub and came back `status: ok` with
+    `{"markdown": "hover at 2", …}`, and no `.monaco-editor-hover` node appeared. Almost
+    certainly bugs.md 91 again — the pane host is 5 px tall, and the inline height this
+    check applied to the surface box is not what Monaco's hover widget measures against.
+    Recorded rather than chased: the hover *answer* is pinned by
+    `monacoEditorLsp.test.tsx` (markdown handed over with `supportHtml: false`), and the
+    widget rendering is e2e's question, which FE-41 can only answer once 91 is fixed.

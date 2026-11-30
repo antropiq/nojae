@@ -9,8 +9,12 @@ export declare const localRules: {
     'no-app-registry': Rule.RuleModule
     'no-foreign-stream-reader': Rule.RuleModule
     'one-diagnostics-timer': Rule.RuleModule
+    'one-marker-owner': Rule.RuleModule
     'one-lsp-status-question': Rule.RuleModule
     'one-lsp-diagnostics-question': Rule.RuleModule
+    'one-lsp-definition-question': Rule.RuleModule
+    'one-lsp-hover-question': Rule.RuleModule
+    'one-lsp-references-question': Rule.RuleModule
     'one-severity-count': Rule.RuleModule
     'private-use-code-point': Rule.RuleModule
     'require-sanitizer': Rule.RuleModule

@@ -35,7 +35,6 @@ import {
   revealFor,
   wireLocationToMonaco,
   type MonacoLocation,
-  type WireLocation,
 } from '../monaco-lsp'
 import {
   DEFINITION_LINK_CLASS,
@@ -48,7 +47,8 @@ import { cursorLabel } from '../../../shared/domain/editor-facts'
 import { useEditorFactsStore } from '../../../store/editor-facts'
 import { useEditorStatusStore } from '../../../store/editor-status'
 import { useEditorStore } from '../../../store/editor'
-import { useMonacoModels, askLsp, pathOfModel } from '../use-monaco-models'
+import { useMonacoModels, pathOfModel } from '../use-monaco-models'
+import { askDefinition, useLspProviders } from '../lsp/providers'
 import { useMonacoViewState } from '../use-monaco-view-state'
 
 // The worker bootstrap and the two Monaco schemes are page-level: both Monaco surfaces
@@ -205,6 +205,18 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
         // gate, so a surface that ignored its read-only state cannot put bytes into the
         // record through the back door.
         onText: (text: string) => live.current.onTextChange(text),
+      }),
+      // Everything the handlers read is a ref, so this identity is stable and the model
+      // surface is built once per pane.
+      [],
+    )
+
+    const models = useMonacoModels(handlers)
+
+    // What the language-server providers may ask of the pane. Everything they read is a
+    // ref or a stable callback, so the registration set is built once per pane.
+    const gestures = useMemo(
+      () => ({
         currentPath: () => pathOfModel(model.current),
         reveal: (position: { line: number; column: number }) => view.reveal(position),
         definition: (target: MonacoLocation) => live.current.onDefinition(target),
@@ -213,12 +225,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
           else clearLink()
         },
       }),
-      // Everything the handlers read is a ref or a stable callback, so this identity is
-      // stable and the model surface is built once per pane.
       [clearLink, paintLink, view],
     )
 
-    const models = useMonacoModels(handlers)
+    const registerProviders = useLspProviders(gestures)
 
     // The modifier's own release, from anywhere on the page. Only the two keys that make
     // a Ctrl+click a Ctrl+click are watched: releasing any other key must not withdraw an
@@ -319,7 +329,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       const path = pathOfModel(target)
       const position = surface.getPosition()
       if (!path || !position) return
-      const answer = (await askLsp('definition', path, position)) as WireLocation | null
+      const answer = await askDefinition(path, position)
       if (!answer) return
       if (answer.path === path) {
         const reveal = revealFor(answer)
@@ -429,7 +439,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       // same answer.
       editor.current.addCommand(monaco.KeyCode.F12, () => void goToDefinition())
 
-      const disposables = models.register()
+      const disposables = registerProviders()
 
       // The built-in engine's own publication is another moment its answer can move: it
       // repaints after every edit's debounce, so a suppressed model's set is dropped as it

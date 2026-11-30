@@ -9,6 +9,7 @@ import {
 import { useEditorFactsStore } from '../../src/store/editor-facts'
 import { useEditorStatusStore } from '../../src/store/editor-status'
 import { useEditorStore } from '../../src/store/editor'
+import { useEditorLspStore } from '../../src/features/editor/lsp/gesture-slot'
 import { useHubStore } from '../../src/store/hubs'
 import { useWorkspaceStore } from '../../src/store/workspace'
 import type { FileRecord } from '../../src/shared/domain/editor-buffers'
@@ -157,6 +158,7 @@ export function resetSurface(): void {
   fake.reset()
   useEditorStore.setState({ open: [], active: null, viewStates: {} })
   useEditorStatusStore.getState().clear()
+  useEditorLspStore.getState().clear()
   useEditorFactsStore.getState().clearEditorFacts()
   useHubStore.setState({
     lsp: {
