@@ -251,7 +251,7 @@ export function EditorArea() {
       component="section"
       aria-label="File editor"
       data-testid="editor-area"
-      sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}
+      sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 }}
     >
       <TabStrip onReveal={revealTab} />
 

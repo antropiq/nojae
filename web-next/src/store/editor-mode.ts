@@ -19,6 +19,7 @@ import { noticeForPath, useNoticesStore } from './notices'
 import { useBatchStore } from './batch'
 import { useChatStore } from './chat'
 import { useEditorStore } from './editor'
+import type { EditorSnapshot } from './editor-types'
 
 /** The active tab's kind, or null when the pane holds no buffer. */
 export function activeKindOf(): EditorModeFacts['activeKind'] {
@@ -63,6 +64,53 @@ export function usePaneEditable(): boolean {
   useChatStore((state) => state.phase)
   useBatchStore((state) => state.active)
   return paneEditableNow()
+}
+
+/** The facts the badge reads, each one subscribed to.
+ *
+ * `editorModeFacts()` samples the stores once, which is right for a caller that *acts*
+ * (a save, a write) and wrong for one that *shows*: the badge would keep the wording of
+ * the moment the navigator last rendered, so a buffer that goes dirty — or a reply that
+ * starts — leaves it saying the opposite of what the pane does.
+ *
+ * Each fact is selected as a **primitive**, not as the assembled object: the record list
+ * gets a new reference on every keystroke, and an object selector would re-render the
+ * whole navigator (and with it the tree) per character typed. A primitive selector only
+ * fires when that one answer moves. */
+export function useEditorModeFacts(): EditorModeFacts {
+  const phase = useChatStore((state) => state.phase)
+  const batchActive = useBatchStore((state) => state.active)
+  const activeKind = useEditorStore((state) => kindOfActive(state))
+  const dirty = useEditorStore((state) => fileFlag(state, 'dirty'))
+  const stale = useEditorStore((state) => fileFlag(state, 'stale'))
+  const deleted = useEditorStore((state) => fileFlag(state, 'deleted'))
+  const activePath = useEditorStore((state) => pathOfActive(state))
+  const refusal = useNoticesStore((state) => noticeForPath(state.notices, activePath)?.text ?? null)
+  return { activeKind, phase, batchActive, dirty, stale, deleted, refusal }
+}
+
+/** The active record's kind, or null with no buffer on screen. */
+function kindOfActive(state: EditorSnapshot): EditorModeFacts['activeKind'] {
+  return state.open.find((item) => item.key === state.active)?.kind ?? null
+}
+
+/** One freshness flag of the active *file* record. A view tab has none to carry. */
+function fileFlag(state: EditorSnapshot, flag: 'dirty' | 'stale' | 'deleted'): boolean {
+  const record = state.open.find((item) => item.key === state.active)
+  return record?.kind === 'file' ? record[flag] : false
+}
+
+/** The path the write-feedback of the active buffer is filed under. */
+function pathOfActive(state: EditorSnapshot): string | null {
+  const record = state.open.find((item) => item.key === state.active)
+  return record?.kind === 'file' ? record.path : null
+}
+
+/** The badge's two readings, subscribed to: the label it shows and the sentence its
+ * `title` carries. */
+export function useBadgeReadings(): { label: string; title: string } {
+  const facts = useEditorModeFacts()
+  return { label: badgeLabelOf(facts), title: badgeTitleOf(facts) }
 }
 
 export function viewTabNow(): boolean {

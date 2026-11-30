@@ -41,6 +41,12 @@ const CODE_PANE_MIN_HEIGHT = 200
  * a double-click on the bar puts back. */
 const TERMINAL_DEFAULT_HEIGHT = 220
 
+/** The tree column's width when nothing was ever dragged, for the same reason: the
+ * splitter has no size to hand out until a user moves one, and a row whose two panes
+ * carry no `flex` at all is content-sized — which leaves the code pane a few pixels
+ * wide and Monaco a surface nothing can be clicked in. */
+const TREE_DEFAULT_WIDTH = 280
+
 export function EditorView() {
   const shellRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLDivElement>(null)
@@ -103,7 +109,7 @@ export function EditorView() {
         data-testid="editor-code-row"
         sx={{ display: 'flex', flexDirection: 'row', flex: '1 1 auto', minHeight: 0 }}
       >
-        <Box ref={navRef} sx={sidebar.sizedPaneStyle}>
+        <Box ref={navRef} sx={sidebar.sizedPaneStyle ?? { flex: `0 0 ${TREE_DEFAULT_WIDTH}px` }}>
           <WorkspaceNavigator onSearch={openSearch} />
         </Box>
 
@@ -118,7 +124,10 @@ export function EditorView() {
           {...sidebar.handleProps}
         />
 
-        <Box sx={{ ...sidebar.otherPaneStyle, minWidth: 0 }} data-testid="editor-area-slot">
+        <Box
+          sx={{ ...(sidebar.otherPaneStyle ?? { flex: '1 1 auto' }), minWidth: 0 }}
+          data-testid="editor-area-slot"
+        >
           <EditorArea />
         </Box>
       </Box>

@@ -19,7 +19,7 @@
 // opens *Move to…* on one of them — and the paths arrive already narrowed to what
 // the click could honour, so the dialog shows the truth rather than the highlight.
 
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import {
   Box,
   Button,
@@ -54,14 +54,28 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
   // The prefill arrives *selected*: editing the folder that is already there is the
   // common case, and it should cost a keystroke rather than a select-all. The caret
   // is placed by the ref itself, because a modal's content reaches the document in a
-  // portal that mounts after this component's effect would have run.
+  // portal that mounts after this component's effect would have run. The ref is
+  // **stable**, so it runs once on mount and once on unmount — an inline one would
+  // re-select the field on every keystroke.
+  const destination = useRef<HTMLInputElement | null>(null)
   const takeCaret = useCallback((input: HTMLInputElement | null) => {
+    destination.current = input
     if (!input) return
     input.focus()
     input.select()
   }, [])
 
   const busy = !!prompt?.busy
+  const open = !!prompt
+
+  // A browser blurs a control it disables, and every control here is disabled while
+  // the request runs. The answer to a refusal would otherwise leave the caret on
+  // `body` — outside the modal, where neither `Escape` nor `Enter` belongs to this
+  // dialog any more. The refusal keeps the dialog open by design, so the caret goes
+  // back to the field the fix is typed into.
+  useEffect(() => {
+    if (open && !busy) destination.current?.focus()
+  }, [open, busy])
   const paths = prompt?.paths ?? []
 
   if (!prompt) return null

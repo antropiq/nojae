@@ -53,9 +53,16 @@ export interface TreeItemRowProps {
 
 /** A folder row is only worth a chevron when its listing says there is something
  * below it — the `children` flag is the listing's own answer, and drawing an arrow
- * from anything else is how a tree ends up promising an empty branch. */
-function hasBranch(entry: FsTreeEntry): boolean {
-  return !!entry.dir && entry.children !== false
+ * from anything else is how a tree ends up promising an empty branch.
+ *
+ * An **open** branch is the exception, and it is not a loophole: the flag belongs to
+ * the listing *above* the row, and it goes stale the moment the user creates the
+ * folder's first entry from inside it. Refusing the branch then would hide the rows
+ * the user just made — and the inline name input, which is a row of that same
+ * group. Once the tree lists a folder, the branch exists whatever the flag above it
+ * remembered. */
+function hasBranch(entry: FsTreeEntry, isOpen: boolean): boolean {
+  return !!entry.dir && (isOpen || entry.children !== false)
 }
 
 /** The row's hint: the path for a folder (the root names the workspace itself),
@@ -98,6 +105,15 @@ const MARKED_ROW_CONTENT_SX = { ...ROW_CONTENT_SX, bgcolor: 'action.selected' }
 const ROW_SX = { '& > div': ROW_CONTENT_SX }
 const MARKED_ROW_SX = { '& > div': MARKED_ROW_CONTENT_SX }
 
+/** The row's own line, addressed by the path it names.
+ *
+ * The `tree-row-*` element is the `role="treeitem"` and it *contains* the branch's
+ * rows, so its box is the whole subtree and a pointer gesture on it lands on a child.
+ * The line is what a user aims at, so it is addressable on its own. */
+function rowSlotProps(suffix: string) {
+  return { content: { 'data-testid': `tree-row-line-${suffix}` } }
+}
+
 const ROW_LABEL_SX = { display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }
 const ROW_NAME_SX = { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.8rem' }
 const ROW_LOADING_SX = { ml: 'auto', fontSize: '0.7rem' }
@@ -113,8 +129,8 @@ export function TreeItemRow({
   onRowClick,
   onContextMenu,
 }: TreeItemRowProps) {
-  const branch = hasBranch(entry)
   const suffix = entry.path === ROOT ? 'root' : entry.path
+  const branch = hasBranch(entry, expanded)
   // A closed branch passes the placeholder rather than its rows: the chevron has to
   // be there before the listing is, and the rows are not built until it opens.
   const group = branch
@@ -172,6 +188,7 @@ export function TreeItemRow({
         onContextMenu(event, entry)
       }}
       slots={ROW_SLOTS}
+      slotProps={rowSlotProps(suffix)}
       sx={marked ? MARKED_ROW_SX : ROW_SX}
     >
       {group}

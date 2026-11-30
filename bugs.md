@@ -1726,3 +1726,88 @@ gesture against a real backend with a real language server. Reported, not fixed.
     Recorded rather than chased: the hover *answer* is pinned by
     `monacoEditorLsp.test.tsx` (markdown handed over with `supportHtml: false`), and the
     widget rendering is e2e's question, which FE-41 can only answer once 91 is fixed.
+
+## Frontend rewrite — findings from the Phase 3 e2e gate (`web-next/e2e/`)
+
+Seen while porting specs `02`, `06`, `07`, `08` and `14` and running them against the
+built `web-next/dist`. Four of the five files were red on their first run; each red was
+a real app defect, not a selector to re-tune. Those four are **fixed** (they are this
+lot's own surfaces) and are listed here so the shape of the miss is on the record. The
+last two are reported and left alone.
+
+Fixed, in `src/`:
+
+* **The Editor's two splitters handed out no size until a user dragged one.**
+  `useSplitter`'s `sizedPaneStyle`/`otherPaneStyle` are `null` with no stored size, and
+  the two boxes carried no `flex` of their own, so the code row was content-sized: the
+  tree column took its `minWidth` and the code pane was a few pixels wide — Monaco
+  rendered a surface nothing could be clicked in, and every Editor spec that clicks a
+  line timed out. `EditorView` now falls back to the shell's own default (the tree's
+  width, and the terminal row's height, which already had that fallback).
+* **The tree's column was content-tall.** `tree-navigator` is a stretched child of a
+  flex row, and a stretched *block* is still content-sized, so the tree's scroll area
+  got only the rows it happened to have and the status bar was not the bottom edge of
+  the screen. `height: 100%` on the column, and on `EditorArea`.
+* **A folder row stopped being a branch when its listing said it had no children —
+  including a branch the user had just opened.** The `children` flag belongs to the
+  listing *above* the row, and it goes stale the moment the user creates the folder's
+  first entry from inside it: `New folder…` → `New file…` then had no inline name input
+  at all, because the input is a row of that branch's group and the group was not
+  rendered. `hasBranch` now treats an **open** branch as a branch whatever the flag
+  above it remembered; the flag still decides for a closed row, which is the rule the
+  chevron exists for.
+* **The mode badge sampled the stores instead of subscribing to them.**
+  `WorkspaceNavigator` called `badgeTitle()` at render time, so the sentence about
+  unsaved work was the sentence of the moment the navigator last rendered: typing into
+  a buffer left the badge saying "not written to disk yet" without the `Ctrl+S` half.
+  The badge is now its own component over primitive selectors, so it moves with the
+  buffer without re-rendering the tree per keystroke.
+* **A refused batch move left the keyboard outside its own dialog.** Every control of
+  the move dialog is disabled while the request runs, and a browser blurs a control it
+  disables — so after a refusal the caret was on `body`, where `Escape` is not the
+  modal's and `Enter` is not the form's. The dialog stayed open holding what was typed
+  (by design) but could no longer be closed from the keyboard. The field takes the caret
+  back when the request settles.
+
+115. **A `data-testid="tree-row-*"` element is the `role="treeitem"`, and it *contains*
+    the rows of an open branch — so it is not a pointer target.** `TreeItem` puts the
+    branch's `<ul role="group">` inside the row's own `<li>`, so the box of an open row
+    is its whole subtree and a click at its centre lands on one of its children (the
+    first spec to try it right-clicked `inner` and got `inner/note.txt`'s menu). The
+    attributes a spec reads (`aria-expanded`, `aria-selected`, `data-dir`,
+    `data-marked`) live on that element and the keyboard focuses it, so it is the right
+    handle for those; the *line* is what a user aims at. `TreeItem` therefore also
+    publishes `tree-row-line-<path>` on the content slot, and the specs click that and
+    assert on the treeitem. Any later spec or test that clicks a tree row has to make
+    the same split, and it fails silently for a closed row (which works) while breaking
+    for an open one — the shape that gets missed.
+
+116. **bugs.md 112's advice is wrong for the suite's browser, and the port does not
+    follow it.** 112 concluded that FE-41 should spell the go-to-definition gesture
+    `ControlOrMeta`. It should not, and `08-editor-lsp` passes with a bare `Control`:
+    Monaco's `CtrlCmd` resolves against the platform **the page reports**, and the
+    Chromium this harness drives answers a Windows user-agent, so the trigger is
+    `ctrlKey`. `ControlOrMeta` on this host would send `Meta` and Monaco would ignore
+    it — the port would have reproduced the very failure 112 was describing. The
+    distinction to keep is that the *batch-marking* gesture (02) is the app's own
+    handler, which accepts either modifier, and is spelled `ControlOrMeta` because a
+    held `Control` left-click is macOS's secondary click; the two gestures have
+    different owners and so different spellings. 112's underlying observation about the
+    **old** spec still stands — `web/e2e/08-editor-lsp.spec.js` cannot pass on a browser
+    that reports a Mac platform.
+
+117. **Monaco's hover widget still does not render in the built app (bugs.md 114,
+    confirmed at the e2e layer).** Hovering a name in the code pane produces no
+    `.monaco-editor-hover` node, and the surface box is a healthy 996×392 — so 114's
+    guess (the 5 px host of finding 91) is not the reason here. The `hover` *provider*
+    is registered and its answer is pinned by `monacoEditorLsp.test.tsx`; what is
+    missing is the widget. Not chased: it needs the pane's own task, and `08` cannot
+    assert a positive hover answer under `NOJAE_DISABLE_LSP=1` anyway, so nothing in
+    this gate is red because of it.
+
+118. **`02-editor-write.spec.ts` is 1 153 lines, over AGENTS.md's 1 000.** The rule's
+    remedy ("refactor it by domain") does not fit a spec file whose whole value is that
+    one scratch, one worker and one ordering: splitting it would duplicate the fixture
+    and let two files race the same folder. The old file was 1 222 lines. Flagged rather
+    than worked around — the task's own criterion is scoped to `web-next/src`, where the
+    largest file is `store/batch.ts` at 953.

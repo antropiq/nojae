@@ -42,7 +42,7 @@ import {
   invalidateGitMarks,
   treeCommandSubject,
 } from '../../../store/editor-commands'
-import { badgeLabel, badgeTitle } from '../../../store/editor-mode'
+import { useBadgeReadings } from '../../../store/editor-mode'
 import { useSessionStore } from '../../../store/session'
 import { useWorkspaceStore } from '../../../store/workspace'
 import {
@@ -105,6 +105,20 @@ function isPointer(event: SyntheticEvent | null): boolean {
 /** A keyboard activation of a row — Space or Enter — is an *open*, not a mark. */
 function isActivation(event: SyntheticEvent | null): boolean {
   return !!event && 'key' in event && (event.key === ' ' || event.key === 'Enter')
+}
+
+/** The pane's writability badge.
+ *
+ * It is its own component because it is the one part of the navigator header that
+ * moves with the buffer: the facts it reads change on a keystroke, and a subscriber
+ * in the navigator itself would re-render the whole tree with them. */
+function ModeBadge() {
+  const badge = useBadgeReadings()
+  return (
+    <Typography variant="overline" noWrap data-testid="tree-mode-badge" title={badge.title}>
+      {badge.label}
+    </Typography>
+  )
 }
 
 export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps) {
@@ -428,6 +442,11 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       sx={{
         display: 'flex',
         flexDirection: 'column',
+        // The column it sits in is a flex row, so this box is stretched to it — but a
+        // stretched block child is still content-sized. Without the height, the tree's
+        // own scroll area gets the rows it happens to have and the rest of the column
+        // is empty.
+        height: '100%',
         minHeight: 0,
         minWidth: TREE_MIN_WIDTH,
         gap: 0.5,
@@ -435,9 +454,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       }}
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-        <Typography variant="overline" noWrap data-testid="tree-mode-badge" title={badgeTitle()}>
-          {badgeLabel()}
-        </Typography>
+        <ModeBadge />
         <Box sx={{ ml: 'auto', display: 'flex', gap: 0.25 }}>
           <Tooltip title="Re-list every open folder">
             <IconButton
