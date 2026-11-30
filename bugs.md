@@ -1168,3 +1168,63 @@ file list and what the project's own rules or the code being ported require.
     gesture slot; until then this is the weaker of the two assertions, and it is
     the one place in the three ported suites where the target is not yet the
     same shape as the reference.
+
+## Frontend rewrite — findings from the `web-next/` workspace navigator
+
+Seen while porting `web/src/components/WorkspaceNavigator.vue` +
+`WorkspaceTreeItem.vue` onto `@mui/x-tree-view`. Reported, not fixed: each one is a
+disagreement between the design documents and the installed library, or a property of
+the library itself.
+
+78. **`@mui/x-tree-view` 9.18 has no virtualisation in its MIT tier — STACK §1 and
+    DESIGN-SYSTEM §6 both say otherwise.** STACK §1's row reads "MIT package,
+    virtualisation built in", and DESIGN-SYSTEM §6's table row reads "`SimpleTreeView`
+    with virtualisation". In the installed package there is no `virtualized` prop on
+    `SimpleTreeView` or `TreeItem` (`grep -rn virtual SimpleTreeView/*.d.ts` answers
+    nothing), and the CHANGELOG's own entry is "Add support for virtualized items on
+    `<RichTreeViewPro />`" — the Pro component, which is not in the dependency tree
+    and cannot be (decision 4 and STACK §1 keep the tree MIT-only). So FE-31's
+    "virtualisation is on" cannot be delivered as written, and the alternative the
+    tree uses is a **page**: `shared/domain/tree-rows.ts` draws `TREE_PAGE_SIZE` rows
+    per branch and offers the rest with a "Show N more" row. Consequences a later
+    task has to live with: the rendered-row count is bounded by the page, not by the
+    viewport; a `Shift` range can only walk rows that were drawn (which is the safe
+    direction — a range that marked an undrawn row would mark something invisible);
+    and `reveal()` grows the page of the branch it reveals rather than scrolling to
+    it. The page size is a measured number, not a guess: the library's `TreeItem` is
+    superlinear in jsdom (100 rows ≈ 1 s, 200 rows ≈ 3 s, 400 rows ≈ 6.7 s), and a
+    row of our own costs ~10 ms of mount time there, so 60 rows keeps a branch's
+    first paint inside a second of test time. A browser is far cheaper than jsdom,
+    but the shape of the curve is the same, and the cap is what stops a 2 000-entry
+    folder (the server's own listing cap) from mounting 2 000 rows.
+
+79. **Anything rendered inside an open branch is inside the branch row's own element,
+    so its click collapses the branch.** `TreeItem` puts its children in the row's
+    `<li>`, and our row handler is on that same `<li>` with `stopPropagation` so a
+    nested row wins its own gesture. The two non-row things the navigator renders
+    there — the "Show N more" button and the inline name input's row — therefore
+    bubble to the *branch's* click, and `select()` toggles the folder: clicking
+    "Show more" collapses the folder it was about to grow, and clicking the name
+    input's ✓ does the same to the folder being typed into. Found by the paging case,
+    which saw one row instead of 141. Both wrappers now carry
+    `onClick={(event) => event.stopPropagation()}`. Any later feature that renders a
+    control inside a branch (FE-33's git badge popover, a rename affordance) needs the
+    same stop, and it is easy to forget because the symptom looks like a state bug.
+
+80. **The old tree's keyboard model is not ported, and two of its cases cannot be.**
+    `web/tests/workspaceTreeMenu.test.js` has 18 cases and the port has 27 (17
+    behavioural in `workspaceTreeMenu.test.tsx` plus the 10 of the table's own
+    `workspaceTreeMenu.test.ts`, which FE-12 wrote). The three that did not port
+    one-for-one: the search **dialog** cases (`the dialog is mounted inside the
+    navigator…` and its scope-label assertion) belong to FE-39, so the navigator
+    hands over the subject and the test asserts the hand-over, not the dialog; the
+    old `Shift+ArrowUp` case is `Shift+ArrowDown` here, because the library's own
+    range is what produces the marks and the direction is the library's choice; and
+    the header button's "raises the dialog" case is the same FE-39 boundary.
+    `web/tests/useWorkspaceTreeCreate.test.js` has 21 cases and the port has 24, but
+    the two sets are not the same 21: the nine `useEditorCreate` request cases (the
+    POST, the 409 wording, the 422 passthrough, opening the new file) are FE-32's
+    flow, and the four chord cases (`n`/`N`, the input owning the keyboard) are
+    FE-32's chords. What FE-31 owns — the shape half of the name answer, the store's
+    create/rename state, the reads and what a refresh costs, the paging — is all
+    here. `editorTabTreeRefresh` is 4 and 4.

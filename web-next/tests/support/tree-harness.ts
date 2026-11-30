@@ -1,0 +1,171 @@
+// The shared harness for the workspace tree's suites.
+//
+// The tree is lazy and reads the server through Query, so every case here drives a
+// stubbed `fetch` answering `/api/fs/tree` (one listing per folder) and the other
+// `/api/fs/*` reads the navigator can reach. The listings are a *function*, so a
+// case can let the disk change between two listings — which is the whole story the
+// refresh cases tell.
+
+import { vi } from 'vitest'
+import { queryClient } from '../../src/app/query-client'
+import type { FsTreeEntry } from '../../src/shared/api/schema/fs'
+import { parentOf } from '../../src/shared/domain/editor-buffers'
+import { useEditorStore } from '../../src/store/editor'
+import { useNoticesStore } from '../../src/store/notices'
+import { useSessionStore } from '../../src/store/session'
+import { useTreeStore } from '../../src/store/tree'
+import { useWorkspaceStore } from '../../src/store/workspace'
+
+/** One folder's children, as the server spells them. */
+export type FixtureEntry = FsTreeEntry
+
+/** The disk the tree browses: `extra` appears between the two listings. */
+export interface Disk {
+  extra: boolean
+}
+
+export function jsonResponse(body: unknown, ok = true, status = 200): Response {
+  return { ok, status, json: async () => body } as Response
+}
+
+/** The listings of the demo workspace, read at request time. */
+export function demoListings(disk: Disk): (path: string) => FixtureEntry[] {
+  return (path: string) => {
+    if (path === 'src') return [{ name: 'a.py', path: 'src/a.py', dir: false, size: 4, mtime: 1000 }]
+    if (path === 'empty') return []
+    if (path !== '') return []
+    const root: FixtureEntry[] = [
+      { name: 'src', path: 'src', dir: true, children: true, mtime: 1000 },
+      // A folder the listing says has nothing to expand: the row's `children` flag
+      // is the only thing that decides whether a chevron is drawn, so it is the
+      // flag a create inside that folder makes wrong.
+      { name: 'empty', path: 'empty', dir: true, children: false, mtime: 1000 },
+      { name: 'notes.md', path: 'notes.md', dir: false, size: 4, mtime: 1000 },
+      { name: 'todo.txt', path: 'todo.txt', dir: false, size: 4, mtime: 1000 },
+    ]
+    if (disk.extra) {
+      root.push({ name: 'agent.py', path: 'agent.py', dir: false, size: 4, mtime: 2000 })
+    }
+    return root
+  }
+}
+
+export interface StubOptions {
+  listings?: (path: string) => FixtureEntry[]
+  status?: { repo: boolean; entries: { path: string; kind: string; comparable: boolean }[] }
+  workspace?: string
+}
+
+export interface RecordedCall {
+  url: string
+  method: string
+}
+
+/** Records every request the tree makes and answers the fs routes. */
+export function stubTreeRoutes(options: StubOptions = {}): RecordedCall[] {
+  const listings = options.listings ?? (() => [])
+  const fallbackWorkspace = options.workspace ?? '/work/machine/demo'
+  const calls: RecordedCall[] = []
+  const param = (key: string, url: string) =>
+    decodeURIComponent(new URL(url, 'http://local').searchParams.get(key) ?? '')
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: unknown, init?: RequestInit) => {
+      const key = String(url)
+      calls.push({ url: key, method: init?.method ?? 'GET' })
+      if (key.startsWith('/api/fs/status')) {
+        return jsonResponse(options.status ?? { repo: true, entries: [] })
+      }
+      if (key.startsWith('/api/fs/tree')) {
+        const path = param('path', key)
+        // The payload names the folder the request was about, which is what the
+        // tree adopts as its root label — so a re-keyed request answers with the
+        // new folder, not the one the fixture was written for.
+        const asked = new URL(key, 'http://local').searchParams.get('workspace')
+        return jsonResponse({
+          path,
+          workspace: asked === null ? fallbackWorkspace : decodeURIComponent(asked),
+          entries: listings(path),
+          truncated: false,
+        })
+      }
+      if (key.startsWith('/api/fs/file')) {
+        return jsonResponse({
+          path: param('path', key),
+          text: '# Title\n',
+          language: 'markdown',
+          size: 8,
+          mtime: 1000,
+          binary: false,
+          truncated: false,
+          encoding: 'utf-8',
+        })
+      }
+      if (key.startsWith('/api/fs/diff')) {
+        return jsonResponse({
+          path: param('path', key),
+          language: 'markdown',
+          status: 'modified',
+          baseline: 'head',
+          repoRoot: fallbackWorkspace,
+          atToplevel: true,
+          binary: false,
+          truncated: false,
+          original: 'before\n',
+          modified: 'after\n',
+        })
+      }
+      return jsonResponse({})
+    }),
+  )
+  return calls
+}
+
+/** How many recorded calls name this route prefix. */
+export function callsTo(calls: readonly RecordedCall[], prefix: string): number {
+  return calls.filter((call) => call.url.startsWith(prefix)).length
+}
+
+/** The entry a path refers to, read straight out of the tree's own cache — the
+ * lookup the navigator would hand the store. */
+export function cachedEntryFor(path: string): FixtureEntry | null {
+  if (path === '') {
+    return { name: 'demo', path: '', dir: true, mtime: 0, children: true }
+  }
+  const body = queryClient.getQueryData<{ entries: FixtureEntry[] }>([
+    'fs',
+    'tree',
+    useWorkspaceStore.getState().workspace,
+    parentOf(path),
+  ])
+  return body?.entries.find((item) => item.path === path) ?? null
+}
+
+/** Back to an empty tree over `workspace`, with no buffers and no notices. */
+export function resetTree(workspace = ''): void {
+  useTreeStore.setState({
+    expanded: { '': true },
+    focused: '',
+    selected: null,
+    marked: [],
+    markAnchor: null,
+    editing: null,
+  })
+  useWorkspaceStore.setState({ workspace, field: workspace, booted: true })
+  useEditorStore.setState({
+    open: [],
+    active: null,
+    loading: false,
+    message: null,
+    probeError: null,
+    closePrompt: null,
+    deletePrompt: null,
+    conflict: null,
+    conflictDismissedAt: 0,
+    viewStates: {},
+  })
+  useNoticesStore.getState().clear()
+  useSessionStore.getState().setActiveView('editor')
+  queryClient.clear()
+}
