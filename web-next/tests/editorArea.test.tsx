@@ -2,12 +2,16 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-// The code surface is replaced before either module loads: a real Monaco needs a browser
-// (it measures its layout and wants a canvas), and this file is about the *pane* — the
-// gate, the three no-tab cases, the preview render, the close path. The surface's own
-// decisions are `monacoEditorLsp.test.tsx`'s, and what Monaco really draws is e2e's.
+// Both Monaco surfaces are replaced before either module loads: a real Monaco needs a
+// browser (it measures its layout and wants a canvas), and this file is about the *pane*
+// — the gate, the three no-tab cases, the preview render, the close path. The surfaces'
+// own decisions are `monacoEditorLsp.test.tsx`'s and `monacoDiffViewer.test.tsx`'s, and
+// what Monaco really draws is e2e's.
 vi.mock('../src/features/editor/buffers/MonacoEditor', () => ({
   MonacoEditor: () => null,
+}))
+vi.mock('../src/features/editor/buffers/MonacoDiffViewer', () => ({
+  MonacoDiffViewer: () => null,
 }))
 
 import { Providers } from '../src/app/providers'
@@ -275,6 +279,13 @@ describe('the preview tab, rendered', () => {
     expect(screen.getByTestId('editor-diff-note').textContent).toBe(
       'left: as of the last commit — right: as it is on disk',
     )
+    // Two tabs about one path, and the pane shows one of them: the code surface is
+    // gone, so no buffer is left on screen under a tab that has none.
+    expect(document.querySelector('[data-testid="editor-code-surface"]')).toBeNull()
+    // A diff is not a buffer: the pane names no path and no grammar for it, because
+    // those two attributes answer "what is the buffer on screen".
+    expect(surface.hasAttribute('data-path')).toBe(false)
+    expect(surface.hasAttribute('data-language')).toBe(false)
   })
 
   it('says so when a buffer’s file is gone from disk', async () => {

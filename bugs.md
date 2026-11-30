@@ -1413,3 +1413,109 @@ consequence of the role-only colour rule.
     toolbar. Whoever takes it should also decide whether the splitter's unset-size state
     belongs in the hook (a default basis) or at each call site, since the two answers
     differ per surface.
+
+## Frontend rewrite — findings from the `web-next/` diff viewer and the guarded save
+
+Seen while landing `web-next/src/features/editor/buffers/MonacoDiffViewer.tsx` and
+re-checking the save path against the wire contract. Reported, not fixed: each one is
+a property of Monaco, of the server's answer, or of a perimeter an earlier task
+already drew.
+
+92. **The save path FE-36 asks for was delivered by FE-30, and its file list names
+    the wrong file.** The task says *"The save path in `store/editor.ts` (extended):
+    `saveFile` as the only writer, sending the record's `mtime` back as the
+    `ifUnmodifiedSince` token, a half-read buffer refused, and a 409 handled as the
+    current code does"*. All four of those are already in place and already tested —
+    `saveFile` lives in `store/editor-writes.ts` (the write slice FE-30 split out,
+    finding 73), and `tests/editorBuffers.test.ts`, `tests/editorWrite.test.ts` and
+    `tests/editorWriteMatrix.test.tsx` assert the token, the truncated refusal, the
+    one-write-per-409 and the recorded conflict. FE-36 therefore **extended nothing in
+    the save logic**; what it changed is the shape the save is sent through:
+
+    * `fsSaveInput` is now the **contract** of the write body rather than a declared
+      unused schema — `saveFsFile` parses the body through it before sending, like the
+      tree's three writes already did, so a body that does not match the route's shape
+      never reaches the wire;
+    * `ifUnmodifiedSince` is `z.number().optional()` instead of
+      `.nullable().optional()`, and `editor-writes.ts` omits the key rather than
+      sending `null`. The server treats the two identically (`FileSaveIn` defaults it
+      to `None`) and **logs a token-less save as the shape of a client bug**, so a
+      silent `null` was indistinguishable from that bug in the server log. A record
+      whose `mtime` is `null` (an old record, or a read that carried none) now sends
+      no key at all, which is the honest spelling of "no expectation".
+
+    No test was re-written to prove the guard again; `tests/editorFilesSave.test.ts`
+    is the ported `useEditorFilesSave.test.js` (10 cases, same count) and it asserts
+    the new body shape on the wire.
+
+93. **Monaco's per-side aria labels are construction-only, so a conflict comparison
+    is labelled with the git wording.** `originalAriaLabel` and `modifiedAriaLabel`
+    are on `IDiffEditorConstructionOptions` (monaco.d.ts:6276), **not** on
+    `IDiffEditorOptions`, and `IStandaloneDiffEditor.updateOptions` takes the latter —
+    so the two inner editors' names cannot be changed after the surface is built. The
+    strings are the old component's, kept verbatim (`… — as of the last commit` /
+    `… as it is on disk`), and they are right for a git diff tab. For a
+    **conflict-sourced** Compare tab the polarity is the opposite (`original` is the
+    disk, `modified` is the unsaved buffer — `conflictDiffRecord` says so and
+    `diffNote()` says it to the eye), so a screen reader hears "as of the last commit"
+    over the disk copy. The visible note line is correct in both cases. Not fixed:
+    changing the wording would break rule 5 (the messages are frozen), and making the
+    labels correct would mean re-creating the surface on every tab switch, which is
+    the one thing the component's header forbids. The fix is a decision about whether
+    the two labels should be derived at mount time from `record.source` — which is
+    true for the tab that was open when the surface was built and stale for the next
+    one — or dropped in favour of the pane's note line.
+
+94. **`backedUp` is parsed and never shown.** The save route answers
+    `{"path", "size", "mtime", "backedUp": true}` (`src/core/editorfs/files.py:484`)
+    and `fsWritePayload` keeps the field, so the contract records that the copy this
+    save replaced still exists. Nothing in `web-next/src` reads it, and the old tree
+    never did either. That is *correct* against the task's rule ("Saves keep backups —
+    that is the server's doing; the frontend must not offer a 'discard the old copy'
+    path"): the promise is stated by the answer rather than assumed by the client, and
+    there is deliberately no affordance that consumes it. Recorded so nobody later
+    "completes" the field by adding a restore or a purge control — the only
+    user-facing half of that promise is the delete dialog's 30-day trash line, which
+    is a different folder and a different route.
+
+95. **A real Monaco diff editor cannot be mounted in jsdom, so `editorArea.test.tsx`
+    now has to mock *two* surfaces.** Mounting `MonacoDiffViewer` against the actual
+    package in jsdom throws `mainWindow.matchMedia is not a function` from
+    `StandaloneThemeService._onOSSchemeChanged` (the same high-contrast probe the
+    code-pane probe avoids by shimming `matchMedia` before importing — see
+    `tests/probe-monaco.test.ts`). `createDiffEditor` instantiates the standalone
+    services, so it hits that path even though `create` for the code pane never got
+    far enough in any existing suite to show it. `tests/editorArea.test.tsx` therefore
+    mocks `MonacoDiffViewer` beside `MonacoEditor`; the diff surface's own decisions
+    are asserted against the recorded fake, which now reproduces Monaco's diff shape —
+    `createDiffEditor` builds **two inner code editors** and takes its model pair
+    through `setModel`, which is the exact shape the "never pass the pair as a
+    construction option" rule depends on.
+
+96. **The "absent, not stale" rule for a diff tab is enforced twice, and the second
+    time is the one that matters.** `MonacoEditor`'s unmount already calls
+    `clearEditorFacts()`, and React runs that cleanup before the diff surface's mount
+    effect in the same commit, so the facts are already null when the diff viewer
+    mounts. `MonacoDiffViewer` clears them again on purpose: the absence should be
+    *this tab's* promise, not a side effect of the order two conditional branches
+    swap in. If a later task makes the three surfaces coexist (or keeps the code pane
+    mounted and hides it, which is what invariant 8 does at the *view* level and
+    `EditorArea` deliberately does not do at the *surface* level), the code pane's
+    cleanup stops running and only the diff surface's own clear keeps the bar honest.
+
+97. **`useEditorFilesDiff.test.js`'s 13 cases are 6 + 7, and the 7 were ported by
+    FE-33.** The old file's second describe (`useGitStatus: what the tree asks per
+    row`) is the git index — `isUnstaged` / `isDiffable` / `hasUnstagedBelow` / one
+    request per work tree / the failed-query-vs-clean distinction — and FE-33 already
+    carried all seven into `tests/editorGitBadges.test.tsx`, where the marks and the
+    *View diff…* affordance are actually drawn. `tests/editorFilesDiff.test.ts` is
+    therefore the diff-tab half only (6 cases, same count as its describe), and says
+    so in its header rather than re-testing the index. The same case-count criterion
+    is met for the save suite (10 → 10).
+
+98. **The diff viewer's buffer-facts silence is asserted; the status bar that reads
+    them is still FE-38's.** Finding 30 recorded that the facts sink had no home in
+    the plan; FE-35 gave it one (`store/editor-facts.ts`) and FE-36 is the first task
+    to make a *non-code* tab prove the absence. Nothing renders those fields yet, so
+    the user-visible half of DESIGN-SYSTEM §1's "absent, not stale" sentence lands
+    with FE-38's `DiagnosticsStrip`.

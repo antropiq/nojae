@@ -48,6 +48,7 @@ import { hydrateMermaid } from '../../../shared/render/mermaid'
 import type { FileRecord } from '../../../shared/domain/editor-buffers'
 import type { MonacoLocation } from '../monaco-lsp'
 import { MonacoEditor, type MonacoEditorHandle } from './MonacoEditor'
+import { MonacoDiffViewer } from './MonacoDiffViewer'
 import { TabStrip } from './TabStrip'
 import { CloseTabDialog } from './CloseTabDialog'
 import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
@@ -229,6 +230,12 @@ export function EditorArea() {
                 >
                   {diffNote(tab)}
                 </Typography>
+                {/* A diff is a second Monaco surface, never the code pane's: it needs
+                    two models, and the pane swaps one between buffers. It is read-only
+                    whatever the chat is doing — there is no buffer here to type into —
+                    and it carries no `data-path`/`data-language` of its own: those two
+                    answer *what is the buffer on screen*, and this tab has two texts
+                    instead of one. The grammar still reaches the surface, as a prop. */}
                 <Box
                   id={PANE_ID}
                   component="div"
@@ -237,7 +244,14 @@ export function EditorArea() {
                   data-testid="editor-diff-surface"
                   data-readonly="true"
                   sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
-                />
+                >
+                  <MonacoDiffViewer
+                    original={tab.original}
+                    modified={tab.modified}
+                    language={tab.language}
+                    ariaLabel={`Diff of ${tab.path}`}
+                  />
+                </Box>
               </>
             ) : null}
 

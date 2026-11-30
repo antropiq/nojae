@@ -148,12 +148,16 @@ export const fsFilesPayload = z.object({
   truncated: z.boolean(),
 })
 
-/** `PUT /api/fs/file`, `POST /api/fs/create` — the shape a write re-baselines on. */
+/** `PUT /api/fs/file`, `POST /api/fs/create` — the shape a write re-baselines on.
+ *
+ * `backedUp` is the save route's own word for "the copy this replaced still
+ * exists": saves keep backups, and the promise is stated by the answer rather than
+ * assumed by the client. A create answers `dir` and no `backedUp`, so each caller
+ * reads only the key its own route sends. */
 export const fsWritePayload = z.object({
   path: z.string(),
   size: z.number(),
   mtime: z.number(),
-  /** A save always keeps the copy it replaced; the route says so rather than the client assuming it. */
   backedUp: z.boolean().optional(),
   dir: z.boolean().optional(),
 })
@@ -189,11 +193,14 @@ export const fsMoveBatchPayload = z.object({
   to_parent: z.string(),
 })
 
-/** The body `PUT /api/fs/file` takes. `ifUnmodifiedSince` is the read's `mtime`. */
+/** The body `PUT /api/fs/file` takes. `ifUnmodifiedSince` is the read's `mtime`.
+ *
+ * The token is **absent, not null**: the route treats the two the same, and logs a
+ * save that carries none, because the client always has one to send. */
 export const fsSaveInput = z.object({
   path: z.string(),
   text: z.string(),
-  ifUnmodifiedSince: z.number().nullable().optional(),
+  ifUnmodifiedSince: z.number().optional(),
 })
 
 // The three write bodies the tree sends. They mirror the Pydantic models in

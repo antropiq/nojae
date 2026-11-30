@@ -109,7 +109,12 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
       payload = await saveFsFile(root(), {
         path: record.path,
         text: record.text,
-        ifUnmodifiedSince: force ? null : record.mtime,
+        // The token is the mtime that read handed out, and it travels **only when
+        // there is one**: a forced save omits it on purpose, and a record that was
+        // never given an mtime has no expectation to name. The key is absent rather
+        // than null, because the route logs a token-less save as the shape of a
+        // client bug, and a silent null would be indistinguishable from that.
+        ...(force || record.mtime === null ? {} : { ifUnmodifiedSince: record.mtime }),
       })
     } catch (exc) {
       if (exc instanceof EndpointRefusal) refusal = exc

@@ -14,7 +14,10 @@
 //   * `setModel` fires `onDidChangeModel`, which is the moment the pane withdraws its
 //     Ctrl-hover underline;
 //   * `saveViewState`/`restoreViewState` move the caret and the scroll offset, which is
-//     the pair the per-tab memory is built on.
+//     the pair the per-tab memory is built on;
+//   * `createDiffEditor` builds **two inner code editors** and takes its model pair
+//     through `setModel`, which is the shape the diff surface depends on (and the
+//     reason the pair is never handed to it as a construction option).
 
 export interface FakeModel {
   value: string
@@ -83,9 +86,27 @@ export interface FakeCollection {
   clear: () => void
 }
 
+/** Monaco's own diff surface: the two editors it builds inside itself, the model pair
+ * attached with `setModel`, and the options it forwards into each of them. */
+export interface FakeDiffEditor {
+  host: unknown
+  options: Record<string, unknown>
+  models: { original: FakeModel | null; modified: FakeModel | null }
+  inner: FakeEditor[]
+  disposed: boolean
+  setModel: (pair: { original: FakeModel; modified: FakeModel }) => void
+  getModel: () => { original: FakeModel | null; modified: FakeModel | null }
+  getOriginalEditor: () => FakeEditor
+  getModifiedEditor: () => FakeEditor
+  updateOptions: (next: Record<string, unknown>) => void
+  dispose: () => void
+}
+
 export interface FakeState {
   models: FakeModel[]
   editors: FakeEditor[]
+  /** The diff surfaces, each holding the two editors Monaco builds inside it. */
+  diffEditors: FakeDiffEditor[]
   providers: {
     definition: {
       selector: unknown
@@ -130,6 +151,7 @@ export function createFakeMonaco() {
   const state: FakeState = {
     models: [],
     editors: [],
+    diffEditors: [],
     providers: { definition: [], hover: [], references: [] },
     openers: [],
     commands: [],
@@ -335,9 +357,43 @@ export function createFakeMonaco() {
     return editor
   }
 
+  function makeDiffEditor(host: unknown, options: Record<string, unknown>): FakeDiffEditor {
+    // Monaco's own shape: the diff surface is a *pair* of code editors, each of which
+    // is registered with the code editor service (so the font sweep and the theme
+    // reach them), and the model pair arrives afterwards through `setModel`.
+    const original = makeEditor(host, { ...options, model: null })
+    const modified = makeEditor(host, { ...options, model: null })
+    const editor: FakeDiffEditor = {
+      host,
+      options,
+      models: { original: null, modified: null },
+      inner: [original, modified],
+      disposed: false,
+      setModel(pair: { original: FakeModel; modified: FakeModel }) {
+        editor.models = { original: pair.original, modified: pair.modified }
+        original.setModel(pair.original)
+        modified.setModel(pair.modified)
+      },
+      getModel: () => editor.models,
+      getOriginalEditor: () => original,
+      getModifiedEditor: () => modified,
+      updateOptions(next: Record<string, unknown>) {
+        editor.options = { ...editor.options, ...next }
+        for (const inner of editor.inner) inner.updateOptions(next)
+      },
+      dispose() {
+        editor.disposed = true
+        for (const inner of editor.inner) inner.dispose()
+      },
+    }
+    state.diffEditors.push(editor)
+    return editor
+  }
+
   function reset() {
     state.models.length = 0
     state.editors.length = 0
+    state.diffEditors.length = 0
     state.providers.definition.length = 0
     state.providers.hover.length = 0
     state.providers.references.length = 0
@@ -392,7 +448,10 @@ export function createFakeMonaco() {
         createModel: (value: string, language: string, uri?: { toString: () => string }) =>
           makeModel(value, language, uri),
         create: (host: unknown, options: Record<string, unknown>) => makeEditor(host, options),
+        createDiffEditor: (host: unknown, options: Record<string, unknown>) =>
+          makeDiffEditor(host, options),
         getEditors: () => state.editors,
+        getDiffEditors: () => state.diffEditors,
         getModels: () => state.models,
         registerEditorOpener: (opener: { openCodeEditor: (...args: never[]) => unknown }) => {
           state.openers.push(opener)

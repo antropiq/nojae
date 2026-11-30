@@ -31,6 +31,7 @@ import {
   fsFilesPayload,
   fsMoveBatchInput,
   fsRenameInput,
+  fsSaveInput,
   fsMoveBatchPayload,
   fsRenamePayload,
   fsSearchPayload,
@@ -83,19 +84,19 @@ export async function statFsPaths(root: string, paths: readonly string[]): Promi
 
 /** One whole buffer back to disk, guarded.
  *
- * `ifUnmodifiedSince` is the `mtime` the read handed out; omitting it skips the
- * server's guard, which only a deliberate overwrite may do. A 409 arrives as an
- * `EndpointRefusal` whose `body.detail` is the `{reason, path, diskMtime,
- * bufferMtime}` object — an answer to act on, not a sentence to read. */
+ * `ifUnmodifiedSince` is the `mtime` the read handed out; **omitting** it skips the
+ * server's guard, which only a deliberate overwrite may do — and the route logs a
+ * token-less save for that reason, so the key is absent rather than null. A 409
+ * arrives as an `EndpointRefusal` whose `body.detail` is the `{reason, diskMtime,
+ * bufferMtime}` object — an answer to act on, not a sentence to read.
+ *
+ * The body is checked against `fsSaveInput` before it goes, like the tree's three
+ * writes: the shape the route documents is the shape its guard reads. */
 export async function saveFsFile(
   root: string,
-  input: { path: string; text: string; ifUnmodifiedSince?: number | null },
+  input: { path: string; text: string; ifUnmodifiedSince?: number },
 ): Promise<FsWritePayload> {
-  const { path, text, ifUnmodifiedSince } = input
-  const body: Record<string, unknown> = { path, text }
-  if (ifUnmodifiedSince !== null && ifUnmodifiedSince !== undefined) {
-    body.ifUnmodifiedSince = ifUnmodifiedSince
-  }
+  const body = parseResponse(fsSaveInput, input)
   return parseResponse(
     fsWritePayload,
     await apiSend<unknown>(withWorkspace('/api/fs/file', root), body, 'PUT'),
