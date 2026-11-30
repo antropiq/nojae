@@ -33,6 +33,9 @@ import { isMarkdownPath } from '../../../shared/render/markdown-preview'
 import { copyText } from '../../../shared/domain/clipboard'
 import { treeMenuItems, type TreeMenuItem } from '../../../shared/domain/tree-menu'
 import type { FsTreeEntry } from '../../../shared/api/schema/fs'
+import { GitStatusHints } from '../git/StatusBadges'
+import { useGitStatus } from '../git/use-git-status'
+import type { GitMarks } from '../git/git-marks'
 import { TRASH_RETENTION_DAYS, useEditorStore } from '../../../store/editor'
 import {
   dispatchTreeCommand,
@@ -77,6 +80,8 @@ interface BranchModel {
   limits: Readonly<Record<string, number>>
   marked: readonly string[]
   editing: TreeEditing | null
+  /** The work tree's git marks, read once for the whole tree by the navigator. */
+  marks: GitMarks
   entriesOf: (path: string) => FsTreeEntry[]
   namesOf: (path: string) => string[]
   listingFor: (path: string) => TreeListing
@@ -124,6 +129,11 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   const reads = useTreeReads(booted ? folder : '', expanded, limits)
   const { entryFor, entriesOf, listingFor, visiblePaths, error, rootLabel, workspace, refresh } =
     reads
+
+  // The tree's second decoration: one status query for the whole work tree, read
+  // once here and indexed, so no row ever asks for it. A failure of that query is a
+  // line below the tree — it never blocks the listing, the rows or a file open.
+  const git = useGitStatus(booted ? folder : '')
 
   // The three writes. The name input and the move dialog are views over the store's
   // prompts; the request and everything it reconciles live here.
@@ -260,23 +270,27 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   // contents and their order are data a test can read.
   const [menu, setMenu] = useState<{ x: number; y: number; items: TreeMenuItem[] } | null>(null)
 
-  const menuFlagsFor = useCallback((path: string, isDir: boolean) => {
-    const isRoot = path === ROOT
-    return {
-      dir: isDir,
-      isRoot,
-      mutable: !isRoot,
-      isMarkdown: !isDir && !isRoot && isMarkdownPath(path),
-      // FE-33 owns the git marks. Until they are read there is no committed side
-      // known for any row, so the item is absent rather than disabled-and-lying.
-      diffable: false,
-      hasBuffer: !!useEditorStore.getState().recordFor(path),
-      trashRetentionDays: TRASH_RETENTION_DAYS,
-      // How many rows a Move on this row would cover — the hint's text only, never
-      // a gate on the item.
-      moveCount: useTreeStore.getState().batchFor(path).paths.length,
-    }
-  }, [])
+  const menuFlagsFor = useCallback(
+    (path: string, isDir: boolean) => {
+      const isRoot = path === ROOT
+      return {
+        dir: isDir,
+        isRoot,
+        mutable: !isRoot,
+        isMarkdown: !isDir && !isRoot && isMarkdownPath(path),
+        // The committed side is the status answer's own flag: an untracked or newly
+        // added file is marked in the tree but has nothing to diff, so the item is
+        // absent rather than disabled-and-lying.
+        diffable: !isDir && !isRoot && git.marks.isDiffable(path),
+        hasBuffer: !!useEditorStore.getState().recordFor(path),
+        trashRetentionDays: TRASH_RETENTION_DAYS,
+        // How many rows a Move on this row would cover — the hint's text only, never
+        // a gate on the item.
+        moveCount: useTreeStore.getState().batchFor(path).paths.length,
+      }
+    },
+    [git.marks],
+  )
 
   const openMenu = useCallback(
     (event: MouseEvent, entry: FsTreeEntry) => {
@@ -393,6 +407,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
     limits,
     marked,
     editing,
+    marks: git.marks,
     entriesOf,
     namesOf,
     listingFor,
@@ -504,6 +519,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           entry={entryFor(ROOT) ?? rootEntry(workspace)}
           expanded={!!expanded[ROOT]}
           loading={refreshing}
+          marks={git.marks}
           onRowClick={onRowClick}
           onContextMenu={openMenu}
           extras={
@@ -523,6 +539,11 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           {pageRest(ROOT)}
         </TreeItemRow>
       </SimpleTreeView>
+
+      {/* What the status answer says about itself: the failure line, and the
+          server's own cap on the list. Both sit directly under the tree, and are
+          decorations — never a reason to stop drawing it. */}
+      <GitStatusHints marks={git.marks} error={git.error} />
 
       <Typography variant="caption" sx={{ color: 'text.secondary' }} data-testid="tree-footer">
         Some files are hidden by the connector policy.
@@ -577,6 +598,7 @@ function TreeBranch({ entry, branch }: { entry: FsTreeEntry; branch: BranchModel
       expanded={isOpen}
       loading={listing.loading}
       marked={branch.marked.includes(entry.path)}
+      marks={branch.marks}
       onRowClick={branch.onRowClick}
       onContextMenu={branch.onContextMenu}
       extras={

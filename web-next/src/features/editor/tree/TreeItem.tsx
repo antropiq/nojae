@@ -1,5 +1,5 @@
 // One row of the workspace tree: the chevron, the file-type mark, the name, and
-// the git badge slot FE-33 fills.
+// the git status badge.
 //
 // The row is a `@mui/x-tree-view` `TreeItem`. The keyboard model, the roving
 // tabindex, the expansion toggle and the ARIA tree semantics come from the library
@@ -20,6 +20,8 @@ import { density } from '../../../app/theme/density'
 import { humanSize } from '../../../shared/domain/editor-buffers'
 import type { FsTreeEntry } from '../../../shared/api/schema/fs'
 import { FileIconMarkView } from './FileIconMark'
+import { GitRowBadge } from '../git/StatusBadges'
+import type { GitMarks } from '../git/git-marks'
 import { ROOT } from '../../../store/tree'
 
 /** An empty branch still needs a child for the library to treat the row as
@@ -40,6 +42,9 @@ export interface TreeItemRowProps {
   marked?: boolean
   /** Extra rows inside an open branch: the inline name input, a failed listing. */
   extras?: ReactNode
+  /** The work tree's git marks, read once by the navigator and indexed — a row
+   * never asks for them itself. */
+  marks: GitMarks
   /** The row's own click. The tree's `select()` is the one place a gesture becomes
    * a mark or a pane file, so the row only passes the event and the entry on. */
   onRowClick: (event: React.MouseEvent, entry: FsTreeEntry) => void
@@ -95,7 +100,6 @@ const MARKED_ROW_SX = { '& > div': MARKED_ROW_CONTENT_SX }
 
 const ROW_LABEL_SX = { display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }
 const ROW_NAME_SX = { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.8rem' }
-const ROW_BADGE_SX = { flex: '0 0 auto', width: 6, height: 6, borderRadius: '50%' }
 const ROW_LOADING_SX = { ml: 'auto', fontSize: '0.7rem' }
 
 export function TreeItemRow({
@@ -105,6 +109,7 @@ export function TreeItemRow({
   loading = false,
   marked = false,
   extras,
+  marks,
   onRowClick,
   onContextMenu,
 }: TreeItemRowProps) {
@@ -142,7 +147,15 @@ export function TreeItemRow({
       // The label is the row's accessible name *and* its content: the mark, the
       // name and the badge. It is a node rather than a string because the name
       // ellipsises and the badge must never be squeezed away by it.
-      label={<TreeRowContent entry={entry} expanded={expanded} loading={loading} suffix={suffix} />}
+      label={
+        <TreeRowContent
+          entry={entry}
+          expanded={expanded}
+          loading={loading}
+          suffix={suffix}
+          marks={marks}
+        />
+      }
       data-path={entry.path}
       data-dir={entry.dir ? 'true' : 'false'}
       data-marked={marked ? '' : undefined}
@@ -171,11 +184,13 @@ function TreeRowContent({
   expanded,
   loading,
   suffix,
+  marks,
 }: {
   entry: FsTreeEntry
   expanded: boolean
   loading: boolean
   suffix: string
+  marks: GitMarks
 }) {
   return (
     <Box sx={ROW_LABEL_SX}>
@@ -188,13 +203,9 @@ function TreeRowContent({
       <Typography variant="body2" noWrap sx={ROW_NAME_SX}>
         {entry.name}
       </Typography>
-      {/* The git badge slot (FE-33 fills it): after the name, never shrunk. */}
-      <Box
-        component="span"
-        aria-hidden="true"
-        data-testid={`tree-git-badge-${suffix}`}
-        sx={ROW_BADGE_SX}
-      />
+      {/* The git status marker: after the name, never shrunk, so a long ellipsised
+          label cannot hide it. */}
+      <GitRowBadge path={entry.path} dir={!!entry.dir} marks={marks} suffix={suffix} />
       {loading ? (
         <Box component="span" aria-hidden="true" sx={ROW_LOADING_SX}>
           …

@@ -51,15 +51,27 @@ export function demoListings(disk: Disk): (path: string) => FixtureEntry[] {
   }
 }
 
+/** One work tree's status answer, as a case spells it. */
+export interface StubStatus {
+  repo: boolean
+  root?: string | null
+  atToplevel?: boolean
+  truncated?: boolean
+  entries: { path: string; kind: string; comparable: boolean }[]
+}
+
+/** A git query that *failed*: a status and, optionally, the server's own sentence.
+ * Kept apart from a `StubStatus` with no entries, because "the work tree is clean"
+ * and "git could not run" are two different answers. */
+export interface StubStatusFailure {
+  status: number
+  detail?: string
+}
+
 export interface StubOptions {
   listings?: (path: string) => FixtureEntry[]
-  status?: {
-    repo: boolean
-    root?: string | null
-    atToplevel?: boolean
-    truncated?: boolean
-    entries: { path: string; kind: string; comparable: boolean }[]
-  }
+  status?: StubStatus | undefined
+  statusFailure?: StubStatusFailure | undefined
   workspace?: string
   /** The body of `GET /api/fs/file` for one path, so a case can open a buffer whose
    * text and mtime it controls. */
@@ -96,6 +108,10 @@ export function stubTreeRoutes(options: StubOptions = {}): RecordedCall[] {
         if (answer) return answer
       }
       if (key.startsWith('/api/fs/status')) {
+        if (options.statusFailure) {
+          const { status, detail } = options.statusFailure
+          return jsonResponse(detail === undefined ? {} : { detail }, false, status)
+        }
         return jsonResponse(
           options.status ?? {
             repo: true,

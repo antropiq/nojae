@@ -1268,3 +1268,89 @@ the library itself.
     the server-side gate is asserted in `tests/test_editorfs_write.py`; but it means
     a `grep` for a streaming guard in `features/editor/tree/` finds one file out of
     four, which reads like an omission.
+
+## Frontend rewrite — findings from the `web-next/` git status badges
+
+Seen while writing `web-next/src/features/editor/git/` and porting
+`web/src/composables/useGitStatus.js` plus the marker half of
+`web/src/components/WorkspaceTreeItem.vue`. Reported, not fixed: each one is a
+difference between what the reference tree *stores* and what it *shows*, or a
+consequence of the role-only colour rule.
+
+82. **The reference tree never renders the git failure, nor its cap.** The task's
+    rule list says "`error` and 'no entries' stay distinguishable", and
+    `useGitStatus.js` does keep them apart — `state.error` versus `entries: []`,
+    with the 504's own sentence kept verbatim. But nothing reads `state.error`: the
+    only `state.error` in `WorkspaceNavigator.vue:453` is the **tree** state's
+    (`useWorkspaceTree`), and `git.state.truncated` is written and never read
+    anywhere either. So in `web/` a broken git answers with a silent absence of
+    markers, which is exactly the blur the state was built to prevent. `web-next/`
+    renders both (`tree-git-error`, `tree-git-truncated`), which means the new tree
+    shows two lines the old one did not — a visual difference, not a behaviour
+    change, and the copy is new: `more changed files are not listed` mirrors the
+    listing's own `more entries are not listed` because the old app had no wording
+    for this case to preserve.
+
+83. **DESIGN-SYSTEM §2.1's `success` row ("clean git status") does not describe what
+    the app draws.** A clean work tree draws **nothing** — no marker, no line — in
+    both trees, and there is no "clean" badge anywhere. What `success` is actually
+    used for is git's green for *new*: `web/src/styles/theme.css:3473` paints
+    `.tree-mark--untracked` and `.tree-mark--added` with `--bi-success`. The port
+    follows the CSS, not the table. The row is worth correcting when the palette is
+    refined (MIGRATION-PLAN §10), or the next task will read it as licence to paint
+    a clean tree green.
+
+84. **Two of the old marker colours have no role to map to, and one is a judgement
+    call.** `theme.css` uses four tokens for six kinds: `--bi-warning` (modified),
+    `--bi-success` (untracked, added), `--bi-danger` (deleted), **`--bi-violet`**
+    (conflict) and a 70 %-alpha `--pico-muted-color` for the folder hint. MUI's
+    stock palette has no violet, and the task forbids a hex outside `app/theme/`,
+    so `conflict` is `error.main` (it is a real defect, and it is the only red left
+    once `deleted` took it) and the folder hint is `text.secondary` rather than a
+    tinted warning — a subtree hint should not compete with the file's own marker.
+    `renamed` is not coloured at all in the old CSS (the class exists, no rule
+    targets it), so it falls to `warning.main` with its modified sibling. All four
+    are recorded because they are the kind of choice the deferred palette decision
+    may want to revisit, and `MARK_ROLES` in `git-marks.ts` is the one place to
+    change them.
+
+85. **The old composable's `reset()` + generation token has no equivalent, and needs
+    none.** `useGitStatus` carries a `generation` counter whose whole job is to drop
+    an answer that landed after a working-location switch, plus `reset()` clearing
+    `inflight` so a new `load()` does not join the abandoned query. In the target
+    the folder is inside the query key (`queryKeys.fsStatus(folder)`), so a switch
+    gives the read a new key: the old answer stays under a key nothing selects, and
+    `invalidateWorkspaceScoped()` drops it with `refetchType: 'none'` (finding 38).
+    `useGitStatus.js`'s header comment describes machinery that the key replaced —
+    worth knowing before someone ports the token as well and builds a second
+    answer about which folder is current.
+
+86. **`web/src/components/WorkspaceTreeItem.vue` will draw a git kind on a folder
+    row.** `markKind` reads `git.statusFor(path)` first and only falls back to the
+    subtree hint, so a path that the listing reports as a directory and the status
+    answer reports as a changed file (a file deleted and re-created as a folder,
+    still uncommitted) gets that file's colour and its `title`. It cannot happen
+    through git — git reports files — so it is a stale-payload race, not a normal
+    state. `buildGitMarks().markFor` answers it the other way round: a folder row is
+    drawn from the folder set only, and a file row from the entry index, so the two
+    can never be confused. Pinned by `never draws a git kind on a folder row`.
+
+87. **The status schema and the query declaration were already in place, so "extend
+    `schema/fs.ts`" added only the kind list.** `fsStatusPayload`, `fsStatusEntry`,
+    `queryKeys.fsStatus` and `fsStatusQuery` all landed with FE-06 and FE-30 and
+    were already asserted by `tests/fsSchema.test.ts` and `tests/queryKeys.test.ts`.
+    What FE-33 added is `fsStatusKinds` — the six names the server's `classify()`
+    answers with — kept as a **list beside the schema rather than a `z.enum` inside
+    it**: an entry whose kind this build does not know must leave that row unmarked,
+    not fail the whole read, because the marks are a decoration the tree does not
+    depend on. `kind` therefore stays `z.string()`, and `tests/editorGitBadges.test.tsx`
+    pins the unknown-kind case.
+
+88. **The marker is now part of the row's accessible name, where the old one was
+    hidden twice over.** The old row put the marker's words in a visually-hidden
+    `.tree-mark-sr` span *and* `aria-hidden` on the dot; the target gives the dot
+    `role="img"` with `aria-label`, which is one element instead of two and puts the
+    same words into the `treeitem`'s name ("notes.md modified since the last
+    commit"). Consequence for FE-41's e2e gate: a spec that matches a row by
+    accessible name now matches those words too, and `data-kind` is the handle that
+    does not move with the copy.

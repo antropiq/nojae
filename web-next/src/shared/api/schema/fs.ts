@@ -66,6 +66,22 @@ export const fsDiffPayload = z.object({
   modified: z.string().optional(),
 })
 
+/** The kinds `GET /api/fs/status` answers with — the server's `classify()`.
+ *
+ * An entry's `kind` stays a plain string rather than an enum: a kind this build
+ * does not know is left unmarked, and must not break the whole read, because the
+ * marks are a decoration the tree does not depend on. */
+export const fsStatusKinds = [
+  'modified',
+  'added',
+  'untracked',
+  'deleted',
+  'renamed',
+  'conflict',
+] as const
+
+export type FsStatusKind = (typeof fsStatusKinds)[number]
+
 /** One unstaged path of `GET /api/fs/status`. */
 export const fsStatusEntry = z.object({
   path: z.string(),
