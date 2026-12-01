@@ -59,6 +59,17 @@ export const REASONING_SCROLLER = '[data-testid="reasoning-scroller"]'
 export const TOOLS_DOCK = '[data-testid="workbench-tools-dock"]'
 export const DOCK_RESIZER = '[data-testid="workbench-dock-resizer"]'
 
+// The tool panels, for the specs that gate them by the agent in play. `HubPanel`
+// draws both families from the kind's prefix, so these are the MCP spelling of a
+// pair the LSP specs mirror. The row and the switch are prefixed rather than exact:
+// one exists per declared entry, and the entry's id is the server's, never a word
+// this suite may spell.
+export const MCP_PANEL = '[data-testid="mcp-panel"]'
+/** One declared entry's row: the box whose tooltip says why it answers nothing. */
+export const MCP_ROW = '[data-testid^="mcp-row-"]'
+/** The row's switch — the element that carries `role="switch"` and the name. */
+export const MCP_SWITCH = '[data-testid^="mcp-switch-"]'
+
 // A 1×1 PNG. The app never decodes the bytes: it checks the type and the size and
 // carries the data URL, so a real image is the honest fixture.
 export const PNG = Buffer.from(

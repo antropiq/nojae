@@ -19,7 +19,12 @@ const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 // same repo root — and tearing down a folder the other suite is working in would
 // make an unrelated spec fail. That is also why the WorkBench specs' folders are
 // spelled with their own suffix rather than reusing `e2e-ws-root`.
-const SCRATCHES = ['e2e-ws-root-next', 'e2e-two-tabs-a-next', 'e2e-two-tabs-b-next']
+const SCRATCHES = [
+  'e2e-ws-root-next',
+  'e2e-two-tabs-a-next',
+  'e2e-two-tabs-b-next',
+  'e2e-wizard-next',
+]
 
 export default async function globalTeardown(): Promise<void> {
   for (const name of SCRATCHES) {

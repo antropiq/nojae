@@ -110,7 +110,7 @@ export const PREPARED: WizardPreparePayload = {
   verdictNotes: [],
   readiness: NOT_INSTALLED,
   program: null,
-  searched: ['/usr/bin'],
+  searched: '/usr/bin',
   install: { any: 'npm install -g @playwright/mcp' },
   requiresInstall: true,
   decisions: ['The root is the workspace itself.'],

@@ -301,6 +301,20 @@ behaviour** — one icon per mark, a different icon per state, the mark centred 
 its box — not deleted. This is the intentional change §7 requires to be recorded,
 and DESIGN-SYSTEM §4.6 is that record.
 
+**Three measurements in `04-agent-modes` measured Pico, and are re-expressed.**
+Decision 4 removes Pico, and these three rows only held because of a rule it
+injected:
+
+| Old assertion | Why it cannot survive | What the spec says now |
+|---|---|---|
+| the Agents toolbar's glyph buttons are 36 px **circles** with `border-radius: 50%` | Pico's `[role="group"] button { width: auto }` outranked the app's own icon-button width and drew an ellipse; the case existed to catch that collision. There is no Pico here, and MUI's `IconButton` is square by construction. | The toolbar holds exactly its two verbs, and four while a delete is pending — counted by role, which is what a reader can act on. |
+| the composer's agent select is as **tall** as the icon button beside it | Pico's `input-group` forced every control in the row to one height. | The select and the pencil are children of `composer-actions-left`, in order, left of the bullets — asserted in the DOM as well as by geometry. |
+| the pencil and the select share a **top edge** | A consequence of the same forced height. MUI centres a row's items, and a `NativeSelect` and an `IconButton` are not the same height. | They share the row's centre band, which is what "one line" means when the row centres; a control that moved to a second line still fails it. |
+
+No claim about what the user can do was dropped: the four agents, the pencil, the
+model gate, the three verbs, save-writes-one-row and the dialog staying open are
+all still asserted, and the geometry rows above are the only ones re-expressed.
+
 **Rule:** a spec is never deleted to make the suite pass. If a spec fails and the
 behaviour it guards was intentionally changed, that is a decision to record here,
 not a test to remove.

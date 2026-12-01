@@ -43,6 +43,30 @@ import { McpPanel } from './McpPanel'
 /** One panel's width; the dock stacks the two side by side. */
 export const TOOL_PANEL_WIDTH = 248
 
+/**
+ * The box one panel sits in.
+ *
+ * A grid with one `minmax(0,1fr)` column, so the panel fills the box on **both**
+ * axes. As a plain block it was only as tall as its own list, and the two panels
+ * then differed in height whenever the two declaration files held different
+ * numbers of rows — the column's width, which the dock's rule fixes, is what the
+ * reasoning timeline above is measured against.
+ */
+function PanelSlot({ children }: { children: React.ReactNode }) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        flex: `1 1 ${TOOL_PANEL_WIDTH}px`,
+        minWidth: 0,
+      }}
+    >
+      {children}
+    </Box>
+  )
+}
+
 export function ToolsDock() {
   const collapsed = useSessionStore((state) => state.dockCollapsed)
   const mcp = useHubStore((state) => state.mcp)
@@ -143,7 +167,7 @@ export function ToolsDock() {
           spacing={1}
           sx={{ alignItems: 'stretch', minWidth: 0 }}
         >
-          <Box sx={{ flex: `1 1 ${TOOL_PANEL_WIDTH}px`, minWidth: 0 }}>
+          <PanelSlot>
             <McpPanel
               hub={mcp}
               gatedByAgent={!!agent && agent.mcpEnable === false}
@@ -154,8 +178,8 @@ export function ToolsDock() {
               onToggle={(id, on) => setToggle('mcp', id, on)}
               onRestart={() => void restart('mcp')}
             />
-          </Box>
-          <Box sx={{ flex: `1 1 ${TOOL_PANEL_WIDTH}px`, minWidth: 0 }}>
+          </PanelSlot>
+          <PanelSlot>
             <LspPanel
               hub={lsp}
               gatedByAgent={!!agent && agent.lspEnable === false}
@@ -166,7 +190,7 @@ export function ToolsDock() {
               onToggle={(id, on) => setToggle('lsp', id, on)}
               onRestart={() => void restart('lsp')}
             />
-          </Box>
+          </PanelSlot>
         </Stack>
       ) : null}
     </Box>

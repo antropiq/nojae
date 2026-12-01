@@ -100,3 +100,23 @@ assert the same three claims at runtime.
 
 Reproduced while porting the connector wizard (2026-12-01). Not fixed here: the
 re-point belongs to FE-48, in the same change as the promotion bookkeeping.
+
+## The wizard's `searched` value is read by the client and shown nowhere
+
+`GET /api/wizard/prepare` answers a readiness triple — `readiness`, `program` and
+`searched` — and `searched` is the half the operator can act on: the folders the
+lookup actually walked (`src/core/mcphub/process.py:searched_paths`, and
+`tests/test_wizard_api.py:919` pins it as a **string**, not a list).
+
+The client parses all three (`web/src/shared/api/schema/wizard.ts`) and stores the
+answer, but no page renders `program` or `searched`. Page 2 shows the verdict
+(`not installed`) and the install line; the *where it looked* half is dropped. The
+old Vue dialog did not render them either, so this is inherited rather than
+introduced — but the port re-confirmed it while checking the field's type.
+
+Consequence: a `not installed` entry tells the user the program is missing without
+saying where it was looked for, which is the part that distinguishes "not
+installed" from "installed somewhere this entry's own `env.PATH` does not name".
+Fixing it is a dialog change (a line beside the readiness pair), not a schema one.
+
+Found while porting the connector wizard e2e spec (2026-12-01). Not fixed here.

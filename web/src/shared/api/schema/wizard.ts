@@ -109,7 +109,7 @@ export const wizardPreparePayload = z.object({
   verdictNotes: z.array(z.string()).optional(),
   readiness: z.string().nullable().optional(),
   program: z.string().nullable().optional(),
-  searched: z.array(z.string()).nullable().optional(),
+  searched: z.string().nullable().optional(),
   install: wizardInstall.optional(),
   requiresInstall: z.boolean().optional(),
   decisions: z.array(z.string()).optional(),
