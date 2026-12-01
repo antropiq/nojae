@@ -8,6 +8,7 @@ export declare const localRules: {
   rules: {
     'no-app-registry': Rule.RuleModule
     'no-foreign-stream-reader': Rule.RuleModule
+    'no-id-literal-comparison': Rule.RuleModule
     'one-diagnostics-timer': Rule.RuleModule
     'one-marker-owner': Rule.RuleModule
     'one-lsp-status-question': Rule.RuleModule

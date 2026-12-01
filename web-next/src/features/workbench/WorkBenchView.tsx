@@ -239,7 +239,14 @@ export function WorkBenchView() {
             minHeight: COMPOSER_MIN_HEIGHT,
           }}
         >
-          <Composer agents={agents.data} config={config.data} batch={{ active: lotActive }} />
+          <Composer
+            agents={agents.data}
+            config={config.data}
+            batch={{ active: lotActive }}
+            // The pencil's card: the Agents dialog is mounted at the shell and its
+            // open flag is the agents slice's, so a tab switch cannot close it.
+            onEditAgents={() => useAgentsStore.getState().openDialog()}
+          />
         </Box>
       </Box>
     </Box>

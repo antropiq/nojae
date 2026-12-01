@@ -10,4 +10,12 @@ declare module '@mui/utils/types' {
   }
 }
 
+// The input slots are typed by their own override interfaces rather than through
+// `DataAttributesOverrides`, so the same key is declared there as well.
+declare module '@mui/material/InputBase' {
+  interface InputBaseComponentsPropsOverrides {
+    'data-testid'?: string
+  }
+}
+
 export {}

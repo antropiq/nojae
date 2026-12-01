@@ -3,6 +3,7 @@
 
 import { noAppRegistry } from './no-app-registry.mjs'
 import { noForeignStreamReader } from './no-foreign-stream-reader.mjs'
+import { noIdLiteralComparison } from './no-id-literal-comparison.mjs'
 import { oneDiagnosticsTimer } from './one-diagnostics-timer.mjs'
 import { oneMarkerOwner } from './one-marker-owner.mjs'
 import {
@@ -20,6 +21,7 @@ export const localRules = {
   rules: {
     'no-app-registry': noAppRegistry,
     'no-foreign-stream-reader': noForeignStreamReader,
+    'no-id-literal-comparison': noIdLiteralComparison,
     'one-diagnostics-timer': oneDiagnosticsTimer,
     'one-marker-owner': oneMarkerOwner,
     'one-lsp-status-question': oneLspStatusQuestion,

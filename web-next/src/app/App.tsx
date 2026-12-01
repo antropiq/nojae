@@ -6,6 +6,7 @@ import { agentsQuery, configQuery } from '../shared/api/queries'
 import { IDLE_CHAT, type BarBatchState, type BarChatState } from '../features/shell/bar-state'
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
 import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
+import { AgentsDialog } from '../features/settings/AgentsDialog/AgentsDialog'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
@@ -114,6 +115,12 @@ export function App({
           switch must not close it, and the form half-typed in it must survive one.
           Its open flag is the settings slice's. */}
       <SettingsDialog />
+
+      {/* The Agents card is the pencil's dialog, and it is a modal of the app for
+          the same reason: it edits rows the composer's dropdown reads, and a tab
+          switch must not throw away the agent half-typed in it. Its open flag is
+          the agents slice's. */}
+      <AgentsDialog />
 
       {editorMounted && (
         <Box

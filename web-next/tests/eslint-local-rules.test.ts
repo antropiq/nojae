@@ -427,6 +427,60 @@ describe('local/one-severity-count', () => {
   })
 })
 
+// The structural half of the old `agentModesDialog.test.js`: it grepped the
+// component's own text for `id === '…'`. The rule is the same verdict, and it
+// fires while typing instead of at test time.
+describe('local/no-id-literal-comparison', () => {
+  const ruleTester = new RuleTester({ languageOptions })
+
+  ruleTester.run('no-id-literal-comparison', localRules.rules['no-id-literal-comparison'], {
+    valid: [
+      // The whole vocabulary the client is allowed to use for an app-owned row.
+      { code: 'if (row.readonly === true) disable(fields)', filename: 'src/store/agents.ts' },
+      { code: 'if (row.deletable !== false) offerDelete()', filename: 'src/store/agents.ts' },
+      // A literal compared with something that is not an id.
+      { code: "if (row.label === 'Code') rename()", filename: 'src/store/agents.ts' },
+      // Two ids compared to each other is data on both sides, not a spelled id.
+      { code: 'if (row.id === chosen.id) select(row)', filename: 'src/store/agents.ts' },
+      // A key that is not an id: the dialog's own section key is not an agent's.
+      { code: "if (sectionKey === '#new') showCreation()", filename: 'src/store/agents.ts' },
+      // Reading a flag off a computed name is not naming an id.
+      { code: 'if (row[key] === true) disable(fields)', filename: 'src/store/agents.ts' },
+    ],
+    invalid: [
+      {
+        // The shape that grows a second source of truth, and outlives a rename.
+        code: "if (row.id === 'todo-builder') disable(fields)",
+        filename: 'src/features/settings/AgentsDialog/AgentFormSection.tsx',
+        errors: [{ messageId: 'idLiteral' }],
+      },
+      {
+        code: "if ('todo-builder' === entry.id) hide(persona)",
+        filename: 'src/features/settings/AgentsDialog/AgentsToolbar.tsx',
+        errors: [{ messageId: 'idLiteral' }],
+      },
+      {
+        // Loose equality is the same comparison.
+        code: "if (agent.id == 'chat') gate(hub)",
+        filename: 'src/shared/domain/agent-rules.ts',
+        errors: [{ messageId: 'idLiteral' }],
+      },
+      {
+        // A spelled id in the store is as much a second source as one in a card.
+        code: "const owned = rows.filter((row) => row.id !== 'todo-builder')",
+        filename: 'src/store/agents.ts',
+        errors: [{ messageId: 'idLiteral' }],
+      },
+      {
+        // The quoted-property form of the same test.
+        code: 'if (row["id"] === "chat") gate(hub)',
+        filename: 'src/features/workbench/composer/AgentSelect.tsx',
+        errors: [{ messageId: 'idLiteral' }],
+      },
+    ],
+  })
+})
+
 describe('local/private-use-code-point', () => {
   const ruleTester = new RuleTester({ languageOptions })
 

@@ -43,6 +43,7 @@ import {
 import { useConnectionWrites } from './use-connection-writes'
 import { useHubSections, type HubSection } from './use-hub-sections'
 import { useSettingsAutoSave } from './use-settings-auto-save'
+import { useAgentsStore } from '../../../store/agents'
 
 /** The list *Fetch models* answered for the row the form is editing. */
 function fetchedIdsFor(draft: ServerDraft | null, filed: Record<string, string[]>): string[] {
@@ -264,7 +265,14 @@ export function useServersSection(): ServersSection {
     rowSlotFor: (row) => addRowSlotFor({ added: row.added, context }),
     message,
     hubSections,
-    onRequestAgentModes: () => settings().closeDialog(),
+    // The band's one actionable verb: the cross-store line asks for a model to be
+    // assigned, and the place that happens is the Agents dialog. Leaving this dialog
+    // is a close — the verb that writes what was typed — and the card opens on the
+    // agent the composer is answering as.
+    onRequestAgentModes: () => {
+      settings().closeDialog()
+      useAgentsStore.getState().openDialog()
+    },
     actions: {
       add: () => {
         if (addSlot.disabled) return

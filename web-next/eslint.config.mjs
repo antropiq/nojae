@@ -142,6 +142,7 @@ export default tseslint.config(
 
       'local/no-foreign-stream-reader': 'error',
       'local/no-app-registry': 'error',
+      'local/no-id-literal-comparison': 'error',
       'local/require-sanitizer': 'error',
       'local/private-use-code-point': 'error',
     },
