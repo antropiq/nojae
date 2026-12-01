@@ -16,6 +16,12 @@
 //
 // Folded, the strip still answers which hubs are switched on for this
 // conversation — counts, because the folded strip is a single line.
+//
+// Each panel's wizard entry point is `useWizardEntry`'s verdict, read for that
+// family: the panel passes nothing and decides nothing. Deliberately **not** the
+// restart's rules — preparing an entry touches no hub and no conversation, so it
+// stays live while a reply streams, while a lot runs, while the toggles are locked
+// and while the agent switches this hub off.
 
 import { useEffect } from 'react'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
@@ -25,24 +31,19 @@ import { useQuery } from '@tanstack/react-query'
 
 import { agentsQuery } from '../../../shared/api/queries'
 import { hubsSummary } from '../../../shared/domain/chat-hubs'
-import { agentCanRun, agentNoModelSentence } from '../../../shared/domain/agent-rules'
-import { useAgentsStore, agentInPlay } from '../../../store/agents'
+import { useWizardEntry } from '../../../shared/hooks/use-wizard-entry'
+import { agentInPlay, useAgentsStore } from '../../../store/agents'
 import { useChatStore } from '../../../store/chat'
 import { useHubStore } from '../../../store/hubs'
 import { foldDock, useSessionStore } from '../../../store/session'
 import { useWorkspaceStore } from '../../../store/workspace'
 import { LspPanel } from './LspPanel'
-import { McpPanel, SET_ME_UP_LABEL } from './McpPanel'
+import { McpPanel } from './McpPanel'
 
 /** One panel's width; the dock stacks the two side by side. */
 export const TOOL_PANEL_WIDTH = 248
 
-export interface ToolsDockProps {
-  /** The connector wizard's entry point. The wizard's own task wires it. */
-  onOpenWizard?: (family: 'mcp' | 'lsp') => void
-}
-
-export function ToolsDock({ onOpenWizard }: ToolsDockProps) {
+export function ToolsDock() {
   const collapsed = useSessionStore((state) => state.dockCollapsed)
   const mcp = useHubStore((state) => state.mcp)
   const lsp = useHubStore((state) => state.lsp)
@@ -66,25 +67,20 @@ export function ToolsDock({ onOpenWizard }: ToolsDockProps) {
     void useHubStore.getState().loadAll()
   }, [booted, workspace])
 
-  // The agent in play can switch a whole hub off, and it is also the gate the
-  // wizard's entry point answers to. The list is the installation's, read from
-  // the cache entry the shell issued at boot.
+  // The agent in play can switch a whole hub off. The list is the installation's,
+  // read from the cache entry the shell issued at boot.
   const agents = useQuery(agentsQuery())
   const current = useAgentsStore((state) => state.current)
   const agent = agentInPlay(agents, current)
 
+  // The two entry points, one per family. The hook reads the gate's own state from
+  // the stores that own it, so the panels receive a verdict rather than the facts
+  // a verdict is computed from.
+  const mcpEntry = useWizardEntry('mcp')
+  const lspEntry = useWizardEntry('lsp')
+
   const expanded = !collapsed
   const summary = hubsSummary({ mcp, lsp })
-
-  // The wizard's one verdict, read for this family: the agent's own "can it run"
-  // answer, and the app's no-model sentence when it cannot. Deliberately **not**
-  // `locked` / the hub gate / the restart's rules — preparing an entry touches no
-  // hub and no conversation, so it stays live while a reply streams, while a lot
-  // runs, while the toggles are locked and while the agent switches this hub off.
-  const setup = {
-    label: agentCanRun(agent) ? SET_ME_UP_LABEL : agentNoModelSentence(agent),
-    disabled: !agentCanRun(agent),
-  }
 
   return (
     // The pane that holds the dock — the section, its label and the height its
@@ -154,7 +150,7 @@ export function ToolsDock({ onOpenWizard }: ToolsDockProps) {
               agentLabel={agent?.label ?? 'this agent'}
               busy={busy}
               batchActive={lotActive}
-              setup={{ ...setup, onOpen: () => onOpenWizard?.('mcp') }}
+              setup={mcpEntry}
               onToggle={(id, on) => setToggle('mcp', id, on)}
               onRestart={() => void restart('mcp')}
             />
@@ -166,7 +162,7 @@ export function ToolsDock({ onOpenWizard }: ToolsDockProps) {
               agentLabel={agent?.label ?? 'this agent'}
               busy={busy}
               batchActive={lotActive}
-              setup={{ ...setup, onOpen: () => onOpenWizard?.('lsp') }}
+              setup={lspEntry}
               onToggle={(id, on) => setToggle('lsp', id, on)}
               onRestart={() => void restart('lsp')}
             />

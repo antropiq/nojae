@@ -69,3 +69,34 @@ folders but has no part in the stub's life, and no other script looks for one.
 
 Consequence: after an interrupted run, every later e2e run refuses until the
 developer finds and kills the stray process by hand.
+
+## `tests/test_write_surface_isolation.py` scans `web/src` for files that no longer exist
+
+Three guards in that file read the frontend as text and name the **Vue** tree:
+
+| Test | Path it reads |
+|---|---|
+| `test_the_client_reads_readonly_as_data_never_as_a_reserved_id` | `web/src/components/AgentModesDialog.vue`, `web/src/composables/useAgentModes.js` |
+| `test_the_install_hand_over_fills_the_composer_and_never_arms_it` | `WIZARD_CLIENT_FILES`, first entry `web/src/composables/useConnectorWizard.js` |
+| `test_the_wizard_posts_are_named_nowhere_else_in_the_app` | the same list, plus a `.js`/`.vue` suffix filter over `web/src` |
+
+The rewrite was promoted early (`web-next/` → `web/`, commit `e5e8cde`), so those
+files are gone and the third test's suffix filter matches nothing:
+
+```
+FileNotFoundError: … /web/src/composables/useConnectorWizard.js
+AssertionError: [] == ['web/src/composables/useConnectorWizard.js']
+```
+
+This is exactly the cutover break MIGRATION-PLAN §6.1 schedules for FE-48 — but
+the promotion happened ahead of that task, so the Python suite has been red on
+these three since then, and FE-46's own rule ("a second file naming the wizard's
+posts would fail the scan at cutover") cannot be checked against a green baseline.
+
+Consequence: the wizard's static shape guards (no write route, no composer arming
+verb, one caller for the two posts) currently assert nothing. The dynamic halves
+are covered by `tests/connectorWizard{Rules,Dialog,Buttons}.test.tsx`, which
+assert the same three claims at runtime.
+
+Reproduced while porting the connector wizard (2026-12-01). Not fixed here: the
+re-point belongs to FE-48, in the same change as the promotion bookkeeping.

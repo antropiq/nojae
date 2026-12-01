@@ -7,6 +7,7 @@ import { IDLE_CHAT, type BarBatchState, type BarChatState } from '../features/sh
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
 import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
 import { AgentsDialog } from '../features/settings/AgentsDialog/AgentsDialog'
+import { ConnectorWizardDialog } from '../features/settings/ConnectorWizard/ConnectorWizardDialog'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
@@ -123,6 +124,11 @@ export function App({
           switch must not throw away the agent half-typed in it. Its open flag is
           the agents slice's. */}
       <AgentsDialog />
+
+      {/* The connector wizard is one dialog for both tool panels, mounted at the
+          shell for the same reason: a tab switch must not close a walk that is
+          half-done, and neither panel owns it. Its state is the wizard slice's. */}
+      <ConnectorWizardDialog />
 
       {editorMounted && (
         <Box

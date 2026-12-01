@@ -5,10 +5,8 @@
 // does.
 
 import { HubPanel } from './HubPanel'
+import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
 import type { McpSlice } from '../../../store/hubs'
-
-/** The empty line and the button above it are built around one label, so they cannot drift. */
-export const SET_ME_UP_LABEL = 'Set me up!'
 
 export interface McpPanelProps {
   /** The hub slice's MCP half: the rows, the conversation's toggles, the refusal. */

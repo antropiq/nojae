@@ -10,7 +10,7 @@
 
 import { HubPanel } from './HubPanel'
 import type { LspSlice } from '../../../store/hubs'
-import { SET_ME_UP_LABEL } from './McpPanel'
+import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
 
 export interface LspPanelProps {
   /** The hub slice's LSP half: the rows, the conversation's toggles, the refusal. */
