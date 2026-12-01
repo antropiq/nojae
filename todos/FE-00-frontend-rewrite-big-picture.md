@@ -1,5 +1,8 @@
 # Frontend rewrite — Vue/Pico → React/MUI/TypeScript
 
+> User notes: Since there was an issue with task scheduling i have setted the web-next folder to be the current folder.
+  The app is actually running with the new design. That can impact remaining tasks so adapt the work accordingly.
+
 This lot rewrites the `web/` frontend as `web-next/`: TypeScript, React 19,
 Material UI v9, TanStack Query, Zustand, Zod. It is a rewrite of **structure and
 look**, not of substance: the interaction principles are the specification, the

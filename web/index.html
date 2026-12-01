@@ -6,24 +6,40 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Nojaé</title>
     <script>
-      // Resolve the Pico theme before first paint: saved choice wins,
-      // otherwise follow the OS preference (and keep following it).
+      // Resolve the colour scheme before first paint: the saved choice wins,
+      // otherwise follow the OS preference — and keep following it while
+      // nothing is saved. It stays inline because the point is that it runs
+      // before the bundle: a React effect is too late, and the flash is the
+      // bug this prevents.
+      //
+      // The key, the attribute and the precedence are the ones
+      // src/app/pre-paint.ts documents. This script cannot import that module:
+      // importing means waiting for the bundle.
       ;(function () {
         var KEY = 'nojae:theme'
         var stored = null
-        try { stored = window.localStorage.getItem(KEY) } catch (e) {}
+        try {
+          stored = window.localStorage.getItem(KEY)
+        } catch (e) {
+          // Private mode / storage disabled: fall back to the OS preference.
+        }
+        if (stored !== 'dark' && stored !== 'light') {
+          stored = null
+        }
         var mq = window.matchMedia('(prefers-color-scheme: dark)')
         function apply() {
           var dark = stored ? stored === 'dark' : mq.matches
           document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
         }
         apply()
-        mq.addEventListener('change', function () { if (!stored) apply() })
+        mq.addEventListener('change', function () {
+          if (!stored) apply()
+        })
       })()
     </script>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

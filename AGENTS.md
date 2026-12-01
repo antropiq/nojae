@@ -4,10 +4,7 @@ Nojae is a self-hosted AI workstation made with Python, Vue JavaScript, and the 
 
 ## Technical stack
 
-* A Python backend using FastAPI to communicate with the frontend, with Python sources located in the **src** folder.
-* A Vue3 + JavaScript frontend including the Pico small framework for UI & UX design, with sources located in the **web** folder.
-* a pyproject-driven backend
-* an npm-driven frontend
+A Python backend using FastAPI to communicate with the frontend, with Python sources located in the src folder. A React 19 + TypeScript frontend using MUI (Material UI) for UI & UX design, with sources located in the web folder. A pyproject-driven backend and an npm-driven frontend.
 
 > The app architecture is scoped to be used by a single user running it locally on a private network.
 
@@ -57,6 +54,7 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 * Always stick to the KISS principle.
 * Use intuitive names for files and folders.
+* Never write probes in the working tree. Use a folder outside the repo like /tmp on Linux.
 
 #### comments & docstrings
 
@@ -73,8 +71,9 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 * Must be written to test features, not to test wording or comment availability.
 * Must run fast.
-* Never run all test suites unless the user asks you to do so.
+* Never run all test suites of the e2e package unless the user asks you to do so.
 * When you are validating a task, run only the test cases that are in the perimeter of that task.
+* This is bad design to assert frontend element sizes in test cases. Never do that.
 
 > There is a set of 3 test suites: the Python suite, the frontend unit test suite, and the e2e test suite.
 
