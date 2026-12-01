@@ -4,7 +4,8 @@
 // What the current `WorkBenchInput.vue` does is split three ways: this component
 // renders, `use-composer-keys.ts` answers which Enter means what, and
 // `use-attachments.ts` answers what may be attached. The draft, the images and the
-// strip live in `store/composer.ts`; which dialog is open stays local here.
+// strip live in `store/composer.ts`; which dialog is open stays local here —
+// including which bullet the registration dialog is editing.
 //
 // Three rules the component must not re-derive:
 //
@@ -15,6 +16,9 @@
 //     composer stays shut through it and Stop ends it;
 //   * the **image budget** — the schema and the count are asked where an image is
 //     picked, and the refusal lands on the one error line.
+//
+// The memory bullets are the install's rows, handed in by the view that reads them;
+// this strip owns the dialog they open and the append they make.
 //
 // Staging (`Ctrl`/`Cmd`+Enter or the Stage button) moves the draft to the strip:
 // the key handler and the button call the **same** verb, and both prevent the
@@ -41,6 +45,7 @@ import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import { IMAGE_ACCEPT, humanFileSize } from '../../../shared/api/schema/chat'
 import type { AgentRow, AgentsPayload } from '../../../shared/api/schema/agents'
 import type { ConfigPayload } from '../../../shared/api/schema/config'
+import type { PromptHelperCaps } from '../../../shared/api/schema/promptHelpers'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 import { conversationMarkdown } from '../../../shared/domain/chat-message'
 import { copyText } from '../../../shared/domain/clipboard'
@@ -57,6 +62,7 @@ import { useAgentsStore } from '../../../store/agents'
 import { AgentSelect } from './AgentSelect'
 import { EnterToggle } from './EnterToggle'
 import { MemoryBullets, type Bullet } from './MemoryBullets'
+import { NEW_BULLET, RegistrationMemoryDlg, type BulletTarget } from './RegistrationMemoryDlg'
 import { StagedStrip } from './StagedStrip'
 import { useComposerStaging } from './use-composer-staging'
 import { SaveLoadConversation } from './SaveLoadConversation'
@@ -76,11 +82,12 @@ export interface ComposerProps {
   /** `GET /api/config`'s answer, for the per-model vision flag and the title. */
   config: ConfigPayload | undefined
   batch: BatchActivityState
+  /** The install's prompt-helper rows, in the store's insertion order. */
   bullets?: readonly Bullet[]
+  /** The same read's `caps` — the only source of the form's bounds. */
+  caps?: PromptHelperCaps | null
   /** The pencil's card is the Agents dialog's own task; this is its seam. */
   onEditAgents?: () => void
-  /** A bullet asks for the registration dialog (addressed by the store's id). */
-  onConfigureBullet?: (id: number | null) => void
 }
 
 export function Composer({
@@ -88,8 +95,8 @@ export function Composer({
   config,
   batch,
   bullets = [],
+  caps = null,
   onEditAgents,
-  onConfigureBullet,
 }: ComposerProps) {
   const phase = useChatStore((state) => state.phase)
   const error = useChatStore((state) => state.error)
@@ -100,6 +107,11 @@ export function Composer({
   const draft = useComposerStore((state) => state.draft)
   const previewRaw = useComposerStore((state) => state.previewRaw)
   const pendingImages = useComposerStore((state) => state.pendingImages)
+
+  // Which bullet the registration dialog edits: the store's id, `NEW_BULLET` for a
+  // row the store does not hold yet, or null for closed. Never an index — with no
+  // count rule, the position a bullet is drawn at is not a handle a write can use.
+  const [bulletForm, setBulletForm] = useState<BulletTarget>(null)
 
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const { enterSends, toggleEnterSends } = useComposerKeys()
@@ -327,7 +339,7 @@ export function Composer({
             bullets={bullets}
             disabled={batch.active}
             onAppend={appendBullet}
-            onConfigure={onConfigureBullet ?? (() => undefined)}
+            onConfigure={(id) => setBulletForm(id ?? NEW_BULLET)}
           />
         </Box>
 
@@ -502,6 +514,17 @@ export function Composer({
       />
 
       <ImageLightbox image={preview} onClose={() => setPreview(null)} />
+
+      {/* The bullet's own card, mounted where it is used. Its open state is this
+          strip's view state, and it is addressed by the row's id. */}
+      <RegistrationMemoryDlg
+        target={bulletForm}
+        rows={bullets}
+        caps={caps}
+        onClose={() => setBulletForm(null)}
+        onAdd={() => setBulletForm(NEW_BULLET)}
+        onSaved={appendBullet}
+      />
     </Box>
   )
 }

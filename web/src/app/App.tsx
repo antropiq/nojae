@@ -11,10 +11,9 @@ import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
 import { StatBadges } from '../features/workbench/stats/StatBadges'
-import { apiGet } from '../shared/api/client'
-import { queryKeys } from '../shared/api/keys'
 import { useSessionStore, type ActiveView } from '../store/session'
 import { loadWorkspace } from '../store/workspace'
+import { promptHelpersQuery } from '../store/prompt-helpers'
 import { useTabTitle } from '../shared/hooks/use-tab-title'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
@@ -75,7 +74,10 @@ export function App({
   // server's own.
   useQuery(configQuery())
   useQuery(agentsQuery())
-  useQuery({ queryKey: queryKeys.promptHelpers(), queryFn: () => apiGet('/api/prompt-helpers') })
+  // The memory bullets are the install's rows, so they are read here too: the
+  // WorkBench is the app's default screen, and its bullet row is filled by this
+  // read rather than by a tab switch.
+  useQuery(promptHelpersQuery())
 
   useEffect(() => {
     void loadWorkspace()

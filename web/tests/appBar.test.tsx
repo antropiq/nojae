@@ -164,11 +164,13 @@ describe('the app bar', () => {
     await waitFor(() => expect(document.documentElement.getAttribute('data-theme')).toBe('dark'))
   })
 
-  // The three install-scoped reads the bar depends on are asked once, whatever
-  // the user does with the two screens: a glance at the Editor is not a reason
-  // for the catalogue, the agent list or the helpers to be re-read. The Editor's
-  // own reads (the tree, the git marks) are the folder's and belong to the lazy
-  // subtree, so they are not what this is about.
+  // The install-scoped reads the bar depends on are asked once, whatever the user
+  // does with the two screens: a glance at the Editor is not a reason for the
+  // catalogue, the agent list or the health probe to be re-read. The Editor's own
+  // reads (the tree, the git marks) are the folder's and belong to the lazy
+  // subtree, so they are not what this is about. The memory bullets are the one
+  // install-scoped read the WorkBench re-asks when it is entered — they may have
+  // been edited meanwhile — so they are counted separately.
   it('asks for nothing new when the screen changes', async () => {
     const asked: string[] = []
     const answer = healthyBackend()
@@ -183,9 +185,7 @@ describe('the app bar', () => {
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
     const barRoutes = (urls: string[]) =>
       urls.filter((url) =>
-        ['/api/config', '/api/agents', '/api/prompt-helpers', '/api/health'].some((route) =>
-          url.startsWith(route),
-        ),
+        ['/api/config', '/api/agents', '/api/health'].some((route) => url.startsWith(route)),
       )
     asked.length = 0
 
@@ -193,6 +193,9 @@ describe('the app bar', () => {
     await userEvent.click(screen.getByTestId('tab-workbench'))
 
     expect(barRoutes(asked)).toEqual([])
+    expect(asked.filter((url) => url.startsWith('/api/prompt-helpers'))).toEqual([
+      '/api/prompt-helpers',
+    ])
   })
 })
 

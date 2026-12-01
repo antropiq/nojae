@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 import { Composer } from '../src/features/workbench/composer/Composer'
 import { DRAFT_PREVIEW_DELAY_MS } from '../src/features/workbench/composer/Composer'
+import { Providers } from '../src/app/providers'
 import { useAgentsStore } from '../src/store/agents'
 import { emptyAssistant, useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
@@ -21,7 +22,8 @@ import type { Bullet } from '../src/features/workbench/composer/bullet-rules'
 //     re-cut on every keystroke;
 //   * the **draft focus** — a memory bullet appends to the draft and puts the
 //     caret back in the textarea, through this feature's own ref and not a global
-//     registry.
+//     registry. The registration card a bullet opens is the composer's own view
+//     state, so its cases live with the bullets (`promptHelpers.test.tsx`).
 // ---------------------------------------------------------------------------
 
 const CLIPBOARD_DESCRIPTOR = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard')
@@ -46,18 +48,18 @@ const agents: AgentsPayload = {
   agents: [{ id: 'code', label: 'Code', modelId: 1, modelName: 'model-1' }],
 }
 
-function renderComposer({
-  bullets = [],
-  onConfigureBullet,
-}: { bullets?: readonly Bullet[]; onConfigureBullet?: (id: number | null) => void } = {}) {
+function renderComposer({ bullets = [] }: { bullets?: readonly Bullet[] } = {}) {
+  // The registration card a bullet opens writes through Query, so the composer is
+  // mounted inside the provider tree the app gives it.
   return render(
-    <Composer
-      agents={agents}
-      config={{ models: [] }}
-      batch={{ active: false }}
-      bullets={bullets}
-      {...(onConfigureBullet ? { onConfigureBullet } : {})}
-    />,
+    <Providers>
+      <Composer
+        agents={agents}
+        config={{ models: [] }}
+        batch={{ active: false }}
+        bullets={bullets}
+      />
+    </Providers>,
   )
 }
 
@@ -282,37 +284,40 @@ describe('the draft focus', () => {
     await waitFor(() => expect(draftField().value).toBe('typed first\n\nfirst\n\nsecond'))
   })
 
-  // Ctrl/Cmd+click is the dialog's gesture, not the append's, and an empty bullet
-  // has nothing to append.
-  it('asks for the dialog instead of appending, for a Ctrl+click or an empty bullet', () => {
+  // Ctrl/Cmd+click is the card's gesture, not the append's, and an empty bullet
+  // has nothing to append. The card is the composer's own view state, so what is
+  // observed here is that it opened — for the row that was clicked, by its id.
+  it('opens the registration card instead of appending, for a Ctrl+click or an empty bullet', () => {
     stubClipboard(async () => {})
-    const configured: (number | null)[] = []
     renderComposer({
       bullets: [
         { id: 7, color: '#808080', content: 'filled' },
         { id: 8, color: '#808080', content: '' },
       ],
-      onConfigureBullet: (id) => configured.push(id),
     })
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Memory bullet 1 (edit with Ctrl+click)' }),
       { ctrlKey: true },
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Memory bullet 2 (empty — configure)' }))
+    expect(screen.getByTestId('composer-memory-title').textContent).toBe('Memory bullet 1')
+    expect(screen.getByTestId('composer-draft')).toHaveValue('')
 
-    expect(configured).toEqual([7, 8])
+    // The card is modal, so the row comes back before the next gesture: an empty
+    // bullet opens it on its own, and names **that** row.
+    fireEvent.click(screen.getByTestId('composer-memory-cancel'))
+    fireEvent.click(screen.getByRole('button', { name: 'Memory bullet 2 (empty — configure)' }))
+    expect(screen.getByTestId('composer-memory-title').textContent).toBe('Memory bullet 2')
     expect(useComposerStore.getState().draft).toBe('')
   })
 
-  // With no bullets at all, the dialog is still reachable: the add control is the
-  // only way in.
+  // With no bullets at all, the card is still reachable: the add control is the
+  // only way in, and it opens a form for a row the store does not hold.
   it('offers an add control when the store holds no bullet', () => {
     stubClipboard(async () => {})
-    const configured: (number | null)[] = []
-    renderComposer({ onConfigureBullet: (id) => configured.push(id) })
+    renderComposer()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add a memory bullet' }))
-    expect(configured).toEqual([null])
+    expect(screen.getByTestId('composer-memory-title').textContent).toBe('New memory bullet')
   })
 })

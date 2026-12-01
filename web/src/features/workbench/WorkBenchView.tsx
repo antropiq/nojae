@@ -21,14 +21,22 @@
 // and the model catalogue — are the ones the shell issued at boot, read back from
 // the same cache entry through the declarations in `shared/api/queries.ts`.
 // Nothing here re-fetches them, and a folder change re-reads neither.
+//
+// The memory bullets are the third install-scoped read. They are read back the same
+// way, and re-asked when this screen is **entered**: they may have been edited from
+// another surface meanwhile. A folder change asks nothing of them — a bullet is a
+// habit of the user, not of one tree.
 
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Box } from '@mui/material'
 
 import { agentsQuery, configQuery } from '../../shared/api/queries'
+import { queryClient } from '../../app/query-client'
+import { queryKeys } from '../../shared/api/keys'
 import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useAgentsStore } from '../../store/agents'
+import { promptHelperCaps, promptHelperRows, promptHelpersQuery } from '../../store/prompt-helpers'
 import { focusOf, useSessionStore } from '../../store/session'
 import { useBatchStore } from '../../store/batch'
 import { Composer } from './composer/Composer'
@@ -86,11 +94,13 @@ const draggingStyle = { '&::before': { width: '96px' } } as const
 export function WorkBenchView() {
   const agents = useQuery(agentsQuery())
   const config = useQuery(configQuery())
+  const bullets = useQuery(promptHelpersQuery())
   const adopt = useAgentsStore((state) => state.adopt)
 
   const focus = useSessionStore((state) => focusOf(state))
   const leftHidden = useSessionStore((state) => state.leftColumnHidden)
   const dockCollapsed = useSessionStore((state) => state.dockCollapsed)
+  const activeView = useSessionStore((state) => state.activeView)
 
   // The lot's activity, read from the slice that owns it: the composer, the tool
   // panels and the dropdown all lock on the same flag, and a prop would be a
@@ -129,6 +139,19 @@ export function WorkBenchView() {
   useEffect(() => {
     if (agents.data) adopt(agents.data.agents)
   }, [agents.data, adopt])
+
+  // Entering this screen re-asks the bullets: they are the install's rows, and they
+  // can have been edited from the dialog, from another tab, or by hand. The key is
+  // install-scoped, so a folder change never reaches this — only a view change does.
+  // Landing on the screen for the first time asks nothing: the shell's boot read is
+  // what filled the row.
+  const seenView = useRef(activeView)
+  useEffect(() => {
+    const left = seenView.current
+    seenView.current = activeView
+    if (activeView !== 'workbench' || left === 'workbench') return
+    void queryClient.invalidateQueries({ queryKey: queryKeys.promptHelpers() })
+  }, [activeView])
 
   // `reasoning` takes the dock and its bar out as well as the right column: left
   // in the flow the dock would still claim its minimum height, so the timeline
@@ -243,6 +266,8 @@ export function WorkBenchView() {
             agents={agents.data}
             config={config.data}
             batch={{ active: lotActive }}
+            bullets={promptHelperRows(bullets)}
+            caps={promptHelperCaps(bullets)}
             // The pencil's card: the Agents dialog is mounted at the shell and its
             // open flag is the agents slice's, so a tab switch cannot close it.
             onEditAgents={() => useAgentsStore.getState().openDialog()}

@@ -5,20 +5,21 @@
 // tooltip cap — are `bullet-rules.ts`'s; this component only renders them.
 //
 // A filled bullet appends its text to the draft and puts the caret back in the
-// textarea; a Ctrl/Cmd+click, or an empty bullet, asks for the registration dialog
-// (FE-45's). The dialog is addressed by the store's **id**, never by an index: with
-// no count rule, the position a bullet is drawn at is not a handle a write can use.
+// textarea; a Ctrl/Cmd+click, or an empty bullet, asks for the registration dialog.
+// The dialog is addressed by the store's **id**, never by an index: with no count
+// rule, the position a bullet is drawn at is not a handle a write can use.
 //
 // The bullets are inert while a lot runs, and the reason is said in the tooltip
 // rather than left to be discovered.
 
 import { Box, IconButton } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
 
 import {
   bulletNumber,
   bulletTextColor,
   bulletTooltip,
-  EMPTY_BULLET_COLOR,
+  clientGray,
   isFilled,
   type Bullet,
 } from './bullet-rules'
@@ -36,6 +37,7 @@ export interface MemoryBulletsProps {
 }
 
 export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: MemoryBulletsProps) {
+  const theme = useTheme()
   const inertTitle = disabled ? 'Unavailable while a batch runs' : undefined
 
   return (
@@ -54,7 +56,10 @@ export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: Memo
     >
       {bullets.map((bullet, index) => {
         const filled = isFilled(bullet)
-        const background = filled ? bullet.color : EMPTY_BULLET_COLOR
+        // An empty bullet is drawn the client's gray whatever colour its row
+        // carries, and the number's contrast is asked about the colour that is
+        // **drawn** — not about a colour nobody sees.
+        const background = filled ? bullet.color : clientGray(theme.palette)
         return (
           <IconButton
             key={bullet.id}
@@ -65,7 +70,7 @@ export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: Memo
               height: 24,
               borderRadius: '50%',
               bgcolor: background,
-              color: bulletTextColor(bullet.color),
+              color: bulletTextColor(background),
               fontSize: 'body2.fontSize',
               '&:hover': { bgcolor: background },
             }}
