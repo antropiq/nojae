@@ -170,7 +170,7 @@ field lists below are read from `src/core/chat.py`, not guessed.
 | `done` | `took`, `ttft`, `decode`, `waited`, `tokens`, `tokensEstimated`, `contextTokens`, `contextEstimated` |
 | `pause_ack` | `partial` |
 | `reconnecting` | `attempt`, `budget`, `waitSeconds`, `message` |
-| `error` | `message` |
+| `error` | `message`, `truncated?`, `contextOverflow?` |
 
 Three semantics in that table that the UI depends on and that a rewrite must not
 re-derive:

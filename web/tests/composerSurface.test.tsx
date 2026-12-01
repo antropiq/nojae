@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 import { Composer } from '../src/features/workbench/composer/Composer'
 import { DRAFT_PREVIEW_DELAY_MS } from '../src/features/workbench/composer/Composer'
+import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { Providers } from '../src/app/providers'
 import { useAgentsStore } from '../src/store/agents'
 import { emptyAssistant, useChatStore } from '../src/store/chat'
@@ -19,7 +20,8 @@ import type { Bullet } from '../src/features/workbench/composer/bullet-rules'
 //     one reply (FE-22); this one answers about the thread, as markdown;
 //   * the **draft preview** — the draft mirrored as rendered markdown, so what is
 //     previewed is exactly what is sent, and the mirror is debounced rather than
-//     re-cut on every keystroke;
+//     re-cut on every keystroke. It is drawn at the end of the conversation flow,
+//     not under the field, so the composer keeps its whole height for the draft.
 //   * the **draft focus** — a memory bullet appends to the draft and puts the
 //     caret back in the textarea, through this feature's own ref and not a global
 //     registry. The registration card a bullet opens is the composer's own view
@@ -50,9 +52,11 @@ const agents: AgentsPayload = {
 
 function renderComposer({ bullets = [] }: { bullets?: readonly Bullet[] } = {}) {
   // The registration card a bullet opens writes through Query, so the composer is
-  // mounted inside the provider tree the app gives it.
+  // mounted inside the provider tree the app gives it. The conversation pane is
+  // mounted beside it because that is where the draft preview is drawn.
   return render(
     <Providers>
+      <MessageList />
       <Composer
         agents={agents}
         config={{ models: [] }}

@@ -815,6 +815,33 @@ class TestARefusedRoundWaits:
         # Today's wording, untouched.
         assert events[0]["message"] == f"LLM call failed: {self._refused(status)}"
 
+    def test_a_context_overflow_fails_at_once_and_is_named(self, monkeypatch):
+        # The prompt does not fit the window: no wait (a replay is identical),
+        # and the terminal frame carries the name, because a batch lot relaunches
+        # the task on a fresh context rather than failing the lot on it.
+        overflow = LLMRequestError(
+            status=400,
+            message="request exceeds the context window: prompt (526218 tokens) "
+                    "leaves no room to answer in the context (524288)",
+            url="http://server:8080/v1/chat/completions",
+        )
+        events, calls, slept = self._run(
+            monkeypatch, [overflow],
+            chunks=[content_chunk("never"), finish_chunk("stop")],
+        )
+        assert len(calls) == 1
+        assert slept == []
+        assert [e["event"] for e in events] == ["error"]
+        assert events[0][chat_core.CONTEXT_OVERFLOW_EVENT_FLAG] is True
+        assert "exceeds the context window" in events[0]["message"]
+
+    def test_an_ordinary_final_refusal_carries_no_overflow_flag(self, monkeypatch):
+        events, _calls, _slept = self._run(
+            monkeypatch, [self._refused(400)],
+            chunks=[content_chunk("never"), finish_chunk("stop")],
+        )
+        assert set(events[0]) == {"event", "message"}
+
     def test_an_unrecognised_exception_is_final(self, monkeypatch):
         events, calls, slept = self._run(
             monkeypatch, [RuntimeError("a bug of ours")],

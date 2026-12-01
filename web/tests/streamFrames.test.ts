@@ -77,6 +77,7 @@ describe('the frame union', () => {
   it('keeps the optional flags optional', () => {
     expect(serverFrame.safeParse({ ...toolCall, bad: true }).success).toBe(true)
     expect(serverFrame.safeParse({ ...error, truncated: true }).success).toBe(true)
+    expect(serverFrame.safeParse({ ...error, contextOverflow: true }).success).toBe(true)
   })
 
   it('refuses a frame whose name the contract does not have', () => {

@@ -8,6 +8,7 @@ import {
   pullStagedRowBack,
   stageDraft,
 } from '../src/features/workbench/composer/use-composer-staging'
+import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { MAX_FLUSH_IMAGES } from '../src/shared/api/schema/chat'
 import { conversationMarkdown } from '../src/shared/domain/chat-message'
 import { conversationJson } from '../src/features/workbench/composer/session-file'
@@ -57,14 +58,19 @@ function agentsBody(): AgentsPayload {
 }
 
 function renderComposer(): void {
+  // The staged rows are drawn in the conversation pane, so both surfaces of the
+  // right column are mounted — that is the pair the browser holds.
   render(
-    <Composer
-      agents={agentsBody()}
-      config={{
-        models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab', supportsVision: true }],
-      }}
-      batch={{ active: false }}
-    />,
+    <>
+      <MessageList />
+      <Composer
+        agents={agentsBody()}
+        config={{
+          models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab', supportsVision: true }],
+        }}
+        batch={{ active: false }}
+      />
+    </>,
   )
 }
 

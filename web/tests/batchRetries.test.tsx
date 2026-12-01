@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
 import {
+  CONTEXT_OVERFLOW_RETRY_NOTE_TEMPLATE,
   MAX_TASK_RETRIES,
   RELAUNCH_DELAYS_MS,
   RETRY_NOTE_TEMPLATE,
   TASK_INSTRUCTION_TEMPLATE,
+  lotAbortSentence,
   nextBatchAction,
   relaunchDelayMs,
+  retryReasonFor,
   taskCountedForProgress,
   taskInstruction,
   taskInstructionForAttempt,
@@ -81,6 +84,40 @@ describe('the retry note', () => {
       )
     }
     expect(RETRY_NOTE_TEMPLATE).toContain('<retry_number>')
+  })
+
+  it('the note of an overflow relaunch says what ran out', () => {
+    // The model is the only one who can keep the next attempt inside the window,
+    // so this note names the overflow instead of the missing move.
+    const note = taskInstructionForAttempt('todos/ed-01-a.md', 2, 'context-overflow')
+    expect(note).toContain('exceeded the model context window')
+    expect(note).toContain('(retry number *2*)')
+    expect(note).not.toContain('has not been moved')
+    expect(CONTEXT_OVERFLOW_RETRY_NOTE_TEMPLATE).toContain('<retry_number>')
+  })
+})
+
+// The reason a relaunch happens is read off the last attempt's outcome, and it
+// selects both the note above and the abort sentence below — never the flow.
+describe('retryReasonFor', () => {
+  it('only the refusal that named its own cause says more than the file', () => {
+    expect(retryReasonFor('context-overflow')).toBe('context-overflow')
+    for (const outcome of ['done', 'truncated', 'capped', 'stopped'] as TurnOutcome[]) {
+      expect(retryReasonFor(outcome)).toBe('unmoved')
+    }
+  })
+})
+
+describe('lotAbortSentence', () => {
+  it('each reason explains itself, and both name the task and the budget', () => {
+    for (const reason of ['unmoved', 'context-overflow'] as const) {
+      const sentence = lotAbortSentence('todos/ed-01-a.md', reason)
+      expect(sentence).toContain('todos/ed-01-a.md')
+      expect(sentence).toContain(String(MAX_TASK_RETRIES))
+      expect(sentence).toContain('remaining tasks were not started')
+    }
+    expect(lotAbortSentence('todos/ed-01-a.md', 'context-overflow')).toContain('context window')
+    expect(lotAbortSentence('todos/ed-01-a.md', 'unmoved')).toContain('lot folder')
   })
 })
 

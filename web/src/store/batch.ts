@@ -54,6 +54,22 @@ import {
 } from '../shared/api/schema/batch'
 import type { AgentRow, AgentsPayload } from '../shared/api/schema/agents'
 import { agentCanRun, agentNoModelSentence } from '../shared/domain/agent-rules'
+import {
+  PREFIX_PATTERN,
+  TURN_COMPLETED,
+  canLaunchOf,
+  lotAbortSentence,
+  nextBatchAction,
+  relaunchDelayMs,
+  retryReasonFor,
+  taskCountedForProgress,
+  taskInstructionForAttempt,
+  type LotStatus,
+  type RetryReason,
+  type TaskMoved,
+  type TurnOutcome,
+  type TurnRecord,
+} from '../shared/domain/batch-lot-rules'
 import { queryClient } from '../app/query-client'
 import { useAgentsStore } from './agents'
 import { useChatStore } from './chat'
@@ -61,50 +77,10 @@ import { useHubStore } from './hubs'
 import { useSessionStore } from './session'
 import { useWorkspaceStore } from './workspace'
 
-// The per-task user message, verbatim. `<task_location>` is the root-relative
-// path returned by the listing, which the connectors and the agent-instructions
-// block resolve against the project root. It asks for no commit: a batch leaves
-// its edits in the working tree for the human to review.
-export const TASK_INSTRUCTION_TEMPLATE =
-  "You've been given task: <task_location> to proceed. Do the coding tasks " +
-  'needed to implement the feature. Once done move it into the todos/done ' +
-  'folder.'
-
-// How many times an unfinished task may be relaunched before the lot is given
-// up on. Fixed rather than configurable: an agent that forgot the move needs one
-// nudge, and every attempt costs a full turn of the whole lot.
-export const MAX_TASK_RETRIES = 3
-
-// How long to wait before each relaunch, in milliseconds, indexed by the retry
-// number about to be made (1-based). A task can stay in the lot folder because
-// its own `mv` has not landed yet — a slow move, or a brief network cut to the
-// model — and relaunching straight away would re-open a turn for work that was
-// already finishing. The rising schedule gives that trailing write more time on
-// each try: a cut of under 5s is absorbed by the first relaunch, under 20s by
-// the second, and under 50s by the third.
-export const RELAUNCH_DELAYS_MS = [5000, 15000, 30000]
-
-// The wait before the retry number `attempt` (1-based). Past the schedule
-// (which cannot happen, the retry budget bounds it) the last entry repeats.
-export function relaunchDelayMs(attempt: number): number {
-  if (attempt <= 0) return 0
-  const index = Math.min(attempt, RELAUNCH_DELAYS_MS.length) - 1
-  return RELAUNCH_DELAYS_MS[index] ?? 0
-}
-
-// Appended to the instruction of a relaunched task, so the model is told *why*
-// it is being asked again — the file still sitting in the lot folder is the only
-// evidence the app has that the task is unfinished (the usual causes are context
-// overflow, a connectivity error, a tool-loop cap, or simply forgetting the
-// move). Its markdown emphasis renders in the user bubble like the instruction.
-export const RETRY_NOTE_TEMPLATE =
-  'Important: The task as been relaunch because *it has not been moved* to ' +
-  'the **todos/done** folder (retry number *<retry_number>*)'
-
-// Client-side mirror of the backend PREFIX_PATTERN (core/batch.py): the same
-// single check that keeps the query out of glob-injection territory, so an
-// illegal prefix is reported without a round-trip.
-export const PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+// The lot's rules — the instruction, the retry budget and its delays, the
+// decision table — live in `shared/domain/batch-lot-rules.ts` and are re-exported
+// here whole, so a caller still imports one thing.
+export * from '../shared/domain/batch-lot-rules'
 
 // The connectors the instruction depends on: reading and editing the task's
 // files, and moving them into done/. With either off, every task would fail the
@@ -133,45 +109,6 @@ export const REQUIRED_MCP_CONNECTORS = [
 // refused (the ceiling) would run its tasks with no connectors, so the launch
 // asks the pool first and refuses with the pool's own sentence rather than
 // burning a turn to discover it.
-
-export function taskInstruction(taskLocation: string): string {
-  return TASK_INSTRUCTION_TEMPLATE.replace('<task_location>', taskLocation)
-}
-
-// The instruction of attempt N of a task: the same template plus the retry note.
-// Attempt 0 — the first try — gets the plain instruction, so a lot whose tasks
-// behave is byte-identical to what it sent before retries existed.
-export function taskInstructionForAttempt(taskLocation: string, attempt = 0): string {
-  const base = taskInstruction(taskLocation)
-  if (attempt <= 0) return base
-  return `${base}\n\n${RETRY_NOTE_TEMPLATE.replace('<retry_number>', String(attempt))}`
-}
-
-// Shown in place of the dropdown when the lot folder holds no task lot, so the
-// dialog says what to do next instead of presenting an empty select.
-export const NO_BATCH_ITEMS_MESSAGE =
-  'There is no existing batch items available. Create batch tasks with the ' + 'Todo builder agent.'
-
-/** How a turn ended — never a verdict on the task itself. */
-export type TurnOutcome = 'done' | 'truncated' | 'capped' | 'stopped' | 'not-started' | 'error'
-
-/**
- * What the completion check decided about that turn: `true` (the file left the
- * lot folder), `false` (it is still there, so the task is relaunched) or `null`
- * (the check could not run).
- */
-export type TaskMoved = boolean | null
-
-/** One entry per *turn* started — a relaunched task has one entry per attempt. */
-export interface TurnRecord {
-  number: number
-  attempt: number
-  outcome: TurnOutcome
-  moved: TaskMoved
-}
-
-/** idle | running | stopped | failed | finished — the names the bar reads too. */
-export type LotStatus = 'idle' | 'running' | 'stopped' | 'failed' | 'finished'
 
 export interface BatchSnapshot {
   // --- dialog state ---
@@ -232,67 +169,6 @@ export interface BatchStore extends BatchSnapshot {
   stopLot: () => void
   /** Stop + wipe: the one way back to a launchable state after a stopped lot. */
   clearLotRun: () => void
-}
-
-// Which turn outcomes count as a completed task for the bar. `stopped` and
-// `error`/`not-started` do not: the bar's number is the count of tasks whose turn
-// ran to its end, so a Stop on task 3 leaves it reading 2/3.
-const TURN_COMPLETED: readonly TurnOutcome[] = ['done', 'truncated', 'capped']
-
-// Whether a finished turn moves the bar on. A turn that ended with the task file
-// still in the lot folder does not: that task is about to be done again, so
-// counting it would read as progress the lot has not made. `moved === null` (the
-// check could not run) does count — see `taskMovedOutOfLot`.
-export function taskCountedForProgress({
-  outcome,
-  moved,
-}: {
-  outcome: TurnOutcome
-  moved: TaskMoved
-}): boolean {
-  return TURN_COMPLETED.includes(outcome) && moved !== false
-}
-
-// What the loop does after one attempt at a task. A table rather than inline
-// branches so the retry rule is one testable function and the loop reads as its
-// actions:
-//   'failed'  — the turn itself failed: the lot is one job, so it is over;
-//   'stopped' — the user stopped it, which outranks a pending retry: a relaunch
-//               would restart work they just interrupted;
-//   'abort'   — the file is still in the lot and the retry budget is spent, so
-//               the *remaining* tasks are not started either;
-//   'retry'   — relaunch this same task, one retry note further;
-//   'next'    — nothing says unfinished: move on.
-export function nextBatchAction({
-  outcome,
-  moved,
-  attempt,
-  active,
-}: {
-  outcome: TurnOutcome
-  moved: TaskMoved
-  attempt: number
-  active: boolean
-}): 'failed' | 'stopped' | 'abort' | 'retry' | 'next' {
-  if (outcome === 'error' || outcome === 'not-started') return 'failed'
-  if (!active || outcome === 'stopped') return 'stopped'
-  if (moved === false) return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
-  return 'next'
-}
-
-// Whether the form's Launch can be pressed at all: a chosen, legal prefix whose
-// lot the folder still holds. The dialog's own copy about *why not* is the
-// feature's (`batch/lot-labels.ts`); this is the rule the launch re-checks.
-export function canLaunchOf(state: {
-  active: boolean
-  loading: boolean
-  prefix: string
-  listing: BatchTaskListing | null
-}): boolean {
-  if (state.active || state.loading) return false
-  if (!PREFIX_PATTERN.test(state.prefix.trim())) return false
-  const listing = state.listing
-  return !!listing && listing.taskCount > 0 && listing.tasks.length > 0
 }
 
 // -- the lot's folder ---------------------------------------------------------
@@ -613,7 +489,8 @@ function waitUntilIdle(): Promise<void> {
 // chat error line. No new event, no new frame, nothing in core/.
 //
 // `attempt` is how many times this task has already been relaunched: it only
-// selects the message text (the retry note), never a different flow.
+// selects the message text (the retry note), never a different flow. `reason`
+// says which failure the note explains.
 //
 // The turn carries the agent **and** the folder from the launch pin, named
 // explicitly, so whatever the dropdown or the tab shows mid-lot reaches neither
@@ -621,10 +498,11 @@ function waitUntilIdle(): Promise<void> {
 async function runOneTurn(
   task: BatchTaskEntry,
   attempt: number,
+  reason: RetryReason,
   pinnedAgent: string,
   pinnedWorkspace: string,
 ): Promise<TurnOutcome> {
-  const instruction = taskInstructionForAttempt(task.taskLocation, attempt)
+  const instruction = taskInstructionForAttempt(task.taskLocation, attempt, reason)
   const lotText = useBatchStore.getState().listing?.lot?.text ?? null
   // A turn that never fires would hang the loop on a phase change that never
   // happens, so the store's boolean decides immediately.
@@ -663,6 +541,11 @@ async function runOneTurn(
   // A server-cut stream counts as done and the lot moves on — but it has to be
   // read before `error`, because the truncation frame sets both.
   if (message?.role === 'assistant' && message.truncated) return 'truncated'
+  // The endpoint refused the round for exceeding its context window. Read before
+  // `error`, because the refusal frame sets the error line too: the lot relaunches
+  // the task — the oversized prompt went with the wiped conversation — instead of
+  // ending on it.
+  if (message?.role === 'assistant' && message.contextOverflow) return 'context-overflow'
   // The reply hit the shared tool-iteration cap and still ended as a normal
   // `done`. Both numbers come from the server-reported frames; the client never
   // re-derives the limit, and never advises about the value.
@@ -827,11 +710,13 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
         if (!get().active) return // Stop won between the turns
         set({ current: task })
         let attempt = 0
+        let reason: RetryReason = 'unmoved'
         // One task, retried until its file leaves the lot folder (or until the
         // retry budget is spent). `attempt` is also the retry number quoted in
-        // the instruction of the next try.
+        // the instruction of the next try, and `reason` is the failure that
+        // instruction explains.
         for (;;) {
-          const outcome = await runOneTurn(task, attempt, pinnedAgent, pinnedWorkspace)
+          const outcome = await runOneTurn(task, attempt, reason, pinnedAgent, pinnedWorkspace)
           const record: TurnRecord = { number: task.number, attempt, outcome, moved: null }
           // The completion check only speaks about a turn that reached its end; a
           // Stop, an error or a turn that never started is judged by its own rule,
@@ -850,6 +735,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
           })
           if (action === 'retry') {
             attempt += 1
+            reason = retryReasonFor(outcome)
             // Pause before re-judging the lot, so the task's own trailing `mv` —
             // or a brief network blip that left the file in place — has time to
             // land rather than costing a wasted turn. Stop cuts the wait short,
@@ -868,12 +754,9 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
           if (action === 'abort') {
             // The WorkBench error line is where a lot explains itself: the dialog
             // is closed by then, and the progress bar's `outcomes` already name
-            // the task and its attempts.
-            fail(
-              `Batch aborted: ${task.taskLocation} was still in the lot folder ` +
-                `after ${MAX_TASK_RETRIES} retries — its file never reached the ` +
-                'done folder, so the remaining tasks were not started.',
-            )
+            // the task and its attempts. The sentence is the reason the budget
+            // ran out, which is what the last attempt was.
+            fail(lotAbortSentence(task.taskLocation, retryReasonFor(outcome)))
           }
           set({ status: action === 'stopped' ? 'stopped' : 'failed' })
           return

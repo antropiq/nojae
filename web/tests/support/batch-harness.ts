@@ -91,6 +91,20 @@ export function exhaustedFrames({ waits = 3, budget = 3, waitSeconds = 10 } = {}
   return frames
 }
 
+// The endpoint refusing a round because the prompt does not fit its window: the
+// server's own sentence, plus the flag that names it. No wait frame precedes it —
+// re-sending the identical prompt cannot shrink it.
+export function contextOverflowFrame(): string {
+  return frame('error', {
+    message:
+      'LLM call failed: the model endpoint answered HTTP 400 for ' +
+      'http://192.168.1.4:8080/v1/chat/completions: request exceeds the context ' +
+      'window: prompt (526218 tokens) leaves no room to answer in the context ' +
+      '(524288); requests are never truncated',
+    contextOverflow: true,
+  })
+}
+
 // The body handed over **one read per frame**, which is what a real stream does
 // — and what lets a case look at the app's state *while* a turn is in flight.
 // The reader drains the buffer it has just read before asking for the next chunk,

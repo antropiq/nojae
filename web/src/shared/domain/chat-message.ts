@@ -70,6 +70,8 @@ export interface AssistantMessage extends MessageBase {
   contextEstimated: boolean
   /** The server ended the stream before the reply was finished. */
   truncated: boolean
+  /** The endpoint refused the round: the prompt exceeded its context window. */
+  contextOverflow: boolean
   /** The user interrupted this turn, so its fragment is deliberate. */
   paused: boolean
   // Client-side generation timing: the live tok/s badge's basis until an exact
@@ -131,6 +133,7 @@ export function emptyAssistant(id: string): AssistantMessage {
     contextTokens: 0,
     contextEstimated: false,
     truncated: false,
+    contextOverflow: false,
     paused: false,
     generatedSeconds: 0,
     windowStartAt: 0,

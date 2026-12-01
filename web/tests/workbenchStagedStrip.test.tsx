@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 
 import { Composer } from '../src/features/workbench/composer/Composer'
 import { stageDraft } from '../src/features/workbench/composer/use-composer-staging'
+import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { flushGateReason } from '../src/shared/domain/chat-message'
 import { emptyAssistant } from '../src/store/chat'
 import { useAgentsStore } from '../src/store/agents'
@@ -14,14 +15,15 @@ import type { AgentsPayload } from '../src/shared/api/schema/agents'
 import type { ChatImage } from '../src/shared/domain/chat-message'
 
 // ---------------------------------------------------------------------------
-// The strip in the composer area.
+// The staged messages, drawn in the conversation flow.
 //
-// The staged messages are drawn above the draft preview, beside the lightbox their
-// thumbnails open, because a staged message is the next thing that will be sent.
-// Everything the rows *do* is the staging module's verbs; what is asserted here is
-// that the component renders that state and decides nothing of its own: the numbers
-// are positions in flush order, the verdict is the flush's own, the strip is inert
-// when empty and read-only (never hidden) while the composer is shut.
+// The rows are the turn that is about to be sent, so they read at the end of the
+// transcript, ahead of the draft preview and beside the lightbox their thumbnails
+// open. They cost the composer no height at all. Everything the rows *do* is the
+// staging module's verbs; what is asserted here is that the component renders that
+// state and decides nothing of its own: the numbers are positions in flush order,
+// the verdict is the flush's own, the strip is inert when empty and read-only
+// (never hidden) while the composer is shut.
 //
 // Nothing stages from the outside by hand: every row is put in through the
 // composer's own Stage verb, so the row under test is the row the browser would
@@ -54,13 +56,17 @@ function agentsBody(): AgentsPayload {
   }
 }
 
+/** The two surfaces of the right column: the strip is drawn in the conversation. */
 function renderComposer({ batchActive = false }: { batchActive?: boolean } = {}) {
   return render(
-    <Composer
-      agents={agentsBody()}
-      config={{ models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab' }] }}
-      batch={{ active: batchActive }}
-    />,
+    <>
+      <MessageList />
+      <Composer
+        agents={agentsBody()}
+        config={{ models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab' }] }}
+        batch={{ active: batchActive }}
+      />
+    </>,
   )
 }
 
@@ -314,28 +320,40 @@ describe('an empty strip occupies no space at all', () => {
     stage('a staged thought')
 
     // Nothing that reads `messages` sees a row: the thread is byte-identical, and
-    // the strip lives in the composer, not in the transcript.
+    // the strip is drawn beside the cards, never among them.
     expect(useChatStore.getState().messages).toEqual(before)
     expect(composer().staged).toHaveLength(1)
   })
 })
 
-describe('the strip sits above the draft preview, in the composer', () => {
-  it('renders in the order the messages will be sent in', async () => {
+describe('the strip reads at the end of the conversation flow', () => {
+  it('renders after the cards and before the draft preview', async () => {
+    write(() =>
+      useChatStore.setState({
+        messages: [{ id: 'm1', role: 'user', raw: 'asked', streaming: false, images: [] }],
+      }),
+    )
     renderComposer()
     stage('a staged thought')
     write(() => composer().setDraft('a draft'))
     await waitFor(() => expect(screen.getByTestId('composer-draft-preview')).toBeInTheDocument())
 
+    const panel = screen.getByTestId('conversation-panel')
     const stripEl = strip()
     const draftEl = screen.getByTestId('composer-draft-preview')
-    // Above the draft preview in document order: the order they will be sent in.
+    // The order they will be sent in, and the place they will be sent from: the end
+    // of the transcript, inside the conversation pane and not the composer.
+    expect(panel).toContainElement(stripEl)
+    expect(panel).toContainElement(draftEl)
     expect(stripEl.compareDocumentPosition(draftEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByTestId('composer')).toContainElement(stripEl)
-    expect(screen.getByTestId('composer')).toContainElement(draftEl)
+    expect(
+      screen.getByTestId('message-card-1').compareDocumentPosition(stripEl) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByTestId('composer')).not.toContainElement(stripEl)
   })
 
-  it('opens the composer’s own lightbox from a row thumbnail', async () => {
+  it('opens a lightbox from a row thumbnail', async () => {
     renderComposer()
     stage('two mockups', [image('one.png', 1), image('two.png', 2)])
 
@@ -365,14 +383,20 @@ describe('the strip is read-only, never hidden, while the composer is shut', () 
     stage('first thought')
     stage('second thought', [image('a.png', 1)])
     // A lot is entered the way the browser reaches it: the strip is filled while
-    // the composer is open, and the lot is launched on top of it.
+    // the composer is open, and the lot is launched on top of it. The lot's flag
+    // reaches the rows through the chat store, and the Stage button through the
+    // composer's own prop — the same pair the browser holds mid-lot.
     act(() => {
+      useChatStore.getState().setLotActive(true)
       view.rerender(
-        <Composer
-          agents={agentsBody()}
-          config={{ models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab' }] }}
-          batch={{ active: true }}
-        />,
+        <>
+          <MessageList />
+          <Composer
+            agents={agentsBody()}
+            config={{ models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab' }] }}
+            batch={{ active: true }}
+          />
+        </>,
       )
     })
 
@@ -476,16 +500,17 @@ describe('a row the flush would be refused over is named', () => {
   })
 })
 
-describe('a long strip scrolls inside its own box', () => {
+describe('a long strip costs the composer nothing', () => {
   it('leaves the textarea and the action row their own sizes', () => {
     renderComposer()
     for (let index = 0; index < 20; index += 1) stage(`message ${index + 1}`)
 
-    // The strip is a sibling of nothing in the composer: the textarea and the
-    // button row are still exactly one each, unchanged by what the strip holds.
+    // The strip is not in the composer at all: twenty rows cannot push the field
+    // or the button row out of the pane — the conversation pane is the scroller.
     expect(screen.getAllByTestId('composer-draft')).toHaveLength(1)
     expect(screen.getAllByTestId('composer-actions-row')).toHaveLength(1)
     expect(screen.getAllByTestId('composer')).toHaveLength(1)
+    expect(screen.getByTestId('conversation-panel')).toContainElement(strip())
   })
 })
 

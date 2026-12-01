@@ -102,6 +102,10 @@ export const errorFrame = z.object({
   // The server ended the stream before the reply was finished, so the partial
   // that arrived is a fragment and stays in the conversation.
   truncated: z.boolean().optional(),
+  // The endpoint refused the round because the prompt does not fit its context
+  // window. Nothing was generated, and re-sending the same prompt cannot help —
+  // but a fresh context can, which is what a batch lot relaunches a task on.
+  contextOverflow: z.boolean().optional(),
 })
 
 export const serverFrame = z.discriminatedUnion('event', [

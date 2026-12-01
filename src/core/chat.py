@@ -33,7 +33,12 @@ from src.core.llm import (
     safe_get_choice_content,
     saw_finish_reason,
 )
-from src.core.llmkit import another_attempt_may_help, stream_completion
+from src.core.llmkit import (
+    CONTEXT_OVERFLOW_EVENT_FLAG,
+    another_attempt_may_help,
+    context_overflow,
+    stream_completion,
+)
 from src.core.llmkit.sanitize import StreamNeutralizer, neutralize
 from src.core.models import DEFAULT_LLM_SYSPROMPT
 from src.core.tooltext import TextToolCallFilter
@@ -248,6 +253,20 @@ def _exhausted_failure_message(exc: BaseException, waits: int, waited: float) ->
         f"(waited {waited:.0f}s over {waits} further attempt{plural}; "
         "the model endpoint is still refusing)"
     )
+
+
+def _refusal_event(exc: BaseException) -> Dict[str, Any]:
+    """The terminal ``error`` event for a round the seam refused outright.
+
+    The endpoint's sentence verbatim, plus the overflow flag when the refusal
+    says the prompt does not fit the window: waiting cannot help that one, but a
+    caller does have something to do about it (a batch lot relaunches the task on
+    a fresh context), so it gets the name rather than a sentence to re-parse.
+    """
+    event: Dict[str, Any] = {"event": "error", "message": f"LLM call failed: {exc}"}
+    if context_overflow(exc):
+        event[CONTEXT_OVERFLOW_EVENT_FLAG] = True
+    return event
 
 
 def _wait_for_endpoint(
@@ -486,7 +505,7 @@ def stream_chat(
                 # The seam owns the verdict: a final status, or an exception it
                 # does not recognise, is the plain error path.
                 if not another_attempt_may_help(exc):
-                    emit({"event": "error", "message": f"LLM call failed: {exc}"})
+                    emit(_refusal_event(exc))
                     return
                 # The budget is read *here*, at the decision; ``_budget_pair``
                 # turns a missing source into the feature switched off.

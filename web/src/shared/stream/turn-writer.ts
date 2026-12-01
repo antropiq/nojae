@@ -395,6 +395,14 @@ export function createTurnWriter(
         assistant.truncated = true
         dirty = true
       }
+      // The prompt exceeded the endpoint's window: the turn is marked with it, so
+      // a batch task can be relaunched on a fresh context instead of failing the
+      // lot. The server's sentence is already the error line, so nothing is
+      // re-worded here.
+      if (frame.contextOverflow) {
+        assistant.contextOverflow = true
+        dirty = true
+      }
       ask({ waitOver: true, error: frame.message || 'Chat request failed.' })
     },
   }

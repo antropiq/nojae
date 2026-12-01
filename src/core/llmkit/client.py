@@ -77,6 +77,45 @@ class LLMRequestError(Exception):
 # decides otherwise here.
 TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 
+# What an endpoint says when the prompt does not fit its window. llama.cpp,
+# llama-swap and vLLM each spell it their own way, and all of them put it in the
+# **body** of a 400 — the status alone cannot tell that failure from a revoked
+# key, so this is the only place allowed to read the sentence.
+CONTEXT_OVERFLOW_MARKERS = (
+    "exceeds the context",
+    "exceeds the model",
+    "exceeds context",
+    "context length exceeded",
+    "context window exceeded",
+    "request too large",
+    "prompt is too long",
+    "n_ctx",
+)
+
+
+def context_overflow(exc: BaseException) -> bool:
+    """Whether a refusal says *the prompt does not fit the window*.
+
+    A companion to :func:`another_attempt_may_help`, and deliberately **not**
+    part of it: re-sending the identical prompt cannot fix an overflow, so an
+    overflow is never waited on. The verdict is a name the caller can show and
+    relaunch on, which is what a batch loop acts on.
+
+    Only a ``400`` is considered, and only the endpoint's own ``message`` is
+    read — never the whole sentence, so a URL or a status quoted inside a body
+    cannot trip it.
+    """
+    if not isinstance(exc, LLMRequestError) or exc.status != 400:
+        return False
+    text = (exc.message or "").lower()
+    return any(marker in text for marker in CONTEXT_OVERFLOW_MARKERS)
+
+
+# Carried on the chat stream's terminal ``error`` event, so a client can name
+# this failure and act on it — a batch lot relaunches a task whose context
+# overflowed — instead of only reading a sentence it would have to re-parse.
+CONTEXT_OVERFLOW_EVENT_FLAG = "contextOverflow"
+
 
 def another_attempt_may_help(exc: BaseException) -> bool:
     """Whether the failure a seam call raised says *ask the same thing again*.

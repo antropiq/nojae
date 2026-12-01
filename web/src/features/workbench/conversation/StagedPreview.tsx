@@ -1,5 +1,10 @@
-// The strip: user messages the composer has accepted that no turn has carried yet,
-// in flush order.
+// The staged messages, drawn **in the conversation flow**, ahead of the draft.
+//
+// A stack of messages the composer has accepted but no turn has carried yet reads
+// in the order it will be sent in, at the end of the transcript — the place its
+// turn will take — rather than in the composer, which keeps its own height for the
+// draft. The draft preview follows it there, so the whole set is seen as one run
+// of user turns.
 //
 // This component renders that state and decides nothing of its own: the number is
 // the row's place in flush order (a removal renumbers the rest), the sentence on a
@@ -11,63 +16,57 @@
 // Rows are keyed by their **id** and the verbs act on that id; the ordinal is only
 // ever a label. A position stops being a handle as soon as a row can be dropped.
 //
-// While the composer is shut the strip stays on screen at full text and both verbs
+// While the composer is shut the rows stay on screen at full text and both verbs
 // go inert *with the reason in their title*, rather than disappearing: a control
-// that vanishes says nothing about when it comes back. And it looks like nothing is
+// that vanishes says nothing about when it comes back. And they look like nothing
 // in flight — no spinner, no badge, no stream marker — because a staged message is
 // uncommitted input, never part of the reply that is running.
 
+import { useCallback, useState } from 'react'
 import { Box, IconButton, Paper, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined'
 
 import { flushGateReason, type ChatImage } from '../../../shared/domain/chat-message'
+import { useChatStore } from '../../../store/chat'
 import { useComposerStore, type StagedRow } from '../../../store/composer'
-import { STAGING_LOCKED_TITLE, dropStagedRow, pullStagedRowBack } from './use-composer-staging'
-import { MarkdownStream } from '../conversation/MarkdownStream'
+import { STAGING_LOCKED_TITLE, dropStagedRow, pullStagedRowBack } from '../composer/use-composer-staging'
+import { ImageLightbox } from './ImageLightbox'
+import { MarkdownStream } from './MarkdownStream'
 
-export interface StagedStripProps {
-  /** The composer's own busy answer, so a row's verbs and the Send button agree. */
-  locked: boolean
-  /** Ask for this row's image full-size — the lightbox a sent turn's thumbnails open. */
-  onPreview: (image: ChatImage) => void
-}
-
-export function StagedStrip({ locked, onPreview }: StagedStripProps) {
+export function StagedPreview() {
   const rows = useComposerStore((state) => state.staged)
+  // The composer's own busy answer, read from the slice that owns it, so a row's
+  // verbs and the Send button can never disagree about when they are inert.
+  const locked = useChatStore((state) => state.busy())
+  // Which staged image is open full-size is view state: it never leaves here.
+  const [preview, setPreview] = useState<ChatImage | null>(null)
+  const openPreview = useCallback((image: ChatImage) => setPreview(image), [])
 
   // Nothing at all until the first stage: no box, no border, no reserved space.
   if (rows.length === 0) return null
 
   return (
-    <Box
-      component="ol"
-      data-testid="composer-staged-strip"
-      aria-label="Staged messages (not sent yet)"
-      sx={{
-        m: 0,
-        p: 0,
-        mt: 1,
-        // A long strip scrolls inside its own box rather than pushing the
-        // conversation out of the pane: the bound is a height, never a count.
-        maxHeight: 260,
-        overflowY: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-      }}
-    >
-      {rows.map((row, index) => (
-        <StagedRowCard
-          key={row.id}
-          row={row}
-          number={index + 1}
-          locked={locked}
-          onPreview={onPreview}
-        />
-      ))}
-    </Box>
+    <>
+      <Box
+        component="ol"
+        data-testid="composer-staged-strip"
+        aria-label="Staged messages (not sent yet)"
+        sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}
+      >
+        {rows.map((row, index) => (
+          <StagedRowCard
+            key={row.id}
+            row={row}
+            number={index + 1}
+            locked={locked}
+            onPreview={openPreview}
+          />
+        ))}
+      </Box>
+      <ImageLightbox image={preview} onClose={() => setPreview(null)} />
+    </>
   )
 }
 
@@ -99,6 +98,9 @@ function StagedRowCard({
         bgcolor: 'background.default',
         border: '1px solid',
         borderColor: 'divider',
+        // A staged row is not a turn yet: the dashed edge says so without adding a
+        // second sentence to the card.
+        borderStyle: 'dashed',
         // A refused row is marked by more than colour: a heavier edge travels with
         // the glyph, so the marking survives a reader who cannot tell the two apart.
         ...(refusal

@@ -374,6 +374,7 @@ function emptyAssistantLike(id: string) {
     contextTokens: 0,
     contextEstimated: false,
     truncated: false,
+    contextOverflow: false,
     paused: false,
     generatedSeconds: 0,
     windowStartAt: 0,

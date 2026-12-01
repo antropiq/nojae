@@ -29,10 +29,12 @@ from src.core.llmkit import constants
 from src.core.llmkit.client import (
     ChatStream,
     LLMRequestError,
+    CONTEXT_OVERFLOW_EVENT_FLAG,
     TRANSIENT_STATUSES,
     another_attempt_may_help,
     chat_completion,
     chat_completions_url,
+    context_overflow,
     models_url,
     stream_completion,
 )
@@ -579,6 +581,48 @@ class TestTheRetryableSetIsWrittenOutPositively:
         # Pinned as data: adding a status here is a spec decision, not a
         # local convenience, and this is where a drift becomes visible.
         assert set(TRANSIENT_STATUSES) == {408, 429, 500, 502, 503, 504}
+
+
+# --- the context-overflow verdict -------------------------------------------
+#
+# The 400 that is not a diagnosis of the request but of its *size*: the prompt
+# does not fit the window. Waiting on it cannot help (the replay is identical),
+# so it stays out of the retryable set — but a caller can act on it, which is
+# what the name is for.
+
+
+class TestAContextOverflowIsNamed:
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "request exceeds the context window: prompt (526218 tokens) leaves "
+            "no room to answer in the context (524288); requests are never truncated",
+            "context length exceeded",
+            "Requested tokens 32768 exceeds the model's context length 8192",
+            "n_ctx exceeded",
+        ],
+    )
+    def test_a_400_saying_the_prompt_does_not_fit_is_an_overflow(self, message: str):
+        assert context_overflow(refused(400, message=message)) is True
+
+    def test_the_other_refusals_are_not_overflows(self):
+        # The statuses a 400 shares its shape with stay unnamed, and so does a
+        # transient one whose body happens to talk about a window.
+        assert context_overflow(refused(400, message="no router for requested model")) is False
+        assert context_overflow(refused(502, message="Bad Gateway")) is False
+        assert context_overflow(refused(413, message="context window exceeded")) is False
+
+    def test_an_exception_the_seam_does_not_own_is_never_an_overflow(self):
+        assert context_overflow(RuntimeError("context window exceeded")) is False
+
+    def test_an_overflow_is_still_final_for_the_wait(self):
+        # The two verdicts are companions, not one: re-sending the identical
+        # prompt cannot shrink it, so the round is never waited on.
+        assert another_attempt_may_help(refused(400, message="context length exceeded")) is False
+
+    def test_the_verdict_is_the_package_surface(self):
+        assert "context_overflow" in llmkit.__all__
+        assert llmkit.context_overflow is client_module.context_overflow
 
 
 class TestAnUnrecognisedFailureIsFinal:

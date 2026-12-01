@@ -26,6 +26,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   done: 'turn finished',
   truncated: 'turn cut short by the server',
   capped: 'hit the tool-iteration cap',
+  'context-overflow': 'exceeded the context window',
   stopped: 'stopped',
   'not-started': 'turn never started',
   error: 'turn failed',

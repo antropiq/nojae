@@ -22,13 +22,15 @@
 //
 // Staging (`Ctrl`/`Cmd`+Enter or the Stage button) moves the draft to the strip:
 // the key handler and the button call the **same** verb, and both prevent the
-// textarea's newline, so the chord and the affordance cannot drift apart. The strip
-// itself renders here, above the draft preview, and opens the composer's own
-// lightbox — a staged row is the next thing to be sent, never part of the thread.
+// textarea's newline, so the chord and the affordance cannot drift apart. The
+// strip itself is drawn in the conversation flow, not here — see
+// `conversation/StagedPreview.tsx`.
 //
-// The draft is mirrored as rendered markdown, through the same renderer a sent turn
-// uses, so what is previewed is exactly what is sent. The mirror is debounced: a
-// keystroke must not re-cut markdown on every character.
+// The draft is mirrored as rendered markdown there too, through the same renderer
+// a sent turn uses, so what is previewed is exactly what is sent (`conversation/
+// DraftPreview.tsx`). The mirror is debounced: a keystroke must not re-cut markdown
+// on every character. Neither surface costs the composer any height, which is what
+// lets the field fill the whole pane and scroll its own content.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, IconButton, Stack, TextField, Typography } from '@mui/material'
@@ -51,7 +53,6 @@ import { conversationMarkdown } from '../../../shared/domain/chat-message'
 import { copyText } from '../../../shared/domain/clipboard'
 import { phaseInFlight, type BatchActivityState } from '../../../shared/domain/inference-state'
 import { findingsLine, selectedAgentGateReason } from '../../../shared/domain/agent-rules'
-import { renderMarkdown } from '../../../shared/render/markdown'
 import { ImageLightbox } from '../conversation/ImageLightbox'
 import { BatchModeButton } from '../batch/BatchModeButton'
 import { BatchProgressBar } from '../batch/BatchProgressBar'
@@ -63,7 +64,6 @@ import { AgentSelect } from './AgentSelect'
 import { EnterToggle } from './EnterToggle'
 import { MemoryBullets, type Bullet } from './MemoryBullets'
 import { NEW_BULLET, RegistrationMemoryDlg, type BulletTarget } from './RegistrationMemoryDlg'
-import { StagedStrip } from './StagedStrip'
 import { useComposerStaging } from './use-composer-staging'
 import { SaveLoadConversation } from './SaveLoadConversation'
 import { useSessionLoader } from './use-session-loader'
@@ -105,7 +105,6 @@ export function Composer({
   const messageCount = useChatStore((state) => state.messages.length)
 
   const draft = useComposerStore((state) => state.draft)
-  const previewRaw = useComposerStore((state) => state.previewRaw)
   const pendingImages = useComposerStore((state) => state.pendingImages)
 
   // Which bullet the registration dialog edits: the store's id, `NEW_BULLET` for a
@@ -215,7 +214,21 @@ export function Composer({
   const waitLine = endpointWaitLine(endpointWait)
 
   return (
-    <Box data-testid="composer" sx={{ p: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+    <Box
+      data-testid="composer"
+      sx={{
+        p: 1,
+        borderTop: '1px solid',
+        borderColor: 'divider',
+        // The pane it sits in has a dragged height, so the composer is a column:
+        // everything above the field takes its own, and the field takes the rest.
+        height: '100%',
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: 0,
+      }}
+    >
       {/* The batch meter, above the composer row: it owns the column's full width,
           and it only renders while a lot runs (or just after it ended). */}
       <BatchProgressBar />
@@ -461,45 +474,29 @@ export function Composer({
         </Stack>
       ) : null}
 
-      {/* The strip: messages the composer accepted that no turn has carried yet,
-          in flush order, above the draft preview because that is the order they
-          will be sent in. It renders nothing until the first stage, and it is not
-          part of the transcript: a row never reaches `messages`. */}
-      <StagedStrip locked={locked} onPreview={setPreview} />
+      {/* The strip and the markdown mirror of the draft are no longer drawn here:
+          both are the turn that is about to be sent, so they read at the end of the
+          conversation flow (`conversation/StagedPreview.tsx`, `conversation/
+          DraftPreview.tsx`). */}
 
-      {/* The draft, mirrored as rendered markdown below the field that holds it. */}
-      {previewRaw ? (
-        <Box
-          data-testid="composer-draft-preview"
-          aria-label="Message preview (not sent yet)"
-          sx={{ mt: 1, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
-        >
-          <Box
-            component="div"
-            // The same seam the transcript renders through, so the preview cannot
-            // drift from what is sent, and cannot bypass the sanitizer.
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(previewRaw) }}
-          />
-        </Box>
-      ) : null}
-
+      {/* The draft field is the rest of the pane: the two surfaces that used to sit
+          under it — the staged rows and the markdown mirror — are drawn in the
+          conversation flow, so a long message costs nothing but the field's own
+          scrollbar. Its height is the pane's, given to it by CSS alone. */}
       <TextField
         // The field's own element carries the testid, so a spec reads the textarea's
         // value rather than the wrapper's.
         inputRef={draftRef}
-        slotProps={{
-          htmlInput: {
-            'data-testid': 'composer-draft',
-            'aria-label': batch.active
-              ? 'WorkBench input (unavailable while a batch runs)'
-              : streaming
-                ? 'WorkBench input (reply streaming)'
-                : 'WorkBench input',
-            onKeyDown: onKeydown,
-          },
-        }}
+        // A `multiline` field is normally rendered through MUI's autosize component,
+        // which measures the content and writes an **inline** `height` on the textarea.
+        // An inline style outranks every stylesheet rule, so no CSS could have grown the
+        // field past its content — and the overflow the preview used to cause came from
+        // that growth. `inputComponent` opts out of the autosize while keeping MUI's own
+        // styled element, so the textarea stays a MUI input (`width: 100%`,
+        // `display: block`, `min-width: 0`) and is sized by CSS alone. It is set on
+        // the input slot, which is where `OutlinedInput` takes it.
         multiline
-        minRows={3}
+        rows={3}
         fullWidth
         disabled={batch.active}
         value={draft}
@@ -511,6 +508,32 @@ export function Composer({
               : 'Ask the model something… (Shift+Enter to send, Enter for a new line, Ctrl+Enter to stage)'
         }
         onChange={(event) => useComposerStore.getState().setDraft(event.target.value)}
+        slotProps={{
+          input: { inputComponent: 'textarea' },
+          root: {
+            // MUI stacks two boxes between the pane and the textarea, so the leftover
+            // height has to be handed down through both. The wrapper is a *row* flex
+            // whose default `align-items: center` would keep the textarea at its `rows`
+            // height; the stretch is what makes it take the height it is given. The last
+            // rule is the field itself: MUI sizes a multiline input to its content, and
+            // the pane's height replaces that.
+            sx: {
+              flex: 1,
+              minHeight: 0,
+              '& .MuiOutlinedInput-root': { flex: 1, minHeight: 0, alignItems: 'stretch' },
+              '& .MuiInputBase-input': { height: '100%' },
+            },
+          },
+          htmlInput: {
+            'data-testid': 'composer-draft',
+            'aria-label': batch.active
+              ? 'WorkBench input (unavailable while a batch runs)'
+              : streaming
+                ? 'WorkBench input (reply streaming)'
+                : 'WorkBench input',
+            onKeyDown: onKeydown,
+          },
+        }}
       />
 
       <ImageLightbox image={preview} onClose={() => setPreview(null)} />
