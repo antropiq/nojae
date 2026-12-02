@@ -228,9 +228,9 @@ describe('the context cap follows the agent, not the first model of the catalogu
     expect(meter.title).toContain('78%')
   })
 
-  // A turn in flight is answered by the agent it was **sent** as, exactly like
-  // the brand's `Running <model> on <server>` line beside it: the two halves of
-  // the bar cannot name different models for the same stream.
+  // A turn in flight is answered by the agent it was **sent** as, never by the
+  // composer's current selection: the cap of a running stream belongs to the
+  // model that stream is actually on.
   it('follows the running turn, not a mid-reply agent switch', () => {
     const state = runningChat({ agentMode: 'chat' })
     // The dropdown is moved to the other agent while the reply streams: that

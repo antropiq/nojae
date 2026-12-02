@@ -72,7 +72,7 @@ export function AppBar({
             <Typography variant="h6" component="span" sx={{ letterSpacing: '0.02em' }}>
               Nojaé
             </Typography>
-            <BrandLine storeLine={storeLineOf(config)} chat={chat} />
+            <BrandLine storeLine={storeLineOf(config)} />
           </Box>
         </Stack>
 

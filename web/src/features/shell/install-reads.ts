@@ -1,9 +1,9 @@
-// The two installation-scoped reads the bar answers with.
+// The installation-scoped read the bar answers with.
 //
-// Both are the **install's**, not the folder's: servers, models and agents are
-// rows of the settings store, so a tab moving to another folder changes neither
-// and the bar re-reads nothing. They are issued at boot (`app/App.tsx`) and read
-// back here from the same cache entry — one key, one fetcher, declared once in
+// It is the **install's**, not the folder's: servers and models are rows of the
+// settings store, so a tab moving to another folder changes neither and the bar
+// re-reads nothing. It is issued at boot (`app/App.tsx`) and read back here from
+// the same cache entry — one key, one fetcher, declared once in
 // `shared/api/queries.ts` — which is what makes "a workspace switch does not
 // re-read the connection" true by construction.
 //
@@ -13,18 +13,12 @@
 
 import { useQuery } from '@tanstack/react-query'
 
-import { agentsQuery, configQuery } from '../../shared/api/queries'
-import type { AgentsPayload } from '../../shared/api/schema/agents'
+import { configQuery } from '../../shared/api/queries'
 import { type ConfigPayload, type ConfigStoreState } from '../../shared/api/schema/config'
 
 /** `GET /api/config` — the catalogue and the store's own state. */
 export function useConfigRead() {
   return useQuery(configQuery())
-}
-
-/** `GET /api/agents` — the rows a turn can be sent as. */
-export function useAgentsRead() {
-  return useQuery(agentsQuery())
 }
 
 /**
@@ -56,17 +50,4 @@ export function storeLineOf(read: {
 // sentence, and a transport failure's is already the network sentence.
 function sentenceOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/**
- * The agent row a turn was sent as, or null when the list has not answered or the
- * id names no row.
- *
- * The id comes from the turn, never from a selection, and a missing id is not
- * resolved to anything: the bar would rather say nothing than credit a stream with
- * a stranger.
- */
-export function agentRowOf(payload: AgentsPayload | undefined, id: string | null) {
-  if (!payload || !id) return null
-  return payload.agents.find((row) => row.id === id) ?? null
 }

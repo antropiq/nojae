@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { AppBar } from '../src/features/shell/AppBar'
 import { Providers } from '../src/app/providers'
-import { IDLE_CHAT } from '../src/features/shell/bar-state'
+import { IDLE_CHAT, type BarChatState } from '../src/features/shell/bar-state'
 import { queryClient } from '../src/app/query-client'
 import { setWorkspace, useWorkspaceStore } from '../src/store/workspace'
 import { withWorkspace } from '../src/shared/api/client'
@@ -105,10 +105,10 @@ function resetState() {
   })
 }
 
-function renderBar() {
+function renderBar(chat: BarChatState = IDLE_CHAT) {
   return render(
     <Providers>
-      <AppBar activeView="workbench" onSelectView={() => undefined} chat={IDLE_CHAT} />
+      <AppBar activeView="workbench" onSelectView={() => undefined} chat={chat} />
     </Providers>,
   )
 }
@@ -141,6 +141,16 @@ describe('the brand connection line is the store-level answer', () => {
     renderBar()
 
     await waitFor(() => expect(queryClient.getQueryData(['config'])).toBeTruthy())
+    expect(brandLine()).toBeNull()
+  })
+
+  // A running turn names no server and no model here: which model answers a
+  // stream is the composer's answer, so a reply streaming leaves the brand alone.
+  it('says nothing while a turn streams', async () => {
+    stubApi()
+    renderBar({ phase: 'answering' })
+
+    await waitFor(() => expect(screen.getByTestId('appbar-status-pill')).toBeInTheDocument())
     expect(brandLine()).toBeNull()
   })
 

@@ -329,7 +329,7 @@ describe('the working location field', () => {
   // A reply streaming **here** owns the tools and the lot of this folder, so the
   // root cannot be moved out from under it.
   it('is locked while a turn is in flight', async () => {
-    const view = renderShell({ chat: { phase: 'answering', agentMode: null } })
+    const view = renderShell({ chat: { phase: 'answering' } })
 
     // The field does differ from the folder: the lock, not the difference, is
     // what holds the button down.
@@ -387,7 +387,7 @@ describe('the busy pill', () => {
   // added to the union cannot leave the pill blank.
   it('says what a running reply is doing, for every in-flight phase', async () => {
     for (const phase of PHASES_IN_FLIGHT) {
-      const { unmount } = renderShell({ chat: { phase, agentMode: null } })
+      const { unmount } = renderShell({ chat: { phase } })
       // The wait on a refused endpoint never borrows the thinking wording, and it
       // stays lit: an idle-looking pill would read as the app giving up.
       await waitFor(() => expect(pill()).toHaveAccessibleName(LABELS[phase]))
@@ -426,7 +426,7 @@ describe('the busy pill', () => {
 
   it('reads Batch ahead of the chat state, across the gap between two turns', async () => {
     renderShell({
-      chat: { phase: 'idle', agentMode: null },
+      chat: { phase: 'idle' },
       batch: { active: true, status: 'running' },
     })
 
@@ -439,7 +439,7 @@ describe('the busy pill', () => {
     vi.useFakeTimers()
     try {
       const { rerender } = renderShell({
-        chat: { phase: 'idle', agentMode: null },
+        chat: { phase: 'idle' },
         batch: { active: true, status: 'running' },
       })
       expect(pill()).toHaveAccessibleName('Batch')
@@ -447,7 +447,7 @@ describe('the busy pill', () => {
       rerender(
         <Providers>
           <App
-            chat={{ phase: 'idle', agentMode: null }}
+            chat={{ phase: 'idle' }}
             batch={{ active: false, status: 'finished' }}
           />
         </Providers>,

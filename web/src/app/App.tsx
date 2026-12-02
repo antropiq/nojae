@@ -45,11 +45,10 @@ export function App({
   const lotActive = useBatchStore((s) => s.active)
   const lotStatus = useBatchStore((s) => s.status)
   const lot: BarBatchState = batch ?? { active: lotActive, status: lotStatus }
-  // The turn's phase, and the agent it was sent as, are the chat slice's: reading
-  // them here is what lets the bar follow the reply instead of sitting at idle.
+  // The turn's phase is the chat slice's: reading it here is what lets the bar
+  // follow the reply instead of sitting at idle.
   const turnPhase = useChatStore((state) => state.phase)
-  const turnAgent = useChatStore((state) => state.session.agentMode)
-  const turnState: BarChatState = chat ?? { phase: turnPhase, agentMode: turnAgent }
+  const turnState: BarChatState = chat ?? { phase: turnPhase }
 
   // The lazy subtree is mounted only once the Editor has been opened, so the
   // default screen never pays for the chunk. It is never unmounted again: that
