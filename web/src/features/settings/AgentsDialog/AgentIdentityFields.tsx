@@ -36,7 +36,7 @@ export function AgentIdentityFields({
 
   return (
     <>
-      <Box data-testid="agents-fields-row" sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+      <Box data-testid="agents-fields-row" sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
         <TextField
           size="small"
           label="Label"

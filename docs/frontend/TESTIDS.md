@@ -50,7 +50,7 @@ before adding another:
 | `workbench-view`, `editor-view` | the two screens | Both must be in the DOM while one is hidden. "Present but not visible" cannot be expressed through a visibility-bearing role query, so the id is the handle and the visibility is asserted separately. |
 | `appbar-brand-line` | the line under the brand | It holds one of three sentences (the store's, the bar's own, or the running model's), and its absence is an assertion. A text query would match the brand name next to it. |
 | `appbar-location-field`, `appbar-location-set`, `appbar-location-note` | the working location | The field's accessible name is "Working location" and the button's is "Set" — too generic to reach unambiguously once the composer and the dialogs are in the tree, and the note has no name at all. |
-| `appbar-status-pill` | the busy state | Its accessible name is the state it shows (`idle` / `thinking` / `Batch`), so a name query is a moving target. The id is the handle, the name is the assertion. |
+| `appbar-status-pill` | the busy state | Its accessible name is the state it shows (`idle` / `thinking` / `reasoning...` / `tool call` / `tool result` / `answering` / `Reconnecting` / `Batch`), so a name query is a moving target. The id is the handle, the name is the assertion. |
 | `sound-toggle` | the session-sound switch | Its accessible name flips with the state it controls, and it is a pressed toggle: the id is the handle, `aria-pressed` and the name are the assertions. |
 | `app-error` | the error boundary's line | The one thing that must be findable when the tree failed to render. |
 

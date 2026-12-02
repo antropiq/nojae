@@ -64,12 +64,20 @@ export function AgentsDialog() {
       <DialogTitle id="agents-title" data-testid="agents-title">
         Agents
       </DialogTitle>
-      <DialogContent dividers>
+      {/* The card is **one fixed frame**: the body row takes the height the card
+          has and the message band sits below it, never inside a scroll. The list
+          and the form scroll in their own columns, so the band — and the `Close`
+          it carries — cannot be pushed out of sight by a taller body or by a
+          shorter window. */}
+      <DialogContent
+        dividers
+        sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, overflow: 'hidden' }}
+      >
         {/* The card renders its body even with no draft (a read that failed, or one
             still in flight): there is then nothing to edit, and the one message
             line below is what the card says instead. It is not hidden away,
             because the line has to be there to say so. */}
-        <Box sx={{ display: 'flex', gap: 2, minHeight: 360 }}>
+        <Box sx={{ display: 'flex', gap: 2, flex: '1 1 480px', minHeight: 0 }}>
           <Stack sx={{ width: 220, minWidth: 0, gap: 1 }}>
             {/* The heading above the toolbar reads `Agents` in **every** state,
                 including creation mode, and never becomes a word that describes
@@ -103,7 +111,7 @@ export function AgentsDialog() {
               line below. The creation form is the last of these sections and the
               only one shown while a new agent is being typed — the list above gains
               no row for it. */}
-          <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             {forms.map((entry) => {
               const key = entry === section.creation ? CREATION_KEY : entry.id
               const shown = section.sectionKey === key
@@ -145,12 +153,7 @@ export function AgentsDialog() {
             writes nothing of its own, because auto-save has written everything by
             the time it is clicked — it only flushes what is still inside the
             debounce window. */}
-        <Stack
-          direction="row"
-          spacing={1}
-          data-testid="agents-band"
-          sx={{ alignItems: 'center', mt: 1.5 }}
-        >
+        <Stack direction="row" spacing={1} data-testid="agents-band" sx={{ alignItems: 'center' }}>
           <Typography
             data-testid="agents-message"
             component="p"

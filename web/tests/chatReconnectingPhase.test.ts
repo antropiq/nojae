@@ -176,6 +176,8 @@ const ALL_PHASES: Record<ChatPhase, true> = {
   waiting: true,
   reasoning: true,
   answering: true,
+  tool_call: true,
+  tool_result: true,
   reconnecting: true,
 }
 

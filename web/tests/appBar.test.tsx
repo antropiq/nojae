@@ -11,6 +11,7 @@ import { Providers } from '../src/app/providers'
 import { THEME_STORAGE_KEY } from '../src/app/pre-paint'
 import { queryClient } from '../src/app/query-client'
 import { useSessionStore } from '../src/store/session'
+import { useChatStore } from '../src/store/chat'
 import { WORKSPACE_STORAGE_KEY, useWorkspaceStore } from '../src/store/workspace'
 import {
   IDLE_BATCH,
@@ -363,6 +364,18 @@ describe('the busy pill', () => {
     return screen.getByTestId('appbar-status-pill')
   }
 
+  // What each phase is worth saying, spelled out: a phase that answers with
+  // another phase's word is the bug, and `answering` reading `thinking` was
+  // exactly that.
+  const LABELS: Record<(typeof PHASES_IN_FLIGHT)[number], string> = {
+    waiting: 'thinking',
+    reasoning: 'reasoning...',
+    tool_call: 'tool call',
+    tool_result: 'tool result',
+    answering: 'answering',
+    reconnecting: 'Reconnecting',
+  }
+
   it('reads idle when nothing runs', async () => {
     renderShell()
 
@@ -375,14 +388,40 @@ describe('the busy pill', () => {
   it('says what a running reply is doing, for every in-flight phase', async () => {
     for (const phase of PHASES_IN_FLIGHT) {
       const { unmount } = renderShell({ chat: { phase, agentMode: null } })
-      await waitFor(() => expect(pill()).not.toHaveAccessibleName('idle'))
-      if (phase === 'reconnecting') {
-        // The wait on a refused endpoint never borrows the thinking wording, and
-        // it stays lit: an idle-looking pill would read as the app giving up.
-        expect(pill()).toHaveAccessibleName('Reconnecting')
-      }
+      // The wait on a refused endpoint never borrows the thinking wording, and it
+      // stays lit: an idle-looking pill would read as the app giving up.
+      await waitFor(() => expect(pill()).toHaveAccessibleName(LABELS[phase]))
       unmount()
     }
+  })
+
+  // The bar is handed the turn rather than reading the store, so the wiring is
+  // what breaks: an app that never passes its live phase leaves the badge at idle
+  // for a reply that is plainly running. Rendered with no `chat` prop — that is
+  // what the app itself does.
+  it('follows the conversation the chat slice holds', async () => {
+    useChatStore.getState().reset({ refetchHubs: false })
+    render(
+      <Providers>
+        <App batch={IDLE_BATCH} />
+      </Providers>,
+    )
+    await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
+
+    act(() => {
+      useChatStore.setState({ phase: 'answering' })
+    })
+    await waitFor(() => expect(pill()).toHaveAccessibleName('answering'))
+
+    act(() => {
+      useChatStore.setState({ phase: 'tool_call' })
+    })
+    await waitFor(() => expect(pill()).toHaveAccessibleName('tool call'))
+
+    act(() => {
+      useChatStore.getState().reset({ refetchHubs: false })
+    })
+    await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
   })
 
   it('reads Batch ahead of the chat state, across the gap between two turns', async () => {

@@ -71,8 +71,12 @@ export function AgentFormSection({
         display: shown ? 'flex' : 'none',
         flexDirection: 'column',
         gap: 1.5,
+        // The form column fills the height the card has and **never scrolls**: the
+        // Model dropdown is the last field of a section, and a scrolling column is
+        // how it goes off screen. The one field that can hold more than it shows —
+        // the system prompt — is the one that scrolls, inside itself.
+        flex: 1,
         minHeight: 0,
-        overflowY: 'auto',
       }}
     >
       <AgentIdentityFields

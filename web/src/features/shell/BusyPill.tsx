@@ -15,6 +15,10 @@
 //
 // What each phase says about itself, and which tone it wears:
 //
+//   * `thinking` is only the **opening** of a turn (`waiting`): once the model is
+//     generating, the phase names what it generates — thinking in the reasoning
+//     panel, a tool round, then the answer in the main panel. Reading a running
+//     answer as `thinking` is the bug this table used to carry.
 //   * `reconnecting` never borrows the `thinking` / `reasoning...` wording — one
 //     phase means "the endpoint refused", the other "it is thinking", and the two
 //     must not be confusable on screen. It gets its own short label; the
@@ -38,7 +42,9 @@ export const BATCH_PILL_HOLD_MS = 2000
 const PILL_LABEL: Partial<Record<ChatPhase, string>> = {
   waiting: 'thinking',
   reasoning: 'reasoning...',
-  answering: 'thinking',
+  tool_call: 'tool call',
+  tool_result: 'tool result',
+  answering: 'answering',
   reconnecting: 'Reconnecting',
 }
 
@@ -48,6 +54,8 @@ const PILL_LABEL: Partial<Record<ChatPhase, string>> = {
 const PILL_TONE: Partial<Record<ChatPhase, Tone>> = {
   waiting: 'primary',
   reasoning: 'primary',
+  tool_call: 'primary',
+  tool_result: 'primary',
   answering: 'primary',
   reconnecting: 'info',
 }
@@ -149,7 +157,14 @@ function Pill({
         component="span"
         sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: TONE_COLOR[tone] }}
       />
-      <Typography component="span" variant="body2">
+      <Typography
+        component="span"
+        variant="body2"
+        // The state changes several times a turn and the words are not one length:
+        // the room is held at the widest of them so the controls beside the badge
+        // do not walk across the bar.
+        sx={{ minWidth: '14ch' }}
+      >
         {label}
       </Typography>
     </Box>

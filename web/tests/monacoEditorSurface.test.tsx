@@ -366,6 +366,16 @@ describe('the editor is created with the options the marks need', () => {
     view.unmount()
   })
 
+  // The pane asks for the legacy hidden textarea rather than Monaco's experimental native
+  // EditContext surface. Pinned on the recorded creation options because the option only
+  // takes effect at creation, and a headless test cannot type a real AZERTY key.
+  it('opts out of the EditContext input surface, at creation', async () => {
+    const view = await mountSurface()
+
+    expect(theEditor().options.editContext).toBe(false)
+    view.unmount()
+  })
+
   // The overview-ruler lanes are on, the gutter icon column stays off.
   it('turns the overview ruler on and leaves the glyph margin off', async () => {
     const view = await mountSurface()

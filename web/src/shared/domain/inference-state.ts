@@ -8,16 +8,29 @@
 // the list, and one test asserts every surface answers the same question for
 // every phase.
 //
-// `reconnecting` belongs here as much as the other three: the endpoint refused a
+// `reconnecting` belongs here as much as the others: the endpoint refused a
 // round and the app is waiting to ask again, so the turn is every bit as much in
 // flight as one that is thinking.
+//
+// The two tool phases are the tool loop's own steps, and they are in flight for
+// the same reason: a call is submitted and its result is on the way back. They
+// are what the app bar's badge distinguishes — the round is neither thinking nor
+// answering while a connector works, and reading it as `answering` (which the
+// first token of the round had set) would say the opposite of what is happening.
 
 /**
  * Every phase a turn can sit in, including the resting one. The chat store
  * types its `phase` with this, so the store and these predicates cannot name
  * two different vocabularies.
  */
-export type ChatPhase = 'idle' | 'waiting' | 'reasoning' | 'answering' | 'reconnecting'
+export type ChatPhase =
+  | 'idle'
+  | 'waiting'
+  | 'reasoning'
+  | 'answering'
+  | 'tool_call'
+  | 'tool_result'
+  | 'reconnecting'
 
 /** The members of `ChatPhase` that mean a reply is in flight. */
 export type ChatPhaseInFlight = Exclude<ChatPhase, 'idle'>
@@ -32,6 +45,8 @@ export const PHASES_IN_FLIGHT = [
   'waiting',
   'reasoning',
   'answering',
+  'tool_call',
+  'tool_result',
   'reconnecting',
 ] as const satisfies readonly ChatPhaseInFlight[]
 

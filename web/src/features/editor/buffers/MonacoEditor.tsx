@@ -356,6 +356,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
         readOnly: live.current.readonly,
         domReadOnly: live.current.readonly,
         ariaLabel: live.current.ariaLabel,
+        // Monaco's native EditContext input surface is still marked experimental. The legacy
+        // hidden textarea is the longer-tested path; it is used here while the non-US keyboard
+        // behaviour of the EditContext path is being checked.
+        editContext: false,
         // The viewer shape: no sticky scroll, which costs width this pane does not have
         // next to the tree and the terminal strip. The minimap is the exception worth
         // paying that width for: it is how you scrub a long file, so it never autohides (an

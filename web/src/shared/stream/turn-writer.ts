@@ -175,6 +175,23 @@ export function createTurnWriter(
     effects = { ...effects, ...next }
   }
 
+  /**
+   * May this arrival say "the model is thinking"? Never once answer text started
+   * — a thinking chunk that lands after it belongs to a round already answering.
+   * `reconnecting` is in the set because the wait is over the moment an arrival
+   * lands, and the two tool phases are in it because the round that follows a
+   * tool result is free to think again.
+   */
+  function mayReadAsReasoning(phase: ChatPhase): boolean {
+    return (
+      phase === 'waiting' ||
+      phase === 'reasoning' ||
+      phase === 'reconnecting' ||
+      phase === 'tool_call' ||
+      phase === 'tool_result'
+    )
+  }
+
   const handlers: FrameHandlers = {
     token: (frame) => {
       // A token is the replayed round answering: the wait is over, so its line
@@ -201,15 +218,14 @@ export function createTurnWriter(
       // The replayed round is thinking: the wait ended with this frame, and a line
       // still reading `Reconnecting` would say the opposite of what is happening.
       const phase = readPhase()
-      // Never downgrade to reasoning once answer text started; `reconnecting` is
-      // in the set because the wait is over the moment this frame arrives.
-      const moves = phase === 'waiting' || phase === 'reasoning' || phase === 'reconnecting'
-      ask({ waitOver: true, ...(moves ? { phase: 'reasoning' as const } : {}) })
+      ask({ waitOver: true, ...(mayReadAsReasoning(phase) ? { phase: 'reasoning' as const } : {}) })
     },
 
     reasoning_delta: (frame) => {
       // Streamed thinking is an arrival too: the endpoint answered again, so this
-      // round is no longer a wait.
+      // round is no longer a wait. The backend flags thinking with a single
+      // `reasoning` marker per turn, so the deltas are what keep a later round's
+      // thinking readable.
       if (frame.text) {
         // The buffer defers only the DRAWING. The counters stay synchronous,
         // because a `usage` frame snapshots its baseline out of them and
@@ -218,6 +234,12 @@ export function createTurnWriter(
         assistant.reasoningChars += frame.text.length
         noteGenerated()
         dirty = true
+        const phase = readPhase()
+        ask({
+          waitOver: true,
+          ...(mayReadAsReasoning(phase) ? { phase: 'reasoning' as const } : {}),
+        })
+        return
       }
       ask({ waitOver: true })
     },
@@ -251,7 +273,10 @@ export function createTurnWriter(
       if (frame.iteration) assistant.mcpIteration = frame.iteration
       if (frame.maxIterations) assistant.mcpMax = frame.maxIterations
       dirty = true
-      ask({ waitOver: true })
+      // The round stopped generating and its call is submitted: from here to the
+      // result the turn is neither thinking nor answering, it is waiting on a
+      // connector.
+      ask({ waitOver: true, phase: 'tool_call' as const })
     },
 
     tool_result: (frame) => {
@@ -263,7 +288,9 @@ export function createTurnWriter(
       // Arm the tool-icon line prefix (see the token handler).
       assistant.pendingStreamQuote = true
       dirty = true
-      ask({})
+      // The answer that follows this result is the next round's, so the badge keeps
+      // saying what just landed until that round's first frame moves it.
+      ask({ phase: 'tool_result' as const })
     },
 
     usage: (frame) => {

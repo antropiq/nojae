@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
 import { agentsQuery, configQuery } from '../shared/api/queries'
-import { IDLE_CHAT, type BarBatchState, type BarChatState } from '../features/shell/bar-state'
+import { type BarBatchState, type BarChatState } from '../features/shell/bar-state'
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
 import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
 import { AgentsDialog } from '../features/settings/AgentsDialog/AgentsDialog'
 import { ConnectorWizardDialog } from '../features/settings/ConnectorWizard/ConnectorWizardDialog'
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
+import { useChatStore } from '../store/chat'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
 import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { useSessionStore, type ActiveView } from '../store/session'
@@ -27,9 +28,12 @@ const EditorView = lazy(() =>
 )
 
 export function App({
-  chat = IDLE_CHAT,
+  chat,
   batch,
 }: {
+  /** The turn's reading. Handed in by a spec; read from the chat slice by the app
+   * itself, because "what is this reply doing" is what the bar's badge, the tab
+   * title and the chime all answer with. */
   chat?: BarChatState
   /** The lot's two readings. Handed in by a spec; read from the batch slice by
    * the app itself, because "a batch is running" is what the bar, the pill, the
@@ -41,6 +45,11 @@ export function App({
   const lotActive = useBatchStore((s) => s.active)
   const lotStatus = useBatchStore((s) => s.status)
   const lot: BarBatchState = batch ?? { active: lotActive, status: lotStatus }
+  // The turn's phase, and the agent it was sent as, are the chat slice's: reading
+  // them here is what lets the bar follow the reply instead of sitting at idle.
+  const turnPhase = useChatStore((state) => state.phase)
+  const turnAgent = useChatStore((state) => state.session.agentMode)
+  const turnState: BarChatState = chat ?? { phase: turnPhase, agentMode: turnAgent }
 
   // The lazy subtree is mounted only once the Editor has been opened, so the
   // default screen never pays for the chunk. It is never unmounted again: that
@@ -57,7 +66,7 @@ export function App({
   // The browser tab is the only thing on screen when the app is not, so it
   // carries the one bit that matters there. Started here because this is where
   // the two state halves are mounted.
-  useTabTitle({ chat, batch: lot })
+  useTabTitle({ chat: turnState, batch: lot })
 
   // The boot order, and it is an order. The three **installation-scoped** reads go
   // first and need no folder, so a tab whose folder has gone away still gets them.
@@ -94,7 +103,7 @@ export function App({
       <AppBar
         activeView={activeView}
         onSelectView={openView}
-        chat={chat}
+        chat={turnState}
         batch={lot}
         meters={{ counters: <StatBadges />, clock: <SessionClock /> }}
       />

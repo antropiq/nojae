@@ -5,6 +5,13 @@
 // no number is spelled here. Over the cap, the rules refuse the write and the
 // card's one message line says so; there is no message under this field, because
 // two places saying the same thing is two places that can disagree.
+//
+// The box is **one fixed height**: a long prompt scrolls inside it instead of
+// growing the form, so the Model dropdown below keeps its place on screen.
+//
+// `PERSONA_ROWS` is the box's height in rows. It is a layout choice, not a cap:
+// the prompt's real bound is the payload's `maxPersonaBytes`, and the counter
+// below is what says so.
 
 import { Box, TextField } from '@mui/material'
 
@@ -14,6 +21,9 @@ import {
   type AgentCaps,
   type AgentEntry,
 } from '../../../shared/domain/agent-rules'
+
+/** Rows the prompt box holds, scrolled from inside. */
+const PERSONA_ROWS = 9
 
 export function AgentPersonaField({
   entry,
@@ -29,7 +39,11 @@ export function AgentPersonaField({
       <TextField
         size="small"
         multiline
-        minRows={8}
+        // One height, never a growing one: the autosize's floor and ceiling are
+        // the same, so a longer prompt is scrolled by the textarea rather than
+        // pushing the fields below it out of the card.
+        minRows={PERSONA_ROWS}
+        maxRows={PERSONA_ROWS}
         label="System prompt"
         placeholder="Leave empty to use the model's own system prompt."
         value={entry.personaText}

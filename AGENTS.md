@@ -56,6 +56,18 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 * Use intuitive names for files and folders.
 * Never write probes in the working tree. Use a folder outside the repo like /tmp on Linux.
 
+### Layout rules
+
+* Always reserve needed space to avoid dynamic component resizing.
+* Always prefer to show a disabled component (no interaction) instead of hiding it.
+
+#### Dialogs
+
+* Dialogs must always be sized to allow all it's content to fit with out resizing on the fly (based on content).
+* Dialogs main container should never be scrollable. Only elements (like list) should be scrollable within the dialog reserved area.
+
+> Once opened a Dialog must not adapt it's size because of interactions showing new elements.
+
 #### comments & docstrings
 
 * Comments and docstrings must be **short and provided only to clarify things**
@@ -78,10 +90,5 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 > There is a set of 3 test suites: the Python suite, the frontend unit test suite, and the e2e test suite.
 
 > Do not over-test.
-
-## bugs
-
-If, while you are doing a coding task, you believe a bug is present, report it in a **bugs.md** file.
-Do not try to fix it.
 
 > You must focus first on the user-expressed requirements.

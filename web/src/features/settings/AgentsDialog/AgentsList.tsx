@@ -36,6 +36,10 @@ export function AgentsList({
       data-testid="agents-nav"
       aria-label="Agent modes"
       sx={{
+        // The column's own scroll area: it takes the height the card has left
+        // below the toolbar, so a long list never pushes anything out and a short
+        // one leaves the card's frame the same size.
+        flex: 1,
         minHeight: 0,
         overflowY: 'auto',
         border: '1px solid',

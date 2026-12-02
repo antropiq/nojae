@@ -1,12 +1,12 @@
-// The two state halves the bar reads, and the idle pair it reads until the
-// slices that own them are wired in.
+// The two state halves the bar reads, and the idle pair it reads until a caller
+// hands them over.
 //
 // The bar owns no inference state of its own: the chat slice owns the turn and
-// the agent it opened with, the batch slice owns the lot. Both are handed over
-// here as the narrow types the bar actually reads, so the bar can never reach
-// past them into a store it does not own — and so the busy question stays
-// `phaseInFlight` / `inferenceRunning`, never a phase list spelled out in a
-// component.
+// the agent it opened with, the batch slice owns the lot, and the shell reads
+// both and hands them down here as the narrow types the bar actually reads. So
+// the bar can never reach past them into a store it does not own — and so the
+// busy question stays `phaseInFlight` / `inferenceRunning`, never a phase list
+// spelled out in a component.
 
 import type { BatchActivityState, ChatPhaseState } from '../../shared/domain/inference-state'
 

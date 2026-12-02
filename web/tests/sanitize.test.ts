@@ -52,6 +52,13 @@ describe('renderMarkdown sanitises every path', () => {
     expect(html).not.toContain(TOOL_LINE_MARKER)
   })
 
+  it('puts a space between the tool-line icon and the text after it', () => {
+    // The icon is an inline SVG: with nothing between it and the following word,
+    // the chat panel paints the two flush against each other.
+    const html = renderMarkdown(`${TOOL_LINE_MARKER}Now let me implement`)
+    expect(html).toMatch(/<\/span> Now let me implement/)
+  })
+
   it('keeps the sentinel the chat store injects, spelled as a number', () => {
     // The same character the current app uses, so a stored transcript and a
     // rendered one agree. It is a private-use code point, which may not appear
