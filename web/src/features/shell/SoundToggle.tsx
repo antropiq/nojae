@@ -1,6 +1,6 @@
 // Speaker on / speaker muted: the audible twin of the tab glyph, switchable from
-// the same bar. Turning it back on plays the clip once — that click is the one
-// moment the browser is guaranteed to let it through.
+// the same bar. The click only arms or disarms the chime: the clip is heard when
+// a session ends, never when the switch itself is pressed.
 //
 // The switch and the clip belong to `shared/hooks/use-session-sound.ts`, which is
 // the one owner of both: several components reading the toggle must not ring

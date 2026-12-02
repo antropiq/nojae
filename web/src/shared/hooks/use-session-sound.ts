@@ -157,10 +157,9 @@ export function useSessionSound({
   }, [])
 
   function toggle(): void {
+    // The switch only arms or disarms the chime: the clip is heard at a session
+    // end, never as a preview of the click that changed the setting.
     writeEnabled(!enabled)
-    // Enabling is a click, so it is the one moment playback is guaranteed to
-    // be allowed: use it to let the user hear what they just switched on.
-    if (enabled) playSessionEnded()
   }
 
   return { enabled: switched, toggle }

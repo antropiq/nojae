@@ -163,7 +163,7 @@ function Pill({
         // The state changes several times a turn and the words are not one length:
         // the room is held at the widest of them so the controls beside the badge
         // do not walk across the bar.
-        sx={{ minWidth: '14ch' }}
+        sx={{ minWidth: '10ch' }}
       >
         {label}
       </Typography>
