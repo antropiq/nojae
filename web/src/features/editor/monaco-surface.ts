@@ -100,9 +100,9 @@ export function clampReveal(
 
 // The server sends the language id it chose for a file
 // (`core/editorfs/files.py`), and an unknown extension is honestly `plaintext`.
-// Monaco has no grammar for two of the ids it can receive: a `.vue` file
-// tokenizes as its template (`html`), and `toml` has no grammar in the bundle, so
-// it stays plain rather than pretending to be `ini`.
+// One id needs a different grammar than its own name: a `.vue` file tokenizes as
+// its template (`html`). `toml` is registered by this app (`monaco-toml.ts`),
+// because the bundle ships no grammar for it and `ini` would tokenize it wrongly.
 //
 // This table is deliberately independent of the tree's icon table: the server's
 // id answers "which grammar colours this file", an icon answers a different
@@ -117,6 +117,7 @@ const LANGUAGE_BY_SERVER_ID: Record<string, string> = {
   html: 'html',
   css: 'css',
   scss: 'scss',
+  toml: 'toml',
   yaml: 'yaml',
   shell: 'shell',
   rust: 'rust',

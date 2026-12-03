@@ -38,6 +38,7 @@ import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
 import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
+import { ensureTomlLanguage } from '../monaco-toml'
 import {
   appMonacoTheme,
   ensureMonacoTheme,
@@ -46,10 +47,11 @@ import {
 } from '../monaco-theme'
 import { useEditorFactsStore } from '../../../store/editor-facts'
 
-// The worker bootstrap and the two Monaco schemes are page-level: both Monaco surfaces
-// need them, and a module-scoped side effect in one component only happens to run
-// before the other one imports it.
+// The worker bootstrap, the app's TOML grammar and the two Monaco schemes are
+// page-level: both Monaco surfaces need them, and a module-scoped side effect in one
+// component only happens to run before the other one imports it.
 ensureMonacoWorkers()
+ensureTomlLanguage()
 
 /** Below this width a pane of two columns is unreadable, so Monaco falls back to its
  * inline (unified) view. The number is the pane's, not Monaco's default. */

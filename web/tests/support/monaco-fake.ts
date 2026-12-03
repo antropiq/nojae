@@ -136,6 +136,9 @@ export interface FakeState {
   languageListeners: (() => void)[]
   viewStateSaves: { model: FakeModel | null; position: unknown; scrollTop: number }[]
   viewStateRestores: { model: FakeModel | null; saved: unknown }[]
+  registeredLanguages: { id: string; aliases: string[] }[]
+  languageConfigurations: { id: string; configuration: unknown }[]
+  monarchProviders: { id: string; language: unknown }[]
   themes: string[]
   definedThemes: {
     name: string
@@ -174,6 +177,9 @@ export function createFakeMonaco() {
     languageListeners: [],
     viewStateSaves: [],
     viewStateRestores: [],
+    registeredLanguages: [],
+    languageConfigurations: [],
+    monarchProviders: [],
     themes: [],
     definedThemes: [],
   }
@@ -414,6 +420,9 @@ export function createFakeMonaco() {
     state.languageListeners.length = 0
     state.viewStateSaves.length = 0
     state.viewStateRestores.length = 0
+    state.registeredLanguages.length = 0
+    state.languageConfigurations.length = 0
+    state.monarchProviders.length = 0
     state.themes.length = 0
     state.definedThemes.length = 0
     state.builtinDiagnosticsOptions.typescript = {
@@ -545,7 +554,27 @@ export function createFakeMonaco() {
         getLanguages: () => [
           { id: 'python', aliases: ['Python', 'py'] },
           { id: 'plaintext', aliases: ['Plain Text', 'text'] },
+          ...state.registeredLanguages,
         ],
+        // The app registers its own grammar (`monaco-toml.ts`), so the three calls
+        // that registration makes are recorded rather than stubbed away: what a
+        // suite can assert is that the grammar was installed *before* a model
+        // asked for it.
+        register: (language: { id: string; aliases?: string[] }) => {
+          state.registeredLanguages.push({
+            id: language.id,
+            aliases: language.aliases ?? [],
+          })
+          return disposable()
+        },
+        setLanguageConfiguration: (id: string, configuration: unknown) => {
+          state.languageConfigurations.push({ id, configuration })
+          return disposable()
+        },
+        setMonarchTokensProvider: (id: string, language: unknown) => {
+          state.monarchProviders.push({ id, language })
+          return disposable()
+        },
       },
     }
   }

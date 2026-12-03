@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { monacoLanguageId } from '../src/features/editor/monaco-surface'
+import { ensureTomlLanguage } from '../src/features/editor/monaco-toml'
 
 // Layer 1: the server-id -> Monaco-grammar mapping.
 //
@@ -8,10 +9,10 @@ import { monacoLanguageId } from '../src/features/editor/monaco-surface'
 // computes the id from `LANGUAGE_BY_EXTENSION` and an unmapped extension is
 // honestly `plaintext`, so a missing entry here is indistinguishable (from the
 // browser) from a grammar Monaco does not ship. The two halves are therefore
-// asserted together: the mapping, and — for the ids it claims to map — that the
-// bundled `monaco-editor` really has a grammar that tokenizes them. `toml` is
-// the counter-example that motivated the check: it is a server id with no
-// grammar in the bundle, so it stays out of the map rather than pretending.
+// asserted together: the mapping, and — for the ids it claims to map — that a
+// grammar really tokenizes them. For the bundled ids that grammar is Monaco's
+// own; `toml` is the one this app registers itself (`monaco-toml.ts`), because
+// the bundle ships none and `ini` would tokenize TOML wrongly.
 
 window.matchMedia =
   window.matchMedia ??
@@ -25,6 +26,10 @@ window.matchMedia =
 // Imported after the shim: the standalone build reads `matchMedia` at module
 // scope.
 const monaco = await import('monaco-editor')
+
+// The grammar is the app's, so it is registered here exactly as the pane does it
+// — before any model (or `colorize`) can ask for it.
+ensureTomlLanguage()
 
 describe('monacoLanguageId', () => {
   it('passes the ids Monaco has a grammar for through unchanged', () => {
@@ -43,15 +48,14 @@ describe('monacoLanguageId', () => {
       'yaml',
       'shell',
       'rust',
+      'toml',
     ]) {
       expect(monacoLanguageId(id)).toBe(id)
     }
   })
 
-  it('maps the two ids the bundle has no grammar for', () => {
-    // A .vue file tokenizes as its template; toml has no grammar at all.
+  it('maps a .vue file to the grammar its template is written in', () => {
     expect(monacoLanguageId('vue')).toBe('html')
-    expect(monacoLanguageId('toml')).toBe('plaintext')
   })
 
   it('falls back to plaintext for anything unknown', () => {
@@ -87,5 +91,56 @@ describe('the Rust grammar', () => {
     const classesOf = (html: string) => new Set(html.match(/\bmtk\d+\b/g) ?? [])
     expect(classesOf(plaintext).size).toBe(1)
     expect(classesOf(rust).size).toBeGreaterThan(1)
+  })
+})
+
+describe('the TOML grammar the app registers', () => {
+  it('is registered under the id the server answers with', () => {
+    const ids = monaco.languages.getLanguages().map((language) => language.id)
+    expect(ids).toContain('toml')
+  })
+
+  it('colorizes a pyproject-shaped buffer, not just the name', async () => {
+    // The point of registering a grammar rather than aliasing `toml` to `ini`:
+    // these lines carry everything `ini` would tokenize wrongly — an array of
+    // tables header, a dotted key, a boolean, a bare version string.
+    const source = [
+      '[build-system]',
+      'requires = ["setuptools>=68"]',
+      'build-backend = "setuptools.build_meta"',
+      '',
+      '[[tool.mypy.overrides]]',
+      'module = "nojae.*"',
+      'ignore_missing_imports = true',
+      '',
+    ].join('\n')
+    const [toml, plaintext] = await Promise.all([
+      monaco.editor.colorize(source, 'toml', {}),
+      monaco.editor.colorize(source, 'plaintext', {}),
+    ])
+    // Same assertion shape as the Rust case: the distinction that matters is
+    // "the grammar makes several classes out of this text" against the single
+    // class plaintext yields.
+    const classesOf = (html: string) => new Set(html.match(/\bmtk\d+\b/g) ?? [])
+    expect(classesOf(plaintext).size).toBe(1)
+    expect(classesOf(toml).size).toBeGreaterThan(1)
+  })
+
+  it('treats a key as a key, not as the value that follows it', async () => {
+    // `a.b = "x"` is a dotted key: the whole left-hand side must be one token.
+    // A grammar that lexes values from the start of the line would colour `a`
+    // but read `.b` as a value fragment.
+    const [dotted] = await Promise.all([monaco.editor.colorize('a.b = "x"\n', 'toml', {})])
+    // The key and the string must not share a class — that is what `ini`'s
+    // single-word key rule would produce for a dotted key.
+    const spans = [...dotted.matchAll(/<span class="(mtk\d+)">([^<]*)<\/span>/g)].map((match) => ({
+      klass: match[1],
+      text: match[2] ?? '',
+    }))
+    const key = spans.find((span) => span.text.includes('a.b'))
+    const value = spans.find((span) => span.text.includes('"x"'))
+    expect(key).toBeDefined()
+    expect(value).toBeDefined()
+    expect(key?.klass).not.toBe(value?.klass)
   })
 })

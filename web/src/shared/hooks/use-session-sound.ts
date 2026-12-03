@@ -72,22 +72,47 @@ function element(): HTMLAudioElement {
 // strict Chrome) can refuse it. The gate lifts for an element whose play() was
 // once called from inside a real gesture, so the first click or keypress does
 // exactly that, muted and for zero duration.
+//
+// One probe at a time, and the listeners come off *before* play() is called: the
+// clip is still downloading on a cold load, so its promise is pending while the
+// user's next click lands. A second probe would then resolve on an element the
+// first one left playing, and unmuting it makes the muted probe audible — the
+// chime heard without a turn having ended.
+let unlocking = false
+
+function listen(on: boolean): void {
+  const method = on ? 'addEventListener' : 'removeEventListener'
+  window[method]('pointerdown', unlock)
+  window[method]('keydown', unlock)
+}
+
+// Stop the probe, and leave the element **muted**: Safari's pause() is not
+// immediate, so unmuting here would let the probe's already-buffered tail out of
+// the speakers — the chime heard on the first click (opening the Editor, say),
+// with no turn ended. The element rests muted and the real chime unmutes itself.
+function settle(media: HTMLAudioElement): void {
+  media.pause()
+  media.currentTime = 0
+}
+
 function unlock(): void {
+  if (unlocking) return
+  unlocking = true
+  listen(false)
   const media = element()
   media.muted = true
   media
     .play()
-    .then(() => {
-      media.pause()
-      media.currentTime = 0
-      media.muted = false
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
-    })
-    // Still gated (an automated browser, a blocked autoplay setting): leave the
-    // listeners in place so the next gesture tries again.
+    .then(() => settle(media))
+    // Still gated (an automated browser, a blocked autoplay setting): settle it
+    // anyway — a refused play() can still leave the element running — and listen
+    // again so the next gesture retries.
     .catch(() => {
-      media.muted = false
+      settle(media)
+      listen(true)
+    })
+    .finally(() => {
+      unlocking = false
     })
 }
 
@@ -96,13 +121,15 @@ let unlockArmed = false
 function armUnlock(): void {
   if (unlockArmed) return
   unlockArmed = true
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('keydown', unlock)
+  listen(true)
 }
 
 export function playSessionEnded(): void {
   if (!enabled) return
   const media = element()
+  // The element rests muted (the probe left it that way, and so does the mute
+  // switch): the chime is the one place playback must be audible.
+  media.muted = false
   // Rewind first: two ends close together each get the whole clip instead of
   // its fading tail.
   media.currentTime = 0
@@ -124,6 +151,15 @@ function observeEdge(running: boolean): void {
 /** For a suite that walks the edge case by case: forget the last verdict. */
 export function resetSessionSoundEdge(): void {
   lastRunning = false
+}
+
+/** For a suite that probes the autoplay unlock: forget the armed/pending state and
+ * the element it left at rest. */
+export function resetSessionSoundUnlock(): void {
+  listen(false)
+  unlockArmed = false
+  unlocking = false
+  audio = null
 }
 
 /**

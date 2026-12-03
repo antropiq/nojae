@@ -30,6 +30,7 @@ import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
 import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
+import { ensureTomlLanguage } from '../monaco-toml'
 import {
   builtinValidationOverride,
   revealFor,
@@ -51,10 +52,12 @@ import { useMonacoModels, pathOfModel } from '../use-monaco-models'
 import { askDefinition, useLspProviders } from '../lsp/providers'
 import { useMonacoViewState } from '../use-monaco-view-state'
 
-// The worker bootstrap and the two Monaco schemes are page-level: both Monaco surfaces
-// (this pane and the diff viewer) need them, and a module-scoped side effect in one
-// component only happens to run before the other one imports it.
+// The worker bootstrap, the app's TOML grammar and the two Monaco schemes are
+// page-level: both Monaco surfaces (this pane and the diff viewer) need them, and a
+// module-scoped side effect in one component only happens to run before the other one
+// imports it.
 ensureMonacoWorkers()
+ensureTomlLanguage()
 
 /** The methods the rest of the feature calls: the reveal of a search hit, the focus
  * return after a quick-open pick, and the marker set. */
