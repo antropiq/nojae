@@ -11,9 +11,8 @@ pretends to cover them:
    naming its own folder;
 2. Pause in A stopping A only, on those real streams.
 
-Both are items of the manual checklist written by clws-13:
-``docs/client-owned-workspace-smoke-checklist.md``. Everything else that can be
-asserted hermetically is asserted here: stubbed ``stream_chat``, the pool's
+Both are items of a manual checklist. Everything else that can be asserted
+hermetically is asserted here: stubbed ``stream_chat``, the pool's
 disabled hubs, and a temporary settings store.
 
 Items 6 and 10 keep their older homes where one exists:

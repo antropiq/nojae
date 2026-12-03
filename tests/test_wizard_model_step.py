@@ -1,8 +1,7 @@
 """The wizard's model step: one call per step, no conversation, no numbers.
 
-These are the app's first model calls that belong to **no conversation** (§5 of
-``docs/mcp-lsp-connector-wizard.md``), so this suite asks the questions that keep
-them honest rather than that they run:
+These are the app's first model calls that belong to **no conversation**, so this
+suite asks the questions that keep them honest rather than that they run:
 
 * **one seam, tool-less and non-streaming** — the request body the real
   ``core.llmkit.chat_completion`` builds is captured through an
