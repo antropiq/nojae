@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Box } from '@mui/material'
 
 import { Providers } from '../src/app/providers'
 import { WorkspaceNavigator } from '../src/features/editor/tree/WorkspaceNavigator'
@@ -66,27 +65,6 @@ function badge(path: string): HTMLElement | null {
 
 function statusCalls(): number {
   return callsTo(calls, '/api/fs/status')
-}
-
-/** The computed colour of one element, for the role comparisons below. */
-function paintedColor(el: Element): string {
-  return getComputedStyle(el).backgroundColor
-}
-
-/** The three roles a marker can be drawn in, painted by the theme itself. */
-function roleColors(): Record<'success' | 'warning' | 'error', string> {
-  render(
-    <Providers>
-      <Box data-testid="git-role-success" sx={{ bgcolor: 'success.main' }} />
-      <Box data-testid="git-role-warning" sx={{ bgcolor: 'warning.main' }} />
-      <Box data-testid="git-role-error" sx={{ bgcolor: 'error.main' }} />
-    </Providers>,
-  )
-  return {
-    success: paintedColor(screen.getByTestId('git-role-success')),
-    warning: paintedColor(screen.getByTestId('git-role-warning')),
-    error: paintedColor(screen.getByTestId('git-role-error')),
-  }
 }
 
 /** Mount the navigator over `status`, with the root and `src` both open. */
@@ -236,17 +214,6 @@ describe('one request for the whole work tree', () => {
 })
 
 describe('the marker, per kind', () => {
-  it('colours each kind by its role, and the three are not the same colour', async () => {
-    await mounted(CHANGED)
-    const roles = roleColors()
-
-    expect(paintedColor(badge('todo.txt') as Element)).toBe(roles.success)
-    expect(paintedColor(badge('notes.md') as Element)).toBe(roles.warning)
-    expect(paintedColor(badge('src/a.py') as Element)).toBe(roles.error)
-    expect(roles.success).not.toBe(roles.warning)
-    expect(roles.warning).not.toBe(roles.error)
-  })
-
   // The kind travels as data, so a test (and a later style) can read what a marker
   // means without reading its colour.
   it('says which kind each marker is', async () => {
@@ -268,13 +235,6 @@ describe('the marker, per kind', () => {
     expect(badge('notes.md')).toHaveAccessibleName(MARK_LABELS.modified)
     expect(badge('src')).toHaveAccessibleName(MARK_LABELS.below)
     expect(badge('notes.md')).toHaveAttribute('title', MARK_LABELS.modified)
-  })
-
-  // A row can be ellipsised away down to nothing; the marker cannot, because it is
-  // the only thing that says *why* this row looks different.
-  it('is never shrunk away by a long name', async () => {
-    await mounted(CHANGED)
-    expect(getComputedStyle(badge('notes.md') as Element).flexShrink).toBe('0')
   })
 
   // Every kind the server can answer with is drawn, not only the three above.

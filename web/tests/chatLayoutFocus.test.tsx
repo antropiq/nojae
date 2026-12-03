@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 
 import {
@@ -326,35 +326,6 @@ describe('the bar and the shell it sizes', () => {
     expect(bar('editorSidebar')).toHaveAttribute('role', 'separator')
     expect(bar('editorSidebar')).toHaveAttribute('aria-orientation', 'vertical')
     expect(bar('editorSidebar')).toHaveAttribute('tabindex', '0')
-  })
-
-  it('reaches the layout through the shell’s custom property', () => {
-    render(<Shell sizeKey="editorSidebar" orientation="vertical" sizeVar="--bi-editor-sidebar" />)
-    layOut('editorSidebar', { shell: 800, pane: 300 })
-    dragged('editorSidebar', 'x', 300, 360)
-
-    expect(screen.getByTestId('shell-editorSidebar')).toHaveStyle({
-      '--bi-editor-sidebar': '360px',
-    })
-  })
-
-  // A shell that sizes its panes with flex rather than with grid tracks gets the
-  // basis pair instead — the WorkBench column is that kind of shell.
-  it('sizes a flex shell through the pane pair when no property is named', () => {
-    const { result } = renderHook(() =>
-      useSplitter({
-        shellRef: { current: null },
-        resizedRef: { current: null },
-        sizeKey: 'chatSplit',
-      }),
-    )
-    act(() => {
-      useSessionStore.getState().setPanelSize('chatSplit', 250)
-    })
-
-    expect(result.current.sizedPaneStyle).toEqual({ flex: '0 0 250px' })
-    expect(result.current.otherPaneStyle).toEqual({ flex: '1 1 auto' })
-    expect(result.current.shellStyle).toBeUndefined()
   })
 
   it('observes the shell while mounted, and lets go on unmount', () => {

@@ -22,9 +22,9 @@ import type { Theme, ThemeCssVar } from '@mui/material/styles'
  * A bad tool call and a connector's own failure must not end up the same red:
  * the first is `error`, the second is `warning`.
  *
- * `surface` and `raised` answer with the two background tokens, which Material's
- * stock palettes give the same colour — the level between them is carried by
- * elevation and by `border` until the palette is refined.
+ * `surface` and `raised` answer with the two background tokens. The light scheme
+ * gives them the same colour, so the level between a page and its cards is carried
+ * by elevation and by `border`; the dark scheme gives them two Solarized tones.
  *
  * The values are CSS custom properties rather than colours, so a surface that
  * is not rendered by React — an editor colour scheme, a canvas drawing — can

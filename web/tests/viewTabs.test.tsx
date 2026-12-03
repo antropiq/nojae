@@ -36,4 +36,21 @@ describe('the two screen controls', () => {
     // active until the store says otherwise.
     expect(screen.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'false')
   })
+
+  // A strip, not a pair of buttons: one tab stop for the two of them, and the
+  // arrow keys walk it. The screen changes on Enter, not on a walk.
+  it('moves the caret with the arrow keys, and selects on Enter', async () => {
+    const onSelect = vi.fn()
+    render(<ViewTabs activeView="workbench" onSelect={onSelect} />)
+
+    await userEvent.click(screen.getByTestId('tab-workbench'))
+    await userEvent.keyboard('{ArrowRight}')
+
+    expect(screen.getByTestId('tab-editor')).toHaveFocus()
+    expect(onSelect).not.toHaveBeenCalled()
+
+    await userEvent.keyboard('{Enter}')
+
+    expect(onSelect).toHaveBeenCalledWith('editor')
+  })
 })

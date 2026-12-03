@@ -116,7 +116,7 @@ test('the row reads toggle, Stage, Send, and the toggle is lit when on', async (
   // Three rects on one line, left to right in the order the keys reach them:
   // enter/Shift+Enter, then the staging chord, then the sending key. The geometry is
   // measured, not queried by DOM order, because "immediately left of" is a statement
-  // about where the buttons land.
+  // about where the buttons land. Their sizes are not pinned here.
   const toggleBox = await toggle.boundingBox()
   const stageBox = await stage.boundingBox()
   const sendBox = await send.boundingBox()
@@ -124,8 +124,6 @@ test('the row reads toggle, Stage, Send, and the toggle is lit when on', async (
   expect(stageBox!.x + stageBox!.width).toBeLessThanOrEqual(sendBox!.x + 1)
   expect(Math.round(toggleBox!.y)).toBe(Math.round(stageBox!.y))
   expect(Math.round(stageBox!.y)).toBe(Math.round(sendBox!.y))
-  expect(Math.round(toggleBox!.height)).toBe(Math.round(sendBox!.height))
-  expect(Math.round(stageBox!.height)).toBe(Math.round(sendBox!.height))
 
   // Off at rest, and the "on" state is carried by more than colour: the icon changes
   // with it. The icon's path data is what distinguishes two Material icons in a

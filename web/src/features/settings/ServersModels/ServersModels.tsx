@@ -27,7 +27,13 @@ import type { ServersSection } from './use-servers-section'
 
 export function ServersModels({ section }: { section: ServersSection }) {
   return (
-    <Box data-testid="settings-servers" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+    // The section fills the dialog frame's body row and **never grows it**: the toolbar
+    // holds one row and the two columns below it take the rest, each scrolling inside
+    // itself.
+    <Box
+      data-testid="settings-servers"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}
+    >
       {/* **Two verb slots, a spacer, two reserved confirmation slots.** Every slot
           keeps its size whether or not it holds a button, so the pair's arrival moves
           nothing and the toolbar never changes height. The verbs are scoped to the
@@ -42,39 +48,52 @@ export function ServersModels({ section }: { section: ServersSection }) {
         onConfirmDelete={() => void section.actions.confirmDelete()}
       />
 
-      {/* The tree is the grid's only flexible row, so it scrolls in its own bounded
-          area and the toolbar above it never scrolls away with it. */}
-      <ConnectionTree
-        servers={section.servers}
-        loading={section.reading}
-        onSelectServer={section.actions.selectServer}
-        onSelectModel={section.actions.selectModel}
-      />
-
-      <Box data-testid="connection-detail">
-        <DetailTabs
-          tabs={section.tabs}
-          walkable={section.visibleTabs}
-          active={section.activeTab}
-          onSelect={section.actions.selectDetailTab}
+      {/* **One quarter for the tree, three for the contextual form** — the form is the
+          server's fields when a server row is selected, a model's fields when a model
+          row is. These two columns are the section's only scroll areas: a long tree, a
+          long fetched listing or a tall form scrolls here and resizes nothing, and the
+          toolbar above never scrolls away. */}
+      <Box sx={{ display: 'flex', gap: 1.5, flex: '1 1 auto', minHeight: 0 }}>
+        <ConnectionTree
+          servers={section.servers}
+          loading={section.reading}
+          onSelectServer={section.actions.selectServer}
+          onSelectModel={section.actions.selectModel}
         />
-        {section.body === 'modelSettings' && section.modelDraft ? (
-          <ModelSettingsPage draft={section.modelDraft} caps={section.caps} />
-        ) : null}
-        {section.body === 'modelPrompt' && section.modelDraft ? (
-          <ModelPromptPage draft={section.modelDraft} />
-        ) : null}
-        {section.body === 'server' && section.serverDraft ? (
-          <ServerPage
-            draft={section.serverDraft}
-            fetchSlot={section.fetchSlot}
-            rows={section.rows}
-            rowSlotFor={section.rowSlotFor}
-            onFetchModels={section.actions.fetchModels}
-            onAddRow={(row) => void section.actions.addFromListing(row)}
+
+        {/* The page strip is **held** by the column and the form area below it is the
+            column's scroll area: a tall form scrolls to its fields, not away from the
+            page that names them. */}
+        <Box sx={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <DetailTabs
+            tabs={section.tabs}
+            walkable={section.visibleTabs}
+            active={section.activeTab}
+            onSelect={section.actions.selectDetailTab}
           />
-        ) : null}
-        {section.body === 'empty' ? <EmptyDetail /> : null}
+          <Box
+            data-testid="connection-detail"
+            sx={{ flex: '1 1 auto', minHeight: 0 }}
+          >
+            {section.body === 'modelSettings' && section.modelDraft ? (
+              <ModelSettingsPage draft={section.modelDraft} caps={section.caps} />
+            ) : null}
+            {section.body === 'modelPrompt' && section.modelDraft ? (
+              <ModelPromptPage draft={section.modelDraft} />
+            ) : null}
+            {section.body === 'server' && section.serverDraft ? (
+              <ServerPage
+                draft={section.serverDraft}
+                fetchSlot={section.fetchSlot}
+                rows={section.rows}
+                rowSlotFor={section.rowSlotFor}
+                onFetchModels={section.actions.fetchModels}
+                onAddRow={(row) => void section.actions.addFromListing(row)}
+              />
+            ) : null}
+            {section.body === 'empty' ? <EmptyDetail /> : null}
+          </Box>
+        </Box>
       </Box>
     </Box>
   )

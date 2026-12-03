@@ -455,15 +455,12 @@ describe('a row the flush would be refused over is named', () => {
   })
 
   it('marks the row by more than colour alone', () => {
-    // A heavier edge and a glyph travel with the marking, so it survives a reader
-    // who cannot tell the two colours apart.
+    // A glyph travels with the marking, so it survives a reader who cannot tell
+    // the two colours apart.
     renderComposer()
     stage('a good brief')
     stage(BLANK)
 
-    const refused = getComputedStyle(row(2)).borderLeftWidth
-    const good = getComputedStyle(row(1)).borderLeftWidth
-    expect(parseFloat(refused)).toBeGreaterThan(parseFloat(good))
     expect(within(row(2)).getByRole('alert').querySelectorAll('svg')).toHaveLength(1)
   })
 

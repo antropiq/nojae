@@ -5,8 +5,6 @@ import { cleanup, act, fireEvent, render } from '@testing-library/react'
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { TabStrip } from '../src/features/editor/buffers/TabStrip'
-import { TAB_STRIP_MIN_HEIGHT } from '../src/features/editor/buffers/tab-strip-rules'
-import { density } from '../src/app/theme/density'
 import {
   diffRecordFrom,
   fileRecordFrom,
@@ -17,29 +15,13 @@ import { useEditorStore } from '../src/store/editor'
 import { useWorkspaceStore } from '../src/store/workspace'
 
 // ---------------------------------------------------------------------------
-// The tab strip's vertical shape.
-//
-// The old file read `src/styles/theme.css` for this — the same technique
-// `monacoRevealClamp` used for the find widget, and for the same reason: what the
-// browser finally draws is the e2e layer's to measure, but the properties that
-// decide it are easy to undo by accident, and a chip two pixels taller than its
-// siblings is a bug no unit test would otherwise see.
-//
-// There is no stylesheet to read in the target: the geometry is the component's
-// own, so the same rules are asserted on the elements the theme is written onto.
-// They are the two halves of one visual fix:
-//
-//   1. the strip caps itself at a height the chips inherit;
-//   2. the name and the × sit *centred* in it — which is the half that was
-//      actually broken once, when the framework gave every button in the app a
-//      bottom margin that pushed both of them up inside a short cell.
-//
-// The margin reset is asserted by *which elements carry it*, because that is what
-// keeps the fix narrow: zeroing every button would undo a deliberate gap
-// somewhere else in the app.
+// What the tab strip does: it is a keyboard-navigable tablist, it turns a
+// vertical notch into sideways scrolling when its chips overflow, it closes a
+// chip on middle-click (asking first when the buffer is dirty), and its
+// freshness marker re-raises the conflict.
+// The strip's pixel geometry is the e2e layer's to measure, so nothing about it
+// is asserted here.
 // ---------------------------------------------------------------------------
-
-const REM = 16
 
 function records(): BufferRecord[] {
   return [
@@ -112,17 +94,6 @@ function records(): BufferRecord[] {
   ]
 }
 
-function styles(testid: string): CSSStyleDeclaration {
-  const el = document.querySelector(`[data-testid="${testid}"]`)
-  if (!el) throw new Error(`no element for ${testid}`)
-  return getComputedStyle(el)
-}
-
-function remOf(value: string): number {
-  const px = Number.parseFloat(value)
-  return Number.isFinite(px) ? px / REM : Number.NaN
-}
-
 beforeEach(() => {
   useWorkspaceStore.setState({ workspace: '/w', field: '/w', booted: true })
   useEditorStore.setState({
@@ -145,72 +116,7 @@ afterEach(() => {
   queryClient.clear()
 })
 
-describe('the tab strip is a little shorter than it was', () => {
-  it('caps the header strip at a height the chips inherit', () => {
-    const header = styles('editor-area-head')
-    // A `min-height` and not a fixed height: a chip with the stale marker still has
-    // to be able to grow it, and the chips stretch to whatever it settles at.
-    expect(header.minHeight).not.toBe('')
-    expect(header.height).toBe('auto')
-    // Shorter than the 2.1rem it was. Asserted as a bound rather than an exact
-    // number so a later nudge is allowed — the *direction* is the change.
-    expect(remOf(header.minHeight)).toBeLessThan(2.1)
-    // And the strip takes its number from the density token, not from a literal of
-    // its own: the tab strip is one of the four dense surfaces.
-    expect(remOf(header.minHeight)).toBe(density.rowHeight / REM)
-    expect(TAB_STRIP_MIN_HEIGHT).toBe(density.rowHeight)
-  })
-
-  it('stretches the chips to the strip instead of sizing them', () => {
-    const strip = styles('editor-tab-strip')
-    const chip = styles('editor-tab')
-    expect(strip.alignItems).toBe('stretch')
-    // A chip is a cell of the strip, not a floating card: no gap, no radius, and it
-    // never shrinks below its label.
-    expect(chip.borderRadius).toBe('0px')
-    expect(chip.flexGrow).toBe('0')
-    expect(chip.flexShrink).toBe('0')
-  })
-})
-
-describe('the name and the × are centred in the chip', () => {
-  it('zeroes the button margin on the chip’s own buttons, and only those', () => {
-    // The three buttons of the chip — the name, the ×, and the freshness marker.
-    const chipButtons = document.querySelectorAll(
-      '[data-testid="editor-tab"] button, [data-testid="editor-tab"] [data-testid="editor-tab-stale"]',
-    )
-    expect(chipButtons.length).toBeGreaterThan(2)
-    for (const el of chipButtons) {
-      expect(getComputedStyle(el).margin).toBe('0px')
-    }
-    // The reset belongs to the chip's buttons and nothing else: the spacing between
-    // them is the cell's own flex gap, and a button outside the strip keeps the
-    // framework's padding. A rule that reached every control in the app would undo a
-    // deliberate gap somewhere else.
-    expect(styles('editor-tab').gap).not.toBe('0px')
-    expect(styles('editor-save').padding).not.toBe('0px')
-  })
-
-  it('builds the cell out of flexbox rather than a measured height', () => {
-    // `height: 100%` against a `stretch` parent is 100% of the *content* box, plus
-    // the button's own padding: it made the button taller than its cell.
-    // `align-self: stretch` is the same intent without the arithmetic.
-    const name = styles('editor-tab-name')
-    expect(name.alignSelf).toBe('stretch')
-    expect(name.height).not.toBe('100%')
-    expect(styles('editor-tab').alignItems).toBe('center')
-  })
-
-  it('keeps the × glyph’s line box out of the centring', () => {
-    // The glyph is centred — as long as its own line box is not padded out by an
-    // inherited line-height, which is what the unitless value prevents.
-    const close = styles('editor-tab-close')
-    expect(close.lineHeight).toBe('1')
-    expect(close.display).toBe('inline-flex')
-    expect(close.alignItems).toBe('center')
-    expect(close.justifyContent).toBe('center')
-  })
-
+describe('a dirty chip marks itself', () => {
   it('puts the dirty dot before the name, so an ellipsis cannot push it away', () => {
     act(() =>
       useEditorStore.setState((state) => ({
@@ -247,14 +153,6 @@ describe('the strip is a tablist, not a Material tab bar', () => {
     const selected = document.querySelector('[role="tab"][aria-selected="true"]')
     expect(selected?.getAttribute('aria-controls')).toBe('editor-pane')
     expect(selected?.id).toBe('editor-tab-0')
-  })
-
-  it('scrolls sideways under the pointer, and clips nothing else', () => {
-    const strip = styles('editor-tab-strip')
-    // The overflow behaviour is the point of not using `Tabs`.
-    expect(strip.overflowX).toBe('auto')
-    expect(strip.overflowY).toBe('hidden')
-    expect(strip.scrollbarWidth).toBe('thin')
   })
 
   it('names the whole strip by what is unsaved in it', () => {

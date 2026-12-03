@@ -27,7 +27,6 @@ import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { EditorView } from '../src/features/editor/EditorView'
 import { TERMINAL_BODY_ID } from '../src/features/editor/terminal/EditorTerminal'
-import { density } from '../src/app/theme/density'
 import { useSessionStore } from '../src/store/session'
 import { useTerminalStore } from '../src/store/terminal'
 import { useWorkspaceStore } from '../src/store/workspace'
@@ -45,17 +44,12 @@ import { useWorkspaceStore } from '../src/store/workspace'
 //     therefore asks, never keeps.
 //   * It is a **flag, not a size**, and it persists — a dragged terminal height
 //     survives a fold untouched, so unfolding comes back to it.
-//   * The **bar goes with the body** and the terminal's row stops naming the dragged
-//     basis, which is what hands the room to the code row's `1 1 auto`.
+//   * The **bar goes with the body**: a resizer for a pane that is not there would
+//     drag nothing.
 //   * The body is hidden with `display`, never unmounted: the host element has to
 //     keep existing so the emulator and the ResizeObserver that fits it survive the
 //     fold, and the observer fires again on unfold — which is what re-lays-out the
 //     grid.
-//
-// The old file read `theme.css` for the geometry, the way the other Editor geometry
-// tests did. There is no stylesheet to read in the target: the geometry is the
-// component's own, so the same rules are asserted on the elements the theme is
-// written onto — the habit `editorTabStripShape.test.tsx` set.
 // ---------------------------------------------------------------------------
 
 class NoopObserver {
@@ -97,14 +91,6 @@ function styles(testid: string): CSSStyleDeclaration {
 /** `true` when the body is on screen, per the `display` switch. */
 function shown(): boolean {
   return styles('editor-terminal-body').display !== 'none'
-}
-
-function slotStyle(): CSSStyleDeclaration {
-  return styles('editor-terminal-slot')
-}
-
-function headStyle(): CSSStyleDeclaration {
-  return styles('editor-terminal-head')
 }
 
 async function mountView() {
@@ -180,11 +166,9 @@ describe('folding and unfolding the terminal', () => {
     await mountView()
 
     expect(shown()).toBe(true)
-    expect(slotStyle().flexBasis).toBe('260px')
     // The resizer is the fold's other half: a bar for a pane that is not there
     // would drag nothing.
     expect(screen.getByTestId('editor-terminal-resizer')).toBeInTheDocument()
-    expect(styles('editor-code-row').flexGrow).toBe('1')
 
     fireEvent.click(fold())
 
@@ -193,10 +177,6 @@ describe('folding and unfolding the terminal', () => {
     // back, so a fold can never hide its own undo.
     expect(screen.getByTestId('editor-terminal-head')).toBeInTheDocument()
     expect(screen.queryByTestId('editor-terminal-resizer')).not.toBeInTheDocument()
-    // The dragged height is not written to the layout while folded, so it comes
-    // back exactly as it was left.
-    expect(slotStyle().flexGrow).toBe('0')
-    expect(slotStyle().flexBasis).toBe('auto')
     expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
     expect(window.localStorage.getItem(SIZE_KEY)).toBe('260')
 
@@ -204,7 +184,6 @@ describe('folding and unfolding the terminal', () => {
 
     expect(shown()).toBe(true)
     expect(screen.getByTestId('editor-terminal-resizer')).toBeInTheDocument()
-    expect(slotStyle().flexBasis).toBe('260px')
     expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('0')
   })
 
@@ -235,79 +214,5 @@ describe('folding and unfolding the terminal', () => {
     fireEvent.click(fold())
     expect(screen.getByTestId('terminal-host')).toBe(host)
     expect(fakeXterm.state.terminals).toHaveLength(1)
-  })
-})
-
-describe('the fold’s geometry, as shipped', () => {
-  it('sizes the terminal’s row by its head strip instead of its dragged height', async () => {
-    useSessionStore.setState({ panelSizes: { editorTerminal: 260 } })
-    await mountView()
-    expect(slotStyle().flexGrow).toBe('0')
-    expect(slotStyle().flexBasis).toBe('260px')
-
-    act(() => useSessionStore.getState().setTerminalCollapsed(true))
-
-    // The positive half: the dragged size is not named at all once folded, and the
-    // row is sized by its own content — the head strip.
-    expect(slotStyle().flexBasis).toBe('auto')
-    expect(slotStyle().flexGrow).toBe('0')
-    expect(slotStyle().flexShrink).toBe('0')
-    // The code row keeps the room either way, and it is the row that absorbs the
-    // height — the same shape at every width the app supports.
-    expect(styles('editor-code-row').flexGrow).toBe('1')
-  })
-
-  it('leaves the row alone when nothing was ever dragged', async () => {
-    await mountView()
-    // No dragged size: the row takes the shell's own default, and folding still
-    // takes the bar and the body out.
-    expect(slotStyle().flexGrow).toBe('0')
-    expect(screen.getByTestId('editor-terminal-resizer')).toBeInTheDocument()
-
-    act(() => useSessionStore.getState().setTerminalCollapsed(true))
-    expect(screen.queryByTestId('editor-terminal-resizer')).not.toBeInTheDocument()
-    expect(slotStyle().flexBasis).toBe('auto')
-  })
-
-  it('sizes its control like the two beside it, and drops the body’s hairline', async () => {
-    await mountView()
-    const size = `${density.rowHeight + 4}px`
-    for (const testid of ['terminal-new', 'terminal-kill', 'terminal-fold']) {
-      expect(styles(testid).width).toBe(size)
-      expect(styles(testid).height).toBe(size)
-      expect(styles(testid).flexGrow).toBe('0')
-    }
-
-    // Folded, the head strip is the whole pane: the body's edge would otherwise be
-    // a second line against the status bar.
-    expect(headStyle().borderBottomWidth).toBe('1px')
-    act(() => useSessionStore.getState().setTerminalCollapsed(true))
-    expect(headStyle().borderBottomWidth).toBe('0px')
-  })
-})
-
-// The head strip's height is its own content plus its padding — nothing else.
-// The framework that used to sit under this app put a 1rem bottom margin on every
-// button, which in a one-row strip is not spacing but height: it made the head
-// taller than its contents and left the three buttons riding high instead of
-// centred on the text beside them.
-describe('the head strip’s height', () => {
-  it('gives its buttons no margin, so no button decides the height', async () => {
-    await mountView()
-    for (const testid of ['terminal-new', 'terminal-kill', 'terminal-fold']) {
-      expect(styles(testid).margin).toBe('0px')
-    }
-  })
-
-  it('stays one centred row: `align-items: center` and a single small padding', async () => {
-    await mountView()
-    const head = headStyle()
-    expect(head.display).toBe('flex')
-    // Centred, not baseline-aligned: the buttons are 28 px tall boxes, so a
-    // baseline row would sit them high against 14 px of text.
-    expect(head.alignItems).toBe('center')
-    // The density token vertically: a strip, not a panel.
-    expect(head.minHeight).toBe(`${density.rowHeight}px`)
-    expect(head.paddingTop).not.toBe(head.paddingLeft)
   })
 })

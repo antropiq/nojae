@@ -28,8 +28,6 @@ import {
 // scratch workspace can make the shared server spawn a language server. What remains
 // provable is everything the flag does not blind:
 //
-//   * the bar's **geometry** — at the wide viewport and at a narrow one, this feature's
-//     most likely shipping failure, provable with no language server at all;
 //   * the **no-server degradation** — every buffer in this suite is unclaimed by
 //     definition, so the bar's reason, the absence of a notice and the absence of a verdict
 //     are the spec's own subject here.
@@ -105,98 +103,7 @@ async function openFile(page: import('@playwright/test').Page): Promise<void> {
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
 }
 
-// The geometry of the strip, read from the browser's own layout. Every value is a client
-// rect, because the question ("at the very bottom, edge to edge, nothing below it") is a
-// question about the laid-out page and nothing else can answer it.
-//
-// The shell's children are the *panes*: the file tree's column, the two resizers, the code
-// pane, the terminal and the bar. The notice stack sits in a portal at the app's bottom
-// centre, so it contributes no child here — and the deepest of the rest is what "nothing
-// is below the bar" is measured against.
-function geometry(page: import('@playwright/test').Page) {
-  return page.evaluate(() => {
-    const box = (selector: string) => {
-      const el = document.querySelector(selector)
-      if (!el) return null
-      const rect = el.getBoundingClientRect()
-      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
-    }
-    const shell = document.querySelector('[data-testid="editor-view"]')
-    const children = [...(shell?.children ?? [])]
-      .map((el) => el.getBoundingClientRect())
-      .filter((rect) => rect.height > 0)
-    return {
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      bar: box('[data-testid="editor-status-bar"]'),
-      nav: box('[data-testid="tree-navigator"]'),
-      terminal: box('[data-testid="editor-terminal-slot"]'),
-      area: box('[data-testid="editor-area-slot"]'),
-      deepest: Math.max(...children.map((rect) => rect.bottom)),
-    }
-  })
-}
-
-// The three facts about the strip, asserted the same way at both widths: it is the bottom
-// edge of the Editor screen, it spans the whole width, and nothing — the file tree's column
-// included — reaches under it.
-function expectStripIsTheBottomEdge(shell: Awaited<ReturnType<typeof geometry>>): void {
-  const { bar } = shell
-  expect(bar, 'the strip is on screen').not.toBeNull()
-  if (!bar) return
-  // Edge to edge: flush with both sides of the window, no side margin.
-  expect(bar.left).toBeLessThanOrEqual(1)
-  expect(bar.right).toBeGreaterThanOrEqual(shell.viewport.width - 1)
-  // The very bottom of the window.
-  expect(bar.bottom).toBeGreaterThanOrEqual(shell.viewport.height - 1)
-  // Nothing is below it, in the shell's own flow.
-  expect(shell.deepest).toBeLessThanOrEqual(bar.bottom + 1)
-  // The file tree's column ends at or above the strip, so its content never runs beneath
-  // it; the terminal does too, and meets it on one edge.
-  expect(shell.nav?.bottom).toBeLessThanOrEqual(bar.top + 1)
-  expect(shell.terminal?.bottom).toBeLessThanOrEqual(bar.top + 1)
-  expect(shell.terminal?.bottom).toBeGreaterThanOrEqual(bar.top - 1)
-}
-
-// 1. The bar's geometry at the wide viewport (the config's 1440×900): at the very bottom,
-// edge to edge, under the terminal and under the file tree's column, with the tree's
-// content not running beneath it and nothing below it.
-test('the status bar is the bottom edge of the Editor screen', async ({ page }) => {
-  await openEditor(page)
-  await openFile(page)
-
-  const shell = await geometry(page)
-  expect(shell.bar).not.toBeNull()
-  // The strip is under the code pane as well as the tree: its top edge is below the pane's
-  // bottom, and it is wider than the tree's column.
-  expect(shell.bar?.top).toBeGreaterThanOrEqual((shell.area?.bottom ?? 0) - 1)
-  expect(shell.bar?.left).toBeLessThanOrEqual(shell.nav?.left ?? 0)
-  expect(shell.bar?.right).toBeGreaterThanOrEqual(shell.nav?.right ?? 0)
-  expectStripIsTheBottomEdge(shell)
-})
-
-// 2. …and the same three facts at a narrow width.
-//
-// **This is a changed assertion, and the change is deliberate.** The old spec drove a CSS
-// breakpoint: below it the Editor re-placed every row by grid line, and a row list that did
-// not name the bar would drop it entirely. The new tree has no narrow layout at all — it is
-// out of scope for this rewrite — so there is no breakpoint to cross and no row list to get
-// wrong. What the case still guards is the fact the bug was about: the bar is chrome the
-// shell gives its own height to, and it stays the bottom edge of the screen at a narrow
-// window too, where the panes above have to absorb it.
-test('the status bar keeps the bottom edge at a narrow window', async ({ page }) => {
-  await openEditor(page)
-  await openFile(page)
-
-  await page.setViewportSize({ width: 900, height: 900 })
-  const shell = await geometry(page)
-
-  expect(shell.viewport.width).toBe(900)
-  // The tree's column is still above the bar, and the bar still spans the window.
-  expect(shell.bar?.top).toBeGreaterThan(shell.nav?.top ?? 0)
-  expectStripIsTheBottomEdge(shell)
-})
-
-// 3. The no-server state, which under the flag above is *every* buffer: the bar states the
+// 1. The no-server state, which under the flag above is *every* buffer: the bar states the
 // reason, no notice appears, and nothing else changes — the buffer is still open with its
 // own text, and the bar makes no claim about problems it never heard about.
 test('a file no server claims is named by the bar, and nothing else changes', async ({ page }) => {
@@ -241,7 +148,7 @@ test('a file no server claims is named by the bar, and nothing else changes', as
   await expect(page.locator(STATUS_RECHECK)).toBeDisabled()
 })
 
-// 4. The context fields at the strip's right edge, from a real Monaco: the caret, the
+// 2. The context fields at the strip's right edge, from a real Monaco: the caret, the
 // indentation the model resolved, the line ending and the file's kind. Everything here
 // needs the bundled editor — the facts come from a model no jsdom test can create — so this
 // is the one place the whole chain is exercised: model → surface report → store → strip.
@@ -266,30 +173,6 @@ test('the bar shows the buffer’s own facts, and moves them with the caret', as
   // Monaco's default: four spaces.
   await expect(page.getByTestId('editor-status-fact-eol')).toHaveText('LF')
   await expect(page.getByTestId('editor-status-fact-indentation')).toHaveText('Spaces: 4')
-
-  // Right-aligned: the group's right edge meets the strip's, while its left edge sits in
-  // the right half of the window — which is what "aligned to the right" means in a laid-out
-  // page, and nothing else can answer it.
-  const boxes = await page.evaluate(() => {
-    const rect = (selector: string) => {
-      const el = document.querySelector(selector)
-      if (!el) throw new Error(`no element for ${selector}`)
-      return el.getBoundingClientRect()
-    }
-    return {
-      bar: rect('[data-testid="editor-status-bar"]'),
-      facts: rect('[data-testid="editor-status-facts"]'),
-      server: rect('[data-testid="editor-status-server"]'),
-      viewport: window.innerWidth,
-    }
-  })
-  // The strip's own padding sits between the group and the screen edge, so "hugging the
-  // right" is measured inside it.
-  expect(boxes.facts.right).toBeGreaterThanOrEqual(boxes.bar.right - 16)
-  expect(boxes.facts.right).toBeLessThanOrEqual(boxes.bar.right)
-  expect(boxes.facts.left).toBeGreaterThan(boxes.viewport / 2)
-  // The server field keeps the left of the row: the two groups are apart.
-  expect(boxes.server.left).toBeLessThan(boxes.facts.left)
 
   // Closing the only tab takes the surface away, and the facts with it — never the previous
   // buffer's numbers under an empty pane.

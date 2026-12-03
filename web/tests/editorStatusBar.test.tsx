@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
-import { Box } from '@mui/material'
 
 // The three regions the shell lays out above the bar are other tasks' subjects, and a
 // real code pane or terminal cannot mount in jsdom. Mocking them keeps this file about
@@ -24,9 +23,7 @@ import { queryClient } from '../src/app/query-client'
 import { EditorView } from '../src/features/editor/EditorView'
 import {
   DiagnosticsStrip,
-  STATUS_BAR_HEIGHT,
 } from '../src/features/editor/diagnostics/DiagnosticsStrip'
-import { density } from '../src/app/theme/density'
 import {
   startDiagnosticsRefresh,
   stopDiagnosticsRefresh,
@@ -43,17 +40,11 @@ import { NO_BUFFER_TEXT } from '../src/store/editor-status'
 // ---------------------------------------------------------------------------
 // The status bar.
 //
-// The old file read `src/styles/theme.css` for its first half — the strip's box, the
-// row it sits in, which field gives way at a narrow window, and where the severity
-// colours come from. There is no stylesheet to read in the target: the geometry is the
-// component's own, so the same rules are asserted on the elements the theme is written
-// onto, the habit `editorTabStripShape.test.tsx` set. What the browser finally resolves
-// is the e2e layer's to measure.
-//
-// The behavioural half is §4's three-state table: a verdict is never an empty space, an
-// unknown is never a verdict, and no field may describe a buffer that is not on screen.
-// Every case below is a state put in place through the stores and read back off the
-// rendered strip.
+// What is pinned is the bar's behaviour: the three-state table of the diagnostics
+// fields — a verdict is never an empty space, an unknown is never a verdict, and no
+// field may describe a buffer that is not on screen. Every case below is a state put
+// in place through the stores and read back off the rendered strip. The bar's box,
+// its colours and which field gives way at a narrow window are the e2e layer's.
 // ---------------------------------------------------------------------------
 
 // The shell's splitters observe their box, and jsdom has no observers.
@@ -172,12 +163,6 @@ function openActive(path: string): void {
   }))
 }
 
-function styles(testid: string): CSSStyleDeclaration {
-  const el = document.querySelector(`[data-testid="${testid}"]`)
-  if (!el) throw new Error(`no element for ${testid}`)
-  return getComputedStyle(el)
-}
-
 function field(name: string): HTMLElement | null {
   return document.querySelector(`[data-testid="editor-status-bar"] [data-field="${name}"]`)
 }
@@ -213,29 +198,12 @@ afterEach(() => {
 })
 
 describe('the strip is the last row of the shell', () => {
-  it('asks for a fixed height the panes absorb', () => {
-    mountBar()
-    // A `flex: 0 0 auto` row at the bottom of the shell's column: the code pane's
-    // `1 1 auto` is what gives the room, which is why a growing bar would move the
-    // caret under the user's hands.
-    expect(styles('editor-status-bar').flex).toBe('0 0 auto')
-    expect(STATUS_BAR_HEIGHT).toBe(density.rowHeight + 4)
-    // One of the four dense surfaces, and its text is the 11–12 px the density rule
-    // names — read from the element, not from a stylesheet.
-    expect(styles('editor-status-bar').fontSize).toBe('11px')
-  })
-
-  it('is a footer, full width, with a single hairline on top', () => {
+  it('is a footer named for what it holds', () => {
     mountBar()
     const bar = document.querySelector('[data-testid="editor-status-bar"]')
     if (!bar) throw new Error('no status bar')
     expect(bar.tagName).toBe('FOOTER')
     expect(bar.getAttribute('aria-label')).toBe('Editor status')
-    expect(styles('editor-status-bar').borderTopWidth).toBe('1px')
-    expect(styles('editor-status-bar').borderTopStyle).toBe('solid')
-    // No side margin: the strip is flush with the screen's edges.
-    expect(styles('editor-status-bar').marginLeft).toMatch(/^0/)
-    expect(styles('editor-status-bar').marginRight).toMatch(/^0/)
   })
 
   it('is chrome, not a pane: no splitter and no field that takes a click', () => {
@@ -244,68 +212,6 @@ describe('the strip is the last row of the shell', () => {
     expect(document.querySelector('[data-testid="editor-status-bar"] input')).toBeNull()
     // The strip's one control (everything else is text).
     expect(document.querySelectorAll('[data-testid="editor-status-bar"] button')).toHaveLength(1)
-  })
-})
-
-describe('the strip’s own row', () => {
-  it('is one non-wrapping flex row with fields separated by space', () => {
-    mountBar()
-    const bar = styles('editor-status-bar')
-    expect(bar.display).toBe('flex')
-    expect(bar.whiteSpace).toBe('nowrap')
-    // Space, not boxes: the fields are the row's gap, not their own borders.
-    expect(bar.gap).not.toBe('0px')
-    expect(bar.overflow).toBe('hidden')
-  })
-
-  // The two short fields must not be the ones that give way at a narrow window, or the
-  // re-check would be pushed off the strip and a count would vanish instead of a long
-  // server sentence being ellipsised.
-  it('keeps the short fields’ width and lets the server field give way', async () => {
-    stubAnswer(analysed([item()]))
-    startDiagnosticsRefresh()
-    openActive('src/app.py')
-    mountBar()
-    await settleBar()
-    // The strip itself never wraps: a second line would grow the bar, which is the one
-    // thing its row must not do.
-    expect(styles('editor-status-bar').whiteSpace).toBe('nowrap')
-    expect(styles('editor-status-bar').flexWrap).toBe('nowrap')
-
-    // The counts, `analysing…` and the button are short by construction, so they keep
-    // their width; the server field's long refusal sentence is what ellipsises.
-    expect(styles('editor-status-problems').flex).toBe('0 0 auto')
-    expect(styles('editor-status-recheck-slot').flex).toBe('0 0 auto')
-    expect(styles('editor-status-server').textOverflow).toBe('ellipsis')
-    expect(styles('editor-status-server').minWidth).toBe('0px')
-    stopDiagnosticsRefresh()
-  })
-
-  // Severity colours are the app's roles, never a value written into the component.
-  it('colours the counts from the theme’s roles, not from raw values', () => {
-    stubAnswer(analysed([item('error'), item('warning', 1), item('hint', 2)]))
-    startDiagnosticsRefresh()
-    openActive('src/app.py')
-    render(
-      <Providers>
-        <DiagnosticsStrip />
-        <Box data-testid="role-error" sx={{ color: 'error.main' }} />
-        <Box data-testid="role-warning" sx={{ color: 'warning.main' }} />
-      </Providers>,
-    )
-    return waitFor(() => {
-      expect(field('problems')).not.toBeNull()
-      expect(getComputedStyle(field('errors') as Element).color).toBe(
-        getComputedStyle(screen.getByTestId('role-error')).color,
-      )
-      expect(getComputedStyle(field('warnings') as Element).color).toBe(
-        getComputedStyle(screen.getByTestId('role-warning')).color,
-      )
-      // …and the two severities are not the same colour.
-      expect(getComputedStyle(field('errors') as Element).color).not.toBe(
-        getComputedStyle(field('warnings') as Element).color,
-      )
-    }).finally(() => stopDiagnosticsRefresh())
   })
 })
 
@@ -797,20 +703,6 @@ describe('the context fields', () => {
     ).toBe('off')
   })
 
-  // The geometry is asserted on the element the theme is written onto: jsdom lays
-  // nothing out, but the properties that decide it are easy to undo by accident.
-  it('is pushed to the right edge by its own style, in its own namespace', async () => {
-    reported()
-    mountBar()
-    await settleBar()
-
-    const group = styles('editor-status-facts')
-    expect(group.marginLeft).toBe('auto')
-    expect(group.display).toBe('flex')
-    expect(group.flex).toBe('0 0 auto')
-    // Muted by role: context, quieter than the verdicts beside it.
-    expect(styles('editor-status-fact-cursor').color).toBe(styles('editor-status-server').color)
-  })
 })
 
 // The bar is the shell's last row, not one of its panes: it sits under the tree as
@@ -838,9 +730,5 @@ describe('the shell mounts it', () => {
     expect(children.indexOf(terminalSlot as Element)).toBeLessThan(
       children.indexOf(last as Element),
     )
-    // The row above takes the room the bar asks for: it is the `1 1 auto` flex, and the
-    // bar is `0 0 auto`, so no pane is ever squeezed below its own floor by the strip.
-    expect(getComputedStyle(codeRow as Element).flex).toBe('1 1 auto')
-    expect(getComputedStyle(last as Element).flex).toBe('0 0 auto')
   })
 })

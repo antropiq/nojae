@@ -1,10 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { WorkBenchView } from '../src/features/workbench/WorkBenchView'
 import { Providers } from '../src/app/providers'
-import { TOOL_PANEL_WIDTH } from '../src/features/workbench/tools/ToolsDock'
 import { queryClient } from '../src/app/query-client'
 import { useChatStore } from '../src/store/chat'
 import { useHubStore, type HubsState } from '../src/store/hubs'
@@ -13,22 +12,14 @@ import { useWorkspaceStore } from '../src/store/workspace'
 import { resetChat } from './support/chat-harness'
 
 // ---------------------------------------------------------------------------
-// The Chat left column's width is the two tool panels' width, and it is fixed.
+// The tools dock keeps its body whatever the hub declaration files hold.
 //
 // A fresh workspace has no `.nojae/lsp-settings.json`: the app seeds only the
 // template there, never the declaration (see `core/lsphub/seed.py`), so the LSP
-// hub answers with nothing. The column used to narrow to one panel's width in
-// that case and the reasoning timeline lost half of it. What is pinned here is
-// the opposite contract: the panels, the dock body that holds them, its bar and
-// the column's width are all independent of what the hub declaration files hold.
-// A hub with nothing declared is a panel that says so, never a panel that leaves
-// the dock.
-//
-// The old file read `src/styles/theme.css` for its second half — the selectors
-// that reach the column, and the rule that wraps the empty line's long path
-// token. There is no stylesheet to read in the target: the geometry is the
-// component's own, so that half became assertions on the elements the theme is
-// written onto. The pixel widths a browser resolves are the e2e spec's.
+// hub answers with nothing. A hub with nothing declared is a panel that says so,
+// never a panel that leaves the dock: the panels, the dock body that holds them,
+// its bar and its fold control are all independent of what the declaration files
+// hold.
 // ---------------------------------------------------------------------------
 
 class NoopObserver {
@@ -137,10 +128,6 @@ function renderShell() {
   )
 }
 
-function columnFlex(): string {
-  return getComputedStyle(screen.getByTestId('workbench-left-column')).flex
-}
-
 describe('the tools dock always has its body', () => {
   for (const [label, hub] of HUB_CASES) {
     it(`renders both panels side by side with ${label}`, () => {
@@ -202,53 +189,6 @@ describe('the tools dock always has its body', () => {
   })
 })
 
-describe('the column carries no width variant', () => {
-  for (const [label, hub] of HUB_CASES) {
-    it(`gives the left column the same basis with ${label}`, () => {
-      mcp = hub.mcp
-      lsp = hub.lsp
-      seedHubs()
-      renderShell()
-
-      // One width, spelled from the two panels' width plus the gap between them,
-      // whatever the declaration files hold.
-      expect(columnFlex()).toBe(`0 0 ${2 * TOOL_PANEL_WIDTH + 8}px`)
-    })
-  }
-
-  // Each panel keeps its own share of that width, so an empty panel cannot trade
-  // its half to its neighbour: the reasoning timeline is measured against the
-  // column, and the column must not move under it.
-  it('gives each panel the same share of the column', () => {
-    mcp = true
-    lsp = false
-    seedHubs()
-    renderShell()
-
-    const panels = screen.getByTestId('workbench-tools-dock-panels')
-    const shares = Array.from(panels.children).map(
-      (child) => getComputedStyle(child as HTMLElement).flex,
-    )
-    expect(shares).toEqual([`1 1 ${TOOL_PANEL_WIDTH}px`, `1 1 ${TOOL_PANEL_WIDTH}px`])
-  })
-
-  // The variant that used to halve the column is gone from both sides: the
-  // reasoning state grows the column by the axis alone, and no hub state reaches
-  // it. A leftover width would be a second one waiting to be re-targeted.
-  it('moves the column only with the focus axis', () => {
-    mcp = false
-    lsp = false
-    seedHubs()
-    renderShell()
-
-    expect(columnFlex()).toBe(`0 0 ${2 * TOOL_PANEL_WIDTH + 8}px`)
-    act(() => useSessionStore.getState().setFocus('reasoning'))
-    expect(columnFlex()).toBe('1 1 auto')
-    act(() => useSessionStore.getState().setFocus('normal'))
-    expect(columnFlex()).toBe(`0 0 ${2 * TOOL_PANEL_WIDTH + 8}px`)
-  })
-})
-
 describe('an empty panel names the file that is missing', () => {
   // The panel keeps its box and fills it with the sentence that says where the
   // declaration goes. The two paths are the actionable half — the template is
@@ -273,20 +213,6 @@ describe('an empty panel names the file that is missing', () => {
     renderShell()
 
     expect(screen.getByTestId('mcp-panel-empty').textContent).toContain('.nojae/mcp-settings.json')
-  })
-
-  // The empty line is the only thing in the panel then, and the panel clips
-  // sideways rather than scrolling: without a rule of its own the long path token
-  // it names would be cut off at the narrowest panel.
-  it('lets the empty line break its long path token', () => {
-    mcp = false
-    lsp = false
-    seedHubs()
-    renderShell()
-
-    for (const id of ['mcp-panel-empty', 'lsp-panel-empty']) {
-      expect(getComputedStyle(screen.getByTestId(id)).overflowWrap).toBe('break-word')
-    }
   })
 
   it('keeps the switch list instead of the empty line when servers are declared', () => {

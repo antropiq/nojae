@@ -281,9 +281,14 @@ export function tokenRate(state: SessionStatsState): TokenRate | null {
   return bankedTokenRate(state.messages)
 }
 
+/**
+ * The speed always carries its approximation marker: the figure is a rate over a
+ * measured window and is rounded to one decimal, whether the token count behind it
+ * came from the server or from the client-side estimate.
+ */
 export function formatTokenRate(rate: TokenRate | null): string {
   if (!rate) return '— t/s'
-  return `${rate.estimated ? '≈ ' : ''}${rate.value.toFixed(1)} t/s`
+  return `≈ ${rate.value.toFixed(1)} t/s`
 }
 
 // -- context occupancy --------------------------------------------------------

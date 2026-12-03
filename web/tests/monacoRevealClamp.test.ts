@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { clampReveal } from '../src/features/editor/monaco-surface'
-import { monacoWidgetRules } from './support/monaco-styles'
 
 // The clamp is the half of the search reveal that is testable without Monaco: the
 // surface cannot be driven in jsdom (it needs a canvas),
@@ -64,37 +63,5 @@ describe('clampReveal', () => {
     ['a string line', { line: '2', column: 1 }],
   ])('rejects %s as null', (_label, position) => {
     expect(clamp(position)).toBeNull()
-  })
-})
-
-// The find widget's buttons are Monaco's own icon marks, and the app's style block is
-// what puts them back on the codicon face: the widget's own rule carries a `font`
-// shorthand, which resets the family Monaco's theme service set, and the buttons draw a
-// box instead of an arrow. Both halves of that fix are easy to undo by accident — a
-// weaker selector silently stops applying the moment the widget's markup shifts, and a
-// rule that names the wrong family restates nothing — so the shape of the emitted CSS is
-// asserted here. On the **rendered** rules rather than on a stylesheet file: the block is
-// Emotion's, and what a test can read is what it emits.
-
-/** The one rule that puts the widget's marks back on the icon face. */
-function codiconRule() {
-  return monacoWidgetRules().find((rule) => rule.declarations['font-family'] === 'codicon')
-}
-
-describe('the find widget icon rule', () => {
-  it('names the codicon family on the find widget buttons', () => {
-    const rule = codiconRule()
-    expect(rule, 'the widget buttons carry a rule of their own').toBeTruthy()
-    // Both kinds of mark the widget builds: the action buttons and the in-widget toggle
-    // whose class is the icon's own name.
-    const selectors = (rule?.selector ?? '').split(',').map((item) => item.trim())
-    expect(selectors).toContain('.monaco-editor .find-widget .button')
-    expect(selectors).toContain('.monaco-editor .find-widget .codicon-find-selection')
-  })
-
-  it('restates only the family, leaving the widget its own size and colours', () => {
-    // A `font` shorthand here would reset the size Monaco authored for the widget's
-    // buttons — the family is the only property this fix owns.
-    expect(Object.keys(codiconRule()?.declarations ?? {})).toEqual(['font-family'])
   })
 })

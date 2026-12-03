@@ -54,7 +54,7 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 * Always stick to the KISS principle.
 * Use intuitive names for files and folders.
-* Never write probes in the working tree. Use a folder outside the repo like /tmp on Linux.
+* Never write probes in the working tree. Use a folder outside the repo like /tmp on Linux or in projects root **.tmp** folder witch is git ignored.
 
 ### Layout rules
 
@@ -82,13 +82,14 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 #### Test cases
 
 * Must be written to test features, not to test wording or comment availability.
+* Must be written to test behavioral contracts only, not to test styling like size, scrolling attributes or anything that could change from time to time.
 * Must run fast.
 * Never run all test suites of the e2e package unless the user asks you to do so.
 * When you are validating a task, run only the test cases that are in the perimeter of that task.
-* This is bad design to assert frontend element sizes in test cases. Never do that.
+* This is bad design to assert frontend elements style attributes in test cases. Never do that.
 
 > There is a set of 3 test suites: the Python suite, the frontend unit test suite, and the e2e test suite.
 
-> Do not over-test.
+> Do not over-test since test are only guards to prevent breaking features.
 
 > You must focus first on the user-expressed requirements.

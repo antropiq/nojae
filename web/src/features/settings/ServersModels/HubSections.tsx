@@ -84,59 +84,67 @@ export function HubSectionPanel({
     // The **panel**, not the strip's tab: `settings-section-<kind>` is the tab's id
     // and the tab is in the DOM while this is drawn, so one name would answer two
     // elements.
-    <Box data-testid={`settings-hub-panel-${kind}`}>
+    // The panel fills the dialog frame's body row, and the **rows** are its own scroll
+    // area: a declaration with twenty connectors never resizes the dialog and never
+    // scrolls the band away.
+    <Box
+      data-testid={`settings-hub-panel-${kind}`}
+      sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+    >
       <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
         <Typography variant="subtitle1" component="h3">
           {title}
         </Typography>
       </Stack>
-      {rows.map((row) => (
-        <Box
-          key={row.id}
-          data-testid="hub-row"
-          sx={{
-            border: '1px solid',
-            borderColor: 'divider',
-            borderRadius: 1,
-            p: 1,
-            mb: 1,
-          }}
-        >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <FormControlLabel
-              data-testid="hub-activate"
-              control={
-                <Switch
-                  size="small"
-                  checked={activated.includes(row.id)}
-                  disabled={section.loading}
-                  onChange={(event) => onTick(row.id, event.target.checked)}
-                />
-              }
-              label={row.label}
-              title={kind === 'lsp' ? LSP_TOGGLE_TOOLTIP : undefined}
-            />
-            {typeof row.toolCount === 'number' && row.toolCount > 0 ? (
-              <Chip size="small" variant="outlined" label={`${row.toolCount} tools`} />
-            ) : null}
-            <Box sx={{ flex: 1 }} />
-            <Chip
-              size="small"
-              color={STATUS_TONE[row.status] ?? 'default'}
-              variant="outlined"
-              label={row.status}
-            />
-          </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
-            {detailOf(row)}
-          </Typography>
-          {row.error ? (
-            <Typography variant="body2" role="alert" color="error.main">
-              {String(row.error)}
+      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
+        {rows.map((row) => (
+          <Box
+            key={row.id}
+            data-testid="hub-row"
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 1,
+              p: 1,
+              mb: 1,
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <FormControlLabel
+                data-testid="hub-activate"
+                control={
+                  <Switch
+                    size="small"
+                    checked={activated.includes(row.id)}
+                    disabled={section.loading}
+                    onChange={(event) => onTick(row.id, event.target.checked)}
+                  />
+                }
+                label={row.label}
+                title={kind === 'lsp' ? LSP_TOGGLE_TOOLTIP : undefined}
+              />
+              {typeof row.toolCount === 'number' && row.toolCount > 0 ? (
+                <Chip size="small" variant="outlined" label={`${row.toolCount} tools`} />
+              ) : null}
+              <Box sx={{ flex: 1 }} />
+              <Chip
+                size="small"
+                color={STATUS_TONE[row.status] ?? 'default'}
+                variant="outlined"
+                label={row.status}
+              />
+            </Stack>
+            <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
+              {detailOf(row)}
             </Typography>
-          ) : null}
-        </Box>
-      ))}
+            {row.error ? (
+              <Typography variant="body2" role="alert" color="error.main">
+                {String(row.error)}
+              </Typography>
+            ) : null}
+          </Box>
+        ))}
+      </Box>
     </Box>
   )
 }

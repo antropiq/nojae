@@ -44,12 +44,9 @@ import {
 // The fixtures mirror the real `GET /api/agents` payload, so what renders here is
 // the server's data and not a paraphrase. `readonly` and `deletable` are the only
 // two flags the component reads — it never names an agent id, and the rules suite
-// carries the scan over `src/` that keeps that true.
+// carries the lint rule that keeps that true.
 //
-// Wording, colour and geometry are the e2e spec's, not a unit test's: the old
-// file's Pico-theme measurements are **dropped**, not ported (see the commit
-// note), because the target has no `theme.css` to read and Material's boxes are
-// not the app's to pin.
+// Wording, colour and geometry are the e2e spec's, not a unit test's.
 // ---------------------------------------------------------------------------
 
 let calls: RecordedCall[] = []
@@ -1948,37 +1945,3 @@ describe('the accessible names and the absent pairs', () => {
     expect(document.querySelectorAll('[data-testid="agents-confirm-delete"]')).toHaveLength(0)
   })
 })
-
-// ---------------------------------------------------------------------------
-// Where the old file's structural half went (it read `theme.css`, `package.json`,
-// the composable's source and `../src/core/agent_modes.py` as text — the mechanism
-// MIGRATION-PLAN §8 says to replace). Each fate is recorded, per that section:
-//
-// **Converted to a lint rule** — "decides `readonly` from the flag, never by
-// comparing an id" is now `local/no-id-literal-comparison`, unit-tested in
-// `eslint-local-rules.test.ts`. It fires while typing and names the line.
-//
-// **Moved to the rules suite** — "names no reserved agent id" is the scan in
-// `agentModes.test.ts`, which walks `.ts`/`.tsx` under `src/` and reads the id out
-// of `agent_modes.py` rather than restating it. Its companion ("the scan's
-// extension filter reaches components") is **dropped**: the scan asserts its own
-// non-empty file list, which is what the old case was really protecting.
-//
-// **Already a test, not a scan** — "no cap and no route of its own" is proven by
-// the cases that patch `CAPS` and watch the verdict follow, and by the card
-// reaching the store only through the mutation's named routes. "No raw `v-html`"
-// is React: the card renders text nodes and `local/require-sanitizer` is active.
-// "The nav's create field and the draft-appending call are gone" and "the save
-// verdict the rework renamed is gone" guard renames **already landed** in the old
-// tree, so they are dropped — there is no `addAgentToDraft` or `saveDisabledFor`
-// here to grow back, and a rule forbidding a name nothing writes enforces nothing.
-//
-// **Dropped as framework-specific** — "sizes the article, never the dialog
-// element" (there is no `<dialog>` in MUI), and the whole geometry sweep: the
-// target has no `theme.css` to read and Material's boxes are not the app's to
-// pin. What those measurements protected **structurally** is ported above — which
-// fields share a row, that the switches are on their own line, that the toolbar
-// holds four fixed slots and the pair arrives inside two of them, and that the
-// message line fills a slot that was already there. The pixel half moves to
-// FE-47's e2e spec, which can measure a real browser.
-// ---------------------------------------------------------------------------

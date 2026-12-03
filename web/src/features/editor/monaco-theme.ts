@@ -19,8 +19,8 @@
 //     listener, and a live editor changes colour without a reload.
 //
 // The colour variables are only published while a MUI provider is mounted, so the
-// fallbacks are the stock Material values this theme is built from: a surface created
-// before the provider still gets a Material scheme, never a browser default.
+// fallbacks are Material's stock light values: a surface created before the provider
+// still gets a Material scheme, never a browser default.
 
 import { css } from '@emotion/react'
 import * as monaco from 'monaco-editor'

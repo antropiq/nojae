@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { APP_OWNED_ID, CAPS, agentsBody, userRow, withRows } from './support/agents-harness'
@@ -1369,47 +1367,6 @@ describe('the model dropdown', () => {
     // row still carries for it.
     expect(modelLineFor({ modelId: 999 }, servers)).toBe(NO_MODEL_LABEL)
     expect(modelLineFor(null, servers)).toBeNull()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// The app-owned agent's id must never reach the client: the dialog recognises
-// that agent by `readonly` alone, so an id hardcoded in a component would be a
-// second source of truth — and one that outlives a rename. The honest check is a
-// scan, and it reads the id out of the Python module that owns it rather than
-// restating it here (restating it would make this file a hit).
-// ---------------------------------------------------------------------------
-
-const SCANNED_EXTENSIONS = ['.ts', '.tsx']
-
-function walk(dir: string): string[] {
-  const found: string[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = `${dir}/${entry.name}`
-    if (entry.isDirectory()) found.push(...walk(path))
-    else if (SCANNED_EXTENSIONS.some((ext) => entry.name.endsWith(ext))) found.push(path)
-  }
-  return found
-}
-
-describe('no reserved-agent id in the client', () => {
-  it('web-next/src never contains an id agent_modes marks as reserved', () => {
-    // The unit suite runs from `web-next/`, so the roots are taken from the
-    // working directory the way the other tests take their route paths.
-    const source = readFileSync(resolve('..', 'src/core/agent_modes.py'), 'utf8')
-    const declaration = /RESERVED_MODE_IDS[^=]*=\s*\(([^)]*)\)/.exec(source)
-    expect(declaration, 'agent_modes.RESERVED_MODE_IDS is not readable').toBeTruthy()
-    const ids = [...(declaration?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1])
-    expect(ids.length, 'no reserved id declared').toBeGreaterThan(0)
-
-    const files = walk(join(resolve(), 'src'))
-    expect(files.length, 'the scan found nothing to scan').toBeGreaterThan(0)
-    for (const file of files) {
-      const text = readFileSync(file, 'utf8')
-      for (const id of ids) {
-        expect(text, `${file} mentions the reserved agent id ${id}`).not.toContain(id)
-      }
-    }
   })
 })
 

@@ -988,44 +988,6 @@ test('a tab switch keeps each buffer at the position it was read at', async ({ p
   await expect.poll(async () => (await viewport(page)).caretLine).toBe(bDeep.caretLine)
 })
 
-// The strip's vertical shape, measured rather than asserted on a stylesheet: the
-// *centring* is what the browser's flexbox and line-box arithmetic decide. The unit suite
-// pins the rules that produce this (`editorTabStripShape.test.tsx`); this checks the
-// result a user sees, and the old Pico rule that broke it no longer exists in this tree.
-test('the tab chip centres its name and its ×', async ({ page, request }) => {
-  await seed(request, 'centred.txt', 'a line\n')
-
-  await openEditor(page)
-  await openFile(page, 'centred.txt')
-  const chip = page.locator(TAB).first()
-  await expect(chip.locator(TAB_LABEL)).toHaveText('centred.txt')
-
-  const boxes = await page.evaluate(() => {
-    const rect = (selector: string) => {
-      const el = document.querySelector(selector)
-      if (!el) throw new Error(`no element for ${selector}`)
-      const box = el.getBoundingClientRect()
-      return { top: box.top, bottom: box.bottom, height: box.height }
-    }
-    return {
-      chipBox: rect('[data-testid="editor-tab"]'),
-      nameBox: rect('[data-testid="editor-tab-name"]'),
-      closeBox: rect('[data-testid="editor-tab-close"]'),
-    }
-  })
-
-  // The two buttons fill the cell rather than sitting at its top. A tolerance of one
-  // pixel absorbs sub-pixel rounding without letting a third of a rem through.
-  expect(Math.abs(boxes.nameBox.top - boxes.chipBox.top)).toBeLessThanOrEqual(1)
-  expect(Math.abs(boxes.closeBox.top - boxes.chipBox.top)).toBeLessThanOrEqual(1)
-  expect(Math.abs(boxes.nameBox.bottom - boxes.chipBox.bottom)).toBeLessThanOrEqual(1)
-  expect(Math.abs(boxes.closeBox.bottom - boxes.chipBox.bottom)).toBeLessThanOrEqual(1)
-
-  // And the strip is a little shorter than the 2.1rem the old one was — a bound, not an
-  // exact height, so a later nudge is still free.
-  expect(boxes.chipBox.height).toBeLessThan(2.1 * 16)
-})
-
 // The three Editor cases the WorkBench gate left out because the surfaces did not exist
 // yet. They are re-added here against the Editor's own testids, exactly as that file's
 // header promised.

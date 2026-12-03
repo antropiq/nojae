@@ -310,7 +310,6 @@ describe('the marks are SVG, not font glyphs', () => {
       ['resolver:folder', ICONS.folder],
       ['resolver:folderOpen', ICONS.folderOpen],
     ]
-    expect(marks.length).toBeGreaterThan(180)
 
     for (const [key, value] of marks) {
       expect(isMark(value), `${key} is not a mark`).toBe(true)

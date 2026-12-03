@@ -156,27 +156,6 @@ describe('the six marks', () => {
     }
   })
 
-  // The centring the retired face used to provide: an `SvgIcon` has no advance at
-  // all, so the mark centres by its own bounds once it is the flex item. No size is
-  // asserted — the marks are styled, not specified, and the geometry that matters
-  // is measured in the e2e spec.
-  it('makes the mark the flex item of its own button', () => {
-    render(<FocusGutter />)
-
-    for (const button of buttons()) {
-      const style = getComputedStyle(button)
-      expect(style.display).toBe('flex')
-      expect(style.alignItems).toBe('center')
-      expect(style.justifyContent).toBe('center')
-      // No *size* animation: Material's own fade is on the background, and a mark
-      // that grew, moved or re-padded itself would take the target out from under
-      // the cursor.
-      const animated = style.transition.match(
-        /\b(width|height|transform|margin|padding|top|left)\b/g,
-      )
-      expect(animated, `the mark animates ${animated?.join(', ')}`).toBeNull()
-    }
-  })
 })
 
 describe('the strip the marks sit in', () => {
@@ -189,7 +168,6 @@ describe('the strip the marks sit in', () => {
     for (const state of ['normal', 'reasoning', 'conversation'] as const) {
       act(() => useSessionStore.getState().setFocus(state))
       expect(screen.getByTestId('workbench-focus-gutter')).toBeInTheDocument()
-      expect(getComputedStyle(screen.getByTestId('workbench-focus-gutter')).display).toBe('flex')
       expect(buttons()).toHaveLength(3)
     }
   })

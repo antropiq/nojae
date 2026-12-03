@@ -23,7 +23,7 @@
 // the tab and lives in the app bar's field. Nothing here reads a workspace value or
 // spells one as a setting.
 
-import { Box, Button, Typography } from '@mui/material'
+import { Button, Stack, Typography } from '@mui/material'
 
 import type { BandMessage } from '../../../shared/domain/connection-rules'
 
@@ -41,14 +41,17 @@ export function WorkspaceNotice({
   onRequestAgentModes: () => void
 }) {
   return (
-    <Box sx={{ flex: 1, minWidth: 0 }}>
+    // One row, always the same height: the verb sits **beside** the sentence rather
+    // than under it, so the line that brings it cannot make the band taller and move
+    // `Close`. The text keeps the width it needs and wraps inside it.
+    <Stack direction="row" spacing={1} sx={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
       <Typography
         data-testid="settings-message"
         component="p"
         variant="body2"
         role={message.role}
         aria-live="polite"
-        sx={{ m: 0 }}
+        sx={{ m: 0, minWidth: 0 }}
       >
         {message.text}
       </Typography>
@@ -57,6 +60,6 @@ export function WorkspaceNotice({
           Assign one
         </Button>
       ) : null}
-    </Box>
+    </Stack>
   )
 }

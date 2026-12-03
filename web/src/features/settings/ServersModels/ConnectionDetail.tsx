@@ -330,12 +330,12 @@ export function ServerPage({
         </Button>
       </Box>
 
-      {/* The listing: a real table, `name` and `Add`, whose **own** scroll area holds
-          any number of names so the detail column gains no scrollbar of its own. A
-          name the server already has keeps its `+` in the cell, inert with its
-          reason: a column that answered differently per row would make the table's
+      {/* The listing: a real table, `name` and `Add`, holding any number of names — a
+          long answer is scrolled by the form column it sits in, never by a scroll area
+          of its own. A name the server already has keeps its `+` in the cell, inert with
+          its reason: a column that answered differently per row would make the table's
           widths jump. */}
-      <Box data-testid="model-listing" sx={{ minHeight: 0, overflowY: 'auto' }}>
+      <Box data-testid="model-listing">
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
           <Box component="thead">
             <Box component="tr">

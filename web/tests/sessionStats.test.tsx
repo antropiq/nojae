@@ -9,7 +9,6 @@ import { useSessionStore } from '../src/store/session'
 import { useWorkspaceStore } from '../src/store/workspace'
 import { StatBadges } from '../src/features/workbench/stats/StatBadges'
 import { GaugeBar } from '../src/features/workbench/stats/GaugeBar'
-import { Box } from '@mui/material'
 
 import { Providers } from '../src/app/providers'
 import { queryKeys } from '../src/shared/api/keys'
@@ -147,19 +146,29 @@ describe('the session meters: one clock and two counters, whichever session is l
 
   it('keeps the figures once the answer has landed, until the conversation is reset', () => {
     const live = runningChat({ messages: [measuredReply()] })
-    expect(formatTokenRate(tokenRate(live))).toBe('33.3 t/s')
+    expect(formatTokenRate(tokenRate(live))).toBe('≈ 33.3 t/s')
     expect(formatContextUsage(contextUsage(live.messages, 8192))).toBe('ctx 4k / 8.2k')
 
     // The reply ended: it is no longer live, but the conversation it measured is
     // still the one on screen — so the meters hold their answer.
     const idle = statsOf({ messages: live.messages })
     expect(sessionRunning(idle)).toBe(false)
-    expect(formatTokenRate(tokenRate(idle))).toBe('33.3 t/s')
+    expect(formatTokenRate(tokenRate(idle))).toBe('≈ 33.3 t/s')
     expect(formatContextUsage(contextUsage(idle.messages, 8192))).toBe('ctx 4k / 8.2k')
 
     // Only the conversation being reset (Restart) blanks them again.
     expect(formatTokenRate(tokenRate(statsOf()))).toBe('— t/s')
     expect(formatContextUsage(contextUsage([], 8192))).toBe('— ctx')
+  })
+
+  it('always marks the speed as approximate, exact or estimated alike', () => {
+    // The figure is a rate over a measured window and is rounded, so the marker
+    // never leaves the badge — whatever the token count behind it is based on.
+    const exact = statsOf({ messages: [measuredReply({ tokensEstimated: false })] })
+    const estimated = statsOf({ messages: [measuredReply({ tokensEstimated: true })] })
+    expect(tokenRate(exact)?.estimated).toBe(false)
+    expect(formatTokenRate(tokenRate(exact))).toBe('≈ 33.3 t/s')
+    expect(formatTokenRate(tokenRate(estimated))).toBe('≈ 33.3 t/s')
   })
 
   it('counts a chat session from its startedAt, tool rounds included', () => {
@@ -345,8 +354,8 @@ describe('the wait: excluded from the session total, kept in the turn span', () 
       messages: [measuredReply({ tokens: 100, took: 2465, ttft: 1, decode: 4, waited: 2460 })],
     })
 
-    expect(formatTokenRate(tokenRate(unwaited))).toBe('25.0 t/s')
-    expect(formatTokenRate(tokenRate(waited))).toBe('25.0 t/s')
+    expect(formatTokenRate(tokenRate(unwaited))).toBe('≈ 25.0 t/s')
+    expect(formatTokenRate(tokenRate(waited))).toBe('≈ 25.0 t/s')
     expect(tokenRate(waited)?.value).toBe(tokenRate(unwaited)?.value)
   })
 
@@ -508,11 +517,11 @@ describe('the chat store keeps the session total across turns', () => {
 
     startClock(10_000)
     await turn(done({}), 15_000)
-    expect(formatTokenRate(bankedTokenRate(useChatStore.getState().messages))).toBe('25.0 t/s')
+    expect(formatTokenRate(bankedTokenRate(useChatStore.getState().messages))).toBe('≈ 25.0 t/s')
 
     fakeNow = 20_000
     await turn(`${token('x')}${done({ took: 2465, waited: 2460 })}`, 25_000)
-    expect(formatTokenRate(bankedTokenRate(useChatStore.getState().messages))).toBe('25.0 t/s')
+    expect(formatTokenRate(bankedTokenRate(useChatStore.getState().messages))).toBe('≈ 25.0 t/s')
   })
 
   it('banks a failed turn once, even though the turn closes twice on that path', async () => {
@@ -552,7 +561,7 @@ describe('the chat store keeps the session total across turns', () => {
     await turn(DONE, 11_500)
     expect(useChatStore.getState().session.startedAt).toBe(0) // the turn ended
     expect(useChatStore.getState().session.spentMs).toBe(1500)
-    expect(formatTokenRate(tokenRate(liveStats()))).toBe('10.9 t/s')
+    expect(formatTokenRate(tokenRate(liveStats()))).toBe('≈ 10.9 t/s')
 
     // The round's occupancy arrives on the `usage` frame, which is the one that
     // writes it to the reply the meters read (see the note in bugs.md: a `done`
@@ -646,7 +655,7 @@ describe('the two counters, in the bar', () => {
 
   it('states the speed and the occupancy the conversation measured', () => {
     renderBadges()
-    expect(screen.getByTestId('session-rate')).toHaveTextContent('33.3 t/s')
+    expect(screen.getByTestId('session-rate')).toHaveTextContent('≈ 33.3 t/s')
     expect(screen.getByTestId('session-context')).toHaveTextContent('ctx 204.8k / 262.1k')
   })
 
@@ -670,18 +679,6 @@ describe('the two counters, in the bar', () => {
 // The gauge is a meter: it states its level, and an unknown cap leaves it empty
 // rather than inventing a fill.
 describe('the gauge', () => {
-  /** The meter element itself. */
-  function gauge(name: string): HTMLElement {
-    return screen.getByRole('meter', { name })
-  }
-
-  /** The fill bar: the meter's track, and the bar inside that track. */
-  function fillOf(meter: HTMLElement): string {
-    const fill = meter.firstElementChild?.firstElementChild
-    expect(fill).not.toBeNull()
-    return getComputedStyle(fill as Element).backgroundColor
-  }
-
   afterEach(cleanup)
 
   it('is a meter naming its value and its cap', () => {
@@ -697,32 +694,6 @@ describe('the gauge', () => {
     const meter = screen.getByRole('meter', { name: 'tool loop' })
     expect(meter).not.toHaveAttribute('aria-valuemax')
     expect(meter).toHaveTextContent('—')
-  })
-
-  // Colour by role only: the fill carries a theme role, and which role it is
-  // comes from the same band the occupancy badge answers with. The reference is
-  // painted by the role itself, so no colour is spelled here either.
-  it('paints its fill with the role its level names', () => {
-    const { rerender } = render(
-      <Providers>
-        <GaugeBar value={80} max={100} label="tool loop" />
-        <Box data-testid="gauge-role-reference" sx={{ bgcolor: 'warning.main' }} />
-      </Providers>,
-    )
-    expect(fillOf(gauge('tool loop'))).toBe(
-      getComputedStyle(screen.getByTestId('gauge-role-reference')).backgroundColor,
-    )
-
-    // A quiet level and a nearly-full one are not the same colour: the band moved.
-    rerender(
-      <Providers>
-        <GaugeBar value={10} max={100} label="tool loop" />
-        <Box data-testid="gauge-role-reference" sx={{ bgcolor: 'warning.main' }} />
-      </Providers>,
-    )
-    expect(fillOf(gauge('tool loop'))).not.toBe(
-      getComputedStyle(screen.getByTestId('gauge-role-reference')).backgroundColor,
-    )
   })
 })
 

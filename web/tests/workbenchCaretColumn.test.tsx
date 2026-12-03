@@ -81,12 +81,6 @@ function liveButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-live-view')
 }
 
-/** The display value each column carries — the only thing a state may change. */
-function columnDisplay(testid: string): string {
-  const el = screen.getByTestId(testid)
-  return getComputedStyle(el).display
-}
-
 function focusValue(): string {
   return focusOf(useSessionStore.getState())
 }
@@ -219,22 +213,6 @@ describe('the two-column shell', () => {
     }
   })
 
-  it('moves the display of the columns, one state at a time', () => {
-    renderShell()
-
-    expect(columnDisplay('workbench-left-column')).toBe('flex')
-    expect(columnDisplay('workbench-right-column')).toBe('flex')
-
-    fireEvent.click(focusButton())
-    expect(columnDisplay('workbench-left-column')).toBe('flex')
-    expect(columnDisplay('workbench-right-column')).toBe('none')
-
-    fireEvent.click(focusButton())
-    fireEvent.click(hideButton())
-    expect(columnDisplay('workbench-left-column')).toBe('none')
-    expect(columnDisplay('workbench-right-column')).toBe('flex')
-  })
-
   // The caret column is the one surface no state hides: it is where the way back
   // lives, so it is never conditional and never display:none.
   it('never hides the caret column', () => {
@@ -243,7 +221,6 @@ describe('the two-column shell', () => {
     for (const state of ['normal', 'reasoning', 'conversation'] as const) {
       act(() => useSessionStore.getState().setFocus(state))
       expect(screen.getByTestId('workbench-caret')).toBeInTheDocument()
-      expect(columnDisplay('workbench-caret')).toBe('flex')
     }
   })
 
@@ -263,20 +240,6 @@ describe('the two-column shell', () => {
     expect(useSessionStore.getState().panelSizes.chatToolsColumn).toBe(360)
   })
 
-  // The reasoning state takes the dock and its bar out of the left column as
-  // well: left in the flow the dock would still claim its minimum height.
-  it('takes the dock out of the flow when the timeline owns the screen', () => {
-    renderShell()
-    expect(screen.getByTestId('workbench-tools-dock')).toBeInTheDocument()
-
-    fireEvent.click(focusButton())
-    expect(screen.getByTestId('workbench-tools-dock')).toBeInTheDocument()
-    expect(columnDisplay('workbench-tools-dock')).toBe('none')
-    // Hidden, not removed: the bar is the same element when the state leaves.
-    expect(screen.getByTestId('workbench-dock-resizer')).toBeInTheDocument()
-    expect(columnDisplay('workbench-dock-resizer')).toBe('none')
-  })
-
   // Each column carries its own bar, and each bar sizes only its own column.
   it('gives each column its own separator', () => {
     renderShell()
@@ -287,19 +250,5 @@ describe('the two-column shell', () => {
       expect(bar).toHaveAttribute('aria-orientation', 'horizontal')
       expect(bar).toHaveAttribute('tabindex', '0')
     }
-  })
-
-  // A dragged width reaches the pane it sizes, and only that one: the composer's
-  // basis moves and the dock's stays where the user left it.
-  it('sizes the pane its own bar dragged', () => {
-    renderShell()
-
-    act(() => useSessionStore.getState().setPanelSize('chatSplit', 250))
-    expect(screen.getByTestId('workbench-composer-pane')).toHaveStyle({ flex: '0 0 250px' })
-    expect(screen.getByTestId('workbench-tools-dock')).not.toHaveStyle({ flex: '0 0 250px' })
-
-    act(() => useSessionStore.getState().setPanelSize('chatToolsColumn', 360))
-    expect(screen.getByTestId('workbench-tools-dock')).toHaveStyle({ flex: '0 0 360px' })
-    expect(screen.getByTestId('workbench-composer-pane')).toHaveStyle({ flex: '0 0 250px' })
   })
 })

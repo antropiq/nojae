@@ -160,6 +160,11 @@ export function ConnectionTree({
         listStyle: 'none',
         m: 0,
         p: 0.5,
+        // A **quarter of the width, the whole height of the row** — the three quarters
+        // left are the contextual form's. Opening a server's model list adds rows inside
+        // this box, and the dialog's frame is the same size before and after: what does
+        // not fit scrolls here, and nowhere else.
+        flex: '0 0 25%',
         minHeight: 0,
         overflowY: 'auto',
         border: '1px solid',

@@ -58,26 +58,43 @@ export function SettingsDialog() {
       <DialogTitle id="settings-title" data-testid="settings-title">
         Settings
       </DialogTitle>
-      <DialogContent dividers>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <Tabs
-            value={active}
-            aria-label="Settings sections"
-            onChange={(_event, id: SettingsSection) => setSection(id)}
-          >
-            {SECTIONS.map((entry) => (
-              <Tab
-                key={entry.id}
-                value={entry.id}
-                label={entry.label}
-                data-testid={`settings-section-${entry.id}`}
-              />
-            ))}
-          </Tabs>
+      {/* The dialog is **one fixed frame**: the strip, the body and the band are the
+          three rows of a column whose height the frame decides, never the content.
+          The body keeps that height in every section, so switching a tab, opening a
+          server's model list or filling the model listing resizes nothing — and the
+          band, with `Close`, is never scrolled away. */}
+      <DialogContent
+        dividers
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          minHeight: 0,
+        }}
+      >
+        <Tabs
+          value={active}
+          aria-label="Settings sections"
+          onChange={(_event, id: SettingsSection) => setSection(id)}
+        >
+          {SECTIONS.map((entry) => (
+            <Tab
+              key={entry.id}
+              value={entry.id}
+              label={entry.label}
+              data-testid={`settings-section-${entry.id}`}
+            />
+          ))}
+        </Tabs>
 
-          {/* Each section's body is drawn only while it is the one on screen: the band
-              is shared, and a section's fact must not be printed while another section
-              is visible. */}
+        {/* The frame's one flexible row. Each section fills it and scrolls what may
+            grow **inside itself** (the tree, the model listing, the connector rows);
+            the row's own height never follows its content.
+
+            Each section's body is drawn only while it is the one on screen: the band
+            is shared, and a section's fact must not be printed while another section
+            is visible. */}
+        <Box sx={{ flex: '1 1 480px', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {active === 'servers' ? <ServersModels section={section} /> : null}
           {active === 'mcp' ? (
             <HubSectionPanel
@@ -98,28 +115,34 @@ export function SettingsDialog() {
             />
           ) : null}
           {active === 'boot' ? <BootFlags /> : null}
-
-          {/* **The dialog's one message band**, in the shared footer shape: the line
-              fills the row left of `Close`, is always there, and carries the text and
-              the role `messageFor` answered with. Nothing else in the dialog says
-              anything, so no sentence can push a control out of place. `Close` is the
-              footer's only verb for every section; it writes nothing, because
-              auto-save has written everything by the time it is clicked. */}
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <WorkspaceNotice
-              message={section.message}
-              onRequestAgentModes={section.onRequestAgentModes}
-            />
-            <Button
-              data-testid="settings-close"
-              size="small"
-              color="inherit"
-              onClick={section.actions.close}
-            >
-              Close
-            </Button>
-          </Stack>
         </Box>
+
+        {/* **The dialog's one message band**, in the shared footer shape: the line
+            fills the row left of `Close`, is always there, and carries the text and
+            the role `messageFor` answered with. Its height is reserved, so a sentence
+            of one line or of two never moves the frame or the button. Nothing else in
+            the dialog says anything. `Close` is the footer's only verb for every
+            section; it writes nothing, because auto-save has written everything by the
+            time it is clicked. */}
+        <Stack
+          direction="row"
+          spacing={1}
+          data-testid="settings-band"
+          sx={{ alignItems: 'center', minHeight: 44 }}
+        >
+          <WorkspaceNotice
+            message={section.message}
+            onRequestAgentModes={section.onRequestAgentModes}
+          />
+          <Button
+            data-testid="settings-close"
+            size="small"
+            color="inherit"
+            onClick={section.actions.close}
+          >
+            Close
+          </Button>
+        </Stack>
       </DialogContent>
     </Dialog>
   )

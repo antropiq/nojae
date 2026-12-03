@@ -6,7 +6,9 @@
 // are read: **from the theme's published CSS variables, addressed by role** — the
 // same variables the React surfaces resolve and the same reading `monaco-theme.ts`
 // does. A hex literal here would be a third palette, and the drift between the pane
-// and the UI around it is what that rule exists to prevent.
+// and the UI around it is what that rule exists to prevent. The one colour set no
+// role answers with is the 16 ANSI colours a shell paints its output with, and those
+// are named in the theme folder, not here.
 //
 // Two forms of the same role, because the two consumers are different:
 //
@@ -40,8 +42,10 @@
 import { css } from '@emotion/react'
 
 import { theme } from '../../../app/theme'
+import { solarizedDarkAnsi } from '../../../app/theme/solarized'
 import { colorRoles, type ColorRole } from '../../../app/theme/roles'
 import { TERMINAL_FONT_STACK } from '../../../shared/domain/terminal-font'
+import { THEME_ATTRIBUTE } from '../../../app/pre-paint'
 
 /** The emulator's grid: 13 px at 1.25 is what fits a usable number of rows in a
  * pane of the default height, and the scrollback is bounded because this pane
@@ -67,17 +71,26 @@ export function terminalRoleColor(role: ColorRole): string {
   return getComputedStyle(document.documentElement).getPropertyValue(cssVarName(role)).trim()
 }
 
-/** The emulator's three colours, read off the live theme.
+/**
+ * The emulator's colours, read off the live theme.
+ *
+ * The three the roles answer with are the pane's own surface, text and caret. The
+ * 16 ANSI colours are not a role — they are the palette a shell paints its own
+ * output with — so the dark scheme names them (Solarized) and the light scheme
+ * leaves them to xterm's defaults. A `theme` object may carry only the keys it
+ * wants: the rest keep the emulator's built-in values.
  *
  * xterm parses any CSS colour it understands, including the `rgba(...)` values
  * Material's palette is half made of, so nothing is normalised here — unlike Monaco,
  * whose `Color.fromHex` turns an unparseable value silently red. */
-export function terminalPalette(): { background: string; foreground: string; cursor: string } {
-  return {
+export function terminalPalette(): Record<string, string> {
+  const palette: Record<string, string> = {
     background: terminalRoleColor('surface'),
     foreground: terminalRoleColor('text'),
     cursor: terminalRoleColor('primary'),
   }
+  if (document.documentElement.getAttribute(THEME_ATTRIBUTE) === 'light') return palette
+  return { ...palette, ...solarizedDarkAnsi }
 }
 
 /** The three rules, scoped to this pane.

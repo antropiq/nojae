@@ -58,7 +58,13 @@ export function BootFlags() {
   const boot: HealthPayload['boot'] | undefined = read.data?.boot
 
   return (
-    <Box data-testid="settings-boot" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+    // The section fills the dialog frame's body row. Its content is four lines and a
+    // sentence, so it never needs to scroll; the note is what wraps, and the frame
+    // stays the height the other sections gave it.
+    <Box
+      data-testid="settings-boot"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}
+    >
       <Typography variant="body2" color="text.secondary" data-testid="boot-flags-note">
         These are the flags this run was started with. They are not stored anywhere, so nothing here
         can change them: booting the app again with or without a flag is the only way, and every

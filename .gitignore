@@ -16,6 +16,7 @@
 nojae.db
 nojae.db-wal
 nojae.db-shm
+.tmp
 
 # E2E fixture workspaces (created and removed by web/e2e)
 e2e-workspace/

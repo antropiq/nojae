@@ -64,25 +64,41 @@ export function AppBar({
   const running = inferenceRunning({ chat, batch })
 
   return (
-    <MaterialAppBar data-testid="appbar" position="static" color="default" enableColorOnDark>
+    // `color="default"` without `enableColorOnDark`: that flag is for a bar painted
+    // with a palette colour, and on a default bar it pins the surface to Material's
+    // own grey-900 — a stock near-black beside a Solarized page. Left alone, the bar
+    // takes the raised tone of whichever scheme is live.
+    <MaterialAppBar data-testid="appbar" position="static" color="default">
       <Toolbar variant="dense" sx={{ gap: 1.5 }}>
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-          <ShowChartOutlinedIcon fontSize="small" aria-hidden="true" />
-          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <Typography variant="h6" component="span" sx={{ letterSpacing: '0.02em' }}>
-              Nojaé
-            </Typography>
-            <BrandLine storeLine={storeLineOf(config)} />
-          </Box>
+        {/* The bar is three sections: the identity, the group, the controls. The two
+            outer ones share the free space equally, which is what keeps the group
+            centred in the bar instead of being pushed by whichever side is wider. */}
+        <Stack direction="row" spacing={1.5} sx={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <ShowChartOutlinedIcon fontSize="small" aria-hidden="true" />
+            <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <Typography variant="h6" component="span" sx={{ letterSpacing: '0.02em' }}>
+                Nojaé
+              </Typography>
+              <BrandLine storeLine={storeLineOf(config)} />
+            </Box>
+          </Stack>
+
+          {meters.counters}
         </Stack>
 
-        {meters.counters}
+        {/* One group, kept centred: the two screens and the folder they work on. */}
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <ViewTabs activeView={activeView} onSelect={onSelectView} batchActive={batch.active} />
 
-        <ViewTabs activeView={activeView} onSelect={onSelectView} batchActive={batch.active} />
+          <LocationField locked={running} />
+        </Stack>
 
-        <LocationField locked={running} />
-
-        <Stack direction="row" spacing={1} sx={{ ml: 'auto', alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}
+        >
           <ConnectionIndicator />
           {/* The clock sits immediately left of the pill: one pair, the session's
               length and its state. */}

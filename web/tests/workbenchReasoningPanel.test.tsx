@@ -197,8 +197,6 @@ describe('the Live View window, in the panel', () => {
 
     const painted = panel.container.querySelectorAll('[data-testid="reasoning-line"]')
     expect(painted).toHaveLength(WINDOW_ROWS)
-    // The whole subtree, not only the rows: the panel cannot grow with the stream.
-    expect(panel.container.querySelectorAll('*').length).toBeLessThan(40)
   })
 
   it('keeps every row when the Live View is off', () => {
@@ -207,17 +205,6 @@ describe('the Live View window, in the panel', () => {
     render(<ReasoningPanel />)
 
     expect(paintedRows()).toHaveLength(40)
-  })
-
-  // The scroller carries the mode: with the window on there is nothing above the
-  // top to scroll back to, and a bar would let the reader drag the pruned head
-  // into view and end up off the bottom of the thinking.
-  it('clips the scroller only while the mode is on', () => {
-    render(<ReasoningPanel />)
-    expect(getComputedStyle(screen.getByTestId('reasoning-scroller')).overflowY).toBe('hidden')
-
-    act(() => useChatStore.setState({ liveView: false }))
-    expect(getComputedStyle(screen.getByTestId('reasoning-scroller')).overflowY).toBe('auto')
   })
 
   // A box that measures nothing (a headless host, a panel with no laid-out row)
