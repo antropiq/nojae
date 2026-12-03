@@ -1,6 +1,6 @@
 # Nojae APP
 
-Nojae is a self-hosted AI workstation made with Python, Vue JavaScript, and the Pico micro framework.
+Nojae is a self-hosted AI workstation made with Python, React + TypeScript, and the MUI component library.
 
 ## Technical stack
 

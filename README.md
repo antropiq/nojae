@@ -3,8 +3,8 @@
 **A workspace where a coding agent works in front of you: a model writes your
 code, you decide what to keep.**
 
-Self-hosted — FastAPI behind, Vue 3 in front, one browser tab in between — and
-it puts that agent to work on a real checkout, in two pages.
+Self-hosted — FastAPI behind, React 19 with MUI in front, one browser tab in
+between — and it puts that agent to work on a real checkout, in two pages.
 
 **The WorkBench** drives the conversation: a model of your choice, the file
 tools, the language servers and the shell commands it is allowed to use, and a

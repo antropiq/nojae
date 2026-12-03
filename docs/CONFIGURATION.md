@@ -242,10 +242,11 @@ to the ones this conversation may use and can never add one that the declaration
 has switched off.
 
 Install the servers themselves with npm, the same line on either system (the
-`lsp` extra only brings the Python client side):
+`lsp` extra only brings the Python client side). The frontend is React with MUI
+and TypeScript, so the two entries below are all this repo needs:
 
 ```bash
-npm install -g pyright typescript-language-server @vue/language-server
+npm install -g pyright typescript-language-server
 ```
 
 **Do not install `typescript` globally for this.** `typescript-language-server`
@@ -283,18 +284,6 @@ covers both a Volta-managed install and a plain global one:
     "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
               "completion", "signature_help", "formatting"],
     "idleShutdownSeconds": 300
-  },
-  "vue": {
-    "enable": true,
-    "label": "Vue",
-    "extensions": [".vue"],
-    "command": ["vue-language-server", "--stdio",
-                "--tsdk=${NOJAE_PATH_LOCATION}/web/node_modules/typescript/lib"],
-    "workspaceRoot": "${NOJAE_PATH_LOCATION}/web",
-    "lazy": true,
-    "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
-              "completion", "formatting"],
-    "idleShutdownSeconds": 300
   }
 }
 ```
@@ -311,7 +300,7 @@ found and there is nothing to point at. Set the field only to make the server us
 a TypeScript *other* than the workspace's, and then it must name one that actually
 ships `tsserver.js`.
 
-**On Windows** the same three entries take a different shape, and the two
+**On Windows** the same two entries take a different shape, and the two
 differences are exactly why a Linux declaration copied verbatim fails there:
 
 ```json
@@ -335,18 +324,6 @@ differences are exactly why a Linux declaration copied verbatim fails there:
     "env": { "PATH": "${LOCALAPPDATA}\\Volta\\bin;${ProgramFiles}\\Volta" },
     "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
               "completion", "signature_help", "formatting"],
-    "idleShutdownSeconds": 300
-  },
-  "vue": {
-    "enable": true,
-    "extensions": [".vue"],
-    "command": ["vue-language-server", "--stdio",
-                "--tsdk=${NOJAE_PATH_LOCATION}/web/node_modules/typescript/lib"],
-    "workspaceRoot": "${NOJAE_PATH_LOCATION}/web",
-    "lazy": true,
-    "env": { "PATH": "${LOCALAPPDATA}\\Volta\\bin;${ProgramFiles}\\Volta" },
-    "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
-              "completion", "formatting"],
     "idleShutdownSeconds": 300
   }
 }
