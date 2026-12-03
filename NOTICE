@@ -42,7 +42,7 @@ Not redistributed here
 --------------------------------------------------------------------------
 
 Everything else this project uses — FastAPI, Uvicorn, Pydantic, httpx,
-python-dotenv, the MCP SDK, pygls, Vue, Vite, Pico.css, Monaco, xterm.js, and
+python-dotenv, the MCP SDK, pygls, Typescript, Vite, MUI, Monaco, xterm.js, and
 the rest — is pulled in as a dependency at install time from its own publisher
 and is not copied into this repository. Each remains under its own licence,
 which its package carries.

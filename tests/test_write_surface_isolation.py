@@ -696,51 +696,6 @@ class TestTheAgentRoutesStayPinnedToTheirPaths:
             assert [arg.arg for arg in args] == ["body"], entry["path"]
             assert len(args) == 1, entry["path"]
 
-    def test_the_client_reads_readonly_as_data_never_as_a_reserved_id(self):
-        """``web/src`` holds no reserved id, and ``readonly`` is what drives it.
-
-        AGENTS.md: "``web/src`` never contains a reserved agent id. The client
-        recognises the app-owned mode by a data flag, not by its name." Two
-        halves, and both are asserted here because the second is the one this
-        task could break by rendering a field from ``id === '…'``:
-
-        * no file under ``web/src`` carries an id ``agent_modes`` marks reserved
-          (read out of the module that owns them, never restated here);
-        * the two files that render an agent's tab decide from the payload's
-          flags — ``readonly``/``deletable`` — and hold no id comparison at all.
-
-        The jsdom suite carries the same scan over ``web/src`` (its own walk,
-        with its extension filter asserted); this half is the backend's, because
-        the ids it guards are *this* package's.
-        """
-        from src.core import agent_modes
-
-        reserved = agent_modes.RESERVED_MODE_IDS
-        assert reserved, "no reserved agent id declared"
-
-        scanned = [
-            path
-            for path in (REPO_ROOT / "web" / "src").rglob("*")
-            if path.is_file() and path.suffix in (".js", ".vue", ".css", ".json")
-        ]
-        assert scanned, "the scan found nothing to scan under web/src"
-        for path in scanned:
-            text = path.read_text(encoding="utf-8")
-            for agent_id in reserved:
-                assert agent_id not in text, (
-                    f"{path.relative_to(REPO_ROOT)} names the reserved agent id "
-                    f"{agent_id!r} — the client must recognise it by `readonly`"
-                )
-
-        for name in ("components/AgentModesDialog.vue",
-                     "composables/useAgentModes.js"):
-            source = (REPO_ROOT / "web" / "src" / name).read_text(encoding="utf-8")
-            assert "readonly" in source, name
-            assert not re.search(r"id\s*===\s*['\"]", source), (
-                f"{name} compares an agent id — `readonly` is the flag that drives "
-                "the rendering"
-            )
-
     def test_the_store_accessors_are_called_from_the_routes_and_nowhere_else(self):
         """Nothing under ``src/core`` but the store names an agent write.
 
@@ -1581,28 +1536,14 @@ class TestTheGuardsActuallyFail:
 #: has to be call-shaped for the same reason the marker scan is verb-and-path
 #: shaped — the wizard's own docstrings name every one of these forbidden things
 #: in order to forbid it (``snippet.py``'s says it imports no ``subprocess``), so
-#: a substring scan would read honest prose as an offender. The Python half
-#: therefore reads the AST's names; the client half reads identifier-followed-by-
-#: paren spellings.
+#: a substring scan would read honest prose as an offender. The scan therefore
+#: reads the AST's names.
 #:
 #: The wizard's routes join the **expected-absent** list below and nothing else:
 #: ``WRITE_MARKERS`` is what the app can write, and a wizard route is a read or a
 #: conversationless post, so adding one to the marker list would make the guard
 #: stop refusing it.
 #: ---------------------------------------------------------------------------
-
-# The wizard's client files: the rules, the dialog and the two buttons. One file
-# under ``web/src`` names the wizard's two posts (the composable), and that is the
-# file the install hand-over must not be able to arm or send a turn from.
-WIZARD_CLIENT_FILES = (
-    Path("web/src/composables/useConnectorWizard.js"),
-    Path("web/src/components/ConnectorWizardDialog.vue"),
-    Path("web/src/components/WorkBenchMcpPanel.vue"),
-    Path("web/src/components/WorkBenchLspPanel.vue"),
-)
-
-# The wizard's two posts, in the spelling the client uses.
-WIZARD_POST_ROUTES = ("/api/wizard/propose", "/api/wizard/prepare")
 
 # The whole surface ``/wizard`` may ever answer: three reads and two
 # conversationless posts. A fourth route, or a write verb on one of these, is a
@@ -1641,17 +1582,6 @@ WIZARD_SPAWN_SPELLINGS = (
     "subprocess", "Popen", "spawn", "fork", "execv", "execve", "posix_spawn",
     "create_subprocess", "system", "kill", "terminate",
 )
-
-# The composer's verbs that would make the install hand-over more than a draft
-# (§7, AC-20): sending, arming the strip, or taking focus to the composer.
-# ``setDraft`` is the one surface the hand-over may touch, and the wizard's own
-# ``reset`` (its memory wipe, not the composer's) is not a composer verb — so
-# neither is in this list.
-COMPOSER_ARMING_CALLS = (
-    "send", "sendBatchTurn", "stage", "removeStaged", "pullBackStaged",
-    "appendDraft", "registerDraftInput", "editLast", "stop", "pause",
-)
-
 
 def wizard_python_files() -> List[Path]:
     """The wizard's Python surface: its package, and the scan it is grounded in.
@@ -1747,52 +1677,6 @@ def wizard_write_offenders(python_files: List[Path], route_block: str) -> List[s
     return found
 
 
-def strip_js_comments(text: str) -> str:
-    """The file's code with its comments gone — the JS/Vue side of ``python_spellings``.
-
-    Same reason the Python half reads the AST instead of the bytes: this feature's
-    own comments *recite* the verbs it must not call ("no send, no stage, no
-    appendDraft"), so a scan over the raw text reads honest prose as an offender —
-    and a guard that cries wolf is a guard somebody loosens. Only a comment that
-    starts a line is dropped, which is how every comment in these files is written;
-    a trailing comment after code is left in, so the strip can err only toward
-    refusing, never toward missing a call.
-    """
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    return "\n".join(
-        "" if line.lstrip().startswith("//") else line
-        for line in text.splitlines()
-    )
-
-
-def arming_offenders(files: List[Path]) -> List[str]:
-    """Every composer arming verb spelled as a *call* in a wizard client file.
-
-    The hand-over fills and only fills (§7), so the client that names the wizard's
-    posts must hold no send, no stage and no composer-focus call. The scan is
-    call-shaped (``name`` then ``(``) over comment-stripped text, so what it sees
-    is a call and nothing else.
-    """
-    # One alternation, and the **matched** verb is what gets reported: searching
-    # the whole alternation once per verb would report all ten for any one call,
-    # which is a guard that names the wrong thing.
-    call = re.compile(
-        r"\b(" + "|".join(sorted(COMPOSER_ARMING_CALLS, key=len, reverse=True)) + r")\s*\("
-    )
-    found: List[str] = []
-    for path in files:
-        text = strip_js_comments(path.read_text(encoding="utf-8"))
-        label = (
-            str(path.relative_to(REPO_ROOT))
-            if path.is_relative_to(REPO_ROOT)
-            else str(path)
-        )
-        for verb in sorted({match.group(1) for match in call.finditer(text)}):
-            found.append(f"{label}: {verb}(")
-    return found
-
-
 def wizard_verbs(routes_source: str) -> Dict[str, List[str]]:
     """The ``/wizard`` surface as ``{path: [verb]}``, read out of the decorators."""
     by_path: Dict[str, List[str]] = {}
@@ -1804,11 +1688,10 @@ def wizard_verbs(routes_source: str) -> Dict[str, List[str]]:
 class TestTheWizardWritesNothingStartsNothingInstallsNothing:
     """AC-14: the wizard's promise, asserted rather than intended.
 
-    Every one of its surfaces — the two routes' block, its core package, the scan
-    it is grounded in, and its client — is asked the same questions: does it reach
-    a **declaration writer**, a **`/api/fs` write**, a **settings-store write**,
-    the **seeding path**, or a **subprocess spawn**? And the client is asked the
-    fifth: does the install hand-over stop at the draft?
+    Every one of its surfaces — the two routes' block, its core package, and the
+    scan it is grounded in — is asked the same questions: does it reach a
+    **declaration writer**, a **`/api/fs` write**, a **settings-store write**,
+    the **seeding path**, or a **subprocess spawn**?
 
     Two of these are already covered elsewhere and are re-asked here on purpose,
     because the point is that *this* file — the app's standing write-surface
@@ -1870,59 +1753,6 @@ class TestTheWizardWritesNothingStartsNothingInstallsNothing:
             "a wizard route became a write marker: the guard would stop refusing it"
         )
 
-    def test_the_wizard_client_reaches_no_write_route(self):
-        """The browser half: the wizard's files name no ``/api/fs`` write."""
-        offenders = offenders_for(
-            WRITE_MARKERS,
-            [REPO_ROOT / f for f in WIZARD_CLIENT_FILES],
-            allowed=set(),
-        )
-        assert offenders == [], (
-            f"a wizard client file names a write route: {offenders}"
-        )
-
-    def test_the_install_hand_over_fills_the_composer_and_never_arms_it(self):
-        """AC-20, statically: no send, stage or composer-focus call exists there.
-
-        The dynamic half is the jsdom suite and the e2e spec; this is the shape
-        guard, so a later edit cannot add ``send()`` beside ``setDraft()`` and still
-        pass a test that only reads the draft back.
-        """
-        files = [REPO_ROOT / f for f in WIZARD_CLIENT_FILES]
-        naming = [
-            path.relative_to(REPO_ROOT).as_posix()
-            for path in files
-            if any(
-                route in path.read_text(encoding="utf-8")
-                for route in WIZARD_POST_ROUTES
-            )
-        ]
-        assert naming == ["web/src/composables/useConnectorWizard.js"], (
-            "the wizard's posts are named by its one rule module and by nothing "
-            f"else in web/src: {naming}"
-        )
-        offenders = arming_offenders(files)
-        assert offenders == [], f"the wizard's client arms or sends a turn: {offenders}"
-
-    def test_the_wizard_posts_are_named_nowhere_else_in_the_app(self):
-        """No other client file can post a wizard step, armed or otherwise.
-
-        One caller is what makes the previous row's verdict about *the* hand-over
-        rather than about one file among several.
-        """
-        found = [
-            path.relative_to(REPO_ROOT).as_posix()
-            for path in (REPO_ROOT / "web" / "src").rglob("*")
-            if path.is_file()
-            and path.suffix in (".js", ".vue")
-            and any(
-                route in path.read_text(encoding="utf-8")
-                for route in WIZARD_POST_ROUTES
-            )
-        ]
-        assert found == ["web/src/composables/useConnectorWizard.js"], found
-
-
 class TestTheWizardGuardActuallyFails:
     """The new guards fed a poisoned input, in this file's own style.
 
@@ -1967,32 +1797,6 @@ class TestTheWizardGuardActuallyFails:
         )
         assert python_spellings(prose) == {"command", "strip"}
         assert wizard_write_offenders([], prose) == []
-
-    def test_the_arming_scan_catches_a_hand_over_that_sends(self, tmp_path):
-        fake = tmp_path / "useConnectorWizard.js"
-        fake.write_text(
-            "const chat = useChat()\n"
-            "export function handOver(line) {\n"
-            "  chat.setDraft(line)\n"
-            "  return chat.send()\n"
-            "}\n",
-            encoding="utf-8",
-        )
-        assert arming_offenders([fake]) == [f"{fake}: send("]
-        # And the clean shape — fill, and nothing else — answers nothing, which is
-        # what makes the row above a verdict rather than a walk that flags all. The
-        # comment recites the forbidden verbs; the scan reads calls, so it cannot
-        # trip the guard.
-        clean = tmp_path / "clean.js"
-        clean.write_text(
-            "export function handOver(chat, line) {\n"
-            "  // no send, no stage, no appendDraft here — prose names them, the\n"
-            "  // scan reads calls, so this line cannot trip the guard.\n"
-            "  return chat.setDraft(line)\n"
-            "}\n",
-            encoding="utf-8",
-        )
-        assert arming_offenders([clean]) == []
 
     def test_the_verb_guard_catches_a_wizard_route_that_writes(self):
         poisoned = (

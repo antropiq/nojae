@@ -1,0 +1,382 @@
+// The shared harness for batch mode's suites.
+//
+// The lot loop drives three routes — `/api/chat`, `/api/batch/tasks` and
+// `/api/workspace` — and its only evidence about a task is what the listing says
+// *after* a turn, so the stub models the lot folder as a set of files from which
+// a turn removes at most one: the file whose agent moved it into `done/`.
+//
+// No case sleeps for a relaunch wait's seconds: the schedule is intercepted and
+// recorded, so a suite can assert the waits the loop actually asked for.
+
+import { vi } from 'vitest'
+
+import { RELAUNCH_DELAYS_MS, useBatchStore } from '../../src/store/batch'
+import { agentsQuery } from '../../src/shared/api/queries'
+import { queryClient } from '../../src/app/query-client'
+import { useAgentsStore } from '../../src/store/agents'
+import { useChatStore } from '../../src/store/chat'
+import { useHubStore } from '../../src/store/hubs'
+import { useSessionStore } from '../../src/store/session'
+import { useWorkspaceStore } from '../../src/store/workspace'
+import { immediateClock, resetChat } from './chat-harness'
+import type { AgentsPayload } from '../../src/shared/api/schema/agents'
+import type { BatchTaskEntry, BatchTaskListing } from '../../src/shared/api/schema/batch'
+
+export const batch = () => useBatchStore.getState()
+export const chat = () => useChatStore.getState()
+
+// -- the wire ----------------------------------------------------------------
+
+/** One SSE frame as the backend writes it: the name on the line *and* in the payload. */
+export function frame(name: string, data: Record<string, unknown>): string {
+  return `event: ${name}\ndata: ${JSON.stringify({ event: name, ...data })}\n\n`
+}
+
+export const DONE = frame('done', {
+  tokens: 12,
+  took: 1.5,
+  ttft: 0.4,
+  decode: 1.1,
+  waited: 0,
+  tokensEstimated: false,
+  contextTokens: 120,
+  contextEstimated: false,
+})
+
+export const WAIT_TOKEN_FRAME = frame('token', { text: 'task 1, done' })
+
+// One task turn's stream **with an endpoint wait in it** — the frames a server
+// that ran tasks 03–07 could actually send for one round: the guard announcing
+// its wait, then the replayed round answering. The figures are the ones the
+// server's own budget produces; the client reads them, it never counts them.
+export function reconnectingFrame({ attempt = 1, budget = 3, waitSeconds = 10 } = {}): string {
+  return frame('reconnecting', {
+    attempt,
+    budget,
+    waitSeconds,
+    message:
+      'the model endpoint answered HTTP 502 for https://api.example/v1/chat/completions: Bad Gateway',
+  })
+}
+
+export function doneFrameWithWait(waited = 30): string {
+  return frame('done', {
+    tokens: 12,
+    took: 31.5,
+    ttft: 0.4,
+    decode: 1.1,
+    waited,
+    tokensEstimated: false,
+    contextTokens: 120,
+    contextEstimated: false,
+  })
+}
+
+// A wait that ran out its budget: the waits announced, then the guard's final
+// error — the endpoint's sentence plus what the app already did about it.
+export function exhaustedFrames({ waits = 3, budget = 3, waitSeconds = 10 } = {}): string[] {
+  const frames: string[] = []
+  for (let attempt = 1; attempt <= waits; attempt += 1) {
+    frames.push(reconnectingFrame({ attempt, budget, waitSeconds }))
+  }
+  frames.push(
+    frame('error', {
+      message:
+        'LLM call failed: the model endpoint answered HTTP 502 for ' +
+        'https://api.example/v1/chat/completions: Bad Gateway (waited ' +
+        `${waits * waitSeconds}s over ${waits} further attempts; the model ` +
+        'endpoint is still refusing)',
+    }),
+  )
+  return frames
+}
+
+// The endpoint refusing a round because the prompt does not fit its window: the
+// server's own sentence, plus the flag that names it. No wait frame precedes it —
+// re-sending the identical prompt cannot shrink it.
+export function contextOverflowFrame(): string {
+  return frame('error', {
+    message:
+      'LLM call failed: the model endpoint answered HTTP 400 for ' +
+      'http://192.168.1.4:8080/v1/chat/completions: request exceeds the context ' +
+      'window: prompt (526218 tokens) leaves no room to answer in the context ' +
+      '(524288); requests are never truncated',
+    contextOverflow: true,
+  })
+}
+
+// The body handed over **one read per frame**, which is what a real stream does
+// — and what lets a case look at the app's state *while* a turn is in flight.
+// The reader drains the buffer it has just read before asking for the next chunk,
+// so entering `read` again is exactly the moment the previous chunk's frames have
+// reached the store.
+export function sseChunks(frameTexts: string[], onDelivered?: (delivered: number) => unknown) {
+  const chunks = frameTexts.map((text) => new TextEncoder().encode(text))
+  let next = 0
+  return {
+    getReader() {
+      return {
+        async read() {
+          if (next > 0 && onDelivered) await onDelivered(next)
+          if (next >= chunks.length) return { done: true, value: undefined }
+          const value = chunks[next] as Uint8Array
+          next += 1
+          return { done: false, value }
+        },
+        releaseLock: () => undefined,
+      }
+    },
+  }
+}
+
+// -- the lot -----------------------------------------------------------------
+
+export function task(number: number, name: string): BatchTaskEntry {
+  return { number, name, size: 40, taskLocation: `todos/${name}`, heading: null }
+}
+
+export function listingOf(stillInLot: readonly BatchTaskEntry[]): BatchTaskListing {
+  return {
+    dir: 'todos',
+    workspace: '/srv/proj',
+    prefix: 'ed-',
+    taskCount: Math.max(0, ...stillInLot.map((item) => item.number)),
+    doneFolder: true,
+    lot: null,
+    lotNote: null,
+    tasks: stillInLot.map((item) => ({ ...item })),
+    skipped: [],
+    truncated: false,
+  }
+}
+
+// An agents payload in the shape `GET /api/agents` answers. No agent id is
+// spelled anywhere in this tree, so the app-owned row is not named here either.
+export function seededAgentsBody({
+  noModelFor,
+  chatMcpTools = false,
+}: { noModelFor?: string | undefined; chatMcpTools?: boolean | undefined } = {}): AgentsPayload {
+  const rows = [
+    { id: 'chat', label: 'Chat', mcpEnable: chatMcpTools, lspEnable: false, readonly: false },
+    { id: 'code', label: 'Code', mcpEnable: true, lspEnable: true, readonly: false },
+    { id: 'architect', label: 'Architect', mcpEnable: true, lspEnable: false, readonly: false },
+  ]
+  return {
+    agents: rows.map((row, index) => {
+      const modelId = row.id === noModelFor ? null : index + 1
+      return {
+        ...row,
+        maxToolIteration: 25,
+        systemMessage: '',
+        modelId,
+        modelName: modelId === null ? null : `model-${modelId}`,
+      }
+    }),
+    caps: { minToolIteration: 1, maxIdChars: 32 },
+    findings: [],
+  }
+}
+
+//: The folder every lot in these files belongs to — the tab's workspace, which
+//: the lot pins at launch. A case that moves the tab mid-lot says so.
+export const LOT_WORKSPACE = '/w/tab-a'
+
+export interface StubOptions {
+  sent: string[]
+  tasks: BatchTaskEntry[]
+  /** How many turns of a task it takes before its file moves (Infinity: never). */
+  movedAfter?: Record<number, number> | undefined
+  failListing?: boolean | undefined
+  duringTurn?: (() => void) | undefined
+  payloads?: Record<string, unknown>[] | undefined
+  /** The agents read: absent answers the seeded rows, `null` makes it fail. */
+  modes?: AgentsPayload | null | undefined
+  poolRefusal?: string | null | undefined
+  workspaceCalls?: string[] | undefined
+  /** The URL of every `/api/chat` post, so a case can say *which folder* a task
+   * turn named (the folder is never in the body — it is a query parameter). */
+  chatUrls?: string[] | undefined
+  /** The URL of every `/api/batch/tasks` read: the launch's own listing and the
+   * completion check's re-listing. Both are the lot's own folder's lot, which is
+   * what keeps a moved tab from judging A's lot by B's listing. */
+  listingCalls?: string[] | undefined
+  /** The frames of one task turn's SSE body, scripted per task. `null` is the
+   * plain `done` frame. */
+  framesFor?: ((item: BatchTaskEntry | undefined, turns: number) => string[] | null) | undefined
+  /** Called with the index of the frame the stream has just delivered, *before*
+   * the next one is read — with that frame's effect on the app's state applied
+   * and the turn still in flight. */
+  onFrameApplied?: ((delivered: number, frameTexts: string[]) => unknown) | undefined
+  /** Called as the completion check's re-listing is asked — i.e. between two task
+   * turns, the window in which the phase is idle and the lot still owns the
+   * conversation. */
+  onListing?: (() => void) | undefined
+}
+
+export function stubRoutes(options: StubOptions): void {
+  const {
+    sent,
+    tasks,
+    movedAfter = {},
+    failListing = false,
+    duringTurn = null,
+    payloads = null,
+    modes,
+    poolRefusal = null,
+    workspaceCalls = null,
+    chatUrls = null,
+    listingCalls = null,
+    framesFor = null,
+    onFrameApplied = null,
+    onListing = null,
+  } = options
+  const stillInLot = tasks.slice()
+  const turnsOf = new Map<number, number>()
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: unknown, init?: RequestInit) => {
+      const key = String(url)
+      if (key.startsWith('/api/workspace')) {
+        // The launch's pool gate: a read, so it names the lot's folder and
+        // answers the pool's sentence — 429 — only when the pool refused it.
+        workspaceCalls?.push(key)
+        if (poolRefusal) {
+          return { ok: false, status: 429, json: async () => ({ detail: poolRefusal }) }
+        }
+        return { ok: true, status: 200, json: async () => ({ workspace: LOT_WORKSPACE }) }
+      }
+      if (key.startsWith('/api/agents')) {
+        if (modes === null) return { ok: false, status: 500, json: async () => ({}) }
+        return { ok: true, status: 200, json: async () => modes ?? seededAgentsBody() }
+      }
+      if (key.startsWith('/api/chat')) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        const messages = body.messages as { content: string }[]
+        const instruction = messages[0]?.content ?? ''
+        sent.push(instruction)
+        payloads?.push(body)
+        chatUrls?.push(key)
+        const item = tasks.find((entry) => instruction.includes(`todos/${entry.name}`))
+        if (item) {
+          const turns = (turnsOf.get(item.number) ?? 0) + 1
+          turnsOf.set(item.number, turns)
+          if (turns >= (movedAfter[item.number] ?? 1)) {
+            const at = stillInLot.findIndex((entry) => entry === item)
+            if (at !== -1) stillInLot.splice(at, 1)
+          }
+        }
+        duringTurn?.()
+        const turns = item ? (turnsOf.get(item.number) ?? 1) : 1
+        const frames = framesFor ? framesFor(item, turns) : null
+        return {
+          ok: true,
+          status: 200,
+          body: sseChunks(frames ?? [DONE], (delivered) =>
+            onFrameApplied?.(delivered, frames ?? [DONE]),
+          ),
+        }
+      }
+      if (key.startsWith('/api/batch/tasks')) {
+        listingCalls?.push(key)
+        onListing?.()
+        if (failListing) {
+          return {
+            ok: false,
+            status: 404,
+            json: async () => ({ detail: 'Batch folder does not exist: todos' }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => listingOf(stillInLot) }
+      }
+      throw new Error(`unexpected fetch: ${key}`)
+    }),
+  )
+}
+
+// A lot runs in the agent the composer's dropdown shows, and refuses to launch
+// when that agent cannot run, so every case that intends to run one starts from
+// the readable list its stub answers *and* a selection that has tools and a
+// model. A case that wants another selection sets it after this call; a case that
+// wants the unreadable list loads `modes: null` itself.
+export async function seedLot(
+  items: BatchTaskEntry[],
+  { agent = 'code' }: { agent?: string } = {},
+): Promise<void> {
+  useBatchStore.setState({ listing: listingOf(items) })
+  await queryClient.fetchQuery(agentsQuery())
+  useAgentsStore.setState({ current: agent })
+}
+
+export function pointTabAt(root: string): string {
+  useWorkspaceStore.setState({ workspace: root, field: root })
+  return root
+}
+
+/** The relaunch waits the loop asked for, in the order it asked for them. */
+export function relaunchWaits(): number[] {
+  return waitedMs.slice()
+}
+
+let waitedMs: number[] = []
+
+const realSetTimeout = globalThis.setTimeout
+
+export function resetBatch(): void {
+  waitedMs = []
+  // The loop tests exercise the retry *path*, not wall-clock seconds, so the
+  // three relaunch waits fire on the next microtask. Every other timer is left to
+  // the real clock: Query schedules its cache garbage collection with
+  // `setTimeout`, and swallowing that call drops the agent read the launch gate
+  // needs. `restoreMocks` (vitest config) undoes this after each test.
+  const waits = new Set<number>(RELAUNCH_DELAYS_MS)
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    callback: (...args: unknown[]) => void,
+    ms?: number,
+  ) => {
+    if (typeof ms === 'number' && waits.has(ms)) {
+      waitedMs.push(ms)
+      queueMicrotask(() => callback())
+      return 0
+    }
+    return realSetTimeout(callback as () => void, ms)
+  }) as unknown as typeof setTimeout)
+  immediateClock()
+  resetChat(LOT_WORKSPACE)
+  useChatStore.setState({ pausePending: false, lotActive: false })
+  useHubStore.setState({
+    mcp: {
+      connectors: [],
+      enabled: {},
+      loaded: false,
+      locked: false,
+      restarting: false,
+      error: null,
+    },
+    lsp: { servers: [], enabled: {}, loaded: false, locked: false, restarting: false, error: null },
+  })
+  useSessionStore.setState({ activeView: 'workbench' })
+  useAgentsStore.setState({ current: null, notice: null })
+  useBatchStore.setState({
+    open: false,
+    prefix: 'ed-',
+    dir: 'todos',
+    prefixes: [],
+    prefixesLoading: false,
+    listing: null,
+    loading: false,
+    error: null,
+    active: false,
+    total: 0,
+    index: 0,
+    current: null,
+    outcomes: [],
+    status: 'idle',
+    pinnedAgent: null,
+    pinnedWorkspace: null,
+    agentNote: null,
+  })
+  // The remembered agent is the tab's: its storage is `sessionStorage`, so that
+  // is what a fresh case clears (`resetChat` above already did).
+  window.sessionStorage.clear()
+}

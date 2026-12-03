@@ -1,0 +1,388 @@
+// The detail column: the two pages of **one** model form, the server form, and the
+// listing *Fetch models* fills.
+//
+// Which body is drawn is `detailBodyFor`'s answer, never a condition of this
+// component's own — so a server can never be drawn with a textarea where its fields
+// should be, and the column's nothing-to-edit state is a body like any other.
+//
+// Both model pages read and write **one** draft, so the tab is presentation only: a
+// keystroke made on either page is on the other the moment it is drawn, and switching
+// writes nothing. Both tabs stay in the DOM and the strip is **reserved** whatever is
+// selected, so choosing a model cannot push the first field down by a row. On the
+// server page the tabs are hidden rather than removed: the section strip above already
+// reads `Servers`, so a `Settings` tab there would repeat it — and removing the row is
+// what would move the fields.
+//
+// No API key appears on either model page: the credential is a server column and a
+// model request never carries one.
+//
+// *Fetch models* sits **inside** the server page rather than in the toolbar because
+// what it answers is this page's body — which is also what makes its disabled state
+// legible: it is disabled *about this server*, and the fields above it are the server.
+
+import { useRef } from 'react'
+import {
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  Grid,
+  IconButton,
+  NativeSelect,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
+
+import {
+  SAMPLER_FIELDS,
+  reasoningLevelsOf,
+  samplerBounds,
+  type ModelDraft,
+  type ServerDraft,
+  type Slot,
+} from '../../../shared/domain/connection-rules'
+import type { ConnectionCaps } from '../../../shared/api/schema/config'
+import { useSettingsStore } from '../../../store/settings'
+import { ApiKeyField } from './ApiKeyField'
+
+/** The sampler fields' labels. The **fields** are the rules module's list (one
+ * authority for what a model row carries); only the words are the dialog's. */
+const SAMPLER_LABELS: Record<string, string> = {
+  temperature: 'Temperature',
+  topP: 'Top-p',
+  topK: 'Top-k',
+  minP: 'Min-p',
+  repeatPenalty: 'Repeat penalty',
+  presencePenalty: 'Presence penalty',
+}
+
+/** The detail strip's tabs, always in the DOM, hidden when the page has no use for
+ * them. The strip behaves as tabs: the buttons are a `tablist`, the arrow keys walk
+ * between them, and only the selected one is in the tab order. */
+export function DetailTabs({
+  tabs,
+  walkable,
+  active,
+  onSelect,
+}: {
+  /** The strip's two tabs, with the rules module's `hidden` flag on each. */
+  tabs: readonly { id: string; label: string; hidden: boolean }[]
+  /** The tabs a keyboard tour may walk — `visibleDetailTabsFor`'s answer, so an
+   * arrow key cannot land the focus on a hidden tab by re-deriving it here. */
+  walkable: readonly { id: string; label: string; hidden: boolean }[]
+  active: string
+  onSelect: (id: string) => void
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const onKeyDown = (event: React.KeyboardEvent, index: number) => {
+    if (walkable.length < 2) return
+    const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 }
+    const at = walkable.findIndex((tab) => tab.id === tabs[index]?.id)
+    if (at === -1) return
+    let next: number
+    if (event.key in step) next = (at + (step[event.key] ?? 0) + walkable.length) % walkable.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = walkable.length - 1
+    else return
+    event.preventDefault()
+    const target = walkable[next]
+    if (!target) return
+    onSelect(target.id)
+    const atAll = tabs.findIndex((tab) => tab.id === target.id)
+    refs.current[atAll]?.focus()
+  }
+
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      role="tablist"
+      aria-label="Model page"
+      data-testid="detail-tabs"
+      sx={{ minHeight: 36, mb: 1 }}
+    >
+      {tabs.map((tab, index) => (
+        <Box
+          key={tab.id}
+          sx={{
+            // Hidden, never removed: the strip keeps its height in every state.
+            display: tab.hidden ? 'none' : 'block',
+          }}
+        >
+          <Button
+            ref={(node: HTMLButtonElement | null) => {
+              refs.current[index] = node
+            }}
+            id={`detail-tab-${tab.id}`}
+            data-testid={`detail-tab-${tab.id}`}
+            role="tab"
+            size="small"
+            variant={active === tab.id ? 'contained' : 'text'}
+            aria-selected={active === tab.id}
+            aria-controls={`detail-panel-${tab.id}`}
+            tabIndex={active === tab.id ? 0 : -1}
+            onClick={() => onSelect(tab.id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+          >
+            {tab.label}
+          </Button>
+        </Box>
+      ))}
+    </Stack>
+  )
+}
+
+/** The model's Settings page: one three-column grid, so every field's left edge is
+ * one of three and the vision tick sits at the row's right end. */
+export function ModelSettingsPage({
+  draft,
+  caps,
+}: {
+  draft: ModelDraft
+  caps: ConnectionCaps | null
+}) {
+  const edit = useSettingsStore((state) => state.editModelDraft)
+  const levels = reasoningLevelsOf(caps)
+  return (
+    <Grid
+      container
+      spacing={1.5}
+      data-testid="model-settings-page"
+      role="tabpanel"
+      id="detail-panel-settings"
+      aria-labelledby="detail-tab-settings"
+    >
+      <Grid size={{ xs: 4 }}>
+        <TextField
+          label="Model name"
+          size="small"
+          fullWidth
+          value={draft.name}
+          placeholder="exactly as the server names it"
+          slotProps={{
+            htmlInput: { 'data-testid': 'model-name', 'aria-label': 'Model name' },
+          }}
+          onChange={(event) => edit({ name: event.target.value })}
+        />
+      </Grid>
+      <Grid size={{ xs: 8 }}>
+        <Typography component="label" variant="caption" htmlFor="model-reasoning">
+          Reasoning level
+        </Typography>
+        <NativeSelect
+          id="model-reasoning"
+          size="small"
+          fullWidth
+          value={draft.reasoning}
+          inputProps={{ 'aria-label': 'Reasoning level' }}
+          onChange={(event) => edit({ reasoning: event.target.value })}
+        >
+          {/* The empty option is the dialog's own, because "unset" is a choice the
+              form has to offer and the server spells it with an absent value. */}
+          <option value="">None</option>
+          {levels.map((level) => (
+            <option key={level} value={level}>
+              {level}
+            </option>
+          ))}
+        </NativeSelect>
+      </Grid>
+      {SAMPLER_FIELDS.map((field) => {
+        const bounds = samplerBounds(caps, field)
+        return (
+          <Grid size={{ xs: 4 }} key={field}>
+            <TextField
+              label={SAMPLER_LABELS[field]}
+              size="small"
+              fullWidth
+              type="number"
+              value={draft[field] ?? ''}
+              slotProps={{
+                htmlInput: {
+                  'data-testid': `model-sampler-${field}`,
+                  'aria-label': SAMPLER_LABELS[field],
+                  step: field === 'topK' ? '1' : '0.1',
+                  // A bound the app does not state is no attribute on the input.
+                  ...(bounds.min === null ? {} : { min: bounds.min }),
+                  ...(bounds.max === null ? {} : { max: bounds.max }),
+                },
+              }}
+              onChange={(event) =>
+                edit({
+                  [field]: event.target.value === '' ? null : Number(event.target.value),
+                } as Partial<ModelDraft>)
+              }
+            />
+          </Grid>
+        )
+      })}
+      <Grid size={{ xs: 12 }}>
+        <FormControlLabel
+          data-testid="model-vision"
+          control={
+            <Checkbox
+              size="small"
+              checked={draft.supportsVision}
+              onChange={(event) => edit({ supportsVision: event.target.checked })}
+            />
+          }
+          label="Model accepts image input (vision)"
+        />
+      </Grid>
+    </Grid>
+  )
+}
+
+/** The model's System prompt page. */
+export function ModelPromptPage({ draft }: { draft: ModelDraft }) {
+  const edit = useSettingsStore((state) => state.editModelDraft)
+  return (
+    <Box
+      data-testid="model-prompt-page"
+      role="tabpanel"
+      id="detail-panel-prompt"
+      aria-labelledby="detail-tab-prompt"
+    >
+      <TextField
+        aria-label="System prompt"
+        multiline
+        minRows={8}
+        fullWidth
+        value={draft.sysPrompt}
+        placeholder="You are a helpful assistant."
+        slotProps={{ htmlInput: { 'data-testid': 'model-sys-prompt' } }}
+        onChange={(event) => edit({ sysPrompt: event.target.value })}
+      />
+    </Box>
+  )
+}
+
+/** The server page: its three fields, then *Fetch models* under the key it dials,
+ * then the listing that answer fills. */
+export function ServerPage({
+  draft,
+  fetchSlot,
+  rows,
+  rowSlotFor,
+  onFetchModels,
+  onAddRow,
+}: {
+  draft: ServerDraft
+  fetchSlot: Slot
+  rows: readonly { name: string; added: boolean }[]
+  rowSlotFor: (row: { name: string; added: boolean }) => Slot
+  onFetchModels: () => void
+  onAddRow: (row: { name: string; added: boolean }) => void
+}) {
+  const edit = useSettingsStore((state) => state.editServerDraft)
+  return (
+    <Box data-testid="server-page" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+      <Grid container spacing={1.5}>
+        <Grid size={{ xs: 6 }}>
+          <TextField
+            label="Name"
+            size="small"
+            fullWidth
+            value={draft.name}
+            placeholder="Local"
+            slotProps={{
+              htmlInput: { 'data-testid': 'server-name', 'aria-label': 'Server name' },
+            }}
+            onChange={(event) => edit({ name: event.target.value })}
+          />
+        </Grid>
+        <Grid size={{ xs: 6 }}>
+          <TextField
+            label="Server URL"
+            size="small"
+            fullWidth
+            type="url"
+            value={draft.url}
+            placeholder="http://127.0.0.1:8080/v1"
+            slotProps={{
+              htmlInput: { 'data-testid': 'server-url', 'aria-label': 'Server URL' },
+            }}
+            onChange={(event) => edit({ url: event.target.value })}
+          />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <Typography component="label" variant="caption" sx={{ display: 'block' }}>
+            API key
+          </Typography>
+          <ApiKeyField value={draft.apiKey} onChange={(apiKey) => edit({ apiKey })} />
+        </Grid>
+      </Grid>
+
+      <Box>
+        <Button
+          data-testid="servers-fetch-models"
+          size="small"
+          variant="outlined"
+          disabled={fetchSlot.disabled}
+          aria-label={fetchSlot.label}
+          title={fetchSlot.label}
+          onClick={onFetchModels}
+        >
+          {fetchSlot.text ?? 'Fetch models'}
+        </Button>
+      </Box>
+
+      {/* The listing: a real table, `name` and `Add`, holding any number of names — a
+          long answer is scrolled by the form column it sits in, never by a scroll area
+          of its own. A name the server already has keeps its `+` in the cell, inert with
+          its reason: a column that answered differently per row would make the table's
+          widths jump. */}
+      <Box data-testid="model-listing">
+        <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
+          <Box component="thead">
+            <Box component="tr">
+              <Box component="th" scope="col" sx={{ textAlign: 'left' }}>
+                name
+              </Box>
+              <Box component="th" scope="col" sx={{ textAlign: 'right' }}>
+                Add
+              </Box>
+            </Box>
+          </Box>
+          <Box component="tbody">
+            {rows.map((row) => {
+              const slot = rowSlotFor(row)
+              return (
+                <Box component="tr" key={row.name} data-testid="model-listing-row">
+                  <Box component="td" data-testid="model-listing-name">
+                    {row.name}
+                  </Box>
+                  <Box component="td" sx={{ textAlign: 'right' }}>
+                    <IconButton
+                      data-testid="model-listing-add"
+                      size="small"
+                      disabled={slot.disabled}
+                      aria-label={`${slot.label}: ${row.name}`}
+                      title={slot.label}
+                      onClick={() => onAddRow(row)}
+                    >
+                      <AddOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                </Box>
+              )
+            })}
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+/** The column's own nothing-to-edit state: the tree holds no row and the toolbar has
+ * nothing to act on. */
+export function EmptyDetail() {
+  return (
+    <Typography data-testid="detail-empty" variant="body2" color="text.secondary">
+      Select a server or a model to edit it.
+    </Typography>
+  )
+}

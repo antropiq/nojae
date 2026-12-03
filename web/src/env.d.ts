@@ -1,18 +1,9 @@
-// Ambient module declarations for the non-TypeScript things Vite resolves at
-// build time; without them every `*.vue` import is "Cannot find module" the
-// moment JS files are type-checked.
+// Ambient declarations for the globals the build and the editor put on the page.
 //
-// `vite/client` covers the Vite-specific suffixes this project uses, so only
-// the Vue single-file-component shape is spelled out below.
-/// <reference types="vite/client" />
-
-// `lib/monaco-surface.js` sets the `MonacoEnvironment` global `monaco-editor`
-// declares, but it only imports `?worker` bundles itself, so on a check that
-// covers `src/` alone nothing would have loaded that declaration.
+// `vite/client` (already loaded through the Vite configs in tsconfig's `include`)
+// covers the `?worker` suffixes `features/editor/monaco-surface.ts` imports. The
+// `MonacoEnvironment` global that module sets is declared by `monaco-editor`
+// itself, which it does not otherwise import — so the reference below is what
+// makes that assignment type-checked instead of implicit `any`. It brings in
+// types only: no chunk of Monaco reaches the default screen.
 /// <reference types="monaco-editor" />
-
-declare module '*.vue' {
-  import type { DefineComponent } from 'vue';
-  const component: DefineComponent<object, object, unknown>;
-  export default component;
-}

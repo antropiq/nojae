@@ -1,13 +1,10 @@
 # Nojae APP
 
-Nojae is a self-hosted AI workstation made with Python, Vue JavaScript, and the Pico micro framework.
+Nojae is a self-hosted AI workstation made with Python, React + TypeScript, and the MUI component library.
 
 ## Technical stack
 
-* A Python backend using FastAPI to communicate with the frontend, with Python sources located in the **src** folder.
-* A Vue3 + JavaScript frontend including the Pico small framework for UI & UX design, with sources located in the **web** folder.
-* a pyproject-driven backend
-* an npm-driven frontend
+A Python backend using FastAPI to communicate with the frontend, with Python sources located in the src folder. A React 19 + TypeScript frontend using MUI (Material UI) for UI & UX design, with sources located in the web folder. A pyproject-driven backend and an npm-driven frontend.
 
 > The app architecture is scoped to be used by a single user running it locally on a private network.
 
@@ -57,6 +54,19 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 * Always stick to the KISS principle.
 * Use intuitive names for files and folders.
+* Never write probes in the working tree. Use a folder outside the repo like /tmp on Linux or in projects root **.tmp** folder witch is git ignored.
+
+### Layout rules
+
+* Always reserve needed space to avoid dynamic component resizing.
+* Always prefer to show a disabled component (no interaction) instead of hiding it.
+
+#### Dialogs
+
+* Dialogs must always be sized to allow all it's content to fit with out resizing on the fly (based on content).
+* Dialogs main container should never be scrollable. Only elements (like list) should be scrollable within the dialog reserved area.
+
+> Once opened a Dialog must not adapt it's size because of interactions showing new elements.
 
 #### comments & docstrings
 
@@ -66,23 +76,21 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 #### File size
 
-* File size must not exceed 1000 lines.
+* File size must not exceed 1000 lines except for test files.
 * If a file has more than 1000 lines, consider refactoring it by domain.
 
 #### Test cases
 
 * Must be written to test features, not to test wording or comment availability.
+* Must be written to test behavioral contracts only, not to test styling like size, scrolling attributes or anything that could change from time to time.
+* Must never reference a hardcoded path location.
 * Must run fast.
-* Never run all test suites unless the user asks you to do so.
+* Never run all test suites of the e2e package unless the user asks you to do so.
 * When you are validating a task, run only the test cases that are in the perimeter of that task.
+* This is bad design to assert frontend elements style attributes in test cases. Never do that.
 
 > There is a set of 3 test suites: the Python suite, the frontend unit test suite, and the e2e test suite.
 
-> Do not over-test.
-
-## bugs
-
-If, while you are doing a coding task, you believe a bug is present, report it in a **bugs.md** file.
-Do not try to fix it.
+> Do not over-test since test are only guards to prevent breaking features.
 
 > You must focus first on the user-expressed requirements.

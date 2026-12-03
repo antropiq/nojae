@@ -14,19 +14,23 @@ mirrors ``core/mcphub`` and ``core/lsphub``:
 """
 
 from .client import (
+    CONTEXT_OVERFLOW_EVENT_FLAG,
     ChatStream,
     LLMRequestError,
     another_attempt_may_help,
     chat_completion,
     chat_completions_url,
+    context_overflow,
     models_url,
     stream_completion,
 )
 
 __all__ = [
+    "CONTEXT_OVERFLOW_EVENT_FLAG",
     "ChatStream",
     "LLMRequestError",
     "another_attempt_may_help",
+    "context_overflow",
     "chat_completion",
     "chat_completions_url",
     "models_url",

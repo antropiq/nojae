@@ -1,0 +1,84 @@
+// The two screens, as a tab strip: two labels sitting on the bar with a rule under
+// the one that is showing. The strip is the control and the rule is its state, so
+// a tab carries no fill, no border and no radius — nothing that would read as a
+// button next to the bar's real buttons.
+//
+// A click writes one field of the session store and nothing else: there is no
+// router, so the URL bar stays untouched and two tabs on the same address can sit
+// on two different screens — and on two different folders.
+//
+// A running batch pins the app to the WorkBench: both tabs go inert, because
+// the lot owns the conversation across the gap between two task turns and leaving
+// the Editor reachable would advertise a screen with nothing running in it.
+
+import { Tab, Tabs } from '@mui/material'
+import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined'
+import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
+
+import { density } from '../../app/theme/density'
+import type { ActiveView } from '../../store/session'
+
+const VIEWS = [
+  { view: 'workbench', label: 'WorkBench', Icon: DashboardOutlinedIcon },
+  { view: 'editor', label: 'Editor', Icon: CodeOutlinedIcon },
+] as const
+
+export function ViewTabs({
+  activeView,
+  onSelect,
+  batchActive = false,
+}: {
+  activeView: ActiveView
+  onSelect: (view: ActiveView) => void
+  batchActive?: boolean
+}) {
+  return (
+    <Tabs
+      value={activeView}
+      onChange={(_event, value: ActiveView) => onSelect(value)}
+      // Two tabs never overflow the bar, so the strip never shows scroll buttons.
+      variant="scrollable"
+      scrollButtons={false}
+      aria-label="Screens"
+      sx={{
+        // The strip keeps the width of its two labels. `Tabs` clips with
+        // `overflow: hidden`, so on a narrow bar the squeeze has to land on the
+        // location field, which truncates its path by design — not on a tab.
+        flex: '0 0 auto',
+        // The strip is as tall as its labels plus the rule under them: Material's
+        // own minimum is the height of a stacked icon-over-label tab.
+        minHeight: 0,
+        '& .MuiTabs-list': { gap: 1.5 },
+      }}
+    >
+      {VIEWS.map(({ view, label, Icon }) => (
+        <Tab
+          key={view}
+          value={view}
+          data-testid={`tab-${view}`}
+          // `label` rather than children, so the accessible name stays the screen's
+          // name and the icon stays decoration.
+          label={label}
+          icon={<Icon sx={{ fontSize: density.iconSize }} />}
+          iconPosition="start"
+          disabled={batchActive}
+          title={batchActive ? 'Unavailable while a batch runs' : label}
+          sx={{
+            minHeight: 0,
+            minWidth: 0,
+            // The strip's own gap separates the labels; Material's button padding
+            // is what made each one a wide block.
+            p: '4px 8px',
+            // Sentence case and the bar's own text size: the caps and the wide
+            // tracking are what made these read as buttons.
+            textTransform: 'none',
+            letterSpacing: 0,
+            // The quiet label of the screen that is not showing, and the accent for
+            // the one that is — the role `primary` already names for an active tab.
+            '&:hover': { color: 'text.primary' },
+          }}
+        />
+      ))}
+    </Tabs>
+  )
+}

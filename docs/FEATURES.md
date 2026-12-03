@@ -46,6 +46,10 @@ wait described under
 [One configuration, one streaming layer](#one-configuration-one-streaming-layer),
 not by a relaunch: the turn is not lost, so the lot sees its usual outcome and
 its own rules are untouched — a wait that runs out of budget still ends the lot.
+A refusal that says the prompt **exceeded the model's context window** is the one
+hard refusal a lot does relaunch: the oversized prompt is gone with the
+conversation reset between attempts, so the retry starts on a fresh context and
+counts against the same three-retry budget.
 The agent is pinned when the lot launches
 — the one the composer's dropdown shows, the same agent a standard session of that
 choice would run as — so moving the composer's choice mid-lot reaches no task, and
@@ -129,7 +133,8 @@ The code pane is served by the same language servers the WorkBench tools use:
 docstring, and find its references — answered about the buffer on screen, unsaved
 edits included. They are the servers you declared and switched on for the
 conversation, so a server switched off in the WorkBench **Tools** panel is a dead
-`Ctrl`+click here too. Setting the servers up is *The LSP setup file* above.
+`Ctrl`+click here too. Setting the servers up is *The LSP setup file*, under
+[Configuring the app](CONFIGURATION.md#the-lsp-setup-file--nojaelsp-settingsjson).
 
 The status bar along the bottom of the screen names the server serving the file
 on screen and answers the question an editor without it would answer with a lie

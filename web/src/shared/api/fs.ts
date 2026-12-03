@@ -1,0 +1,216 @@
+// The `/api/fs/*` reads and writes, spelled once.
+//
+// Why a module and not call sites in the store: the folder a file request names is
+// part of its identity (`queryKeys.fs*`), and the field that carries it is written
+// once (`withWorkspace`). A store that built these URLs itself could get the key
+// and the request to disagree — a read cached under one folder and answered about
+// another. So the pair (key, fetcher) lives here, and the store only asks.
+//
+// Two kinds live side by side, and the difference is deliberate:
+//
+//   * the **cached** reads (the tree, the git marks, the quick-open candidates, a
+//     search) are Query declarations: they answer a question the screen holds, and a
+//     write invalidates exactly the key they name;
+//   * the **one-shot** reads (a file's text, a diff, the freshness stat) are plain
+//     calls. A buffer is not a cache — the read produces a record the user then
+//     edits — and the stat probe must never be served a stored answer, because the
+//     whole point of the tick is that the disk may have moved.
+//
+// Nothing here decides what an answer *means*: a refusal arrives as an
+// `EndpointRefusal` carrying the server's own sentence and, for the save guard's
+// 409, its object of two mtimes. The retry rule is the client's (transport failures
+// only, one attempt inside a query), and a write is sent once.
+
+import { apiGet, apiSend, parseResponse, withWorkspace } from './client'
+import { queryKeys } from './keys'
+import type { QueryDeclaration } from './queries'
+import {
+  fsCreateInput,
+  fsDiffPayload,
+  fsFilePayload,
+  fsFilesPayload,
+  fsMoveBatchInput,
+  fsRenameInput,
+  fsSaveInput,
+  fsMoveBatchPayload,
+  fsRenamePayload,
+  fsSearchPayload,
+  fsStatPayload,
+  fsStatusPayload,
+  fsTrashPayload,
+  fsTreePayload,
+  fsWritePayload,
+  type FsDiffPayload,
+  type FsFilePayload,
+  type FsFilesPayload,
+  type FsMoveBatchPayload,
+  type FsRenamePayload,
+  type FsSearchPayload,
+  type FsStatEntry,
+  type FsStatusPayload,
+  type FsTrashPayload,
+  type FsTreePayload,
+  type FsWritePayload,
+} from './schema/fs'
+
+/** The whole text of one workspace-relative file. */
+export async function readFsFile(root: string, path: string): Promise<FsFilePayload> {
+  return parseResponse(
+    fsFilePayload,
+    await apiGet(withWorkspace(`/api/fs/file?path=${encodeURIComponent(path)}`, root)),
+  )
+}
+
+/** The two sides of one file: `original` as of HEAD, `modified` as it sits on disk. */
+export async function readFsDiff(root: string, path: string): Promise<FsDiffPayload> {
+  return parseResponse(
+    fsDiffPayload,
+    await apiGet(withWorkspace(`/api/fs/diff?path=${encodeURIComponent(path)}`, root)),
+  )
+}
+
+/** The freshness probe: `mtime`/`size`/`exists` for the exact paths held open.
+ *
+ * The key is the sorted path list, so two sets of open buffers never share an
+ * answer and the order the strip happens to list them in is not part of it. */
+export async function statFsPaths(root: string, paths: readonly string[]): Promise<FsStatEntry[]> {
+  const query = paths.map((path) => `path=${encodeURIComponent(path)}`).join('&')
+  const body = parseResponse(
+    fsStatPayload,
+    await apiGet(withWorkspace(`/api/fs/stat?${query}`, root)),
+  )
+  return body.paths
+}
+
+/** One whole buffer back to disk, guarded.
+ *
+ * `ifUnmodifiedSince` is the `mtime` the read handed out; **omitting** it skips the
+ * server's guard, which only a deliberate overwrite may do — and the route logs a
+ * token-less save for that reason, so the key is absent rather than null. A 409
+ * arrives as an `EndpointRefusal` whose `body.detail` is the `{reason, diskMtime,
+ * bufferMtime}` object — an answer to act on, not a sentence to read.
+ *
+ * The body is checked against `fsSaveInput` before it goes, like the tree's three
+ * writes: the shape the route documents is the shape its guard reads. */
+export async function saveFsFile(
+  root: string,
+  input: { path: string; text: string; ifUnmodifiedSince?: number },
+): Promise<FsWritePayload> {
+  const body = parseResponse(fsSaveInput, input)
+  return parseResponse(
+    fsWritePayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/file', root), body, 'PUT'),
+  )
+}
+
+/** One file or one whole folder, moved to the trash by the server. */
+export async function trashFsPath(root: string, path: string): Promise<FsTrashPayload> {
+  const answer = await apiSend<unknown>(
+    withWorkspace(`/api/fs/file?path=${encodeURIComponent(path)}`, root),
+    undefined,
+    'DELETE',
+  )
+  return parseResponse(fsTrashPayload, answer)
+}
+
+// -- the tree's three writes --------------------------------------------------
+//
+// Each body is validated before it is sent, because the shape the route documents
+// is the shape the ancestor-chain gate reads: `create` carries the whole path of
+// the thing, `rename` the whole target, and `move-batch` the sources plus the
+// destination *folder* — the server joins each basename, so a client that joined
+// one could hide a target the gate never saw.
+
+/** `POST /api/fs/create` — one empty file, or one folder. */
+export async function createFsPath(
+  root: string,
+  input: { path: string; dir: boolean },
+): Promise<FsWritePayload> {
+  const body = parseResponse(fsCreateInput, input)
+  return parseResponse(
+    fsWritePayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/create', root), body),
+  )
+}
+
+/** `POST /api/fs/rename` — a rename, which is therefore also a move. */
+export async function renameFsPath(
+  root: string,
+  input: { from: string; to: string },
+): Promise<FsRenamePayload> {
+  const body = parseResponse(fsRenameInput, input)
+  return parseResponse(
+    fsRenamePayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/rename', root), body),
+  )
+}
+
+/** `POST /api/fs/move-batch` — every source of a batch, in **one** request. */
+export async function moveFsBatch(
+  root: string,
+  input: { paths: string[]; toParent: string },
+): Promise<FsMoveBatchPayload> {
+  const body = parseResponse(fsMoveBatchInput, {
+    paths: input.paths,
+    to_parent: input.toParent,
+  })
+  return parseResponse(
+    fsMoveBatchPayload,
+    await apiSend<unknown>(withWorkspace('/api/fs/move-batch', root), body),
+  )
+}
+
+// -- the cached reads: one key, one fetcher ----------------------------------
+
+/** `GET /api/fs/tree` — one directory level, `path` relative to the folder. */
+export function fsTreeQuery(root: string, path = ''): QueryDeclaration<FsTreePayload> {
+  return {
+    queryKey: queryKeys.fsTree(root, path),
+    queryFn: async () =>
+      parseResponse(
+        fsTreePayload,
+        await apiGet(withWorkspace(`/api/fs/tree?path=${encodeURIComponent(path)}`, root)),
+      ),
+  }
+}
+
+/** `GET /api/fs/status` — git's unstaged set for the whole tree, one call. */
+export function fsStatusQuery(root: string): QueryDeclaration<FsStatusPayload> {
+  return {
+    queryKey: queryKeys.fsStatus(root),
+    queryFn: async () =>
+      parseResponse(fsStatusPayload, await apiGet(withWorkspace('/api/fs/status', root))),
+  }
+}
+
+/** `GET /api/fs/files` — the quick-open candidates, one bounded walk per dialog open. */
+export function fsFilesQuery(root: string): QueryDeclaration<FsFilesPayload> {
+  return {
+    queryKey: queryKeys.fsFiles(root),
+    queryFn: async () =>
+      parseResponse(fsFilesPayload, await apiGet(withWorkspace('/api/fs/files', root))),
+  }
+}
+
+/** `GET /api/fs/search` — one query inside one scope. The flags are part of the key:
+ * the same words asked case-sensitively and case-insensitively are two answers. */
+export function fsSearchQuery(
+  root: string,
+  scope: string,
+  query: string,
+  caseSensitive = false,
+  regex = false,
+): QueryDeclaration<FsSearchPayload> {
+  return {
+    queryKey: queryKeys.fsSearch(root, scope, query, caseSensitive, regex),
+    queryFn: async () => {
+      const params = new URLSearchParams({ path: scope, q: query })
+      params.set('caseSensitive', String(caseSensitive))
+      params.set('regex', String(regex))
+      return parseResponse(
+        fsSearchPayload,
+        await apiGet(withWorkspace(`/api/fs/search?${params}`, root)),
+      )
+    },
+  }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>File icon probe</title>
+    <script>
+      // Same pre-paint resolution as the app's index.html, so the page opens in
+      // the scheme the user is already on. The probe itself shows both.
+      ;(function () {
+        var stored = null
+        try {
+          stored = window.localStorage.getItem('nojae:theme')
+        } catch (e) {}
+        if (stored !== 'dark' && stored !== 'light') stored = null
+        var dark = stored
+          ? stored === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+      })()
+    </script>
+  </head>
+  <body>
+    <p>
+      Dev-only page: <code>npm run dev</code> then open <code>/src/dev/file-icon-probe.html</code>.
+      The marks are the ones <code>src/shared/domain/file-icons.generated.ts</code> emits from
+      <code>material-icon-theme</code>, drawn at the size the workspace tree uses. The left panel is
+      forced light and the right forced dark, so both schemes can be read on one screen. The number
+      this page exists beside is produced by <code>node tools/file-icons-measure.mjs</code>.
+    </p>
+    <div id="root"></div>
+    <script type="module" src="./file-icon-probe.main.tsx"></script>
+  </body>
+</html>

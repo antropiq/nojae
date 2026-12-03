@@ -6,15 +6,17 @@
 What the settings store holds, the two declaration files, the working
 location, and the flags the app boots with.
 
-Two kinds of thing configure the app. The **model connection, the agents and the
-prompt-helper bullets** are rows of one SQLite database — `nojae.db`, at the
+Three kinds of thing configure the app. The **model connection, the agents and
+the prompt-helper bullets** are rows of one SQLite database — `nojae.db`, at the
 install root, created by the app on first boot and edited from the dialogs. The
-**declarations** stay files, in a workspace's reserved `.nojae/`, and they are the
-only settings a folder carries.
+**declarations** stay files, in a workspace's reserved `.nojae/`, and they are
+the only settings a folder carries. The **boot flags** are neither: they are this
+run's, given on the command line that starts `nojae`, and nothing writes them
+down (see [The install's technical settings](#the-installs-technical-settings--the-boot-flags)).
 
 | | Holds | Written by |
 |---|---|---|
-| `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agent-modes dialogs — and nothing else |
+| `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agents dialogs — and nothing else |
 | the flags on the command line | The install-scoped technical settings: `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait), `--port`. Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
 | `.nojae/mcp-settings.json` (seeded from `mcp_connectors/mcp-settings.default.json`) | The MCP connectors the agent may call. | by hand; the dialog's toggles write each entry's `enable` flag |
 | `.nojae/lsp-settings.json` (written from the seeded `.nojae/lsp-settings.template.json`) | The language servers. | by hand; same |
@@ -63,12 +65,12 @@ A connection is two things, and the dialog edits them one after the other:
 A server with no model under it dials nothing, and an agent with no model cannot
 run — there is no default model to fall back on, so the composer says which agent
 is unrunnable before the Send button lets you find out. Which agent runs on which
-model is the agent's own field, set in the Agent-modes dialog.
+model is the agent's own field, set in the Agents dialog.
 
 ### The agents — the pencil beside the composer's dropdown
 
-The **Agent-modes** dialog holds the personas the composer offers. It is titled
-**Agents**, and its left column is the agent list under a toolbar of three verbs —
+The **Agents** dialog holds the personas the composer offers, and its left column
+is the agent list under a toolbar of three verbs —
 add, save, delete — each acting on **the selected agent**: a row click shows that
 agent's form, which holds a label, the two hub switches (whether the MCP tools and
 the language servers reach it at all), the persona, the cap on that agent's tool
@@ -242,10 +244,11 @@ to the ones this conversation may use and can never add one that the declaration
 has switched off.
 
 Install the servers themselves with npm, the same line on either system (the
-`lsp` extra only brings the Python client side):
+`lsp` extra only brings the Python client side). The frontend is React with MUI
+and TypeScript, so the two entries below are all this repo needs:
 
 ```bash
-npm install -g pyright typescript-language-server @vue/language-server
+npm install -g pyright typescript-language-server
 ```
 
 **Do not install `typescript` globally for this.** `typescript-language-server`
@@ -283,18 +286,6 @@ covers both a Volta-managed install and a plain global one:
     "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
               "completion", "signature_help", "formatting"],
     "idleShutdownSeconds": 300
-  },
-  "vue": {
-    "enable": true,
-    "label": "Vue",
-    "extensions": [".vue"],
-    "command": ["vue-language-server", "--stdio",
-                "--tsdk=${NOJAE_PATH_LOCATION}/web/node_modules/typescript/lib"],
-    "workspaceRoot": "${NOJAE_PATH_LOCATION}/web",
-    "lazy": true,
-    "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
-              "completion", "formatting"],
-    "idleShutdownSeconds": 300
   }
 }
 ```
@@ -311,7 +302,7 @@ found and there is nothing to point at. Set the field only to make the server us
 a TypeScript *other* than the workspace's, and then it must name one that actually
 ships `tsserver.js`.
 
-**On Windows** the same three entries take a different shape, and the two
+**On Windows** the same two entries take a different shape, and the two
 differences are exactly why a Linux declaration copied verbatim fails there:
 
 ```json
@@ -335,18 +326,6 @@ differences are exactly why a Linux declaration copied verbatim fails there:
     "env": { "PATH": "${LOCALAPPDATA}\\Volta\\bin;${ProgramFiles}\\Volta" },
     "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
               "completion", "signature_help", "formatting"],
-    "idleShutdownSeconds": 300
-  },
-  "vue": {
-    "enable": true,
-    "extensions": [".vue"],
-    "command": ["vue-language-server", "--stdio",
-                "--tsdk=${NOJAE_PATH_LOCATION}/web/node_modules/typescript/lib"],
-    "workspaceRoot": "${NOJAE_PATH_LOCATION}/web",
-    "lazy": true,
-    "env": { "PATH": "${LOCALAPPDATA}\\Volta\\bin;${ProgramFiles}\\Volta" },
-    "tools": ["diagnostics", "hover", "definition", "references", "document_symbols",
-              "completion", "formatting"],
     "idleShutdownSeconds": 300
   }
 }
@@ -462,7 +441,7 @@ how many times one refused round is asked again, and the seconds between two
 attempts at it. Both defaults are non-zero, so the wait is **on with no
 configuration at all**; `--network-max-retry 0` switches it off and a refused
 round fails on its first attempt. One round can hold the turn for at most the
-product of the two — `120 × 30s` is two hours — and that hold is not free: a
+product of the two — `120 × 30s` is one hour — and that hold is not free: a
 reply stays in flight through the wait, so **the Editor refuses every write to
 its folder** until the round lands. A generous budget is therefore a long window
 in which that workspace cannot save, and **Stop** closes it at once. A blank,

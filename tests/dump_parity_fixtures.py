@@ -9,8 +9,8 @@ code (the sanitizer, the parser, the wire constants, and the two test modules
 that hold the shared builders and the measured-wire fixture); nothing here can
 reach a network.
 
-Why it exists (``docs/llmkit-rust-port-spec.md`` §7.4): for a port, the strongest
-guard is not a translated test but a **shared data set**. Both implementations
+Why it exists: for a port, the strongest guard is not a translated test but a
+**shared data set**. Both implementations
 are held to the same vectors, so a later drift shows up as a failing fixture
 instead of as a difference between two hand-maintained test files. That is why
 every ``expected`` value below is **computed by calling the legacy code**: the
