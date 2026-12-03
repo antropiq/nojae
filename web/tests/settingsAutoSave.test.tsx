@@ -269,4 +269,36 @@ describe('nothing typed is left behind by a click', () => {
     expect(postFor(calls, '/api/lsp')?.[1]).toEqual({ enabled: ['pyright', 'vue'] })
     expect(useSettingsStore.getState().writeError).toBeNull()
   })
+
+  it('re-derives the hub ticks on reopen and never writes an empty activation', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    const declaration = {
+      installed: true,
+      connectors: [
+        { id: 'fetch', label: 'Fetch', active: true, status: 'running', error: null },
+      ],
+      externalsError: null,
+    }
+    calls = stubSettingsRoutes({ mcp: declaration })
+    queryClient.setQueryData(queryKeys.mcp(folder), declaration)
+    mountDialog()
+    await flush()
+    expect(useSettingsStore.getState().mcpActivated).toEqual(['fetch'])
+
+    fireEvent.click(button('settings-close'))
+    await settle()
+    expect(useSettingsStore.getState().open).toBe(false)
+    // The close drops the copies; the declaration is untouched.
+    expect(postFor(calls, '/api/mcp')).toBeUndefined()
+
+    // A reopen re-derives the ticks from the declaration, so the switches show the
+    // truth rather than "every connector off".
+    act(() => useSettingsStore.getState().openDialog())
+    await flush()
+    expect(useSettingsStore.getState().mcpActivated).toEqual(['fetch'])
+
+    fireEvent.click(button('settings-close'))
+    await settle()
+    expect(postFor(calls, '/api/mcp')).toBeUndefined()
+  })
 })

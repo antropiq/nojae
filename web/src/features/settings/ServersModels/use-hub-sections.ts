@@ -43,6 +43,7 @@ export function useHubSections(): Record<HubKind, HubSection> {
   // panels and the bar's settings button hold.
   const mcp = useQuery({ ...mcpQuery(folder), enabled: booted })
   const lsp = useQuery({ ...lspQuery(folder), enabled: booted })
+  const open = useSettingsStore((state) => state.open)
   const seedActivated = useSettingsStore((state) => state.seedActivated)
   // A refused **tick** lands on the hub slice's own error line, and a refused read on
   // the query's. The slice's is the more recent fact of the two (its read clears it on
@@ -51,13 +52,18 @@ export function useHubSections(): Record<HubKind, HubSection> {
   const lspTickError = useHubStore((state) => state.lsp.error)
 
   // The ticks mirror the file the save writes back to, so a read re-derives them and
-  // a tick that was never stored cannot linger on screen.
+  // a tick that was never stored cannot linger on screen. Opening the dialog re-derives
+  // them from the declaration already in the cache: a close drops the copies, and a
+  // cached answer whose identity did not change would otherwise leave every switch
+  // drawn as off — which the next close would then write back as an empty activation.
   useEffect(() => {
+    if (!open) return
     if (mcp.data) seedActivated('mcp', mcp.data.connectors)
-  }, [mcp.data, seedActivated])
+  }, [open, mcp.data, seedActivated])
   useEffect(() => {
+    if (!open) return
     if (lsp.data) seedActivated('lsp', lsp.data.servers)
-  }, [lsp.data, seedActivated])
+  }, [open, lsp.data, seedActivated])
 
   return {
     mcp: {

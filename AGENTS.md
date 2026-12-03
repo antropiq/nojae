@@ -76,13 +76,14 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 
 #### File size
 
-* File size must not exceed 1000 lines.
+* File size must not exceed 1000 lines except for test files.
 * If a file has more than 1000 lines, consider refactoring it by domain.
 
 #### Test cases
 
 * Must be written to test features, not to test wording or comment availability.
 * Must be written to test behavioral contracts only, not to test styling like size, scrolling attributes or anything that could change from time to time.
+* Must never reference a hardcoded path location.
 * Must run fast.
 * Never run all test suites of the e2e package unless the user asks you to do so.
 * When you are validating a task, run only the test cases that are in the perimeter of that task.
