@@ -161,9 +161,8 @@ export function useAgentsSection(): AgentsSection {
     focusByTestid('agents-close')
   }, [focusTick])
 
-  // Opening *is* the read. The rows are the install's settings store, uncached on
-  // purpose, so a card that has been open for ten minutes knows it — and the read
-  // is the composer's own query, so the card can never show a list the dropdown
+  // Opening *is* the read. The rows are the install's settings store, cached under
+  // the composer's own query key, so the card can never show a list the dropdown
   // does not offer. A read already in flight is joined rather than asked twice.
   //
   // The model dropdown's contents are the *connection* store's rows, which the

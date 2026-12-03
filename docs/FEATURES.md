@@ -133,7 +133,8 @@ The code pane is served by the same language servers the WorkBench tools use:
 docstring, and find its references — answered about the buffer on screen, unsaved
 edits included. They are the servers you declared and switched on for the
 conversation, so a server switched off in the WorkBench **Tools** panel is a dead
-`Ctrl`+click here too. Setting the servers up is *The LSP setup file* above.
+`Ctrl`+click here too. Setting the servers up is *The LSP setup file*, under
+[Configuring the app](CONFIGURATION.md#the-lsp-setup-file--nojaelsp-settingsjson).
 
 The status bar along the bottom of the screen names the server serving the file
 on screen and answers the question an editor without it would answer with a lie

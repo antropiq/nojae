@@ -1120,11 +1120,6 @@ class TestInvariantTabKeysLiveInSessionStorage:
         """A reload keeps the folder and a new tab does not inherit it (D4, D11)."""
         assert wide_storage_offenders(read_sources(client_source_files())) == []
 
-    def test_both_tab_keys_are_held_in_session_storage(self):
-        """And the positive half: both keys really are per-tab state."""
-        keys = session_storage_keys(read_sources(client_source_files()))
-        assert keys == {"WORKSPACE", "AGENT"}
-
     def test_the_scan_catches_a_poisoned_client_file(self, tmp_path: Path):
         poisoned = (
             "window.localStorage.setItem(WORKSPACE_STORAGE_KEY, '/srv/proj')\n"

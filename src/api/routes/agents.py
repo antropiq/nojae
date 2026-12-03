@@ -217,11 +217,12 @@ def post_agents_save(body: AgentUpdateIn) -> Dict[str, Any]:
     """Rewrite one agent and return the whole list.
 
     A **``readonly``** agent refuses every field but its model association,
-    with the one sentence :func:`src.core.appdb.readonly_refusal` builds — the
-    same sentence the delete route answers, so the client sees one refusal
-    wherever it is reached from. That is checked by the field list the body
-    actually supplied, not by a comparison against the stored values, so
-    re-sending an unchanged label is still refused.
+    with the one sentence :func:`src.core.appdb.readonly_refusal` builds. The
+    delete route answers a *different* sentence
+    (:func:`src.core.appdb.built_in_refusal`), because deletion is refused by
+    the built-in rule and the two rules cover different sets. That is checked by
+    the field list the body actually supplied, not by a comparison against the
+    stored values, so re-sending an unchanged label is still refused.
 
     ``modelId`` absent leaves the association alone and ``modelId: null``
     clears it — a legal save, and the reason an agent can be unrunnable.

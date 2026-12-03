@@ -245,10 +245,12 @@ def agent_max_tool_iteration(agent: Mapping[str, Any]) -> int:
 # model names are: the ``UNIQUE`` constraint is the last line for two tabs saving
 # at once, and the dialog's own mistake gets the dialog's own sentence.
 
-#: The one refusal sentence nojae's own agents answer a write with. It is a
-#: property of the agent, not of the field someone tried to change, so it does
-#: not name one — and it is the *same* sentence wherever it is reached from: the
-#: update route, the delete route, and any future writer.
+#: The refusal sentence a **``readonly``** agent answers a *field* write with. It
+#: is a property of the agent, not of the field someone tried to change, so it
+#: does not name one — and it is the *same* sentence wherever an edit is reached
+#: from: the update route and any future writer. Deletion is *not* this sentence;
+#: it is :data:`BUILT_IN_AGENT_REFUSAL`'s, because the two rules cover different
+#: sets — see the note on it.
 READONLY_AGENT_REFUSAL = (
     "This agent is nojae's own: its fields cannot be edited or deleted. Its model "
     "is the one thing you can set."
@@ -258,7 +260,10 @@ READONLY_AGENT_REFUSAL = (
 #: sentence because the two rules cover different sets: only the app-owned agent
 #: is ``readonly`` (the other three are personas the user may edit), while every
 #: built-in is undeletable, because the seeder owns those ids and a dropdown
-#: that could lose `code` would turn the lot's pin into a mystery.
+#: that could lose `code` would turn the lot's pin into a mystery. The one agent
+#: that is both answers this sentence to a delete and
+#: :data:`READONLY_AGENT_REFUSAL` to an edit — two rules for two operations, not
+#: one rule reached two ways.
 BUILT_IN_AGENT_REFUSAL = (
     "This agent is one of nojae's own and cannot be deleted — you can edit it "
     "instead."

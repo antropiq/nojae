@@ -152,7 +152,7 @@ def get_servers() -> Dict[str, Any]:
 
 @router.post("/servers/add")
 def post_servers_add(body: ServerCreateIn) -> Dict[str, Any]:
-    """Append one server and return the whole list.
+    """Append one server and return the whole read.
 
     An **add**, not a fill: the new row's id is the store's to assign and
     comes back in the list. A duplicate name is a 422 naming the field.
@@ -165,7 +165,7 @@ def post_servers_add(body: ServerCreateIn) -> Dict[str, Any]:
         servers = appdb.add_server(body.name, body.url, body.apiKey)
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"servers": servers}
+    return _connection_envelope(servers)
 
 
 @router.post("/servers/save")

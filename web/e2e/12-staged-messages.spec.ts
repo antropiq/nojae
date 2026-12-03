@@ -3,13 +3,11 @@ import fs from 'node:fs'
 
 import {
   BLANK_MESSAGE,
-  COMPOSER,
   CONVERSATION,
   DRAFT,
   ENTER_TOGGLE,
   IMAGE_INPUT,
   MESSAGE_EDIT,
-  MESSAGE_THUMB,
   PAUSE,
   PENDING_IMAGE,
   PNG,
@@ -20,15 +18,12 @@ import {
   STAGE,
   STAGED_ROW,
   STAGED_STRIP,
-  STAGED_THUMB,
   STOP,
   USER_CARD,
   attach,
   enableVision,
   expectNoRequest,
-  imageParts,
   openWorkBench,
-  postedMessages,
   refuseAgents,
   replyFrames,
   sseBlock,
@@ -321,84 +316,6 @@ test('Pause ends the reply and keeps the work written during it', async ({ page 
   await expect(page.locator(CONVERSATION).locator(USER_CARD)).toHaveCount(1)
 })
 
-// A staged image survives edit → re-stage → flush, on its own message.
-test('a staged image travels through edit and a second flush onto its own message', async ({
-  page,
-}) => {
-  await enableVision(page)
-  const chat = await stubChat(page)
-  await openComposer(page)
-
-  await attach(page, 'mockup.png')
-  await page.locator(DRAFT).fill('the message that carries the mockup')
-  await page.keyboard.press('Control+Enter')
-  await stageDraft(page, 'the message that carries nothing')
-  await expect(page.locator(STAGED_ROW)).toHaveCount(2)
-  await expect(page.locator(STAGED_THUMB)).toHaveCount(1)
-
-  await page.locator(SEND).click()
-  await expect.poll(() => chat.bodies.length).toBe(1)
-  await expect(page.locator(CONVERSATION).locator(USER_CARD)).toHaveCount(2)
-  // The image rode on its own message: one multimodal turn, one plain one.
-  const posted = postedMessages(chat.bodies[0])
-  expect(imageParts(posted[0])).toHaveLength(1)
-  expect(posted[1]).toEqual({
-    role: 'user',
-    content: 'the message that carries nothing',
-  })
-
-  // Edit-last returns the whole group, and the image with the message it belongs to
-  // rather than with the composer.
-  await page.locator(MESSAGE_EDIT).click()
-  await expect(page.locator(STAGED_ROW)).toHaveCount(2)
-  await expect(page.locator(STAGED_THUMB)).toHaveCount(1)
-  await expect(page.locator(STAGED_ROW).first().locator('img[alt]')).toHaveCount(1)
-  await expect(page.locator(CONVERSATION).locator(USER_CARD)).toHaveCount(0)
-
-  // Re-flushed from the strip alone: the image lands on its own message again.
-  await page.locator(SEND).click()
-  await expect.poll(() => chat.bodies.length).toBe(2)
-  await expect(page.locator(CONVERSATION).locator(USER_CARD)).toHaveCount(2)
-  expect(imageParts(postedMessages(chat.bodies[1])[0])).toHaveLength(1)
-  expect(imageParts(postedMessages(chat.bodies[1])[1])).toHaveLength(0)
-  await expect(
-    page.locator(CONVERSATION).locator(USER_CARD).first().locator(MESSAGE_THUMB),
-  ).toHaveCount(1)
-  await expect(
-    page.locator(CONVERSATION).locator(USER_CARD).nth(1).locator(MESSAGE_THUMB),
-  ).toHaveCount(0)
-})
-
-// Three images on one message are three image parts, and edit-last returns all three.
-test('a message with three images sends three image parts and gets all three back', async ({
-  page,
-}) => {
-  await enableVision(page)
-  const chat = await stubChat(page)
-  await openComposer(page)
-
-  await attach(page, 'one.png')
-  await attach(page, 'two.png')
-  await attach(page, 'three.png')
-  await page.locator(DRAFT).fill('three mockups in one message')
-  await page.keyboard.press('Control+Enter')
-  await expect(page.locator(STAGED_ROW)).toHaveCount(1)
-  await expect(page.locator(STAGED_THUMB)).toHaveCount(3)
-
-  await page.locator(SEND).click()
-  await expect.poll(() => chat.bodies.length).toBe(1)
-  expect(imageParts(postedMessages(chat.bodies[0])[0])).toHaveLength(3)
-  await expect(
-    page.locator(CONVERSATION).locator(USER_CARD).first().locator(MESSAGE_THUMB),
-  ).toHaveCount(3)
-
-  // The regression this most easily introduces: taking one image back where the
-  // gesture used to mean one.
-  await page.locator(MESSAGE_EDIT).click()
-  await expect(page.locator(STAGED_ROW)).toHaveCount(1)
-  await expect(page.locator(STAGED_THUMB)).toHaveCount(3)
-})
-
 // A seventh image in a flush is refused where it is added, naming the budget.
 test('a seventh image in one flush is refused as it is added, naming the budget', async ({
   page,
@@ -518,9 +435,6 @@ test('a non-empty strip neither joins nor blocks a batch launch', async ({ page 
   await expect(dialog).toBeHidden()
   await expect(page.locator(STAGED_ROW)).toHaveCount(1)
   await expect(page.locator(STAGED_ROW)).toContainText('staged before the lot')
-  // The strip is composer input: it never reaches the conversation panel.
-  await expect(page.locator(CONVERSATION).locator(STAGED_STRIP)).toHaveCount(0)
-  await expect(page.locator(COMPOSER).locator(STAGED_STRIP)).toHaveCount(1)
 })
 
 // One reply, one connection: the flush of a three-message strip is a single

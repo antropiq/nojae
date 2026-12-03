@@ -105,8 +105,8 @@ npx playwright install --with-deps chromium  # once: the browser e2e drives
 npm run test:e2e                # end-to-end
 ```
 
-Both suites are hermetic: no reachable model is needed — the end-to-end one is
-answered by a stub model server the harness starts itself — both hubs are
+All three suites are hermetic: no reachable model is needed — the end-to-end one
+is answered by a stub model server the harness starts itself — both hubs are
 switched off, and every test runs on a temporary settings store of its own.
 Detail: [Setting up tests for nojae](docs/SETUP.md#setting-up-tests-for-nojae).
 

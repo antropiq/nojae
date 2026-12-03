@@ -147,10 +147,9 @@ export const useAgentsStore = create<AgentsState>()((set, get) => ({
   readError: null,
   reading: false,
 
-  // Opening *is* the read: the rows are the install's settings store, uncached on
-  // purpose, so a card that has been open for ten minutes knows it. The read is
-  // the composer's own query, so the card can never show a list the dropdown does
-  // not offer — and a read already in flight is joined rather than asked twice.
+  // Opening *is* the read: the rows are the install's settings store, cached under
+  // the composer's own query key, so the card can never show a list the dropdown
+  // does not offer — and a read already in flight is joined rather than asked twice.
   openDialog: () => set({ dialogOpen: true }),
 
   closeDialog: () =>

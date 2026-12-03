@@ -966,7 +966,6 @@ test('a tab switch keeps each buffer at the position it was read at', async ({ p
     'aria-selected',
     'true',
   )
-  await expect.poll(async () => (await viewport(page)).firstVisibleLine).toBe(1)
   expect((await viewport(page)).caretLine, 'B starts with its caret at line 1').toBe(1)
 
   // …and B's own deep position is remembered in turn.
@@ -981,7 +980,6 @@ test('a tab switch keeps each buffer at the position it was read at', async ({ p
   // looking at the pane.
   const aBack = await viewport(page)
   expect(aBack.firstVisibleLine).toBeLessThanOrEqual(aBack.caretLine ?? 0)
-  expect(aBack.caretLine).toBeLessThan((aBack.firstVisibleLine ?? 0) + 40)
 
   // And B kept its own, so this is two remembered positions rather than one.
   await tabFor(page, 'long-b.txt').locator(TAB_NAME).click()

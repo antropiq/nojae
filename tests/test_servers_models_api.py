@@ -170,6 +170,21 @@ class TestTheRead:
         assert body["caps"] == client.get("/api/servers").json()["caps"]
         assert body["unassigned"] == {"agentsWithoutModel": 4, "agents": 4}
 
+    def test_the_server_add_answers_the_same_envelope_too(
+        self, client: TestClient
+    ):
+        """The one add above the model level reads the same caps the form bounds on."""
+        response = client.post(
+            "/api/servers/add",
+            json={"name": "Local", "url": "http://x/v1", "apiKey": ""},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {"servers", "caps", "unassigned"}
+        assert body["caps"] == client.get("/api/servers").json()["caps"]
+        assert body["unassigned"] == {"agentsWithoutModel": 4, "agents": 4}
+
     def test_a_server_comes_back_with_its_models_and_nothing_else(
         self, client: TestClient
     ):
