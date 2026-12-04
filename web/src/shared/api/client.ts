@@ -242,13 +242,20 @@ export async function apiGet<T>(
  *
  * There is no retry here on purpose: a POST that timed out in transit may have
  * been applied already, and re-sending it duplicates the write.
+ *
+ * `headers` are the caller's own (a bodyless write that must address a reply
+ * carries one), merged under the JSON content type this helper owns.
  */
-export async function apiSend<T>(url: string, body?: unknown, method = 'POST'): Promise<T> {
+export async function apiSend<T>(
+  url: string,
+  body?: unknown,
+  method = 'POST',
+  headers: Record<string, string> = {},
+): Promise<T> {
   const options: RequestInit = { method }
-  if (body !== undefined) {
-    options.headers = { 'Content-Type': 'application/json' }
-    options.body = JSON.stringify(body)
-  }
+  if (body !== undefined) options.body = JSON.stringify(body)
+  const all = body !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers
+  if (Object.keys(all).length) options.headers = all
   const res = await fetchOnce(url, options)
   return readAnswer<T>(res)
 }

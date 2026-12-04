@@ -18,7 +18,8 @@ import { useChatStore } from '../../src/store/chat'
 import { useHubStore } from '../../src/store/hubs'
 import { useSessionStore } from '../../src/store/session'
 import { useWorkspaceStore } from '../../src/store/workspace'
-import { immediateClock, resetChat } from './chat-harness'
+import { SESSION_HEADER } from '../../src/shared/api/tab-session'
+import { immediateClock, nextSessionId, resetChat } from './chat-harness'
 import type { AgentsPayload } from '../../src/shared/api/schema/agents'
 import type { BatchTaskEntry, BatchTaskListing } from '../../src/shared/api/schema/batch'
 
@@ -218,6 +219,22 @@ export interface StubOptions {
   lotTaken?: string | null | undefined
   /** The `/api/batch/lot/*` calls, in the order the app made them. */
   lotCalls?: string[] | undefined
+  /** The session header of every `/api/chat` POST and every Pause POST: the id
+   * each turn was addressed by, so a case can say which tab it belonged to. */
+  chatSessions?: string[] | undefined
+  pauseSessions?: string[] | undefined
+}
+
+/** The session header of one request, whatever form its headers came in. */
+function sessionOfRequest(init?: RequestInit): string {
+  const headers = init?.headers
+  if (!headers) return ''
+  if (headers instanceof Headers) return headers.get(SESSION_HEADER) ?? ''
+  if (Array.isArray(headers)) {
+    const pair = headers.find(([name]) => name.toLowerCase() === SESSION_HEADER)
+    return pair ? pair[1] : ''
+  }
+  return (headers as Record<string, string>)[SESSION_HEADER] ?? ''
 }
 
 export function stubRoutes(options: StubOptions): void {
@@ -239,6 +256,8 @@ export function stubRoutes(options: StubOptions): void {
     refuseTurns = null,
     lotTaken = null,
     lotCalls = null,
+    chatSessions = null,
+    pauseSessions = null,
   } = options
   const stillInLot = tasks.slice()
   const turnsOf = new Map<number, number>()
@@ -247,6 +266,10 @@ export function stubRoutes(options: StubOptions): void {
     'fetch',
     vi.fn(async (url: unknown, init?: RequestInit) => {
       const key = String(url)
+      // Every suite that opens a turn asks for the tab's session first.
+      if (key.startsWith('/api/session')) {
+        return { ok: true, status: 200, json: async () => ({ id: nextSessionId() }) }
+      }
       if (key.startsWith('/api/workspace')) {
         // The launch's pool gate: a read, so it names the lot's folder and
         // answers the pool's sentence — 429 — only when the pool refused it.
@@ -260,6 +283,11 @@ export function stubRoutes(options: StubOptions): void {
         if (modes === null) return { ok: false, status: 500, json: async () => ({}) }
         return { ok: true, status: 200, json: async () => modes ?? seededAgentsBody() }
       }
+      if (key.startsWith('/api/chat/pause')) {
+        // A Pause is addressed by the pair too: the tab's own id, no body.
+        pauseSessions?.push(sessionOfRequest(init))
+        return { ok: true, status: 200, json: async () => ({ paused: 'requested' }) }
+      }
       if (key.startsWith('/api/chat')) {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>
         const messages = body.messages as { content: string }[]
@@ -267,6 +295,8 @@ export function stubRoutes(options: StubOptions): void {
         sent.push(instruction)
         payloads?.push(body)
         chatUrls?.push(key)
+        // The tab whose id rode on the turn — the lot has no plumbing of its own.
+        chatSessions?.push(sessionOfRequest(init))
         if (refuseTurns) {
           // The chat route refused before any frame — a busy folder, say.
           return { ok: false, status: 409, json: async () => ({ detail: refuseTurns }) }

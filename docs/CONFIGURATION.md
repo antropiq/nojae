@@ -365,6 +365,11 @@ needs it. A reload keeps the folder; a new tab starts on the installation
 directory; the address bar never carries it, so two tabs on the same address can
 work on two folders at once.
 
+Two tabs pointed at the **same** folder share everything about it — one set of
+connectors, one set of language servers, one batch lot — and share no reply:
+each tab holds its own, with its own agent and its own conversation, so Pause in
+one stops that tab's reply and leaves the other streaming.
+
 The **app bar** holds this tab's field: type another folder and press **Set** to
 point that tab's MCP and LSP tools, the Editor's tree and new terminal sessions at
 it in one step. Set is inert while a WorkBench reply or a batch is running **in
@@ -442,14 +447,14 @@ attempts at it. Both defaults are non-zero, so the wait is **on with no
 configuration at all**; `--network-max-retry 0` switches it off and a refused
 round fails on its first attempt. One round can hold the turn for at most the
 product of the two — `120 × 30s` is one hour — and that hold is not free: a
-reply stays in flight through the wait, so **the Editor refuses every write to
-its folder** until the round lands. A generous budget is therefore a long window
-in which that workspace cannot save, and **Stop** closes it at once. A blank,
-non-numeric or negative value is never silently coerced into a default either:
-the boot **refuses** and names the option, because the app has not started yet and
-the person who typed it is standing there. `GET /api/config` answers the effective
-pair, and `GET /api/health` the whole set of flags this run was given, so a run can
-be read off the screen.
+reply stays in flight through the wait, so **that tab's location field stays
+inert and the folder's tools cannot be restarted** until the round lands. A
+generous budget is therefore a long window to sit through, and **Stop** closes
+it at once. A blank, non-numeric or negative value is never silently coerced
+into a default either: the boot **refuses** and names the option, because the app
+has not started yet and the person who typed it is standing there.
+`GET /api/config` answers the effective pair, and `GET /api/health` the whole set
+of flags this run was given, so a run can be read off the screen.
 
 ### Run
 

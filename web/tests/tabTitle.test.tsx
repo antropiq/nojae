@@ -19,10 +19,12 @@ afterEach(() => {
   document.title = 'Nojaé'
 })
 
-function titleFor(phase: ChatPhase, active: boolean): string {
+const FOLDER = '/Users/someone/dev/nojae'
+
+function titleFor(phase: ChatPhase, active: boolean, workspace = FOLDER): string {
   const { unmount } = renderHook(
-    ({ phase, active }) => useTabTitle({ chat: { phase }, batch: { active } }),
-    { initialProps: { phase, active } },
+    ({ phase, active, workspace }) => useTabTitle({ chat: { phase }, batch: { active }, workspace }),
+    { initialProps: { phase, active, workspace } },
   )
   const title = document.title
   unmount()
@@ -31,32 +33,46 @@ function titleFor(phase: ChatPhase, active: boolean): string {
 
 describe('the tab title', () => {
   it('carries the running mark while a reply is in flight', () => {
-    expect(titleFor('answering', false)).toBe('⚡ Nojaé')
+    expect(titleFor('answering', false)).toBe('⚡ nojae')
   })
 
   it('carries the running mark while a lot runs, phase or no phase', () => {
-    expect(titleFor('idle', true)).toBe('⚡ Nojaé')
+    expect(titleFor('idle', true)).toBe('⚡ nojae')
   })
 
   it('carries the resting mark when neither runs', () => {
-    expect(titleFor('idle', false)).toBe('✨ Nojaé')
+    expect(titleFor('idle', false)).toBe('✨ nojae')
+  })
+
+  it('names the folder the tab works on, not the app', () => {
+    expect(titleFor('idle', false, '/home/dev/other-project')).toBe('✨ other-project')
+  })
+
+  it('falls back to the app name while the tab has no folder yet', () => {
+    expect(titleFor('idle', false, '')).toBe('✨ Nojaé')
   })
 
   it('follows the verdict across a re-render, and never stacks a prefix', () => {
     const { rerender, unmount } = renderHook(
-      ({ phase, active }) => useTabTitle({ chat: { phase }, batch: { active } }),
+      ({ phase, active, workspace }) => useTabTitle({ chat: { phase }, batch: { active }, workspace }),
       {
-        initialProps: { phase: 'reasoning', active: false } as {
+        initialProps: { phase: 'reasoning', active: false, workspace: FOLDER } as {
           phase: ChatPhase
           active: boolean
+          workspace: string
         },
       },
     )
 
     act(() => {
-      rerender({ phase: 'idle', active: false })
+      rerender({ phase: 'idle', active: false, workspace: FOLDER })
     })
-    expect(document.title).toBe('✨ Nojaé')
+    expect(document.title).toBe('✨ nojae')
+
+    act(() => {
+      rerender({ phase: 'idle', active: false, workspace: '/home/dev/elsewhere' })
+    })
+    expect(document.title).toBe('✨ elsewhere')
 
     unmount()
   })

@@ -20,6 +20,7 @@ import asyncio
 import json
 import sys
 import time
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1500,7 +1501,8 @@ class TestEditorQueryRoute:
         (tmp_path / "workspace" / "a.py").write_text("x = 1\n", encoding="utf-8")
         # A reply is in flight on the folder; this route asks the question of no
         # folder at all, because it is a read.
-        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"))
+        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"),
+                               str(uuid.uuid4()))
 
         try:
             response = client.post(
@@ -1625,7 +1627,8 @@ class TestTheTwoGatesThatMustNotApply:
 
         client, _app, _manager = editor_client
         (tmp_path / "workspace" / "a.py").write_text("x = 1\n", encoding="utf-8")
-        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"))
+        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"),
+                               str(uuid.uuid4()))
 
         try:
             response = client.post(

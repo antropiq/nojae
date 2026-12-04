@@ -172,10 +172,10 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
         await create.mutateAsync({ path, dir: isDir })
       } catch (exc) {
         if (exc instanceof EndpointRefusal) {
-          // The server's sentence, verbatim: the deny-list, the taken name, the
-          // missing folder and the streaming reply are its rules and its words. The
-          // input's line stays the bare reason — it sits inside the row the name is
-          // typed into; the notice is the copy that travels, so it names the path.
+          // The server's sentence, verbatim: the deny-list, the taken name and the
+          // missing folder are its rules and its words. The input's line stays the bare
+          // reason — it sits inside the row the name is typed into; the notice is the
+          // copy that travels, so it names the path.
           const reason = refusalReason(exc)
           useTreeStore.getState().setEditingError(reason)
           notices().notice('error', `Could not create ${path}: ${reason}`, path)

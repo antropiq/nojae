@@ -59,6 +59,19 @@ and continuity comes from disk: git and the files that moved.
 Batch mode refuses to start unless the connectors it depends on are on, and unless
 the selected agent can reach them.
 
+A **reply belongs to the tab that started it**, not to the folder it runs on. So a
+workspace where a lot is running in one tab can be talked to in another: that
+second tab has its own agent, its own conversation, its own draft and its own
+meters, and the two progress side by side without either waiting on the other.
+**Pause** reaches the reply of the tab that asks and no other. A tab is only ever
+serial with itself, so a second message in one tab while its own reply streams is
+refused, in a sentence that names this tab rather than the folder. What stays the
+folder's is what cannot be two: the batch lot — one per folder, so a second
+launch is refused naming that folder, whichever tab asks — and the tools, since
+an MCP or LSP restart is refused while any reply streams there, because a restart
+would tear down the very processes both replies are calling. Closing or reloading
+one tab ends only that tab's turn.
+
 Around the composer: the reasoning and tool panel (every tool call, its result
 and the server that answered), image attach when the model in view accepts images,
 the prompt-helper bullets (the install's, so the same bullets answer in every
@@ -141,10 +154,11 @@ on screen and answers the question an editor without it would answer with a lie
 — *is this file OK?* A real defect is underlined in red, marked on the overview
 ruler so an off-screen one still shows at the right edge, and named by hovering
 it; fixing it takes the underline away, hints and information are counted
-without a mark, and the underlines stay put while a reply streams over a
-read-only pane. A file no server claims gets none and the bar says why, reading
-**analysing…** until an analysis exists and **no problems** only once a server
-has actually judged the file. One control in the strip re-checks by hand.
+without a mark, and the underlines stay put while the pane is read-only — a
+running lot owns the folder between its task turns. A file no server claims gets
+none and the bar says why, reading **analysing…** until an analysis exists and
+**no problems** only once a server has actually judged the file. One control in
+the strip re-checks by hand.
 
 Its right edge answers a different question — *what is this buffer?* — the way a
 code editor does: the caret's line and column, the indentation the buffer
@@ -157,8 +171,14 @@ Each tab remembers **where you were reading it**: switch away and come back and
 the pane is scrolled to the same line, with the caret where you left it.
 
 The Editor's writes are the browser's own surface — never reachable from a
-connector, a tool or a chat path — and they are refused while a reply streams.
-That is asserted by a test rather than trusted.
+connector, a tool or a chat path — and they land while a reply streams: the pane
+is yours to type into while the agent works. Only a view tab, which has no buffer
+to type into, or a running lot, which owns the folder between its task turns,
+still holds it read-only. What a save still meets is the file's own modified
+time: a file that moved on disk since the buffer was read is not overwritten, and
+the buffer is marked instead — most often the cause is the agent's own edit of
+the file in front of you. That the writes are reachable from the browser and from
+nothing else is asserted by a test rather than trusted.
 
 ### Skills — packaged know-how the agent reads on demand 📚
 

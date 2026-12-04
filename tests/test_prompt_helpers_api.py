@@ -305,7 +305,8 @@ class TestTheStreamingGateStaysAsItIs:
 
     def test_a_write_lands_while_a_reply_streams(self, client: TestClient):
         armed = object()
-        routes._hold_chat_task(armed, "/some/workspace/in/scope")
+        routes._hold_chat_task(armed, "/some/workspace/in/scope",
+                               "3f2a1c00-0000-4000-8000-000000000001")
         try:
             assert client.post(
                 "/api/prompt-helpers/add", json={"color": "#ff0000", "content": "mid-turn"}

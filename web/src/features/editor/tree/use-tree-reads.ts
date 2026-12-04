@@ -23,6 +23,7 @@ import { fsTreeQuery } from '../../../shared/api/fs'
 import { queryKeys } from '../../../shared/api/keys'
 import type { FsTreeEntry, FsTreePayload } from '../../../shared/api/schema/fs'
 import { parentOf } from '../../../shared/domain/editor-buffers'
+import { workspaceLabel } from '../../../shared/domain/workspace-label'
 import { ROOT, useTreeStore } from '../../../store/tree'
 import { renderedPaths } from '../../../shared/domain/tree-rows'
 
@@ -47,15 +48,6 @@ export function listingRefusal(exc: unknown): string {
   const status = (exc as { status?: number } | null)?.status
   if (typeof status === 'number') return `Could not list the folder (${status})`
   return `Could not reach the API: ${String(exc)}`
-}
-
-/** The workspace's basename, so the root row says *which* checkout is being browsed;
- * the absolute path rides in its `title`. */
-export function workspaceLabel(workspace: string): string {
-  if (!workspace) return 'workspace'
-  const trimmed = workspace.replace(/[/\\]+$/, '')
-  const index = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
-  return index === -1 ? trimmed : trimmed.slice(index + 1)
 }
 
 /** The root row's synthetic entry: always a folder, always worth expanding. */

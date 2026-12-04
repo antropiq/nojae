@@ -15,10 +15,10 @@
 //
 // The problems this pane shows are Monaco's own marker decorations: `setMarkers` hands a
 // set over and Monaco draws it. Two checks are manual, because neither is visible to a
-// jsdom suite: a marked range shows its message, and with the pane read-only — start a
-// chat reply — the underline is still there. The second is the regression this feature is
-// most likely to suffer: at Monaco's default, `renderValidationDecorations` hides every
-// marker exactly then, which is why the option is set explicitly below.
+// jsdom suite: a marked range shows its message, and with the pane read-only — a view tab
+// or a running lot — the underline is still there. The second is the regression this
+// feature is most likely to suffer: at Monaco's default, `renderValidationDecorations`
+// hides every marker exactly then, which is why the option is set explicitly below.
 //
 // A third surface sits beside them: Monaco's own JavaScript/TypeScript engine draws marks
 // too, and for a buffer a declared server answers for, the two would disagree about one
@@ -77,11 +77,10 @@ export interface MonacoEditorProps {
    * line and caret are filed under: for a file buffer the tab key *is* the path. */
   path: string
   /** Read-only by default: the safe shape is the one this component starts in, and the
-   * *pane* decides when it changes (the Editor mode's rule — editable while the
-   * WorkBench is idle). `readOnly`+`domReadOnly` gate the editing, and the effect below
-   * flips both hot when the mode changes. Saving is wired either way (Ctrl+S and the
-   * header's buttons are window/pane level), so a read-only pane can still be a pane with
-   * unsaved work in it. */
+   * *pane* decides when it changes (the Editor mode's rule). `readOnly`+`domReadOnly`
+   * gate the editing, and the effect below flips both hot when the mode changes. Saving
+   * is wired either way (Ctrl+S and the header's buttons are window/pane level), so a
+   * read-only pane can still be a pane with unsaved work in it. */
   readonly: boolean
   ariaLabel: string
   /** The Ctrl+P chord, claimed *inside* Monaco through its command API: a window-level
@@ -391,9 +390,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
         glyphMargin: false,
         // **Not the default, on purpose.** Monaco's default is `'editable'`, whose filter is
         // literally "hide validation decorations when the editor is read-only" — and this
-        // pane *is* read-only while a chat reply streams, i.e. exactly when someone is
-        // reading code rather than editing it. Leave this at the default and every squiggle
-        // vanishes during a live reply: the feature works in testing and fails in use.
+        // pane *is* read-only in some modes (a view tab, a running lot), i.e. exactly when
+        // someone is reading code rather than editing it. Leave this at the default and
+        // every squiggle vanishes in those modes: the feature works in testing and fails in
+        // use.
         renderValidationDecorations: 'on',
         folding: true,
         wordWrap: 'off',

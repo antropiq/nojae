@@ -34,7 +34,7 @@ import {
 //
 // Everything else needs a live server: the underlines, the hover, the overview ruler,
 // `analysing…` giving way to a verdict, and the underlines surviving a read-only pane
-// during a reply. Those live in **the manual checklist below**, which is this file's header
+// while a lot runs. Those live in **the manual checklist below**, which is this file's header
 // on purpose — beside the spec that automates the other half, exactly as `08-editor-lsp`
 // keeps its own manual check. A stub server is deliberately not used in their place: a spec
 // that asserts a stub proves nothing about the feature.
@@ -58,9 +58,9 @@ import {
 //   4. Put a real defect in it — `answer: int = "no"` on its own line — and wait a moment.
 //      The line is underlined in red, the bar shows a count, and hovering the underline
 //      shows the server's own message.
-//   5. Start a chat reply and leave it streaming. The pane goes read-only and **the
-//      underline is still there** — the headline regression, and the one Monaco's own
-//      default would cause (its validation filter hides markers in a read-only editor
+//   5. Start a batch lot on the folder and leave it running. The pane goes read-only and
+//      **the underline is still there** — the headline regression, and the one Monaco's
+//      own default would cause (its validation filter hides markers in a read-only editor
 //      unless the pane asks otherwise; `renderValidationDecorations: 'on'` is that ask).
 //   6. Put the same defect near the top of a long file and scroll the code pane far past
 //      it: the overview ruler on the right edge still carries the mark.

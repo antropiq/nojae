@@ -24,6 +24,7 @@
 import type { ZodError } from 'zod'
 
 import { describeRefusal } from '../api/client'
+import { sessionHeaders, tabSessionId } from '../api/tab-session'
 import { isTerminalFrame, serverFrame, type ServerFrame } from './frames'
 
 /** A block that arrived but is not a frame the contract knows. */
@@ -241,11 +242,17 @@ export async function readChatStream(
   { url, body, signal }: ChatStreamRequest,
   handlers: StreamHandlers,
 ): Promise<StreamOutcome> {
+  // The chat POST is one of the two requests that address this tab's reply, so
+  // it waits for the mint rather than going out unaddressed.
+  const session = await tabSessionId()
   let response: Response
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(session ? sessionHeaders(session) : {}),
+      },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
     })

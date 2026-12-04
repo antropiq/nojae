@@ -18,6 +18,7 @@ import {
 import { useHubStore } from '../../src/store/hubs'
 import { useWorkspaceStore } from '../../src/store/workspace'
 import { queryClient } from '../../src/app/query-client'
+import { SESSION_HEADER, resetTabSession } from '../../src/shared/api/tab-session'
 
 // -- the wire ----------------------------------------------------------------
 
@@ -129,13 +130,37 @@ export interface RecordedCall {
   url: string
   method: string
   body: unknown
+  headers: Record<string, string>
 }
 
 export interface StubOptions {
   /** What the one posted chat request answers with. */
   onChat?: (init?: RequestInit) => Response | Promise<Response>
+  /** What the mint answers with, before the tab has an id. */
+  onSession?: (init?: RequestInit) => Response | Promise<Response>
   mcp?: unknown
   lsp?: unknown
+}
+
+/** The request's headers as a plain record, whichever form the caller used. */
+export function headersOf(headers: RequestInit['headers']): Record<string, string> {
+  if (!headers) return {}
+  if (headers instanceof Headers) return Object.fromEntries(headers.entries())
+  if (Array.isArray(headers)) return Object.fromEntries(headers)
+  return { ...headers }
+}
+
+let sessionSeq = 0
+
+/** A fresh well-formed id, so two page loads answer two values. */
+export function nextSessionId(): string {
+  sessionSeq += 1
+  return `3f2a1c00-0000-4000-8000-${String(sessionSeq).padStart(12, '0')}`
+}
+
+/** The session id a recorded call carried, or '' when it carried none. */
+export function sessionOf(call: RecordedCall): string {
+  return call.headers[SESSION_HEADER] ?? ''
 }
 
 /**
@@ -143,7 +168,7 @@ export interface StubOptions {
  * answer with `mcp`/`lsp`, so a case can seed a snapshot without reaching into
  * the hub store by hand.
  */
-export function stubRoutes({ onChat, mcp, lsp }: StubOptions = {}): RecordedCall[] {
+export function stubRoutes({ onChat, onSession, mcp, lsp }: StubOptions = {}): RecordedCall[] {
   const calls: RecordedCall[] = []
   vi.stubGlobal(
     'fetch',
@@ -153,7 +178,12 @@ export function stubRoutes({ onChat, mcp, lsp }: StubOptions = {}): RecordedCall
         url: key,
         method: init?.method ?? 'GET',
         body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+        headers: headersOf(init?.headers),
       })
+      // The mint: every chat suite now asks for a tab session at page load.
+      if (key.startsWith('/api/session')) {
+        return onSession ? await onSession(init) : jsonResponse({ id: nextSessionId() })
+      }
       if (key.startsWith('/api/chat/pause')) return jsonResponse({ paused: 'requested' })
       if (key.startsWith('/api/chat')) {
         return onChat ? await onChat(init) : chatResponse(DONE)
@@ -273,6 +303,8 @@ export function resetChat(workspace = ''): void {
     lsp: { servers: [], enabled: {}, loaded: false, locked: false, restarting: false, error: null },
   })
   useWorkspaceStore.setState({ workspace, field: workspace })
+  // A fresh case is a fresh page load: no id, and no mint in flight.
+  resetTabSession()
   window.sessionStorage.clear()
   window.localStorage.clear()
   queryClient.clear()

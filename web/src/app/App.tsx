@@ -14,9 +14,10 @@ import { useChatStore } from '../store/chat'
 import { SessionClock } from '../features/workbench/stats/SessionClock'
 import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { useSessionStore, type ActiveView } from '../store/session'
-import { loadWorkspace } from '../store/workspace'
+import { loadWorkspace, useWorkspaceStore } from '../store/workspace'
 import { promptHelpersQuery } from '../store/prompt-helpers'
 import { useTabTitle } from '../shared/hooks/use-tab-title'
+import { mintTabSession } from '../shared/api/tab-session'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
 // default screen — it must never download them. The Editor's first open pays
@@ -63,9 +64,11 @@ export function App({
   }
 
   // The browser tab is the only thing on screen when the app is not, so it
-  // carries the one bit that matters there. Started here because this is where
-  // the two state halves are mounted.
-  useTabTitle({ chat: turnState, batch: lot })
+  // carries what matters there: this tab's folder and the running bit. Started
+  // here because this is where the two state halves are mounted, and it reads
+  // the folder from the store so a move renames the tab.
+  const workspace = useWorkspaceStore((state) => state.workspace)
+  useTabTitle({ chat: turnState, batch: lot, workspace })
 
   // The boot order, and it is an order. The three **installation-scoped** reads go
   // first and need no folder, so a tab whose folder has gone away still gets them.
@@ -88,7 +91,11 @@ export function App({
   // read rather than by a tab switch.
   useQuery(promptHelpersQuery())
 
+  // The tab's session is minted here, beside the other installation-scoped
+  // boot reads: it names the caller, so it needs no folder and must answer for a
+  // tab whose folder has gone. A Send issued before it lands waits for it.
   useEffect(() => {
+    void mintTabSession()
     void loadWorkspace()
   }, [])
 

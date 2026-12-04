@@ -656,6 +656,35 @@ describe("two tabs' batch guards are independent", () => {
     expect(chat().busy()).toBe(false)
   })
 
+  // A lot's task turns are the chat store's own send, so they carry the tab's
+  // session id with no plumbing of their own — and a Pause from this tab carries
+  // the same id, which is what lets it reach the current task's reply.
+  it("every task turn carries this tab's session, and so does its Pause", async () => {
+    const sent: string[] = []
+    const chatSessions: string[] = []
+    const pauseSessions: string[] = []
+    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    stubRoutes({
+      sent,
+      tasks: items,
+      chatSessions,
+      pauseSessions,
+      // The human pauses the lot's turn, from the tab that launched it.
+      duringTurn: () => void chat().pause(),
+    })
+    await seedLot(items)
+
+    await batch().launch()
+
+    expect(chatSessions).toHaveLength(2)
+    // One page load, one id: both task turns are addressed by the same tab.
+    expect(new Set(chatSessions).size).toBe(1)
+    expect(chatSessions[0]).toMatch(/^[0-9a-f-]{36}$/)
+    // The Pause named the same pair, so it reached a task turn and not nothing.
+    expect(pauseSessions).toHaveLength(2)
+    expect(pauseSessions.every((id) => id === chatSessions[0])).toBe(true)
+  })
+
   it("the other tab's guards let everything through", async () => {
     await runOneLot()
 

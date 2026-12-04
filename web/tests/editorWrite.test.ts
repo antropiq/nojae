@@ -268,7 +268,7 @@ describe('the freshness probe', () => {
     expect(callsTo(fetchMock, '/api/fs/stat')).toHaveLength(1)
   })
 
-  it('asks nothing while the pane is hidden or a reply streams', async () => {
+  it('asks nothing while the pane is hidden', async () => {
     await openRecord()
     const fetchMock = stubProbe([
       { path: 'src/a.py', exists: true, mtime: 2000, size: 6, dir: false },
@@ -276,15 +276,27 @@ describe('the freshness probe', () => {
 
     useSessionStore.getState().setActiveView('workbench')
     await store().probeOpenFiles()
-    useChatStore.setState({ phase: 'answering' })
-    useSessionStore.getState().setActiveView('editor')
-    await store().probeOpenFiles()
 
-    // Two gates, one assertion: no stat request at all, and no record moved.
     expect(callsTo(fetchMock, '/api/fs/stat')).toHaveLength(0)
     const record = store().recordFor('src/a.py')
     expect(record?.mtime).toBe(1000)
     expect(record?.stale).toBe(false)
+  })
+
+  // A streaming reply is no gate: the pane is editable then, so a conflict the user
+  // can act on is exactly the news the probe must bring.
+  it('asks while a reply streams, and marks the moved file', async () => {
+    await openRecord()
+    store().updateText('src/a.py', 'mine\n')
+    const fetchMock = stubProbe([
+      { path: 'src/a.py', exists: true, mtime: 2000, size: 6, dir: false },
+    ])
+
+    useChatStore.setState({ phase: 'answering' })
+    await store().probeOpenFiles()
+
+    expect(callsTo(fetchMock, '/api/fs/stat')).toHaveLength(1)
+    expect(store().recordFor('src/a.py')?.stale).toBe(true)
   })
 
   it('Compare puts the disk on the left and the buffer on the right', async () => {
@@ -426,11 +438,7 @@ describe('saving, and never losing work on the way out', () => {
     store().updateText('src/a.py', 'mine\n')
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
       Promise.resolve(
-        jsonResponse(
-          { detail: 'Cannot save: /w has a chat reply streaming in it' },
-          false,
-          409,
-        ),
+        jsonResponse({ detail: 'src/a.py is read-only: it matches "**/*.lock"' }, false, 422),
       ),
     )
     const result = await store().saveFile('src/a.py')
@@ -442,7 +450,7 @@ describe('saving, and never losing work on the way out', () => {
     // The server's sentence, verbatim, behind what was attempted and naming the path
     // the request carried.
     expect(refusal('src/a.py')?.text).toBe(
-      'Could not save src/a.py: Cannot save: /w has a chat reply streaming in it',
+      'Could not save src/a.py: src/a.py is read-only: it matches "**/*.lock"',
     )
 
     const id = refusal('src/a.py')?.id
@@ -532,11 +540,7 @@ describe('saving, and never losing work on the way out', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
       Promise.resolve(
-        jsonResponse(
-          { detail: 'Cannot save: /w has a chat reply streaming in it' },
-          false,
-          409,
-        ),
+        jsonResponse({ detail: 'src/a.py is read-only: it matches "**/*.lock"' }, false, 422),
       ),
     )
     const failed = await store().saveAndClose()
@@ -546,7 +550,7 @@ describe('saving, and never losing work on the way out', () => {
     expect(store().closePrompt).toBeNull()
     expect(store().open).toHaveLength(1)
     expect(store().recordFor('src/a.py')?.dirty).toBe(true)
-    expect(refusal('src/a.py')?.text).toContain('chat reply streaming in it')
+    expect(refusal('src/a.py')?.text).toContain('is read-only')
 
     // Asked again with a disk that accepts it, it saves and closes.
     store().requestCloseTab('src/a.py')

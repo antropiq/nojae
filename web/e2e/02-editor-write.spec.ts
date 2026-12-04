@@ -89,12 +89,11 @@ import {
 // ---------------------------------------------------------------------------
 // What each case carries of the Phase 3 exit criteria:
 //
-//   * "Editor writes are refused while a reply streams" — the badge case below drives the
-//     gate itself (the pane's writability verdict, its wording, and the save button that
-//     follows it); the streaming half of that verdict is carried by the unit suite
-//     (`editorWriteMatrix`, `editorMode`), because no spec in this file may depend on a
-//     model answering. The write routes' own server-side gate is asserted in
-//     `tests/test_editorfs_write.py`.
+//   * "The Editor's pane states its writability" — the badge case below drives the gate
+//     itself (the pane's writability verdict, its wording, and the save button that follows
+//     it). A reply streaming does not lock the pane; the unit suites (`editorWriteMatrix`,
+//     `editorMode`) carry that verdict's remaining reasons (a view tab, a running lot),
+//     because no spec in this file may depend on a model answering.
 //   * "Monaco and xterm load only inside the lazy subtree" — the preview case is the one
 //     that proves a *rendered* tab costs no Monaco surface, and the chunk graph itself is
 //     read from the build (see the commit body: the plan says this check is observed, not
@@ -833,11 +832,10 @@ test('a dirty buffer is never closed by one gesture — the three answers all me
 })
 
 // The badge is the pane's writability verdict, and it is the same answer the save path
-// enforces — one rule, two renderings. Only the *idle* half is driven here: making the
-// badge read "read-only" needs a live streaming reply, and no spec in this file may
-// depend on a model answering. The server's own chat-stream gate on every write route is
-// asserted in `tests/test_editorfs_write.py`, and the streaming half of the verdict is
-// pinned by the unit suite (`editorWriteMatrix.test.tsx`, `editorMode.test.ts`).
+// enforces — one rule, two renderings. Only the *editable* half is driven here: making
+// the badge read "read-only" needs a view tab or a running lot, neither of which this
+// spec drives, and no spec in this file may depend on a model answering. Both remaining
+// reasons are pinned by the unit suite (`editorWriteMatrix.test.tsx`, `editorMode.test.ts`).
 test('the badge says what the pane will do, including what is unsaved', async ({
   page,
   request,
@@ -850,7 +848,7 @@ test('the badge says what the pane will do, including what is unsaved', async ({
 
   const badge = page.locator(TREE_MODE_BADGE)
   await expect(badge).toHaveText('read-write')
-  await expect(badge).toHaveAttribute('title', /WorkBench is idle/)
+  await expect(badge).toHaveAttribute('title', /^Editable/)
   await expect(badge).toHaveAttribute('title', /not written to disk yet/)
 
   await typeAtEnd(page, 'a change')

@@ -84,13 +84,15 @@ describe('one rule, shown and enforced', () => {
     expect(badgeLabel()).toBe('read-write')
   })
 
-  it('goes read-only for the whole duration of a streamed reply', () => {
+  // A reply in flight is not a lock: the human may write while an agent works, and the
+  // mtime guard is what protects the agent's edit.
+  it('stays read_write for the whole duration of a streamed reply', () => {
     open('file')
     for (const phase of ['waiting', 'reasoning', 'answering', 'reconnecting'] as const) {
       useChatStore.setState({ phase })
-      expect(editorMode()).toBe('read_only')
-      expect(paneReadonlyNow()).toBe(true)
-      expect(badgeLabel()).toBe('read-only')
+      expect(editorMode()).toBe('read_write')
+      expect(paneReadonlyNow()).toBe(false)
+      expect(badgeLabel()).toBe('read-write')
     }
     useChatStore.setState({ phase: 'idle' })
     expect(paneReadonlyNow()).toBe(false)
@@ -137,9 +139,9 @@ describe('one rule, shown and enforced', () => {
     expect(badgeTitle()).toContain('gone from disk')
   })
 
-  // Batch mode owns the conversation between two task turns with its `active` flag
-  // while `phase` drops back to 'idle'. The server refuses the write in that gap
-  // whatever the badge says, so the pane must not *invite* it.
+  // Batch mode owns the conversation between two task turns with its `active` flag.
+  // A lot is a state the user left running unattended, so the pane must not invite a
+  // write into the files its tasks edit.
   it('is read-only while a batch runs, in the idle gap between its turns', () => {
     open('file')
     useChatStore.setState({ phase: 'idle' })
@@ -149,7 +151,7 @@ describe('one rule, shown and enforced', () => {
     expect(badgeTitle()).toContain('a batch is running')
     expect(badgeTitle()).toContain('Saving is refused until the lot stops')
 
-    // The lot ending gives the pane back — the existing idle case, unchanged.
+    // The lot ending gives the pane back.
     useBatchStore.setState({ active: false })
     expect(editorMode()).toBe('read_write')
   })
@@ -163,77 +165,32 @@ describe('one rule, shown and enforced', () => {
     expect(badgeTitle()).toContain('not on disk yet (Ctrl+S writes them)')
 
     // Locked pane, same buffer: the same news without the promise.
-    useChatStore.setState({ phase: 'answering' })
+    useBatchStore.setState({ active: true })
     expect(badgeTitle()).toContain('cannot be written until the pane is editable')
     expect(badgeTitle()).not.toContain('Ctrl+S')
   })
 
   // "Why did my Ctrl+S do nothing?" — the refusal this path is under gets the last
-  // word in the title, quoted from the notice the write raised.
-  it('quotes the refusal this path is under', () => {
+  // word in the title, quoted from the notice the write raised. A refusal is not a
+  // lock: the pane stays editable, and the title carries no sibling path's news.
+  it('quotes this path refusal without locking the pane', () => {
     open('file')
     mark({ dirty: true })
+    expect(editorMode()).toBe('read_write')
+
     useNoticesStore
       .getState()
       .notice(
         'error',
-        'Could not save a.py: Cannot save: /w has a chat reply streaming in it',
+        'Could not save a.py: the file changed on disk since it was read',
         'a.py',
       )
-    expect(badgeTitle()).toContain('Could not save a.py: Cannot save')
+    expect(editorMode()).toBe('read_write')
+    expect(badgeTitle()).toContain('Could not save a.py: the file changed on disk')
+
     // A refusal about another path is not this badge's business.
     useNoticesStore.getState().notice('error', 'Could not save other.py: refused', 'other.py')
     expect(badgeTitle()).not.toContain('other.py')
-  })
-
-  // A reply streaming both explains the lock and names the consequence: the write
-  // route refuses it, which is the answer a user reaching for Ctrl+S needs.
-  it('says saving is refused while a reply streams', () => {
-    open('file')
-    useChatStore.setState({ phase: 'answering' })
-    expect(badgeTitle()).toContain('Saving is refused until it ends')
-  })
-
-  // The pane's lock reads **this tab's** chat phase, and that phase is per-tab
-  // state. A sibling tab streaming on another folder has no representation here at
-  // all, so the client cannot lock this pane for a reply this tab did not start, and
-  // it must not try to: the server's per-workspace refusal is the boundary, this
-  // badge is only its display. The regression this pins is a badge that derived the
-  // lock from anything shared (the notices stack, a global flag), which would undo
-  // the server's per-workspace rule from the browser side.
-  it('locks for this tab reply, and for nothing else', () => {
-    open('file')
-    expect(editorMode()).toBe('read_write')
-
-    useChatStore.setState({ phase: 'answering' })
-    expect(editorMode()).toBe('read_only')
-
-    // The reply ended. A refusal it left behind — about *this* path — explains
-    // itself in the badge but does not keep the pane locked: the lock is the stream,
-    // not the memory of a refused write.
-    useChatStore.setState({ phase: 'idle' })
-    useNoticesStore
-      .getState()
-      .notice(
-        'error',
-        'Could not save a.py: Cannot save: /srv/first has a chat reply streaming in it',
-        'a.py',
-      )
-    expect(editorMode()).toBe('read_write')
-    expect(badgeTitle()).toContain('/srv/first')
-
-    // And a refusal about another workspace's path is not this badge's business
-    // either — the pane is editable and the title says nothing about it.
-    useNoticesStore.getState().clear()
-    useNoticesStore
-      .getState()
-      .notice(
-        'error',
-        'Could not save b.py: Cannot save: /srv/second has a chat reply streaming in it',
-        'b.py',
-      )
-    expect(editorMode()).toBe('read_write')
-    expect(badgeTitle()).not.toContain('/srv/second')
   })
 
   // The badge is the pane's "why did that do nothing?" answer, so it names the one
@@ -244,7 +201,7 @@ describe('one rule, shown and enforced', () => {
     open('file')
     expect(badgeTitle()).toContain('the language server answers in both modes')
 
-    useChatStore.setState({ phase: 'answering' })
+    useBatchStore.setState({ active: true })
     expect(badgeTitle()).toContain('the language server answers in both modes')
   })
 

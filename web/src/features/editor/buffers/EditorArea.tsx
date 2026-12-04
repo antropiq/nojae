@@ -8,11 +8,10 @@
 // the Monaco host must stay empty of app markup. Each is mounted only for the tab kind
 // that needs it.
 //
-// **The read/write gate lives here.** The pane is editable while the WorkBench is idle
-// and read-only while a reply streams or a lot runs: the model is the only other
-// writer of these files and must not race a human in the same buffer. The rule itself
-// is `shared/domain/editor-mode.ts` (the same answer the tree's badge shows), the
-// surface below is handed that verdict, and the one writer of buffer text —
+// **The read/write gate lives here.** The pane is read-only for a view tab and while a
+// batch lot runs; a reply streaming does not lock it. The rule itself is
+// `shared/domain/editor-mode.ts` (the same answer the tree's badge shows), the surface
+// below is handed that verdict, and the one writer of buffer text —
 // `writeBufferText` — answers it too, so a surface that ignored its read-only state
 // cannot put bytes in the buffer through the back door.
 //
@@ -40,7 +39,6 @@ import {
 } from '../../../store/editor'
 import { usePaneEditable, writeBufferText } from '../../../store/editor-mode'
 import { useSessionStore } from '../../../store/session'
-import { useChatStore } from '../../../store/chat'
 import { useTreeStore } from '../../../store/tree'
 import { useWorkspaceStore } from '../../../store/workspace'
 import { applyEditorChord } from '../../../shared/domain/editor-keys'
@@ -55,7 +53,8 @@ import { CloseTabDialog } from './CloseTabDialog'
 import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
 import { useDiagnosticsReadout } from '../diagnostics/diagnostics-readout'
 import { QuickOpenDialog } from '../search/QuickOpenDialog'
-import { revealTabPath, workspaceLabel } from '../tree/use-tree-reads'
+import { revealTabPath } from '../tree/use-tree-reads'
+import { workspaceLabel } from '../../../shared/domain/workspace-label'
 import { useQuickOpenStore } from '../../../store/quick-open'
 import { useSearchStore } from '../../../store/search'
 
@@ -71,7 +70,6 @@ export function EditorArea() {
   const probeError = useEditorStore((state) => state.probeError)
   const folder = useWorkspaceStore((state) => state.workspace)
   const activeView = useSessionStore((state) => state.activeView)
-  const phase = useChatStore((state) => state.phase)
   const selected = useTreeStore((state) => state.selected)
 
   const client = useQueryClient()
@@ -83,14 +81,13 @@ export function EditorArea() {
   const activeIndex = open.findIndex((item) => item.key === active)
 
   // The freshness tick belongs to the pane that shows its answer, and runs only while
-  // that answer can be read: the Editor view visible, something open, and no reply in
-  // flight (a streaming reply is a known writer, the pane is read-only meanwhile, and
-  // a conflict the user cannot act on is noise). One timer, owned here.
+  // that answer can be read: the Editor view visible and something open. A reply in
+  // flight is no reason to stop — the pane stays editable then. One timer, here.
   useEffect(() => {
-    if (activeView === 'editor' && open.length > 0 && phase === 'idle') startFreshnessProbe()
+    if (activeView === 'editor' && open.length > 0) startFreshnessProbe()
     else stopFreshnessProbe()
     return () => stopFreshnessProbe()
-  }, [activeView, open.length, phase])
+  }, [activeView, open.length])
 
   // The diagnostics triggers are armed while this pane is on screen and disarmed with
   // it. The store owns the one timer, the subscriptions and the request; the pane only
@@ -138,8 +135,8 @@ export function EditorArea() {
   // `shared/domain/editor-keys`; this is the listener and its effects.
   //
   // One owner for all of them, deliberately: a Monaco keybinding is the other way to
-  // bind Ctrl+S, but the editor is read-only while a reply streams, and a chord that
-  // stops working depending on the pane's mode is worse than one more listener.
+  // bind Ctrl+S, but the pane is read-only in some modes, and a chord that stops
+  // working depending on that mode is worse than one more listener.
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
       applyEditorChord(

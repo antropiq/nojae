@@ -68,6 +68,11 @@ from src.api.routes.seam import (
     require_workspace,
     workspace_refusal,
 )
+from src.api.routes.session import (
+    SESSION_HEADER,
+    require_session_id,
+)
+from src.api.routes.session import router as session_router
 from src.api.routes.state import (
     ChatHandle,
     _arm_chat_handle,
@@ -77,7 +82,6 @@ from src.api.routes.state import (
     _clear_chat_handle,
     _drop_chat_task,
     _hold_chat_task,
-    _refuse_if_chat_streaming,
     _release_lot,
     workspace_is_busy,
 )
@@ -125,5 +129,6 @@ def build_router() -> APIRouter:
     router.include_router(hubs_router)
     router.include_router(wizard_router)
     router.include_router(chat_router)
+    router.include_router(session_router)
 
     return router

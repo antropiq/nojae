@@ -213,9 +213,10 @@ describe('the destination field', () => {
   })
 
   // The mode badge is the only client-side claim about writability — no read-only
-  // pre-check of the path, and nothing else.
+  // pre-check of the path, and nothing else. A running lot is the reason that still
+  // locks the pane; a reply streaming does not.
   it('disables Move while the pane is read-only, and leaves Cancel free', async () => {
-    act(() => useChatStore.setState({ phase: 'answering' }))
+    act(() => useBatchStore.setState({ active: true }))
     dialog()
     openBatch(['notes/a.md'], 'notes')
     await waitFor(() => expect(field()).toBeTruthy())
@@ -225,7 +226,7 @@ describe('the destination field', () => {
     expect(confirmButton().title).toMatch(/read-only/)
     expect(document.querySelector('[data-testid="tree-move-cancel"]')).toBeEnabled()
 
-    act(() => useChatStore.setState({ phase: 'idle' }))
+    act(() => useBatchStore.setState({ active: false }))
     await waitFor(() => expect(confirmButton()).toBeEnabled())
   })
 })

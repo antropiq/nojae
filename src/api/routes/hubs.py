@@ -383,10 +383,10 @@ def post_lsp_query(body: LspQueryIn, request: Request) -> dict[str, Any]:
     threadpool — the hub bridge blocks on a future, and blocking the event
     loop would stall every other request.
 
-    It is a **read**: it names no write route, writes nothing, and is
-    therefore not refused while a chat reply streams. A file no server
-    claims is a quiet answer (``server: null`` with a reason), never an
-    error — the gesture falls through to whatever Monaco would have done.
+    It is a **read**: it names no write route and writes nothing, so a reply
+    streaming on the folder does not hold it still. A file no server claims
+    is a quiet answer (``server: null`` with a reason), never an error — the
+    gesture falls through to whatever Monaco would have done.
 
     The servers asked are **the tab's workspace's own**, so a pane on A
     never gets an answer out of B's index.

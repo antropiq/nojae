@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import threading
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1222,7 +1223,7 @@ class TestMcpEndpoints:
         root = tmp_path / "busy-workspace"
         root.mkdir()
         guard = object()
-        routes._hold_chat_task(guard, str(root))
+        routes._hold_chat_task(guard, str(root), str(uuid.uuid4()))
         try:
             response = client.post("/api/mcp/restart", params={"workspace": str(root)})
         finally:
@@ -1237,7 +1238,7 @@ class TestMcpEndpoints:
         # folder does not hold this restart.
         elsewhere = tmp_path / "idle-workspace"
         elsewhere.mkdir()
-        routes._hold_chat_task(guard, str(root))
+        routes._hold_chat_task(guard, str(root), str(uuid.uuid4()))
         try:
             assert client.post(
                 "/api/mcp/restart", params={"workspace": str(elsewhere)}
@@ -1246,6 +1247,53 @@ class TestMcpEndpoints:
             routes._drop_chat_task(guard)
         # And the guard released: the next restart goes through.
         assert client.post("/api/mcp/restart", params={"workspace": str(root)}).status_code == 200
+
+    def test_restart_is_held_by_a_folder_with_two_streaming_replies(
+        self, mcp_client, tmp_path
+    ):
+        """The gate is the folder's: two sessions on it hold one restart still.
+
+        A restart tears down the connectors **every** reply on that folder may be
+        calling, so a second tab's reply cannot widen the gate — and the same
+        restart on a neighbouring folder is untouched by either of them.
+        """
+        self._externals_file(tmp_path)
+        client, app = mcp_client
+        hub = RecordingManager({"context7": "running"})
+        set_workspace_hubs(app, root=client.root, mcp=hub)
+        busy = tmp_path / "busy-workspace"
+        busy.mkdir()
+        idle = tmp_path / "idle-workspace"
+        idle.mkdir()
+        first, second = object(), object()
+        routes._hold_chat_task(first, str(busy), str(uuid.uuid4()))
+        routes._hold_chat_task(second, str(busy), str(uuid.uuid4()))
+        try:
+            refused = client.post("/api/mcp/restart", params={"workspace": str(busy)})
+            assert refused.status_code == 409
+            assert (
+                f"{busy.resolve()} has a chat reply streaming"
+                in refused.json()["detail"]
+            )
+            assert hub.restarts == []
+            # Neither reply on A holds B's connectors still.
+            assert client.post(
+                "/api/mcp/restart", params={"workspace": str(idle)}
+            ).status_code == 200
+            restarts_before = len(hub.restarts)
+            routes._drop_chat_task(first)
+            # One pair ending is not enough: the folder is still streaming.
+            assert client.post(
+                "/api/mcp/restart", params={"workspace": str(busy)}
+            ).status_code == 409
+            assert len(hub.restarts) == restarts_before
+        finally:
+            routes._drop_chat_task(first)
+            routes._drop_chat_task(second)
+        # The last reply ends and the folder is free again.
+        assert client.post(
+            "/api/mcp/restart", params={"workspace": str(busy)}
+        ).status_code == 200
 
     def test_chat_uses_the_enabled_declaration_entries(self, mcp_client, tmp_path):
         self._externals_file(tmp_path)

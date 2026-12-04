@@ -13,6 +13,7 @@ from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.hubs import _acquire_hub_set_async
 from src.api.routes.inputs import ChatIn
 from src.api.routes.seam import require_workspace
+from src.api.routes.session import session_of
 from src.api.routes.state import (
     _chat_reply_handle,
     _claim_chat_reply,
@@ -42,9 +43,8 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     **The turn resolves once, at its start**: the agent's row, the connection
     built from its model and server, and the tool-loop cap are all read *here*,
     before the worker is handed anything. A settings save that lands mid-turn
-    therefore cannot split the reply that is streaming, which is what makes the
-    store's write routes safe without the "refused while a chat reply streams"
-    gate the Editor's writes carry.
+    therefore cannot split the reply that is streaming, so those writes need no
+    gate of their own.
 
     The sync LLM client runs in a worker thread feeding an ``asyncio.Queue``
     (project convention: sync client in a thread + ``emit``); the SSE generator
@@ -60,15 +60,17 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     that was named and refused is a 422 here rather than an answer about
     somebody else's project.
 
-    **The reply occupies its workspace's slot, not the process's**: the pause
-    handle and the in-flight bookkeeping are keyed by the folder this request
-    named, so a turn on A neither blocks a write on B nor is paused by B's tab.
-    Two workspaces therefore stream at the same time, and nothing here queues
-    them.
+    **The reply occupies the slot of the tab that asked**: the pause handle and
+    the in-flight bookkeeping are keyed by this request's folder **and** its
+    ``nojae-session-id``, so a reply on A is neither blocked nor paused by a
+    sibling tab's turn — on A or on B. Two sessions stream at the same time, and
+    nothing here queues them.
 
-    **One reply per folder**: a post naming a folder that already has a reply
-    streaming is refused with 409 naming that folder, rather than taking the
-    slot over and leaving the first reply without its Pause.
+    **One reply per tab per folder**: a post naming a folder this tab already
+    has a reply streaming on is refused with 409 saying so, rather than taking
+    the slot over and leaving that reply without its Pause. The header is
+    required: a request naming no tab is refused 422 rather than served under
+    a wider rule.
     """
     # Asked first: a turn must not arm the pause handle for a workspace that
     # was refused, and the project-instructions block read below is the
@@ -117,10 +119,13 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     queue: asyncio.Queue = asyncio.Queue()
     cancel_event = threading.Event()
     pause_event = threading.Event()
-    # One reply per folder: the slot is taken **before** anything is owned, so a
-    # second turn on a busy folder is refused naming the folder instead of
-    # silently taking over the first reply's cues.
-    _claim_chat_reply(resolved.root, cancel_event, pause_event)
+    # The header is read beside the slot it addresses, after the seam and the
+    # mode: a request wrong about the folder or the agent hears that first.
+    session = session_of(request)
+    # One reply per tab per folder: the slot is taken **before** anything is
+    # owned, so a second turn of this tab is refused instead of silently taking
+    # over the first reply's cues.
+    _claim_chat_reply(resolved.root, cancel_event, pause_event, session)
     # **The turn's tools are resolved once, at its start**, beside its agent
     # and its connection: the workspace's own set, admitted by this request
     # because a turn is the clearest possible sign that a tab is working on
@@ -154,8 +159,8 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         # every tool-capable turn would arrive with an unexpected argument.
         tool_kwargs.pop(MCP_TOOL_NAMES_KWARG, None)
     except BaseException:
-        # The turn never starts, so the folder's slot goes back at once.
-        _clear_chat_handle(resolved.root, cancel_event)
+        # The turn never starts, so the slot goes back at once.
+        _clear_chat_handle(resolved.root, cancel_event, session)
         raise
 
     def emit(event: Any) -> None:
@@ -222,10 +227,11 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
             emit(None)  # sentinel: worker finished
 
     task = asyncio.create_task(pump())
-    # Keyed with the workspace, so the question the hub restarts ask is
-    # "is a reply streaming *here*". The table is also what keeps the task
-    # alive: the event loop holds only weak references to bare tasks.
-    _hold_chat_task(task, resolved.root)
+    # Keyed with the slot, so the folder-wide questions (a hub restart, the
+    # pool's veto) can still ask "is a reply streaming *here*". The table is
+    # also what keeps the task alive: the event loop holds only weak references
+    # to bare tasks.
+    _hold_chat_task(task, resolved.root, session)
     task.add_done_callback(_drop_chat_task)
 
     async def event_stream() -> AsyncIterator[str]:
@@ -248,7 +254,7 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
             # Client gone (or terminal event): stop the worker thread,
             # which closes the upstream LLM stream.
             cancel_event.set()
-            _clear_chat_handle(resolved.root, cancel_event)
+            _clear_chat_handle(resolved.root, cancel_event, session)
 
     return StreamingResponse(
         event_stream(),
@@ -270,16 +276,17 @@ async def post_chat_pause(request: Request) -> dict[str, Any]:
     turn in its history. Idempotent — a second call while the first is pending
     says so.
 
-    The client sends this tab's workspace with it, so the handle read here is
-    the one armed by a chat post naming the same folder: a reply streaming on
-    another workspace is not this request's to stop.
+    The client sends this tab's workspace and session with it, so the handle
+    read here is the one armed by a chat post naming the same pair: a reply
+    streaming on another folder — or held by a sibling tab — is not this
+    request's to stop. Both fields are required: a request that names no tab
+    is a 422 naming the header.
     """
     resolved = require_workspace(request)
-    handle = _chat_reply_handle(resolved.root)
+    handle = _chat_reply_handle(resolved.root, session_of(request))
     if handle is None:
-        # A fact about **this** folder, named as such: another tab's reply
-        # makes "no chat reply is streaming" false for the process but never
-        # for the workspace this request asked about.
+        # A fact about **this** pair: a sibling tab's reply makes "no chat reply
+        # is streaming" false for the folder but never for this tab's slot.
         raise HTTPException(
             status_code=409,
             detail=f"No chat reply is streaming on {resolved.root}",

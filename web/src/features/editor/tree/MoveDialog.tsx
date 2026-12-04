@@ -93,7 +93,7 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
   // destination and a taken target name all arrive as a refusal to show.
   const canSubmit = !shapeError && !busy && editable
   const submitTitle = !editable
-    ? 'The pane is read-only while a WorkBench reply runs — it is refused until it ends'
+    ? 'The pane is read-only right now — the move is refused until it is editable again'
     : errorLine || 'Move them there (Enter)'
 
   const submit = async () => {

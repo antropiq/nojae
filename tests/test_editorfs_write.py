@@ -5,16 +5,18 @@ throw-away ``tmp_path`` **named by every request** (``WorkspaceClient``,
 clws-04), caps and
 the backup folder are patched through ``editorfs.constants``, and the
 autouse fixtures in ``tests/conftest.py`` keep the hubs asleep. One test per
-rule of the write path — the gate, the mtime guard, the chat-stream gate, the
-size caps, the backup chain, the never-overwrite rule of a create — plus the
-cross-cutting rows that only make sense stated once for all four routes, and
-the promise that no tool can reach any of it (the wider form of which lives in
+rule of the write path — the gate, the mtime guard, the size caps, the backup
+chain, the never-overwrite rule of a create — plus the cross-cutting rows that
+only make sense stated once for all four routes, and the promise that no tool
+can reach any of it (the wider form of which lives in
 ``tests/test_write_surface_isolation.py``).
 
 Since clws-04 the suite also states the **per-workspace** half of the same rules:
-the folder a write answers about is the folder its request named, the
-"has a chat reply streaming in it" refusal is a fact about **that** folder, and
-two workspaces' trash and backup chains are two answers.
+the folder a write answers about is the folder its request named, and two
+workspaces' trash and backup chains are two answers.
+
+A reply streaming on a folder is **not** a write lock: every write lands
+while one does, and the mtime guard is the protection that stays.
 
 What the gate answers with, since pol-06: a **policy verdict**, from two levels.
 So the refusals below are arranged by writing rules (``write_policy``), and every
@@ -29,6 +31,7 @@ import json
 import os
 import threading
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -160,6 +163,23 @@ def save(client: TestClient, path: str, text: str,
 def workspace_of(client: WorkspaceClient) -> str:
     """The canonical root a :class:`WorkspaceClient` names — its own folder."""
     return str(Path(client.root).resolve())
+
+
+@contextmanager
+def reply_streaming(client: WorkspaceClient, root: str | None = None,
+                    pause_event: threading.Event | None = None):
+    """A reply in flight on ``root``, held by the client's own tab.
+
+    The client is the tab, so a Pause it sends reaches this reply.
+    """
+    root = workspace_of(client) if root is None else root
+    cancel_event = threading.Event()
+    routes._arm_chat_handle(root, cancel_event, pause_event or threading.Event(),
+                            client.session)
+    try:
+        yield
+    finally:
+        routes._clear_chat_handle(root, cancel_event, client.session)
 
 
 def token(client: TestClient, path: str) -> float:
@@ -2132,154 +2152,92 @@ class TestTrashBelongsToTheWorkspace:
         assert [item.name for item in legacy.iterdir()] == [young.name]
 
 
-def busy_folder_sentence(response, root: Path, action: str) -> str:
-    """The 409 whose subject is ``root`` and the reply streaming in it.
+class TestWritesLandWhileAReplyStreams:
+    """A reply on the folder is not a write lock.
 
-    ``action`` is what the route refused, so the sentence stays actionable while
-    its subject stays the folder's state — never the asking tab's.
-    """
-    assert response.status_code == 409, response.text
-    detail = response.json()["detail"]
-    assert f"{root.resolve()} has a chat reply streaming" in detail, detail
-    assert action in detail, detail
-    return detail
-
-
-class TestChatStreamGate:
-    """The refusal is a fact about **one workspace** (clws-04, spec §5.3 13-14).
-
-    Every row arms a reply on a folder and then asks a write route about it. The
-    folder is the one the request names — the same canonical root the route
-    resolves it to — because the slot is keyed by that, and a handle armed for
-    another folder must not refuse this one's write (the pair is
-    :class:`TestChatStreamGateIsPerWorkspace`).
+    The human's own call: a save, create, delete, rename or move lands even
+    while an agent is working on that folder. The guard that stays precise is
+    the per-file mtime check (``TestMtimeGuard``).
     """
 
-    def test_a_save_while_a_reply_streams_is_409(
+    def test_a_save_lands_while_a_reply_streams(
         self, client, workspace: Path, backups: Path
     ):
-        """The reply may be editing these files through its tools right now."""
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
-        try:
+        with reply_streaming(client):
             response = save(client, "src/config.py", "racing edit\n")
-            # The workspace is its subject: the sentence says **which** folder
-            # has the reply, so the answer is not ambiguous when two tabs are
-            # open.
-            busy_folder_sentence(response, workspace, "save")
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
-        assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == "x = 1\n"
+            assert response.status_code == 200, response.text
+        assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == (
+            "racing edit\n"
+        )
 
-    def test_the_same_slot_the_pause_endpoint_uses(self, client):
-        """Not a second flag: one in-flight reply per workspace, one answer."""
-        cancel_event = threading.Event()
-        pause_event = threading.Event()
-        root = workspace_of(client)
-        routes._arm_chat_handle(root, cancel_event, pause_event)
-        try:
-            assert client.post("/api/chat/pause").status_code == 200
-            # The pause reached *this* workspace's reply.
-            assert pause_event.is_set()
-        finally:
-            routes._clear_chat_handle(root, cancel_event)
-        assert save(client, "src/config.py", "x\n").status_code == 200
+    def test_a_create_lands_while_a_reply_streams(self, client, workspace: Path):
+        with reply_streaming(client):
+            for path, is_dir in (("src/new-file.py", False), ("src/new-dir", True)):
+                response = create(client, path, is_dir=is_dir)
+                assert response.status_code == 200, response.text
+        assert (workspace / "src" / "new-file.py").is_file()
+        assert (workspace / "src" / "new-dir").is_dir()
 
-    def test_a_create_while_a_reply_streams_is_409(
-        self, client, workspace: Path
-    ):
-        """The reply may be writing this very folder through its tools."""
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
-        try:
-            for is_dir in (False, True):
-                response = create(client, "src/new-thing", is_dir=is_dir)
-                busy_folder_sentence(response, workspace, "create a file or folder")
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
-        assert not (workspace / "src" / "new-thing").exists()
-
-    def test_a_rename_while_a_reply_streams_is_409(
-        self, client, workspace: Path, backups: Path
-    ):
-        """The reply may be editing the source *or* the folder it lands in."""
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
-        try:
+    def test_a_rename_lands_while_a_reply_streams(self, client, workspace: Path):
+        with reply_streaming(client):
             for frm, to in (("README.md", "notes.md"), ("src", "source")):
                 response = rename(client, frm, to)
-                busy_folder_sentence(response, workspace, "rename a file or folder")
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
-        assert (workspace / "README.md").is_file()
-        assert (workspace / "src" / "config.py").is_file()
-        assert not (workspace / "notes.md").exists()
-        assert not (workspace / "source").exists()
-        assert not backups.exists()
+                assert response.status_code == 200, response.text
+        assert not (workspace / "README.md").exists()
+        assert not (workspace / "src").exists()
+        assert (workspace / "notes.md").is_file()
+        assert (workspace / "source" / "config.py").is_file()
 
-    def test_a_delete_while_a_reply_streams_is_409(
+    def test_a_delete_lands_while_a_reply_streams(
         self, client, workspace: Path, trash: Path
     ):
-        """The reply may be reading the very file being removed."""
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
-        try:
+        with reply_streaming(client):
             for path in ("README.md", "src"):
                 response = trash_path(client, path)
-                busy_folder_sentence(response, workspace, "delete a file or folder")
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
-        assert (workspace / "README.md").is_file()
-        assert (workspace / "src" / "config.py").is_file()
-        assert not trash.exists()
+                assert response.status_code == 200, response.text
+        assert not (workspace / "README.md").exists()
+        assert not (workspace / "src").exists()
+        assert list(trash.rglob("README.md"))
 
-    def test_a_move_batch_while_a_reply_streams_is_409(
+    def test_a_move_batch_lands_while_a_reply_streams(self, client, workspace: Path):
+        (workspace / "archive").mkdir()
+        with reply_streaming(client):
+            response = move_batch(client, ["README.md", "src/config.py"], "archive")
+            assert response.status_code == 200, response.text
+        assert not (workspace / "README.md").exists()
+        assert not (workspace / "src" / "config.py").exists()
+        assert (workspace / "archive" / "README.md").is_file()
+        assert (workspace / "archive" / "config.py").is_file()
+
+    def test_a_stale_save_is_still_refused_while_a_reply_streams(
         self, client, workspace: Path, backups: Path
     ):
-        """The reply may be writing the source folder *or* the destination."""
-        (workspace / "archive").mkdir()
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
-        try:
-            response = move_batch(client, ["README.md", "src/config.py"], "archive")
-            busy_folder_sentence(response, workspace, "move files")
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
-        assert (workspace / "README.md").is_file()
-        assert (workspace / "src" / "config.py").is_file()
-        assert not (workspace / "archive" / "README.md").exists()
-        assert not backups.exists()
+        """The mtime guard is what protects the agent's edit, not a gate."""
+        stale = token(client, "src/config.py")
+        (workspace / "src" / "config.py").write_text("agent edit\n", encoding="utf-8",
+                                                     newline="")
+        with reply_streaming(client):
+            response = save(client, "src/config.py", "mine\n", if_unmodified_since=stale)
+            assert response.status_code == 409, response.text
+        assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == (
+            "agent edit\n"
+        )
 
-    def test_the_sentence_is_the_same_whether_the_reply_is_the_askers(
-        self, client, workspace: Path
-    ):
-        """Two tabs on one folder are two requests naming one root.
-
-        The reply belongs to the folder while it streams, so a sibling tab's
-        reply refuses this write in exactly the words this tab's own would.
-        """
-        root = str(workspace.resolve())
-        sentences: list[str] = []
-        for cancel_event in (threading.Event(), threading.Event()):
-            routes._arm_chat_handle(root, cancel_event, threading.Event())
-            try:
-                refused = save(client, "src/config.py", "racing edit\n")
-            finally:
-                routes._clear_chat_handle(root, cancel_event)
-            sentences.append(busy_folder_sentence(refused, workspace, "save"))
-        # Same folder, different reply owner: the sentence cannot differ.
-        assert sentences[0] == sentences[1]
-
-        assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == "x = 1\n"
+    def test_the_same_slot_the_pause_endpoint_uses(self, client):
+        """Not a second flag: one in-flight reply per tab, one answer."""
+        pause_event = threading.Event()
+        with reply_streaming(client, pause_event=pause_event):
+            assert client.post("/api/chat/pause").status_code == 200
+            # The pause reached *this* tab's reply.
+            assert pause_event.is_set()
+        assert save(client, "src/config.py", "x\n").status_code == 200
 
 
-class TestChatStreamGateIsPerWorkspace:
-    """Rule 13, head-on: a reply on A obstructs nothing about B.
+class TestAReplyOnOneWorkspaceDoesNotObstructAnother:
+    """A reply armed on A says nothing about B's writes.
 
     One client, two folders, no ordering requirement and no invalidation call
-    between the two halves — the same pair of requests a second tab makes. Before
-    this task the refusal read one process-wide slot, so the second half of every
-    case below was a 409 that had nothing to do with the folder it named.
+    between the two halves — the same pair of requests two tabs make.
     """
 
     @pytest.fixture
@@ -2287,8 +2245,7 @@ class TestChatStreamGateIsPerWorkspace:
         """A **second** workspace with the same relative paths as the first.
 
         Identical shapes on purpose: the case that would have passed by accident
-        is the one where B's ``src/config.py`` is refused because A's reply holds
-        a global flag, so both folders must hold a file of that exact name.
+        is the one where B's ``src/config.py`` and A's are two different files.
         """
         root = tmp_path.parent / f"{tmp_path.name}-second"
         (root / "src").mkdir(parents=True)
@@ -2300,20 +2257,14 @@ class TestChatStreamGateIsPerWorkspace:
         policy_file.invalidate_policy_cache()
         return root
 
-    def test_a_reply_on_one_workspace_leaves_the_other_writable(
-        self, client, workspace: Path, second: Path, backups: Path, trash: Path
+    def test_every_write_lands_on_both_workspaces_while_a_reply_streams(
+        self, client, workspace: Path, second: Path
     ):
-        """A refused here, a 200 there, in one process, in either order."""
-        cancel_event = threading.Event()
-        routes._arm_chat_handle(str(workspace.resolve()), cancel_event,
-                                threading.Event())
-        try:
-            # A is busy: every write about A is refused.
-            refused = save(client, "src/config.py", "racing edit\n")
-            assert refused.status_code == 409
-            assert str(workspace.resolve()) in refused.json()["detail"]
-
-            # B names itself and answers 200 — the half that used to be a 409.
+        with reply_streaming(client, workspace_of(client)):
+            # A: the folder the reply streams on.
+            saved = save(client, "src/config.py", "racing edit\n")
+            assert saved.status_code == 200, saved.text
+            # B: named by the same client, one request later.
             saved = client.put(
                 "/api/fs/file",
                 params=workspace_params(second),
@@ -2323,67 +2274,64 @@ class TestChatStreamGateIsPerWorkspace:
             assert (second / "src" / "config.py").read_text(encoding="utf-8") == (
                 "other = 2\n"
             )
-            # And A's bytes are untouched by the refusal.
-            assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == (
-                "x = 1\n"
-            )
 
-            # The other four routes, same split.
-            assert create(client, "src/new-thing").status_code == 409
+            # The other four routes, both folders, every one of them landing.
+            assert create(client, "src/new-thing").status_code == 200
             assert client.post(
                 "/api/fs/create",
                 params=workspace_params(second),
                 json={"path": "src/new-thing", "dir": False},
             ).status_code == 200
+            assert (workspace / "src" / "new-thing").is_file()
+            assert (second / "src" / "new-thing").is_file()
 
-            assert rename(client, "README.md", "notes.md").status_code == 409
+            assert rename(client, "README.md", "notes.md").status_code == 200
             assert client.post(
                 "/api/fs/rename",
                 params=workspace_params(second),
                 json={"from": "README.md", "to": "notes.md"},
             ).status_code == 200
+            assert (workspace / "notes.md").is_file()
             assert (second / "notes.md").is_file()
 
-            assert trash_path(client, "README.md").status_code == 409
-            # B's own file, and one B's earlier create just made: A's reply has
-            # nothing to say about either.
+            assert trash_path(client, "src").status_code == 200
             assert client.request(
                 "DELETE", "/api/fs/file",
                 params={**workspace_params(second), "path": "src/new-thing"},
             ).status_code == 200
+            assert not (workspace / "src").exists()
+            assert not (second / "src" / "new-thing").exists()
 
+            (workspace / "archive").mkdir()
             (second / "archive").mkdir()
-            # A **legal** move on A: the only thing that can refuse it is the
-            # gate, so the 409 below cannot be an unrelated 409.
-            assert move_batch(client, ["README.md"], "src").status_code == 409
+            assert move_batch(client, ["notes.md"], "archive").status_code == 200
             assert client.post(
                 "/api/fs/move-batch",
                 params=workspace_params(second),
                 json={"paths": ["notes.md"], "to_parent": "archive"},
             ).status_code == 200
+            assert (workspace / "archive" / "notes.md").is_file()
             assert (second / "archive" / "notes.md").is_file()
-        finally:
-            routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
 
-        # Released: A answers again, and nothing was left armed.
-        assert save(client, "src/config.py", "x = 3\n").status_code == 200
+
+class TestPauseReachesOnlyItsTab:
+    """The reply slot is keyed by folder and tab, so a Pause cannot stop a sibling."""
+
+    @pytest.fixture
+    def second(self, tmp_path: Path) -> Path:
+        """A distinct second folder, so a request can name one that holds no reply."""
+        root = tmp_path.parent / f"{tmp_path.name}-pause-second"
+        root.mkdir(parents=True)
+        return root
 
     def test_a_reply_on_one_workspace_does_not_own_the_other_pause(
         self, client, second: Path
     ):
-        """The slot is keyed, so B's tab cannot stop A's turn (rule 15's shape).
-
-        Task 10 is where "Pause reaches this tab's reply only" becomes the
-        end-to-end contract with two live streams; this is the bookkeeping fact
-        it stands on, asserted without a model call.
-        """
-        cancel_event = threading.Event()
         pause_event = threading.Event()
-        routes._arm_chat_handle(str(workspace_of(client)), cancel_event, pause_event)
-        try:
+        with reply_streaming(client, pause_event=pause_event):
             response = client.post("/api/chat/pause", params=workspace_params(second))
             assert response.status_code == 409
-            # The 409 is about the folder this request named, not the process:
+            # The 409 is about the pair this request named, not the process:
             # A's live reply is never described as B's quiet workspace.
             assert response.json()["detail"] == (
                 f"No chat reply is streaming on {second.resolve()}"
@@ -2392,8 +2340,6 @@ class TestChatStreamGateIsPerWorkspace:
             # And the same request naming A does reach it.
             assert client.post("/api/chat/pause").status_code == 200
             assert pause_event.is_set()
-        finally:
-            routes._clear_chat_handle(str(workspace_of(client)), cancel_event)
 
 
 class TestWritesAnswerAboutTheNamedFolder:

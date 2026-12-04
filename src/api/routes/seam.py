@@ -30,6 +30,9 @@ INSTALLATION_SCOPED_PATHS = (
     "/api/agents",
     "/api/wizard/catalogue",
     "/api/wizard/connection",
+    # The tab's session mint: a tab asks at page load, before it may know which
+    # folder it is on, and must still be able to ask when that folder has gone.
+    "/api/session",
 )
 
 

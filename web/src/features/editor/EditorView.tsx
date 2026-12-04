@@ -29,7 +29,7 @@ import { NoticeStack } from './notices/NoticeStack'
 import { SearchDialog } from './search/SearchDialog'
 import { EditorTerminal } from './terminal/EditorTerminal'
 import { TREE_MIN_WIDTH, WorkspaceNavigator } from './tree/WorkspaceNavigator'
-import { workspaceLabel } from './tree/use-tree-reads'
+import { workspaceLabel } from '../../shared/domain/workspace-label'
 import type { CommandTarget } from '../../store/tree'
 
 /** The terminal's floor: two lines plus the pane's head strip. The code pane above

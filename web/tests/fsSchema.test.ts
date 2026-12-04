@@ -77,11 +77,10 @@ describe('the fs payloads', () => {
     })
     expect(conflict.success).toBe(true)
 
-    // The chat-stream gate answers the same status with a sentence: it is not a
-    // conflict, and the client must not invent numbers for it.
-    expect(
-      fsSaveConflict.safeParse({ detail: 'Cannot save: /w has a chat reply streaming in it' }).success,
-    ).toBe(false)
+    // A conflict is the object with both numbers; a refusal carrying a sentence is
+    // not one, and the client must not invent numbers for it.
+    expect(fsSaveConflict.safeParse({ path: 'src/a.py', reason: 'stale' }).success).toBe(false)
+    expect(fsSaveConflict.safeParse('Cannot save: refused').success).toBe(false)
   })
 })
 

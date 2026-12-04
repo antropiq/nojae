@@ -8,14 +8,19 @@ It also sweeps the **same-folder** half of the workspace-isolation spec (§3.2),
 which the two-folder classes cannot reach — two tabs on one folder share that
 folder and nothing else:
 
-* item 9, a reply on the folder is paused from the folder
-  (``TestItemNinePauseReachesTheFoldersReply``);
-* item 10, a save from the second tab is refused as a fact about the folder
+* item 9, a reply on the folder is paused by the tab that started it
+  (``TestItemNinePauseReachesThisTabsReply``);
+* item 10, a save from the second tab lands on the streaming folder
   (``TestItemTenTheSameFolderSave``);
-* item 11, a second reply on the folder is refused and the first keeps its
-  Pause (``TestItemElevenTheSecondReply``);
+* item 11, two tabs on the folder each hold a reply
+  (``TestItemElevenTheSecondTab``);
 * item 12, nothing reaches another tab — asserted as the server half, the
   route scan and each turn's own messages (``TestItemTwelveNothingReachesAnotherTab``).
+
+A reply is held by **the tab that started it**, not by the folder: the pair
+(folder, session) is the slot, so the same-folder cases name the tab's session
+header, and two sessions on one folder each hold a reply
+(``TestTwoTabsOneFolder``).
 
 Those classes say §3.2 in their docstrings; the older ones keep their §10
 numbering.
@@ -57,6 +62,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -65,9 +71,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import config as config_module
+from src.api.routes import SESSION_HEADER, turn
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
-from src.api.routes import turn
 from src.api.server import create_app
 from src.core import editorfs, workspace
 from src.core.models import EndpointsConfig
@@ -160,18 +166,30 @@ def events(body: str) -> list[tuple[str, dict[str, Any]]]:
     return parsed
 
 
+def tab_session() -> str:
+    """A fresh tab's session id: one page load, one id."""
+    return str(uuid.uuid4())
+
+
+def session_headers(session: str | None) -> dict[str, str]:
+    """The header naming ``session``; omitted, the call is a fresh tab's."""
+    return {SESSION_HEADER: session or tab_session()}
+
+
 def post_chat(
     client: TestClient,
     root: Path,
     agent_mode: str,
     *,
+    session: str | None = None,
     batch_context: str | None = None,
     messages: list[dict[str, str]] | None = None,
 ):
     """One chat request naming ``root`` and answering as ``agent_mode``.
 
     ``messages`` is the tab's own transcript; omitted, the request carries the
-    one-turn history the two-folder cases use.
+    one-turn history the two-folder cases use. ``session`` is the tab's own
+    session id — the header that says *which* tab holds the reply.
     """
     body: dict[str, Any] = {
         "messages": messages if messages is not None
@@ -180,7 +198,21 @@ def post_chat(
     }
     if batch_context is not None:
         body["batchContext"] = batch_context
-    return client.post("/api/chat", params=workspace_params(root), json=body)
+    return client.post(
+        "/api/chat",
+        params=workspace_params(root),
+        headers=session_headers(session),
+        json=body,
+    )
+
+
+def pause_chat(client: TestClient, root: Path, session: str):
+    """The Pause a tab sends: it names the folder and the tab's own id."""
+    return client.post(
+        "/api/chat/pause",
+        params=workspace_params(root),
+        headers=session_headers(session),
+    )
 
 
 def start_concurrently(
@@ -282,10 +314,12 @@ def two_agent_streams(
     monkeypatch.setattr(api_config, "load_endpoints_config", load)
     monkeypatch.setattr(api_chat, "stream_chat", fake)
 
+    # Two tabs, so two ids: each reply is held by the tab that started it. The
+    # folders differ here, which is not what makes the two replies possible.
     results, errors = run_concurrently(
         {
-            "first": lambda: post_chat(client, first, "chat"),
-            "second": lambda: post_chat(client, second, "code"),
+            "first": lambda: post_chat(client, first, "chat", session=tab_session()),
+            "second": lambda: post_chat(client, second, "code", session=tab_session()),
         }
     )
     assert not errors, errors
@@ -401,19 +435,17 @@ class TestItemTwoTwoAgentsTwoModels:
 
 
 class TestItemThreeTheWritePerFolder:
-    """§10.3: while A streams, B's save succeeds and A's is refused naming A.
+    """§10.3: a reply on A obstructs no save, in A or in B.
 
-    §10.3's sentence says "while both stream"; the behaviour it is checking is
-    §5.3 rules 13-14, and those make the refusal the **workspace's**. A second
-    live reply in B would refuse B's save too, so the case that shows both halves
-    is A streaming and B idle — the task 04 case, restated here. B is a peer: its
-    save is not obstructed by A's reply.
+    The write gate is gone, so both folders' saves land while A streams; what
+    still refuses a save is the per-file mtime guard, and that is asserted here
+    too — it is the guard that catches an agent's own edit.
     """
 
-    def test_a_save_in_b_succeeds_while_a_save_in_a_is_refused_naming_a(
+    def test_a_save_in_b_and_a_save_in_a_both_land_while_a_streams(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        """§10.3: "Saving the same way in repository A is refused, naming the reason." """
+        """§10.3: a reply streaming on A is not a write lock on A or on B."""
         first = folder(tmp_path / "project-a", "note.txt")
         second = folder(tmp_path / "project-b", "note.txt")
 
@@ -462,17 +494,34 @@ class TestItemThreeTheWritePerFolder:
         assert written_b.status_code == 200, written_b.text
         assert (second / "note.txt").read_text(encoding="utf-8") == "changed in B\n"
 
-        refused_a = client.put(
+        read = client.get(
+            "/api/fs/file", params={**workspace_params(first), "path": "note.txt"}
+        )
+        assert read.status_code == 200, read.text
+        stale = read.json()["mtime"]
+
+        # A's save lands too: the human may write while the agent works.
+        written_a = client.put(
             "/api/fs/file",
             params=workspace_params(first),
             json={"path": "note.txt", "text": "changed in A\n"},
         )
+        assert written_a.status_code == 200, written_a.text
+        assert (first / "note.txt").read_text(encoding="utf-8") == "changed in A\n"
+
+        # The guard that stays: a save naming the mtime it read is refused once
+        # the file moved on disk — exactly the case an agent's edit makes.
+        refused_a = client.put(
+            "/api/fs/file",
+            params=workspace_params(first),
+            json={
+                "path": "note.txt",
+                "text": "clobbering\n",
+                "ifUnmodifiedSince": stale,
+            },
+        )
         assert refused_a.status_code == 409, refused_a.text
-        detail = refused_a.json()["detail"]
-        # The refusal's subject is A and its state, not the tab that asked.
-        assert f"{first.resolve()} has a chat reply streaming" in detail
-        assert "save" in detail
-        assert (first / "note.txt").read_text(encoding="utf-8") == "note.txt\n"
+        assert (first / "note.txt").read_text(encoding="utf-8") == "changed in A\n"
 
         release.set()
         join_concurrently(threads)
@@ -535,16 +584,20 @@ class TestItemFourPause:
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
+        a_session = tab_session()
+        b_session = tab_session()
+
         threads, results, errors = start_concurrently(
             {
-                "a": lambda: post_chat(client, first, "chat"),
-                "b": lambda: post_chat(client, second, "code"),
+                "a": lambda: post_chat(client, first, "chat", session=a_session),
+                "b": lambda: post_chat(client, second, "code", session=b_session),
             }
         )
         assert started_first.wait(timeout=10), "A's turn never started"
         assert started_second.wait(timeout=10), "B's turn never started"
 
-        paused = client.post("/api/chat/pause", params=workspace_params(first))
+        # A's own Pause: the pair (folder A, tab A) is the reply it reaches.
+        paused = pause_chat(client, first, a_session)
         assert paused.status_code == 200, paused.text
         assert paused.json() == {"paused": "requested"}
         assert acked.wait(timeout=10), "A's pause_ack never arrived"
@@ -643,24 +696,22 @@ class TestItemFiveTheTreeAndTheConnectors:
 
 
 class TestItemSixABatchAndAConversation:
-    """§10.6: a batch in A while B holds a normal conversation.
+    """§10.6: a batch in one tab while another holds a normal conversation.
 
     The listing half of batch-per-workspace is
     ``tests/test_batch.py::TestTheLotIsTheFoldersOwn`` and the concurrent-turn
     half is ``tests/test_chat.py::TestTwoTurnsAtOnce``. This case is the §10
     conjunction asserted once: one task turn of a lot, one ordinary turn, both
-    in flight.
+    in flight — on two folders, and on one folder (a lot's turn and a sibling
+    tab's turn are two replies, and the lot's turn is an ordinary chat POST).
     """
 
-    def test_a_batch_in_a_and_a_conversation_in_b_both_progress(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ):
-        """§10.6: "Both progress; neither blocks the other." """
-        first = folder(tmp_path / "project-a")
-        second = folder(tmp_path / "project-b")
-        barrier = threading.Barrier(2, timeout=10)
-        records: list[dict[str, Any]] = []
-
+    @staticmethod
+    def _stub(
+        monkeypatch: pytest.MonkeyPatch,
+        barrier: threading.Barrier,
+        records: list[dict[str, Any]],
+    ) -> None:
         def fake(
             messages,
             model,
@@ -676,10 +727,11 @@ class TestItemSixABatchAndAConversation:
             records.append(
                 {
                     "model": model,
+                    "messages": messages,
                     "batch_instructions": tool_kwargs.get("batch_instructions"),
                 }
             )
-            barrier.wait()
+            barrier.wait(timeout=10)
             emit({"event": "token", "text": f"{model}:task"})
             emit(
                 {
@@ -698,12 +750,25 @@ class TestItemSixABatchAndAConversation:
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
+    def test_a_batch_in_a_and_a_conversation_in_b_both_progress(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§10.6: "Both progress; neither blocks the other." """
+        first = folder(tmp_path / "project-a")
+        second = folder(tmp_path / "project-b")
+        barrier = threading.Barrier(2, timeout=10)
+        records: list[dict[str, Any]] = []
+        self._stub(monkeypatch, barrier, records)
+
         results, errors = run_concurrently(
             {
                 "batch": lambda: post_chat(
-                    client, first, "code", batch_context="The lot: 2 tasks."
+                    client, first, "code", session=tab_session(),
+                    batch_context="The lot: 2 tasks.",
                 ),
-                "conversation": lambda: post_chat(client, second, "chat"),
+                "conversation": lambda: post_chat(
+                    client, second, "chat", session=tab_session()
+                ),
             }
         )
         assert not errors, errors
@@ -718,6 +783,52 @@ class TestItemSixABatchAndAConversation:
         by_model = {record["model"]: record for record in records}
         assert by_model["model-code"]["batch_instructions"] == "The lot: 2 tasks."
         assert by_model["model-chat"]["batch_instructions"] is None
+
+    def test_a_lot_turn_and_a_conversation_on_one_folder_both_progress(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A task turn is an ordinary chat POST, so the folder is no constraint.
+
+        The lot's turn carries the tab's own header like any other send — it has
+        no separate plumbing — so tab A's task turn and tab B's conversation are
+        two replies on one folder, and each reaches its own finish.
+        """
+        shared = folder(tmp_path / "project-a")
+        barrier = threading.Barrier(2, timeout=10)
+        records: list[dict[str, Any]] = []
+        self._stub(monkeypatch, barrier, records)
+        lot_tab = tab_session()
+        sibling_tab = tab_session()
+        lot_turn = [{"role": "user", "content": "run task 1"}]
+        sibling_turn = [{"role": "user", "content": "let's plan the next lot"}]
+
+        results, errors = run_concurrently(
+            {
+                "lot": lambda: post_chat(
+                    client, shared, "code", session=lot_tab,
+                    batch_context="The lot: 2 tasks.", messages=lot_turn,
+                ),
+                "sibling": lambda: post_chat(
+                    client, shared, "chat", session=sibling_tab,
+                    messages=sibling_turn,
+                ),
+            }
+        )
+        assert not errors, errors
+        # Each reply finished whole, on its own terminal frame: neither was
+        # refused for the other's presence on the folder.
+        for label in ("lot", "sibling"):
+            assert [name for name, _p in events(results[label].text)] == [
+                "token",
+                "done",
+            ]
+        by_model = {record["model"]: record for record in records}
+        # The lot's big picture rides on the lot's turn alone.
+        assert by_model["model-code"]["batch_instructions"] == "The lot: 2 tasks."
+        assert by_model["model-chat"]["batch_instructions"] is None
+        # Two turns, two payloads: neither conversation carried the other's.
+        assert by_model["model-code"]["messages"] == lot_turn
+        assert by_model["model-chat"]["messages"] == sibling_turn
 
 
 # ---------------------------------------------------------------------------
@@ -798,8 +909,8 @@ class TestItemEightAPeerTab:
         monkeypatch.setattr(api_config, "load_endpoints_config", load)
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        answered_chat = post_chat(client, first, "chat")
-        answered_code = post_chat(client, first, "code")
+        answered_chat = post_chat(client, first, "chat", session=tab_session())
+        answered_code = post_chat(client, first, "code", session=tab_session())
 
         assert answered_chat.status_code == answered_code.status_code == 200
         turns = [row for row in seen if "root" in row]
@@ -942,13 +1053,14 @@ def held_turn(
     monkeypatch.setattr(api_chat, "stream_chat", fake)
 
 
-class TestItemNinePauseReachesTheFoldersReply:
-    """§3.2.9: a reply on a folder is paused by a Pause naming that folder.
+class TestItemNinePauseReachesThisTabsReply:
+    """§3.2.9: a reply on a folder is paused by the tab that started it.
 
-    One folder, one reply: the pause request carries the same folder the reply
-    was started on, so the handle it reads is that reply's. The two-folder half
-    of the item — a quiet folder's Pause reaching nothing — is
-    ``tests/test_chat.py::TestTwoTurnsAtOnce`` and is not repeated here.
+    One folder, one reply: the pause request carries the folder the reply was
+    started on **and the id of the tab that started it**, so the handle it reads
+    is that reply's. The two-folder half of the item — a quiet folder's Pause
+    reaching nothing — is ``tests/test_chat.py::TestTwoTurnsAtOnce`` and is not
+    repeated here.
     """
 
     def test_pause_reaches_the_one_reply_streaming_on_that_folder(
@@ -956,16 +1068,53 @@ class TestItemNinePauseReachesTheFoldersReply:
     ):
         """§3.2.9: "A reply started in tab 1 can be paused from tab 1." """
         shared = folder(tmp_path / "project-a")
+        tab = tab_session()
         started = threading.Event()
 
         held_turn(monkeypatch, started)
 
         threads, results, errors = start_concurrently(
-            {"reply": lambda: post_chat(client, shared, "chat")}
+            {"reply": lambda: post_chat(client, shared, "chat", session=tab)}
         )
         assert started.wait(timeout=10), "the reply never started"
 
-        paused = client.post("/api/chat/pause", params=workspace_params(shared))
+        paused = pause_chat(client, shared, tab)
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["reply"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+
+    def test_a_pause_naming_another_tab_stops_nothing(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§5.8: a Pause for a pair that holds no reply is a refusal, never a stop.
+
+        The tab that is streaming keeps its own Pause: the sibling's refusal left
+        its handle alone.
+        """
+        shared = folder(tmp_path / "project-a")
+        owner = tab_session()
+        sibling = tab_session()
+        started = threading.Event()
+
+        held_turn(monkeypatch, started)
+
+        threads, results, errors = start_concurrently(
+            {"reply": lambda: post_chat(client, shared, "chat", session=owner)}
+        )
+        assert started.wait(timeout=10), "the reply never started"
+
+        refused = pause_chat(client, shared, sibling)
+        assert refused.status_code == 409, refused.text
+        assert "streaming" in refused.json()["detail"]
+
+        # ...and the owner's own Pause still reaches its reply.
+        paused = pause_chat(client, shared, owner)
         assert paused.status_code == 200, paused.text
         assert paused.json() == {"paused": "requested"}
 
@@ -978,39 +1127,52 @@ class TestItemNinePauseReachesTheFoldersReply:
 
 
 class TestItemTenTheSameFolderSave:
-    """§3.2.10: a save from the second tab is refused as a fact about the folder.
+    """§3.2.10: a save from the second tab on the streaming folder lands.
 
-    The refusal's subject is the folder and its state — it has a reply streaming
-    in it — never the tab that asked. The status is the route's business: 409 for
-    a busy folder.
+    A reply streaming is not a write lock. What still refuses a save is the
+    per-file mtime guard, and that is the guard that catches the agent's own
+    edit — a save naming a disk that moved answers 409.
     """
 
-    def test_a_save_on_the_streaming_folder_is_refused_naming_it(
+    def test_a_save_on_the_streaming_folder_lands(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        """§3.2.10: "refused with a sentence that says why." """
         shared = folder(tmp_path / "project-a", "note.txt")
+        read = client.get(
+            "/api/fs/file", params={**workspace_params(shared), "path": "note.txt"}
+        )
+        assert read.status_code == 200, read.text
+        stale = read.json()["mtime"]
         started = threading.Event()
         release = threading.Event()
 
         held_turn(monkeypatch, started, release)
 
         threads, results, errors = start_concurrently(
-            {"reply": lambda: post_chat(client, shared, "chat")}
+            {"reply": lambda: post_chat(client, shared, "chat", session=tab_session())}
         )
         assert started.wait(timeout=10), "the reply never started"
 
-        refused = client.put(
+        landed = client.put(
             "/api/fs/file",
             params=workspace_params(shared),
             json={"path": "note.txt", "text": "changed by the other tab\n"},
         )
+        assert landed.status_code == 200, landed.text
+        assert (shared / "note.txt").read_text(encoding="utf-8") == (
+            "changed by the other tab\n"
+        )
+
+        # The mtime guard is untouched: the token read before the write is refused.
+        refused = client.put(
+            "/api/fs/file",
+            params=workspace_params(shared),
+            json={"path": "note.txt", "text": "clobbering\n", "ifUnmodifiedSince": stale},
+        )
         assert refused.status_code == 409, refused.text
-        detail = refused.json()["detail"]
-        # The folder, and the fact that the folder is the busy thing.
-        assert str(shared.resolve()) in detail
-        assert "streaming" in detail
-        assert (shared / "note.txt").read_text(encoding="utf-8") == "note.txt\n"
+        assert (shared / "note.txt").read_text(encoding="utf-8") == (
+            "changed by the other tab\n"
+        )
 
         release.set()
         join_concurrently(threads)
@@ -1018,36 +1180,63 @@ class TestItemTenTheSameFolderSave:
         assert [name for name, _p in events(results["reply"].text)] == ["done"]
 
 
-class TestItemElevenTheSecondReply:
-    """§3.2.11: a second reply on the folder is refused, and the first is intact.
+class TestItemElevenTheSecondTab:
+    """§3.2.11, after the pair: two tabs on one folder each hold a reply.
 
-    One case, because it is one contract: the refused post neither opens a second
-    stream nor takes the first reply's Pause. The route's internals are
-    ``tests/test_chat.py::TestOneReplyPerFolder``'s subject, not this file's.
+    A reply is held by **the tab that started it**, so the folder is no longer
+    the constraint: both replies stream, each on its own agent's model, and each
+    conversation carries only its own messages. What is still refused is a tab's
+    **own** second turn on that folder, in a sentence about this tab — never
+    about the folder being busy.
     """
 
-    def test_the_second_reply_is_refused_and_the_first_keeps_its_pause(
+    def test_two_tabs_on_one_folder_both_stream(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        """§3.2.11: "refused, with one sentence naming the folder." """
+        """§5.1: "Both replies stream, each as its own agent, on its own model." """
         shared = folder(tmp_path / "project-a")
+
+        records, results, seen_agents = two_agent_streams(
+            client, monkeypatch, shared, shared
+        )
+
+        for label in ("first", "second"):
+            assert [name for name, _payload in events(results[label].text)] == [
+                "token",
+                "token",
+                "done",
+            ]
+        assert sorted(seen_agents) == ["chat", "code"]
+        by_model = {record["model"]: record for record in records}
+        assert set(by_model) == {"model-chat", "model-code"}
+        # One folder seen by both turns: only the tab's id differs.
+        assert {record["root"] for record in records} == {str(shared.resolve())}
+
+    def test_the_same_tabs_second_send_is_refused_in_a_sentence_about_this_tab(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§5.6: "this tab already has a reply streaming", never "the folder is busy"."""
+        shared = folder(tmp_path / "project-a")
+        tab = tab_session()
         started = threading.Event()
 
         held_turn(monkeypatch, started)
 
         threads, results, errors = start_concurrently(
-            {"first": lambda: post_chat(client, shared, "chat")}
+            {"first": lambda: post_chat(client, shared, "chat", session=tab)}
         )
-        assert started.wait(timeout=10), "tab 1's reply never started"
+        assert started.wait(timeout=10), "the tab's reply never started"
 
-        refused = post_chat(client, shared, "code")
+        # A sibling tab on the same folder would be accepted here — the refusal
+        # is this tab's own second turn.
+        refused = post_chat(client, shared, "code", session=tab)
         assert refused.status_code == 409, refused.text
         detail = refused.json()["detail"]
+        assert "this tab" in detail
         assert str(shared.resolve()) in detail
-        assert "streaming" in detail
 
-        # Tab 1's reply still owns the folder's Pause, and ends on its own frame.
-        paused = client.post("/api/chat/pause", params=workspace_params(shared))
+        # The refused post owned nothing: the first reply keeps its own Pause.
+        paused = pause_chat(client, shared, tab)
         assert paused.status_code == 200, paused.text
         assert paused.json() == {"paused": "requested"}
 
@@ -1057,6 +1246,360 @@ class TestItemElevenTheSecondReply:
             "token",
             "pause_ack",
         ]
+
+
+class TestTwoTabsOnOneFolder:
+    """§5.3-§5.5: a Pause, an ending and a restart are each the tab's own.
+
+    Two replies stream on one folder. Pause in one tab ends that reply only, and
+    the sibling completes whole — its own terminal frame, no truncation marker.
+    A reply that ends retires only its own pair, so the sibling's Pause still
+    works afterwards.
+    """
+
+    @staticmethod
+    def _two_replies(
+        monkeypatch: pytest.MonkeyPatch,
+        a_started: threading.Event,
+        b_started: threading.Event,
+        release_b: threading.Event,
+    ) -> None:
+        """A answers on its own Pause; B is held until this test releases it."""
+
+        def fake(
+            messages,
+            model,
+            server_url,
+            emit,
+            sampling=None,
+            cancel_event=None,
+            pause_event=None,
+            **kwargs,
+        ):
+            if model == "model-chat":
+                assert pause_event is not None
+                a_started.set()
+                while not pause_event.is_set():
+                    time.sleep(0.01)
+                emit({"event": "token", "text": "alpha-partial"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            b_started.set()
+            assert release_b.wait(timeout=10), "B's reply was never released"
+            emit({"event": "token", "text": "beta-answer"})
+            emit(
+                {
+                    "event": "done",
+                    "took": 0.0,
+                    "ttft": 0.0,
+                    "tokens": 2,
+                    "tokensEstimated": False,
+                }
+            )
+
+        monkeypatch.setattr(
+            api_config,
+            "load_endpoints_config",
+            lambda agent: (connection(agent["id"]), None),
+        )
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+    def test_pause_in_one_tab_ends_that_reply_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§5.3: "Pause in tab A ends A's reply only; B keeps streaming." """
+        shared = folder(tmp_path / "project-a")
+        a_tab = tab_session()
+        b_tab = tab_session()
+        a_started = threading.Event()
+        b_started = threading.Event()
+        release_b = threading.Event()
+        self._two_replies(monkeypatch, a_started, b_started, release_b)
+
+        threads, results, errors = start_concurrently(
+            {
+                "a": lambda: post_chat(client, shared, "chat", session=a_tab),
+                "b": lambda: post_chat(client, shared, "code", session=b_tab),
+            }
+        )
+        assert a_started.wait(timeout=10), "A's turn never started"
+        assert b_started.wait(timeout=10), "B's turn never started"
+
+        paused = pause_chat(client, shared, a_tab)
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+        # B is still in flight: its reply was not the one that Pause reached.
+        assert not release_b.is_set()
+
+        release_b.set()
+        join_concurrently(threads)
+        assert not errors, errors
+
+        assert [name for name, _p in events(results["a"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+        b_frames = events(results["b"].text)
+        assert [name for name, _p in b_frames] == ["token", "done"]
+        assert b_frames[0][1]["text"] == "beta-answer"
+        # Whole, with no truncation marker: the sibling's end touched no part of it.
+        assert b_frames[-1][1].get("truncated") is None
+
+    def test_a_reply_ending_retires_only_its_own_pair(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§5.4: one pair retires, and the sibling's Pause still reaches it."""
+        shared = folder(tmp_path / "project-a")
+        finished_tab = tab_session()
+        streaming_tab = tab_session()
+        started = threading.Event()
+        paused = threading.Event()
+
+        def fake(
+            messages,
+            model,
+            server_url,
+            emit,
+            sampling=None,
+            cancel_event=None,
+            pause_event=None,
+            **kwargs,
+        ):
+            if model == "model-chat":
+                emit(
+                    {
+                        "event": "done",
+                        "took": 0.0,
+                        "ttft": 0.0,
+                        "tokens": 1,
+                        "tokensEstimated": False,
+                    }
+                )
+                return
+            assert pause_event is not None
+            started.set()
+            while not pause_event.is_set():
+                time.sleep(0.01)
+            paused.set()
+            emit({"event": "token", "text": "beta-partial"})
+            emit({"event": "pause_ack", "partial": True})
+
+        monkeypatch.setattr(
+            api_config,
+            "load_endpoints_config",
+            lambda agent: (connection(agent["id"]), None),
+        )
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        # A finishes by itself first; B is still in flight when it does.
+        finished = post_chat(client, shared, "chat", session=finished_tab)
+        assert finished.status_code == 200, finished.text
+        assert [name for name, _p in events(finished.text)] == ["done"]
+
+        threads, results, errors = start_concurrently(
+            {"streaming": lambda: post_chat(client, shared, "code", session=streaming_tab)}
+        )
+        assert started.wait(timeout=10), "the sibling's reply never started"
+
+        # A's slot was freed by its own end, and B's is untouched by it: its own
+        # Pause reaches it, and A's empty slot answers a refusal.
+        assert pause_chat(client, shared, finished_tab).status_code == 409
+        answered = pause_chat(client, shared, streaming_tab)
+        assert answered.status_code == 200, answered.text
+        assert paused.wait(timeout=10), "the sibling's Pause never reached it"
+
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["streaming"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+
+
+class TestTheSessionIsNotFolderScoped:
+    """§5.9: the id names a tab, so its reply on another folder is another slot."""
+
+    def test_a_tab_holding_a_reply_on_a_may_start_one_on_b(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A reply on A does not refuse the same tab's turn on B."""
+        first = folder(tmp_path / "project-a")
+        second = folder(tmp_path / "project-b")
+        tab = tab_session()
+        started = threading.Event()
+
+        def fake(
+            messages,
+            model,
+            server_url,
+            emit,
+            sampling=None,
+            cancel_event=None,
+            pause_event=None,
+            **kwargs,
+        ):
+            if model == "model-chat":
+                assert pause_event is not None
+                started.set()
+                while not pause_event.is_set():
+                    time.sleep(0.01)
+                emit({"event": "token", "text": "alpha-partial"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            emit(
+                {
+                    "event": "done",
+                    "took": 0.0,
+                    "ttft": 0.0,
+                    "tokens": 1,
+                    "tokensEstimated": False,
+                }
+            )
+
+        monkeypatch.setattr(
+            api_config,
+            "load_endpoints_config",
+            lambda agent: (connection(agent["id"]), None),
+        )
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        threads, results, errors = start_concurrently(
+            {"a": lambda: post_chat(client, first, "chat", session=tab)}
+        )
+        assert started.wait(timeout=10), "A's reply never started"
+
+        # The same tab, the same id, another folder: a different slot, so a
+        # second reply starts and finishes on its own.
+        on_b = post_chat(client, second, "code", session=tab)
+        assert on_b.status_code == 200, on_b.text
+        assert [name for name, _p in events(on_b.text)] == ["done"]
+
+        # The two slots are per folder: B's is free again, A's is still held.
+        assert pause_chat(client, second, tab).status_code == 409
+        assert pause_chat(client, first, tab).status_code == 200
+
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["a"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+
+
+class TestTheNeighbouringFolderIsUntouched:
+    """Everything folder-wide stays the folder's: a busy A leaves B whole.
+
+    Two replies stream on A at once, and B's tools, tree, lot slot and its own
+    reply are all unaffected — the gates that got a second reply are the same
+    ones that used to answer for one folder, asked of the folder.
+    """
+
+    def test_b_is_whole_while_a_holds_two_replies(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        first = folder(tmp_path / "project-a", "a-only.txt")
+        second = folder(tmp_path / "project-b", "b-only.txt")
+        write_connectors(
+            first,
+            {"only-in-busy": {"type": "remote", "url": "https://a.invalid/mcp",
+                              "enable": True}},
+        )
+        write_connectors(
+            second,
+            {"only-in-idle": {"type": "remote", "url": "https://b.invalid/mcp",
+                              "enable": True}},
+        )
+        a_arrived = threading.Semaphore(0)
+        b_started = threading.Event()
+        release_a = threading.Event()
+        release_b = threading.Event()
+
+        def fake(
+            messages,
+            model,
+            server_url,
+            emit,
+            sampling=None,
+            cancel_event=None,
+            pause_event=None,
+            **kwargs,
+        ):
+            if workspace.current_root() == str(first.resolve()):
+                a_arrived.release()
+                assert release_a.wait(timeout=10), "A's replies were never released"
+            else:
+                b_started.set()
+                assert release_b.wait(timeout=10), "B's reply was never released"
+            emit({"event": "token", "text": f"{model}:answer"})
+            emit(
+                {
+                    "event": "done",
+                    "took": 0.0,
+                    "ttft": 0.0,
+                    "tokens": 1,
+                    "tokensEstimated": False,
+                }
+            )
+
+        monkeypatch.setattr(
+            api_config,
+            "load_endpoints_config",
+            lambda agent: (connection(agent["id"]), None),
+        )
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        threads, results, errors = start_concurrently(
+            {
+                "a-first": lambda: post_chat(
+                    client, first, "chat", session=tab_session()
+                ),
+                "a-second": lambda: post_chat(
+                    client, first, "code", session=tab_session()
+                ),
+            }
+        )
+        assert a_arrived.acquire(timeout=10), "A's first reply never started"
+        assert a_arrived.acquire(timeout=10), "A's second reply never started"
+        try:
+            # B's own tools and its own tree are its own while A streams twice.
+            assert [
+                row["id"]
+                for row in client.get(
+                    "/api/mcp", params=workspace_params(second)
+                ).json()["connectors"]
+            ] == ["only-in-idle"]
+            assert set(tree_names(client, second)) == {"b-only.txt"}
+            # A conversation is not a lot, so B's launch is B's own question.
+            claimed = client.post(
+                "/api/batch/lot/claim", params=workspace_params(second)
+            )
+            assert claimed.status_code == 200, claimed.text
+            try:
+                # And B's own reply runs to its own finish beside A's two.
+                b_threads, b_results, b_errors = start_concurrently(
+                    {"b": lambda: post_chat(
+                        client, second, "chat", session=tab_session()
+                    )}
+                )
+                assert b_started.wait(timeout=10), "B's reply never started"
+                release_b.set()
+                join_concurrently(b_threads)
+                assert not b_errors, b_errors
+                assert [name for name, _p in events(b_results["b"].text)] == [
+                    "token",
+                    "done",
+                ]
+            finally:
+                client.post("/api/batch/lot/release", params=workspace_params(second))
+        finally:
+            release_a.set()
+            join_concurrently(threads)
+        assert not errors, errors
+        for label in ("a-first", "a-second"):
+            assert [name for name, _p in events(results[label].text)] == [
+                "token",
+                "done",
+            ]
 
 
 def chat_routes(source_text: str) -> list[str]:
@@ -1076,11 +1619,12 @@ class TestItemTwelveNothingReachesAnotherTab:
     """§3.2.12: loading a session, restarting or stopping reaches no other tab.
 
     All three are **client** facts: the conversation lives in the tab that holds
-    it, and the server keeps no session at all — the browser suite owns that half.
-    What a server process can show is the fact that makes it true: a turn is
-    answered from the messages its own request carried, on its own agent, and the
-    only chat surface is the post and its Pause — there is no "current
-    conversation" any route could act on.
+    it, and the only server-side trace of a tab is the id it names its own reply
+    with — the browser suite owns the conversation half. What a server process
+    can show is the fact that makes it true: a turn is answered from the messages
+    its own request carried, on its own agent, and the only chat surface is the
+    post and its Pause — there is no "current conversation" any route could act
+    on, and no reply is looked up by the folder alone.
     """
 
     def test_each_turn_on_one_folder_carries_its_own_messages_and_agent(
@@ -1124,8 +1668,13 @@ class TestItemTwelveNothingReachesAnotherTab:
             {"role": "assistant", "content": "tab two's own answer"},
             {"role": "user", "content": "and a follow-up"},
         ]
-        first = post_chat(client, shared, "chat", messages=tab_one)
-        second = post_chat(client, shared, "code", messages=tab_two)
+        # Two tabs on one folder: two ids, so both turns are accepted.
+        first = post_chat(
+            client, shared, "chat", session=tab_session(), messages=tab_one
+        )
+        second = post_chat(
+            client, shared, "code", session=tab_session(), messages=tab_two
+        )
         assert first.status_code == second.status_code == 200
 
         turns = [row for row in seen if "messages" in row]

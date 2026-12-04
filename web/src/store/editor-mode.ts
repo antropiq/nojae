@@ -17,7 +17,6 @@ import {
 } from '../shared/domain/editor-mode'
 import { noticeForPath, useNoticesStore } from './notices'
 import { useBatchStore } from './batch'
-import { useChatStore } from './chat'
 import { useEditorStore } from './editor'
 import type { EditorSnapshot } from './editor-types'
 
@@ -28,7 +27,7 @@ export function activeKindOf(): EditorModeFacts['activeKind'] {
   return useEditorStore.getState().recordForKey(active)?.kind ?? null
 }
 
-/** The five facts, read where they live. */
+/** The facts, read where they live. */
 export function editorModeFacts(): EditorModeFacts {
   const activeKind = activeKindOf()
   const active = useEditorStore.getState().recordForKey(useEditorStore.getState().active ?? '')
@@ -36,7 +35,6 @@ export function editorModeFacts(): EditorModeFacts {
   const refusal = file ? noticeForPath(useNoticesStore.getState().notices, file.path) : null
   return {
     activeKind,
-    phase: useChatStore.getState().phase,
     batchActive: useBatchStore.getState().active,
     dirty: file?.dirty ?? false,
     stale: file?.stale ?? false,
@@ -57,11 +55,10 @@ export function paneEditableNow(): boolean {
   return isEditable(editorModeFacts())
 }
 
-/** The same verdict, subscribed to. A control that has to shut the moment a reply
- * starts — and open again when it ends — cannot sample the two stores once per
- * render: it has to re-render when they change. */
+/** The same verdict, subscribed to. A control that has to shut the moment a lot
+ * starts — and open again when it stops — cannot sample the store once per render:
+ * it has to re-render when that answer changes. */
 export function usePaneEditable(): boolean {
-  useChatStore((state) => state.phase)
   useBatchStore((state) => state.active)
   return paneEditableNow()
 }
@@ -70,7 +67,7 @@ export function usePaneEditable(): boolean {
  *
  * `editorModeFacts()` samples the stores once, which is right for a caller that *acts*
  * (a save, a write) and wrong for one that *shows*: the badge would keep the wording of
- * the moment the navigator last rendered, so a buffer that goes dirty — or a reply that
+ * the moment the navigator last rendered, so a buffer that goes dirty — or a lot that
  * starts — leaves it saying the opposite of what the pane does.
  *
  * Each fact is selected as a **primitive**, not as the assembled object: the record list
@@ -78,7 +75,6 @@ export function usePaneEditable(): boolean {
  * whole navigator (and with it the tree) per character typed. A primitive selector only
  * fires when that one answer moves. */
 export function useEditorModeFacts(): EditorModeFacts {
-  const phase = useChatStore((state) => state.phase)
   const batchActive = useBatchStore((state) => state.active)
   const activeKind = useEditorStore((state) => kindOfActive(state))
   const dirty = useEditorStore((state) => fileFlag(state, 'dirty'))
@@ -86,7 +82,7 @@ export function useEditorModeFacts(): EditorModeFacts {
   const deleted = useEditorStore((state) => fileFlag(state, 'deleted'))
   const activePath = useEditorStore((state) => pathOfActive(state))
   const refusal = useNoticesStore((state) => noticeForPath(state.notices, activePath)?.text ?? null)
-  return { activeKind, phase, batchActive, dirty, stale, deleted, refusal }
+  return { activeKind, batchActive, dirty, stale, deleted, refusal }
 }
 
 /** The active record's kind, or null with no buffer on screen. */

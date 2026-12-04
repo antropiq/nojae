@@ -36,6 +36,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
@@ -927,12 +928,51 @@ class TestAdmissionSeeds:
         with TestClient(create_app()) as client:
             pool = client.app.state.hubpool
             guard = object()
-            routes._hold_chat_task(guard, str(boot))
+            routes._hold_chat_task(guard, str(boot), str(uuid.uuid4()))
             try:
                 assert pool.is_busy(str(boot)) is True
                 assert pool.is_busy(str(tmp_path / "elsewhere")) is False
             finally:
                 routes._drop_chat_task(guard)
+
+    def test_a_folder_with_two_streaming_replies_is_busy_and_holds_one_set(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Two tabs streaming on A: A is busy, and both turns ran on one set.
+
+        The veto is the folder's, so it answers true while *either* reply
+        streams, whichever session started it — and the second tab's turn
+        resolves the folder's **live** set instead of building a second one.
+        """
+        from src.api import routes
+
+        boot = tmp_path / "boot-veto-pair"
+        boot.mkdir()
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        make_the_install(monkeypatch, boot)
+        with TestClient(create_app()) as client:
+            pool = client.app.state.hubpool
+            one_set = pool.live(str(boot))
+            assert one_set is not None
+            first, second = object(), object()
+            routes._hold_chat_task(first, str(boot), str(uuid.uuid4()))
+            routes._hold_chat_task(second, str(boot), str(uuid.uuid4()))
+            try:
+                assert pool.is_busy(str(boot)) is True
+                assert pool.is_busy(str(elsewhere)) is False
+                # The second tab's turn reaches the set the pool already holds:
+                # the same object, and nothing new built for it.
+                built_before = len(RecordingManager.built)
+                assert pool.acquire_sync(str(boot)).hub_set is one_set
+                assert len(RecordingManager.built) == built_before
+                # One pair ending is not the folder going idle.
+                routes._drop_chat_task(first)
+                assert pool.is_busy(str(boot)) is True
+            finally:
+                routes._drop_chat_task(first)
+                routes._drop_chat_task(second)
+            assert pool.is_busy(str(boot)) is False
 
 
 # -- the placeholder resolves per workspace -------------------------------------

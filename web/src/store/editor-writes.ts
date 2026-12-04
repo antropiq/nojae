@@ -32,7 +32,6 @@ import {
   type SaveOutcome,
 } from '../shared/domain/editor-buffers'
 import { queryClient } from '../app/query-client'
-import { useChatStore } from './chat'
 import { useNoticesStore } from './notices'
 import { useSessionStore } from './session'
 import { useWorkspaceStore } from './workspace'
@@ -204,9 +203,9 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
     return { ok: false, reason: 'refused', path: current.path, text }
   }
 
-  // The 409 whose detail is an object is the save guard's conflict; the same status
-  // raised by the chat-stream gate carries a *sentence*, which is a refusal. The
-  // object is the `detail`, so that is what is parsed.
+  // The 409 whose detail is an object is the save guard's conflict; a status raised
+  // with a *sentence* instead is a refusal. The object is the `detail`, so that is
+  // what is parsed.
   function conflictDetailOf(refusal: EndpointRefusal | null): FsSaveConflict | null {
     if (!refusal || refusal.status !== 409) return null
     const detail = (refusal.body as { detail?: unknown } | null)?.detail
@@ -219,8 +218,8 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
   // 409 happens, and the answer should arrive in the order the user can see the chips
   // in.
   //
-  // A refusal stops the run: it usually names a reason that applies to the rest (a
-  // reply streaming, the working location moving), and the buffers before it are saved
+  // A refusal stops the run: it usually names a reason that applies to the rest (the
+  // working location moving, a policy rule), and the buffers before it are saved
   // while the rest keep their dots. One run at a time, joined like the probe, so a
   // held Ctrl+Shift+S cannot queue a second pass and read its own first in-flight
   // guard as a failure.
@@ -295,12 +294,11 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
   // -- freshness ------------------------------------------------------------
 
   // Whether asking is worth a request at all. The tab strip is the only reader of the
-  // answer, so a hidden Editor view gets no poll; a streaming reply is a known writer,
-  // the pane is read-only meanwhile, and a conflict the user cannot act on is noise.
-  // With only diff tabs open there is no buffer that can be stale.
+  // answer, so a hidden Editor view gets no poll. With only diff tabs open there is no
+  // buffer that can be stale. A reply streaming is no gate here: the pane stays
+  // editable, so a conflict the user can act on is exactly the news to bring.
   function probeIsUseful(): boolean {
     if (useSessionStore.getState().activeView !== 'editor') return false
-    if (useChatStore.getState().phase !== 'idle') return false
     return get().open.some((item) => item.kind === 'file')
   }
 

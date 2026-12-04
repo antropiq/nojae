@@ -1,9 +1,8 @@
 // The Editor pane's window-level chords, decided apart from the listener that
 // dispatches them. All the chords belong to *one* owner: splitting `Ctrl+S` into
 // a Monaco keybinding and `Ctrl+W` into this listener is how one of them quietly
-// stops working, because the pane is read-only while a reply streams and a
-// command registered on the editor is not reachable then. The window listener
-// always is.
+// stops working, because the pane is read-only in some modes and a command
+// registered on the editor is not reachable then. The window listener always is.
 
 // The screen names come from the shell's own store, so a chord cannot invent a
 // tab nobody shows.

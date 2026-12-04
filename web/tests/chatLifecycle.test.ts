@@ -193,7 +193,9 @@ describe('Stop and Pause end the turn in flight and touch nothing else', () => {
     const before = snapshot(staged)
     useChatStore.setState({ messages: staged })
     const turn = startLotTurn()
-    await vi.waitFor(() => expect(chat().phase).toBe('waiting'))
+    // The request is opened once the tab's session is minted, so by the time it is
+    // in flight the first token may already have landed.
+    await vi.waitFor(() => expect(chat().phase).not.toBe('idle'))
 
     await chat().pause()
     expect(chat().pausePending).toBe(true)

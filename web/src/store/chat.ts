@@ -32,6 +32,7 @@
 import { create } from 'zustand'
 
 import { apiSend, withWorkspace } from '../shared/api/client'
+import { SESSION_REFUSAL, sessionHeaders, tabSessionId } from '../shared/api/tab-session'
 import {
   emptyAssistant,
   flushGateReason,
@@ -444,9 +445,16 @@ async function runTurn(options: SendOptions): Promise<void> {
 // response body (invariant 1). This builds the URL, which is where the workspace
 // field is read from the workspace store.
 async function pauseChatTurn(workspace: string): Promise<void> {
-  // No body: the server keeps the single in-flight handle. The workspace field
-  // names **this tab's** reply.
-  await apiSend(withWorkspace('/api/chat/pause', workspace))
+  // No body: the server keys its in-flight reply by the pair. The workspace
+  // field and the session header together name **this tab's** reply.
+  const session = await tabSessionId()
+  if (!session) throw new Error(SESSION_REFUSAL)
+  await apiSend(
+    withWorkspace('/api/chat/pause', workspace),
+    undefined,
+    'POST',
+    sessionHeaders(session),
+  )
 }
 
 // -- the store ---------------------------------------------------------------
@@ -477,6 +485,13 @@ export const useChatStore = create<ChatStore>()((set, get) => ({
     if (!turns.length) return false
     for (const turn of turns) {
       if (flushGateReason(turn)) return false
+    }
+    // The turn addresses this tab's reply, so it waits for the mint. A tab whose
+    // mint definitively failed has no id: refused here, visibly, rather than
+    // posted unaddressed.
+    if (!(await tabSessionId())) {
+      set({ error: SESSION_REFUSAL })
+      return false
     }
     await runTurn(options)
     return true

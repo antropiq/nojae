@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import uuid
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -22,6 +23,7 @@ from urllib.request import url2pathname
 
 import pytest
 
+from src.api.routes.session import SESSION_HEADER
 from src.core import appdb, editorfs
 from src.core.termhub import drivers as termhub_drivers
 from src.core.termhub import pty_conpty as termhub_conpty
@@ -938,6 +940,8 @@ class WorkspaceClient:
     def __init__(self, http: Any, root: Any) -> None:
         self.http = http
         self.root = str(root)
+        # The tab's session: one page load, one id.
+        self.session = str(uuid.uuid4())
 
     def _with_workspace(self, params: Any) -> dict[str, Any]:
         """The field, with the caller's parameters on top of it."""
@@ -949,8 +953,23 @@ class WorkspaceClient:
             return list(params) + list(merged.items())
         return merged
 
+    def _with_session(self, url: str, kwargs: dict[str, Any]) -> None:
+        """Name this tab on the two routes that address a reply.
+
+        The header is required there, so a suite states it once here rather
+        than at every call site. A call that passes its own headers keeps them,
+        which is how the cases about a missing or garbled header are written.
+        """
+        if url not in self.SESSION_ROUTES or "headers" in kwargs:
+            return
+        kwargs["headers"] = {SESSION_HEADER: self.session}
+
+    #: The routes that address one in-flight reply, and so carry the header.
+    SESSION_ROUTES = ("/api/chat", "/api/chat/pause")
+
     def request(self, method: str, url: str, **kwargs: Any) -> Any:
         kwargs["params"] = self._with_workspace(kwargs.get("params"))
+        self._with_session(url, kwargs)
         return self.http.request(method, url, **kwargs)
 
     def get(self, url: str, **kwargs: Any) -> Any:

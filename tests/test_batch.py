@@ -12,6 +12,7 @@ import ast
 import json
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api import routes
+from src.api.routes import SESSION_HEADER
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.routes import state as routes_state
@@ -770,16 +772,22 @@ class TestTheLotIsTheFoldersOwn:
             assert "require_workspace" in called, path
 
 
-def claim_lot(client: TestClient, about: Any = None):
-    """One ``POST /api/batch/lot/claim``, about ``about`` when a row names another folder."""
+def claim_lot(client: TestClient, about: Any = None, session: str | None = None):
+    """One ``POST /api/batch/lot/claim``, about ``about`` when a row names another folder.
+
+    ``session`` is the tab's own header, which the lot slot never reads: the
+    claim is the folder's. A case sends it to show exactly that.
+    """
     params = workspace_params(about) if about is not None else None
-    return client.post("/api/batch/lot/claim", params=params)
+    headers = {} if session is None else {SESSION_HEADER: session}
+    return client.post("/api/batch/lot/claim", params=params, headers=headers)
 
 
-def release_lot(client: TestClient, about: Any = None):
+def release_lot(client: TestClient, about: Any = None, session: str | None = None):
     """One ``POST /api/batch/lot/release``, about ``about`` when a row names another folder."""
     params = workspace_params(about) if about is not None else None
-    return client.post("/api/batch/lot/release", params=params)
+    headers = {} if session is None else {SESSION_HEADER: session}
+    return client.post("/api/batch/lot/release", params=params, headers=headers)
 
 
 class TestTheLotGate:
@@ -900,6 +908,123 @@ class TestTheLotGate:
         assert refused.status_code == 409
 
 
+class TestTheLotOnTopOfTheTabSessions:
+    """A lot is the folder's; its turns are the launching tab's (§5.12-§5.15).
+
+    The two facts live one level apart and neither moves: the **lot slot** is
+    claimed by the folder alone (a second launch from any tab is refused naming
+    it), while a task turn is an ordinary chat POST that carries the launching
+    tab's session header — no separate plumbing, so Pause in that tab reaches
+    the task's reply and the sibling tab's Pause reaches only its own.
+    """
+
+    def test_a_second_launch_from_another_tab_is_still_refused_naming_the_folder(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        """§5.13: the slot follows the folder, whichever tab asks for it."""
+        assert claim_lot(batch_client, session=tab_session()).status_code == 200
+
+        refused = claim_lot(batch_client, session=tab_session())
+
+        assert refused.status_code == 409
+        assert str(tmp_path.resolve()) in refused.json()["detail"]
+
+    def test_a_lot_turn_and_a_sibling_conversation_both_stream_on_one_folder(
+        self, chat_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """§5.12/§5.14: two ids, two replies, one folder — the lot's among them."""
+        lot_tab = tab_session()
+        sibling_tab = tab_session()
+        seen: list[dict[str, Any]] = []
+        both_streaming = threading.Barrier(2, timeout=10)
+
+        def fake(messages, model, server_url, emit, sampling=None, **kwargs):
+            seen.append({"instructions": kwargs.get("batch_instructions")})
+            both_streaming.wait()
+            emit({"event": "token", "text": "answer"})
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        assert claim_lot(chat_client, session=lot_tab).status_code == 200
+
+        answers: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str, session: str, extra: dict[str, Any]) -> None:
+            try:
+                answers[label] = _post_chat(chat_client, extra, session=session)
+            except BaseException as exc:  # noqa: BLE001 — surfaced below
+                errors[label] = exc
+
+        threads = [
+            threading.Thread(
+                target=run,
+                args=("lot", lot_tab, {"batchContext": "The lot: 2 tasks."}),
+            ),
+            threading.Thread(target=run, args=("sibling", sibling_tab, {})),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=15)
+
+        assert not errors, errors
+        for label in ("lot", "sibling"):
+            assert "event: done" in answers[label].text
+        # The lot's big picture rode on the task turn alone.
+        assert {row["instructions"] for row in seen} == {
+            "The lot: 2 tasks.", None,
+        }
+
+    def test_pause_in_the_launching_tab_reaches_the_task_turn_only(
+        self, chat_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """§5.14: a task turn is a reply of the pair, so Pause addresses it."""
+        lot_tab = tab_session()
+        sibling_tab = tab_session()
+        started = threading.Event()
+        paused = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None, **kwargs):
+            # The task turn waits for its tab's Pause; the sibling answers alone.
+            if kwargs.get("batch_instructions"):
+                assert kwargs["pause_event"] is not None
+                started.set()
+                while not kwargs["pause_event"].is_set():
+                    time.sleep(0.01)
+                paused.set()
+                emit({"event": "token", "text": "partial task"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        assert claim_lot(chat_client, session=lot_tab).status_code == 200
+
+        answers: dict[str, Any] = {}
+
+        def turn() -> None:
+            answers["task"] = _post_chat(
+                chat_client, {"batchContext": "The lot: 2 tasks."}, session=lot_tab
+            )
+
+        reader = threading.Thread(target=turn)
+        reader.start()
+        assert started.wait(timeout=10), "the task turn never started"
+
+        # The sibling tab's Pause reaches nothing of the lot's.
+        assert _pause(chat_client, sibling_tab).status_code == 409
+        # The launching tab's own Pause reaches the task's reply.
+        answered = _pause(chat_client, lot_tab)
+        assert answered.status_code == 200, answered.text
+        assert paused.wait(timeout=10), "the task turn never saw its tab's Pause"
+
+        reader.join(timeout=15)
+        assert "event: pause_ack" in answers["task"].text
+
+
 def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]):
     """A ``stream_chat`` double that records the payload it was handed."""
 
@@ -919,11 +1044,39 @@ def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]):
 LOT_AGENT = "code"
 
 
-def _post_chat(client: TestClient, extra: dict[str, Any] | None = None):
+def tab_session() -> str:
+    """A fresh tab's session id: one page load, one id."""
+    return str(uuid.uuid4())
+
+
+def _post_chat(
+    client: TestClient,
+    extra: dict[str, Any] | None = None,
+    about: Any = None,
+    session: str | None = None,
+):
+    """One chat POST naming ``about``, sent by the tab ``session`` names.
+
+    Omitted, ``session`` is the client's own tab.
+    """
     body: dict[str, Any] = {"messages": [{"role": "user", "content": "task 1"}],
                             "agentMode": LOT_AGENT}
     body.update(extra or {})
-    return client.post("/api/chat", json=body)
+    return client.post(
+        "/api/chat",
+        params=workspace_params(about) if about is not None else None,
+        headers={SESSION_HEADER: session or client.session},
+        json=body,
+    )
+
+
+def _pause(client: TestClient, session: str, about: Any = None):
+    """One Pause naming the tab's own session."""
+    return client.post(
+        "/api/chat/pause",
+        params=workspace_params(about) if about is not None else None,
+        headers={SESSION_HEADER: session},
+    )
 
 
 @pytest.fixture

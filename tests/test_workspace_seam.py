@@ -32,6 +32,7 @@ settings store, reaches a live hub, or reads a real model connection.
 import ast
 import contextlib
 import re
+import uuid
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, ClassVar
@@ -44,7 +45,7 @@ from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.server import create_app
 from src.core import lsphub, workspace
-from tests.conftest import workspace_params
+from tests.conftest import SESSION_HEADER, workspace_params
 
 REPO_ROOT = Path(config_module.PROJECT_ROOT).resolve()
 
@@ -1174,6 +1175,10 @@ class TestTheFieldIsSpelledInOnePlace:
             # as. Its scan and its two posts are workspace-scoped, and stay out.
             "/api/wizard/catalogue",
             "/api/wizard/connection",
+            # The tab's session mint: a tab asks at page load, before it may know
+            # which folder it is on, and must still be able to ask once that
+            # folder has gone. Nothing about it is read from or written to disk.
+            "/api/session",
         }
 
 
@@ -1326,11 +1331,14 @@ class TestAChatTurnIsAboutTheFolderItNames:
         monkeypatch.setattr(api_chat, "stream_chat", fake)
         return workspace_client, seen
 
-    @staticmethod
-    def _post(client: TestClient, root: Path) -> None:
+    #: The tab every turn here is sent by.
+    SESSION = str(uuid.uuid4())
+
+    def _post(self, client: TestClient, root: Path) -> None:
         response = client.post(
             "/api/chat",
             params=workspace_params(root),
+            headers={SESSION_HEADER: self.SESSION},
             json={
                 "messages": [{"role": "user", "content": "hi"}],
                 "agentMode": "code",

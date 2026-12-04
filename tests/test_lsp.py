@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -2811,7 +2812,7 @@ class TestLspEndpoints:
         idle = tmp_path / "idle-workspace"
         idle.mkdir()
         guard = object()
-        routes._hold_chat_task(guard, str(busy))
+        routes._hold_chat_task(guard, str(busy), str(uuid.uuid4()))
         try:
             response = client.post(
                 "/api/lsp/restart", params={"workspace": str(busy)}
@@ -2827,6 +2828,51 @@ class TestLspEndpoints:
             ).status_code == 200
         finally:
             routes._drop_chat_task(guard)
+
+    def test_restart_is_held_by_a_folder_with_two_streaming_replies(
+        self, lsp_client, tmp_path
+    ):
+        """Two sessions on one folder hold one restart still — folder-wide.
+
+        A restart respawns every server every reply on that folder may be
+        calling, so either tab's reply is enough to refuse it, in the same
+        sentence naming the folder. A neighbouring folder is unaffected.
+        """
+        from src.api import routes
+
+        client, app = lsp_client
+        hub = FakeLspManager()
+        set_workspace_hubs(app, root=client.root, lsp=hub)
+        busy = tmp_path / "busy-workspace"
+        busy.mkdir()
+        idle = tmp_path / "idle-workspace"
+        idle.mkdir()
+        first, second = object(), object()
+        routes._hold_chat_task(first, str(busy), str(uuid.uuid4()))
+        routes._hold_chat_task(second, str(busy), str(uuid.uuid4()))
+        try:
+            refused = client.post("/api/lsp/restart", params={"workspace": str(busy)})
+            assert refused.status_code == 409
+            detail = refused.json()["detail"]
+            assert f"{busy.resolve()} has a chat reply streaming" in detail
+            assert "restart the LSP hub" in detail
+            assert hub.restarts == []
+            assert client.post(
+                "/api/lsp/restart", params={"workspace": str(idle)}
+            ).status_code == 200
+            # One of the two pairs ending leaves the folder streaming.
+            routes._drop_chat_task(first)
+            assert client.post(
+                "/api/lsp/restart", params={"workspace": str(busy)}
+            ).status_code == 409
+            assert hub.restarts == []
+        finally:
+            routes._drop_chat_task(first)
+            routes._drop_chat_task(second)
+        # The last pair ends and the restart goes through again.
+        assert client.post(
+            "/api/lsp/restart", params={"workspace": str(busy)}
+        ).status_code == 200
 
     def test_log_endpoint_returns_the_tail(self, lsp_client):
         client, app = lsp_client

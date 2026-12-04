@@ -11,7 +11,6 @@ from src.api.routes.inputs import (
     FileSaveIn,
 )
 from src.api.routes.seam import require_workspace
-from src.api.routes.state import _refuse_if_chat_streaming
 from src.core import editorfs
 
 # -- the guarded write surface (browser-only) ------------------------------
@@ -115,21 +114,15 @@ def put_fs_file(request: Request, body: FileSaveIn) -> dict[str, Any]:
     including the atomic temp-file + ``os.replace`` that keeps the file's
     mode and its exact bytes (CRLF included, no normalisation).
 
-    Refused while the **request's** folder has a chat reply streaming in it:
-    that reply may be editing these very files through its tools, so a save
-    landing in the middle of one would race the model — whoever started the
-    reply — and a reply on another folder does not lock this one. The
-    payload answers the new ``size``/``mtime`` so the caller re-baselines on
-    the server's truth.
+    A save whose file moved on disk since it was read answers 409 with both
+    numbers — the guard that keeps another writer's change from being
+    overwritten silently. The payload answers the new ``size``/``mtime`` so
+    the caller re-baselines on the server's truth.
 
     This is a **browser** surface: no MCP connector, LSP tool or chat code
     path may call it, which ``tests/test_editorfs_write.py`` asserts.
     """
-    # Asked before anything else: the folder is what the write resolves
-    # against, and it is what the streaming refusal is about. Nothing below
-    # re-reads it, so a save cannot answer about another folder.
-    resolved = require_workspace(request)
-    _refuse_if_chat_streaming("save", resolved.root)
+    require_workspace(request)
     try:
         return editorfs.write_file(
             body.path, body.text, if_unmodified_since=body.ifUnmodifiedSince
@@ -151,14 +144,13 @@ def post_fs_create(request: Request, body: FileCreateIn) -> dict[str, Any]:
     "the name is free", and an occupied name is refused by ``O_EXCL`` rather
     than checked first, so no race can overwrite.
 
-    Refused while a chat reply streams, like every other write. The payload
-    answers ``path``/``dir``/``size``/``mtime`` — the shape a save answers,
-    so the client re-baselines the new empty buffer on the server's truth.
+    The payload answers ``path``/``dir``/``size``/``mtime`` — the shape a save
+    answers, so the client re-baselines the new empty buffer on the server's
+    truth.
 
     Browser-only, like every route under ``/fs`` that mutates disk.
     """
-    resolved = require_workspace(request)
-    _refuse_if_chat_streaming("create a file or folder", resolved.root)
+    require_workspace(request)
     try:
         return editorfs.create_path(body.path, is_dir=body.dir)
     except editorfs.WorkspacePathExists as exc:
@@ -181,14 +173,12 @@ def delete_fs_file(request: Request, path: str) -> dict[str, Any]:
     That folder is reserved, so the pane cannot list it: a batch is restored
     with ``mv`` in a terminal.
 
-    Refused while a chat reply streams, like every other write. The answer
-    carries ``entries`` — the descendant count from the server's own walk —
-    so the confirmation the UI already showed matches what happened.
+    The answer carries ``entries`` — the descendant count from the server's own
+    walk — so the confirmation the UI already showed matches what happened.
 
     Browser-only, like every route under ``/fs`` that mutates disk.
     """
-    resolved = require_workspace(request)
-    _refuse_if_chat_streaming("delete a file or folder", resolved.root)
+    require_workspace(request)
     try:
         return editorfs.trash_path(path)
     except editorfs.WorkspacePathError as exc:
@@ -205,16 +195,14 @@ def post_fs_rename(request: Request, body: FileRenameIn) -> dict[str, Any]:
     moving into ``.git/…`` or the reserved folder. A cross-device move
     (``EXDEV``) is refused rather than copied.
 
-    Refused while a chat reply streams, like every other write. Nothing is
-    backed up here, deliberately: the bytes did not change and the trash
-    plus git already describe the move. The payload answers
+    Nothing is backed up here, deliberately: the bytes did not change and the
+    trash plus git already describe the move. The payload answers
     ``from``/``to``/``dir``/``size``/``mtime`` so the caller can re-point
     its open buffers and re-baseline on the server's truth.
 
     Browser-only, like every route under ``/fs`` that mutates disk.
     """
-    resolved = require_workspace(request)
-    _refuse_if_chat_streaming("rename a file or folder", resolved.root)
+    require_workspace(request)
     try:
         return editorfs.rename_path(body.frm, body.to)
     except editorfs.WorkspacePathExists as exc:
@@ -237,15 +225,14 @@ def post_fs_move_batch(request: Request, body: FileMoveBatchIn) -> dict[str, Any
     ``OSError`` and the payload's ``moved`` array says exactly what landed
     instead of pretending the list did.
 
-    Refused while a chat reply streams, like every other write. Nothing is
-    backed up, as for a rename: the bytes did not change. The payload answers
-    ``{"moved": [{"from", "to", "mtime"}…], "to_parent"}`` so the caller can
-    re-point its open buffers and re-list the two folders it touched.
+    Nothing is backed up, as for a rename: the bytes did not change. The
+    payload answers ``{"moved": [{"from", "to", "mtime"}…], "to_parent"}`` so
+    the caller can re-point its open buffers and re-list the two folders it
+    touched.
 
     Browser-only, like every route under ``/fs`` that mutates disk.
     """
-    resolved = require_workspace(request)
-    _refuse_if_chat_streaming("move files", resolved.root)
+    require_workspace(request)
     try:
         return editorfs.move_paths_batch(body.paths, body.to_parent)
     except editorfs.WorkspacePathExists as exc:

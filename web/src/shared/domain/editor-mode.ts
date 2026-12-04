@@ -1,34 +1,30 @@
 // The Editor's mode: whether the code pane currently promises an editable surface,
 // and what the badge that states it says.
 //
-// It is a pure function of four facts because one answer is both *shown* in the file
-// tree's header and *enforced* on the code pane — two components, one rule — and the
-// wording of the badge belongs with the rule, not with either component. The server
-// enforces it on every write route too, so this is the badge's source, not the
-// boundary.
+// It is a pure function of the folder's facts because one answer is both *shown* in
+// the file tree's header and *enforced* on the code pane — two components, one rule —
+// and the wording of the badge belongs with the rule, not with either component.
 //
-// The pane is read-only while a reply streams or a batch runs: the model is the only
-// other writer of these files and must not race a human in the same buffer. A view
-// tab (a diff, a preview) is read-only whatever the chat is doing, because it has no
-// buffer to type into and an *editable* badge would be a promise the pane cannot keep.
+// Two reasons remain, and neither is a reply: a view tab (a diff, a preview) has no
+// buffer to type into, and a running batch lot owns the folder between its task
+// turns. A reply streaming is not one of them — the human may write while an agent
+// works, and the per-file mtime guard is what protects the agent's edit.
 //
 // The badge sits in the navigator header, where there is room for it (the tab strip
 // shrinks as buffers pile up), and its title explains the two states a pane-wide
 // label cannot: an unsaved buffer behind an editable badge, and a write that was just
 // refused for this path.
 
-import { phaseInFlight, type ChatPhase } from './inference-state'
 import type { BufferKind } from './editor-buffers'
 
 export type EditorMode = 'read_write' | 'read_only'
 
-/** The four facts the mode reads, and the two the badge's title adds. */
+/** The facts the mode reads, and the two the badge's title adds. */
 export interface EditorModeFacts {
   /** The active tab's kind: `'file'` (an editable buffer) or a view's kind. */
   activeKind: BufferKind | null
-  phase: ChatPhase
-  /** A lot owns the conversation between its task turns, which is when `phase` is
-   * back to 'idle' and the model may still be mid-edit here. */
+  /** A lot owns the conversation between its task turns, which is when the model may
+   * still be mid-edit here — and the user left it running unattended. */
   batchActive: boolean
   /** The active record's own freshness and write-feedback state. */
   dirty: boolean
@@ -45,9 +41,7 @@ export function isViewTab(activeKind: BufferKind | null): boolean {
 
 export function editorModeOf(facts: EditorModeFacts): EditorMode {
   if (isViewTab(facts.activeKind)) return 'read_only'
-  // Idle *and* no lot running: between two task turns `phase` is 'idle' while the
-  // next turn is already queued and the model may be mid-edit here.
-  return facts.phase === 'idle' && !facts.batchActive ? 'read_write' : 'read_only'
+  return facts.batchActive ? 'read_only' : 'read_write'
 }
 
 export function paneReadonly(facts: EditorModeFacts): boolean {
@@ -77,13 +71,9 @@ export function badgeTitleOf(facts: EditorModeFacts): string {
     parts.push(
       'Read-only — a batch is running and its tasks edit these files. Saving is refused until the lot stops.',
     )
-  } else if (editable) {
-    parts.push(
-      'Editable — the WorkBench is idle. Unsaved edits are kept in the tab, not written to disk yet.',
-    )
   } else {
     parts.push(
-      'Read-only — a WorkBench reply is running and may be editing these files. Saving is refused until it ends.',
+      'Editable — unsaved edits are kept in the tab, not written to disk yet.',
     )
   }
 
@@ -115,9 +105,4 @@ export function badgeTitleOf(facts: EditorModeFacts): string {
   }
 
   return parts.join(' ')
-}
-
-/** The phase-only half of the rule, for a caller that has no batch state to read. */
-export function replyRunning(phase: ChatPhase): boolean {
-  return phaseInFlight(phase)
 }

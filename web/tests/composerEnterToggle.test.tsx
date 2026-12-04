@@ -13,7 +13,7 @@ import {
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
-import { immediateClock, resetChat } from './support/chat-harness'
+import { immediateClock, nextSessionId, resetChat } from './support/chat-harness'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
 
 // ---------------------------------------------------------------------------
@@ -71,6 +71,11 @@ function stubRoutes(): RecordedCall[] {
     'fetch',
     vi.fn(async (url: unknown, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? 'GET' })
+      // The turn waits for the tab's session before it posts: the mint answers, so
+      // a send that was going to be attempted reaches the chat route.
+      if (String(url).startsWith('/api/session')) {
+        return { ok: true, status: 200, json: async () => ({ id: nextSessionId() }) } as Response
+      }
       return { ok: false, status: 599, json: async () => ({ detail: 'stubbed' }) } as Response
     }),
   )

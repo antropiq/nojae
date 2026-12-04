@@ -46,6 +46,7 @@ import type { AgentRow, AgentsPayload } from '../src/shared/api/schema/agents'
 import type { ConfigModel, ConfigPayload } from '../src/shared/api/schema/config'
 import { useChatStore } from '../src/store/chat'
 import { applySession } from '../src/features/workbench/composer/use-session-loader'
+import { tabSessionId } from '../src/shared/api/tab-session'
 import {
   DONE,
   PAUSE_ACK,
@@ -370,6 +371,8 @@ describe('the wait: excluded from the session total, kept in the turn span', () 
   })
 })
 
+const SESSION_ID = '3f2a1c00-0000-4000-8000-000000000002'
+
 // The other half of the rule: the carrying-over is driven by the chat store — a
 // turn banks its span when it ends, and reset() is the only thing that zeroes the
 // total. Asserted against a stubbed stream so the real start/finish path is the
@@ -399,14 +402,24 @@ describe('the chat store keeps the session total across turns', () => {
       userMessages: [userTurn('ask')],
       agentMode: 'code',
     })
+    // The turn opens once the tab's session is at hand, so the clock moves when
+    // the turn is in flight rather than when the send was called.
+    await opened()
     fakeNow = endsAt
     stream.release()
     await pending
   }
 
-  beforeEach(() => {
+  /** The request is opened once the mint it waits on resolves. */
+  async function opened(): Promise<void> {
+    for (let hop = 0; hop < 5; hop += 1) await Promise.resolve()
+  }
+
+  beforeEach(async () => {
     resetChat()
     stubRoutes()
+    // Minted once here, so a turn's span is never the mint's wait.
+    await tabSessionId()
   })
 
   afterEach(() => {
@@ -527,23 +540,33 @@ describe('the chat store keeps the session total across turns', () => {
   it('banks a failed turn once, even though the turn closes twice on that path', async () => {
     // A refused send closes in the error branch *and* again in `finally`; the
     // clock must not charge the same span twice.
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        async () =>
-          ({
-            ok: false,
-            status: 500,
-            json: async () => ({ detail: 'server said no' }),
-          }) as Response,
-      ),
+      vi.fn(async (url: unknown) => {
+        if (String(url).startsWith('/api/session')) {
+          return { ok: true, status: 200, json: async () => ({ id: SESSION_ID }) } as Response
+        }
+        // Held open, so the clock can move while the turn is in flight.
+        await gate
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ detail: 'server said no' }),
+        } as Response
+      }),
     )
 
     startClock(10_000)
     const first = useChatStore
       .getState()
       .send({ userMessages: [userTurn('doomed')], agentMode: 'code' })
+    await opened()
     fakeNow = 11_000
+    release()
     await first
     expect(useChatStore.getState().session.spentMs).toBe(1000)
 
@@ -551,6 +574,7 @@ describe('the chat store keeps the session total across turns', () => {
     const second = useChatStore
       .getState()
       .send({ userMessages: [userTurn('also doomed')], agentMode: 'code' })
+    await opened()
     fakeNow = 13_000
     await second
     expect(useChatStore.getState().session.spentMs).toBe(2000)

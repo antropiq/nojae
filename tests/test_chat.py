@@ -5,6 +5,7 @@ import json
 import math
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -1503,23 +1504,28 @@ DEFAULT_AGENT = "code"
 
 
 class _ChatClient:
-    """A ``TestClient`` whose ``POST /api/chat`` names an agent when it is given none.
+    """A ``TestClient`` that names this tab on the two routes that address a reply.
 
     ``http`` is the undecorated client, for the tests that are about the request
     body itself. Everything else goes through this one, so a test of streaming,
     sanitizing or pausing does not have to restate a field the feature made
-    mandatory in the same breath.
+    mandatory in the same breath: the agent's id and the tab's session are added
+    unless the call states its own.
     """
 
     def __init__(self, http: Any) -> None:
         self.http = http
         self.app = http.app
         self.root = getattr(http, "root", None)
+        #: The tab's session: one page load, one id.
+        self.session = str(uuid.uuid4())
 
     def post(self, url: str, *args: Any, **kwargs: Any):
         body = kwargs.get("json")
         if url == "/api/chat" and isinstance(body, dict) and "agentMode" not in body:
             kwargs["json"] = {**body, "agentMode": DEFAULT_AGENT}
+        if url in ("/api/chat", "/api/chat/pause") and "headers" not in kwargs:
+            kwargs["headers"] = {routes.SESSION_HEADER: self.session}
         return self.http.post(url, *args, **kwargs)
 
     def __getattr__(self, name: str) -> Any:
@@ -2014,6 +2020,7 @@ class TestStreamedDisplayIsSanitized:
             response = test_client.post(
                 "/api/chat",
                 params=workspace_params(tmp_path),
+                headers={routes.SESSION_HEADER: str(uuid.uuid4())},
                 json={"messages": [{"role": "user", "content": "hi"}],
                       "agentMode": DEFAULT_AGENT},
             )
@@ -2480,15 +2487,45 @@ def _model_per_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _post_chat(client: Any, root: Path, agent_mode: str):
-    """One streaming request naming ``root`` and answering as ``agent_mode``."""
+#: Sent as the header value to post a chat turn **without** one.
+NO_SESSION = object()
+
+
+def _session_of(client: Any, session: Any) -> dict[str, str]:
+    """The header a call carries: the client's own tab unless one is named.
+
+    ``NO_SESSION`` is the one request that names no tab at all, which is the
+    case the refusal is about.
+    """
+    if session is NO_SESSION:
+        return {}
+    return {routes.SESSION_HEADER: session or getattr(client, "session", None)
+            or str(uuid.uuid4())}
+
+
+def _post_chat(client: Any, root: Path, agent_mode: str, session: Any = None):
+    """One streaming request naming ``root``, answering as ``agent_mode``.
+
+    ``session`` is the tab's ``nojae-session-id`` header; omitted, it is the
+    client's own tab, so two calls are two turns of one tab.
+    """
     return client.post(
         "/api/chat",
         params=workspace_params(root),
+        headers=_session_of(client, session),
         json={
             "messages": [{"role": "user", "content": "hi"}],
             "agentMode": agent_mode,
         },
+    )
+
+
+def _pause(client: Any, root: Path, session: Any = None):
+    """One Pause naming ``root`` for ``session``: the client's own tab by default."""
+    return client.post(
+        "/api/chat/pause",
+        params=workspace_params(root),
+        headers=_session_of(client, session),
     )
 
 
@@ -2693,10 +2730,10 @@ class TestTwoTurnsAtOnce:
         assert thread.is_alive() is False
         assert [name for name, _p in _events(answered["beta"].text)] == ["done"]
 
-    def test_a_write_refused_in_one_workspace_does_not_obstruct_the_other(
+    def test_a_write_lands_on_both_workspaces_while_one_streams(
         self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        """Rules 13-14 with a live reply: A is locked, B is not."""
+        """A reply in flight is not a write lock, on its folder or on a peer's."""
         alpha = tmp_path / "alpha"
         beta = tmp_path / "beta"
         for root in (alpha, beta):
@@ -2735,19 +2772,14 @@ class TestTwoTurnsAtOnce:
         assert written.status_code == 200, written.text
         assert (beta / "b.txt").is_file()
 
-        # The same write against the streaming workspace is refused, and the
-        # refusal names the folder it is about.
-        refused = client.post(
+        # The same write against the streaming workspace lands too.
+        landed = client.post(
             "/api/fs/create",
             params=workspace_params(alpha),
             json={"path": "a.txt", "dir": False},
         )
-        assert refused.status_code == 409, refused.text
-        detail = refused.json()["detail"]
-        # The folder and its state are the subject; the verb says what was refused.
-        assert f"{alpha.resolve()} has a chat reply streaming" in detail
-        assert "create a file or folder" in detail
-        assert not (alpha / "a.txt").exists()
+        assert landed.status_code == 200, landed.text
+        assert (alpha / "a.txt").is_file()
 
         release.set()
         thread.join(timeout=15)
@@ -2923,26 +2955,20 @@ class TestTwoTurnsAtOnce:
         ]
 
 
-class TestOneReplyPerFolder:
-    """One reply per folder: a second post is refused, naming the folder.
+class TestOneReplyPerTab:
+    """One reply per tab per folder: the slot is the pair (folder, session).
 
-    The same-folder constraint only — a post on another folder is untouched —
-    and the refused request must own nothing: no pause handle, no hub set.
+    Two sessions on one folder each hold a reply; the same session's second post
+    is refused in a sentence about **this tab**; and Pause addresses the pair,
+    so it never reaches a sibling's reply.
     """
 
-    @staticmethod
-    def _held_stream(emit, started: threading.Event, release: threading.Event) -> None:
-        started.set()
-        assert release.wait(timeout=10), "the reply was never released"
-        emit({"event": "token", "text": "first-partial"})
-        emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
-              "tokensEstimated": False})
-
-    def test_a_second_reply_on_the_folder_is_refused_and_the_first_keeps_its_pause(
+    def test_a_second_reply_from_the_same_session_is_refused_naming_this_tab(
         self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         root = tmp_path / "alpha"
         root.mkdir()
+        session = str(uuid.uuid4())
 
         started = threading.Event()
         release = threading.Event()
@@ -2953,32 +2979,30 @@ class TestOneReplyPerFolder:
                  mode_instructions=None, **tools):
             assert pause_event is not None
             started.set()
-            # Pause has to reach **this** reply: the second post was refused.
             assert release.wait(timeout=10), "the first reply was never released"
             assert pause_event.is_set(), "Pause did not reach the first reply"
             emit({"event": "token", "text": "first-partial"})
             emit({"event": "pause_ack", "partial": True})
 
         monkeypatch.setattr(api_chat, "stream_chat", fake)
-
         answered: dict[str, Any] = {}
 
         def run_first() -> None:
-            answered["first"] = _post_chat(client, root, "chat")
+            answered["first"] = _post_chat(client, root, "chat", session)
 
         thread = threading.Thread(target=run_first)
         thread.start()
         assert started.wait(timeout=10), "the first reply never started"
 
-        refused = _post_chat(client, root, "code")
+        refused = _post_chat(client, root, "code", session)
         assert refused.status_code == 409, refused.text
         detail = refused.json()["detail"]
-        # The two facts the sentence must carry: which folder, and that the
-        # folder is the busy one.
+        # The sentence is about this tab's own reply, never about the folder
+        # being busy: a sibling tab would be accepted right here.
+        assert "this tab" in detail
         assert str(root.resolve()) in detail
-        assert "streaming" in detail
 
-        paused = client.post("/api/chat/pause", params=workspace_params(root))
+        paused = _pause(client, root, session)
         assert paused.status_code == 200, paused.text
         assert paused.json() == {"paused": "requested"}
         release.set()
@@ -2988,50 +3012,331 @@ class TestOneReplyPerFolder:
             "token", "pause_ack",
         ]
 
-    def test_the_refused_post_arms_no_handle_and_acquires_no_hub(
+    def test_two_sessions_on_one_folder_both_stream(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The folder is not the constraint: two pairs, two replies, no queue."""
+        root = tmp_path / "alpha"
+        root.mkdir()
+
+        both_streaming = threading.Barrier(2, timeout=10)
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            # A serialised app breaks this barrier and both replies become errors.
+            both_streaming.wait()
+            emit({"event": "token", "text": model})
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str, mode: str, session: str) -> None:
+            try:
+                results[label] = _post_chat(client, root, mode, session)
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        threads = [
+            threading.Thread(target=run, args=("a", "chat", str(uuid.uuid4()))),
+            threading.Thread(target=run, args=("b", "code", str(uuid.uuid4()))),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+            assert thread.is_alive() is False
+
+        assert not errors, errors
+        for label in ("a", "b"):
+            assert results[label].status_code == 200, results[label].text
+            assert [name for name, _p in _events(results[label].text)] == [
+                "token", "done",
+            ]
+        # Each turn ran on its own agent's model: two conversations, not one.
+        assert "model-chat" in results["a"].text
+        assert "model-code" in results["b"].text
+
+    def test_pause_reaches_only_the_session_that_asked(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Two replies on one folder, one Pause: the sibling finishes whole."""
+        root = tmp_path / "alpha"
+        root.mkdir()
+        session_paused = str(uuid.uuid4())
+        session_whole = str(uuid.uuid4())
+
+        both_started = threading.Barrier(2, timeout=10)
+        streaming = threading.Event()
+        released = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            both_started.wait()
+            streaming.set()
+            assert released.wait(timeout=10), "the replies were never released"
+            assert pause_event is not None
+            if model == "model-code":
+                assert pause_event.wait(timeout=10), "Pause never reached its reply"
+                emit({"event": "token", "text": "paused-partial"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            assert not pause_event.is_set(), "Pause reached a sibling's reply"
+            emit({"event": "token", "text": "whole"})
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str, mode: str, session: str) -> None:
+            try:
+                results[label] = _post_chat(client, root, mode, session)
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        threads = {
+            "paused": threading.Thread(
+                target=run, args=("paused", "code", session_paused)
+            ),
+            "whole": threading.Thread(
+                target=run, args=("whole", "chat", session_whole)
+            ),
+        }
+        for thread in threads.values():
+            thread.start()
+
+        # Both slots are held before the Pause asks: a claim lands before the
+        # worker starts, but the pair has to be streaming to be addressable.
+        assert streaming.wait(timeout=10), "the two replies never streamed"
+        paused = _pause(client, root, session_paused)
+        assert paused.status_code == 200, paused.text
+        released.set()
+        for thread in threads.values():
+            thread.join(timeout=20)
+            assert thread.is_alive() is False
+
+        assert not errors, errors
+        assert [name for name, _p in _events(results["paused"].text)] == [
+            "token", "pause_ack",
+        ]
+        assert [name for name, _p in _events(results["whole"].text)] == [
+            "token", "done",
+        ]
+
+    def test_a_pause_for_a_pair_that_holds_nothing_is_refused_and_stops_nothing(
         self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         root = tmp_path / "alpha"
         root.mkdir()
+        streaming = str(uuid.uuid4())
+        sibling = str(uuid.uuid4())
 
         started = threading.Event()
+        released = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            started.set()
+            assert released.wait(timeout=10), "the reply was never released"
+            assert pause_event is not None
+            assert pause_event.is_set(), "the sibling's Pause stopped this reply"
+            emit({"event": "token", "text": "paused-partial"})
+            emit({"event": "pause_ack", "partial": True})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        answered: dict[str, Any] = {}
+
+        def run() -> None:
+            answered["reply"] = _post_chat(client, root, "chat", streaming)
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        assert started.wait(timeout=10), "the reply never started"
+
+        refused = _pause(client, root, sibling)
+        assert refused.status_code == 409, refused.text
+        assert str(root.resolve()) in refused.json()["detail"]
+
+        # That same reply is still going, and its own tab's Pause reaches it.
+        assert _pause(client, root, streaming).status_code == 200
+        released.set()
+        thread.join(timeout=15)
+        assert thread.is_alive() is False
+        assert [name for name, _p in _events(answered["reply"].text)] == [
+            "token", "pause_ack",
+        ]
+
+    def test_the_seam_and_the_mode_answer_before_the_header(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A request wrong about both the folder and the header hears the seam."""
+        root = tmp_path / "alpha"
+        root.mkdir()
+        started = threading.Event()
         release = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            started.set()
+            assert release.wait(timeout=10), "the reply was never released"
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        answered: dict[str, Any] = {}
+
+        def run() -> None:
+            answered["reply"] = _post_chat(client, root, "chat", str(uuid.uuid4()))
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        assert started.wait(timeout=10), "the reply never started"
+
+        missing = _post_chat(client, tmp_path / "no-such-project", "chat", "garbled")
+        assert missing.status_code == 422, missing.text
+        assert "nojae-session-id" not in str(missing.json()["detail"])
+        unknown = _post_chat(client, root, "nope", "garbled")
+        assert unknown.status_code == 422, unknown.text
+        assert "'nope'" in unknown.json()["detail"]
+
+        release.set()
+        thread.join(timeout=15)
+        assert [name for name, _p in _events(answered["reply"].text)] == ["done"]
+
+    def test_a_finished_reply_frees_only_its_own_session(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """One pair's end leaves the sibling's slot held."""
+        root = tmp_path / "alpha"
+        root.mkdir()
+        finished = str(uuid.uuid4())
+        streaming = str(uuid.uuid4())
+
+        started = threading.Event()
+        released = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            if model == "model-chat":
+                emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                      "tokensEstimated": False})
+                return
+            started.set()
+            assert released.wait(timeout=10), "the reply was never released"
+            assert pause_event is not None
+            assert pause_event.is_set(), "the sibling's Pause stopped this reply"
+            emit({"event": "token", "text": "paused-partial"})
+            emit({"event": "pause_ack", "partial": True})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        assert _post_chat(client, root, "chat", finished).status_code == 200
+        answered: dict[str, Any] = {}
+
+        def run() -> None:
+            answered["reply"] = _post_chat(client, root, "code", streaming)
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        assert started.wait(timeout=10), "the second reply never started"
+
+        # The finished pair is free again, the streaming one is not.
+        assert _pause(client, root, finished).status_code == 409
+        assert _pause(client, root, streaming).status_code == 200
+        released.set()
+        thread.join(timeout=15)
+        assert thread.is_alive() is False
+        assert [name for name, _p in _events(answered["reply"].text)] == [
+            "token", "pause_ack",
+        ]
+
+
+class TestTheHeaderIsRequired:
+    """The tab's session is required: one addressing rule, never two.
+
+    A chat POST or a Pause POST that names no tab is refused 422 naming the
+    header, and the refused request owns nothing — no turn, no pause handle, no
+    hub set. The seam and the agent mode still answer first.
+    """
+
+    def test_a_post_with_no_header_is_refused_and_starts_no_turn(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        root = tmp_path / "alpha"
+        root.mkdir()
+        called: list[int] = []
         acquired: list[int] = []
 
         async def counting_acquire(request: Any):
             acquired.append(1)
             return None, False
 
-        def held(messages, model, server_url, emit, sampling=None,
-                 cancel_event=None, pause_event=None, api_key="none",
-                 sysprompt=None, agent_instructions=None,
-                 mode_instructions=None, **tools):
-            self._held_stream(emit, started, release)
+        def fake(*args: Any, **kwargs: Any) -> None:
+            called.append(1)
 
         monkeypatch.setattr(api_chat, "_acquire_hub_set_async", counting_acquire)
-        monkeypatch.setattr(api_chat, "stream_chat", held)
-        answered: dict[str, Any] = {}
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        def run_first() -> None:
-            answered["first"] = _post_chat(client, root, "chat")
+        refused = _post_chat(client, root, "chat", NO_SESSION)
 
-        thread = threading.Thread(target=run_first)
-        thread.start()
-        assert started.wait(timeout=10), "the first reply never started"
-        assert acquired == [1], "the accepted post did not acquire the hub set"
+        assert refused.status_code == 422, refused.text
+        assert routes.SESSION_HEADER in str(refused.json()["detail"])
+        # No turn, no tool set, and no slot claimed on the folder.
+        assert called == [], "a request naming no tab still reached the model"
+        assert acquired == []
+        assert _pause(client, root).status_code == 409
 
-        refused = _post_chat(client, root, "code")
-        assert refused.status_code == 409, refused.text
-        # The refused post never reached the admission.
-        assert acquired == [1]
+    def test_a_garbled_header_is_the_same_refusal(self, client, tmp_path: Path):
+        root = tmp_path / "alpha"
+        root.mkdir()
+        missing = _post_chat(client, root, "chat", NO_SESSION)
+        garbled = _post_chat(client, root, "chat", "not-a-uuid")
+        assert garbled.status_code == 422, garbled.text
+        assert garbled.json()["detail"] == missing.json()["detail"]
 
-        release.set()
-        thread.join(timeout=15)
-        assert thread.is_alive() is False
-        # It armed nothing either: the folder has no reply once the first ended.
-        paused = client.post("/api/chat/pause", params=workspace_params(root))
-        assert paused.status_code == 409, paused.text
-        assert paused.json()["detail"] == f"No chat reply is streaming on {root.resolve()}"
+    def test_a_pause_with_no_header_is_refused_naming_it(
+        self, client, tmp_path: Path
+    ):
+        root = tmp_path / "alpha"
+        root.mkdir()
+        refused = _pause(client, root, NO_SESSION)
+        assert refused.status_code == 422, refused.text
+        assert routes.SESSION_HEADER in str(refused.json()["detail"])
+
+    def test_a_request_wrong_about_both_answers_the_seam(
+        self, client, tmp_path: Path
+    ):
+        """The seam's sentence comes before the header's, as it always did."""
+        missing = _post_chat(client, tmp_path / "no-such-project", "chat", NO_SESSION)
+        assert missing.status_code == 422, missing.text
+        assert routes.SESSION_HEADER not in str(missing.json()["detail"])
+
+    @staticmethod
+    def _held_stream(emit, started: threading.Event, release: threading.Event) -> None:
+        started.set()
+        assert release.wait(timeout=10), "the reply was never released"
+        emit({"event": "token", "text": "first-partial"})
+        emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+              "tokensEstimated": False})
 
     def test_a_busy_folder_never_masks_a_refusal_about_the_folder_itself(
         self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -3314,6 +3619,7 @@ class TestAClosedTabCancelsItsOwnTurnOnly:
             "POST",
             "/api/chat",
             params=workspace_params(alpha),
+            headers=_session_of(client, None),
             json={
                 "messages": [{"role": "user", "content": "hi"}],
                 "agentMode": "chat",

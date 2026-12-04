@@ -8,12 +8,14 @@ import {
   COMPOSER_ERROR,
   DRAFT,
   LOCATION_FIELD,
+  LOCATION_SET,
   MESSAGE_CARD,
   PAUSE,
   REPLY_CARD,
   RESTART,
   SEND,
   STOP,
+  USER_CARD,
   foldPath,
   installationRoot,
   selectedAgent,
@@ -43,26 +45,23 @@ import {
 //   * a third tab pointed at A sees A's folder, with its own agent;
 //   * closing a tab mid-reply stops that tab's turn and the other tab's reply
 //     completes.
-//   * **two tabs on one folder** share that folder and nothing else: their own
-//     conversation, agent, draft and meters; a Pause in the tab that owns the reply
-//     ending that reply, the sibling having none to reach; a save from the sibling
-//     refused with a sentence naming the folder, and the file unchanged on disk; a
-//     second reply on the folder refused, the first one completing untouched; and a
-//     restart or a reload in one tab reaching no other.
-//
-// One folder with two *streaming* replies is not among the automated cases — see the
-// two human-only items below.
+//   * **two tabs on one folder** each hold their own reply: both stream at the same
+//     time and each finishes whole, each keeping its own messages; a Pause reaches
+//     the reply of the tab that asks and no sibling's; a save from either tab lands
+//     while the folder streams; a lot in one tab runs while the sibling converses,
+//     and a second lot launch on that folder is refused naming the folder; a restart
+//     or a reload in one tab reaches no other.
 //
 // **Human-only, carried into the final smoke checklist** — both need a real model
 // whose answers can be read and compared, which is exactly what a real-server spec
 // may not assert on (the suite's endpoint samples):
-//   1. Two replies stream at once, each on its own tab's agent and therefore its own
-//      model/endpoint, and each tool answer names the folder of the tab that asked.
-//      The proof is the tool payloads, not the prose, and a real model is required
-//      to produce them.
-//   2. Pause in tab A stops A's reply only, leaving B's stream running. Timing a
-//      pause against a live stream without asserting on the model's wording is the
-//      human half.
+//   1. Two replies answering at once, each on its own tab's agent and therefore its
+//      own model/endpoint, where the answers can be compared and each tool answer
+//      names the folder of the tab that asked. The proof is the tool payloads, not
+//      the prose, and a real model is required to produce them.
+//   2. Which reply a pause reached, read off the answers themselves — the automated
+//      case below proves it by each tab's own controls and stream, never by the
+//      wording a model chose.
 //
 // The old spec proved "each folder lists its own files" through the Editor's tree.
 // The tree is the Editor's own surface, so that half belongs to the Editor gate;
@@ -117,26 +116,70 @@ async function readAgents(request: import('@playwright/test').APIRequestContext)
 /** Long enough that the stub is still talking while the next step happens. */
 const PROMPT = 'Write roughly three hundred words about river deltas.'
 
+/** A tab's session id, as its own chat POST names it. */
+interface TabSession {
+  id: string | null
+}
+
 /**
- * Wait until the folder has no reply streaming any more.
+ * Follow one tab's chat POSTs for the session id it addresses its reply with.
  *
- * The Send control coming back says this tab's stream ended; the folder's slot is
- * retired by the server's own cleanup, a hair later. Asking the pause route is
- * asking that same slot, and a 409 is the folder saying it holds no reply — so the
- * next turn's own post cannot race a slot nobody has released yet.
+ * The id lives in the tab's memory only, so its own requests are the only place a
+ * spec can read it — which is also how a request made from here can address
+ * exactly the reply of that tab.
  */
-async function expectNoReplyOn(
+function tabSession(page: import('@playwright/test').Page): TabSession {
+  const seen: TabSession = { id: null }
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname !== '/api/chat') return
+    const value = request.headers()['nojae-session-id']
+    if (value) seen.id = value
+  })
+  return seen
+}
+
+async function requireSession(tab: TabSession): Promise<string> {
+  await expect
+    .poll(() => tab.id, { message: "the tab's chat POST carried no session header" })
+    .not.toBeNull()
+  const id = tab.id
+  if (id === null) throw new Error("the tab's chat POST carried no session header")
+  return id
+}
+
+/**
+ * What the pause route answers for one tab's reply: 409 means that pair holds
+ * none, so the folder having a sibling reply in it says nothing here.
+ */
+async function pauseStatus(
   request: import('@playwright/test').APIRequestContext,
   root: string,
+  session: string,
+): Promise<number> {
+  const res = await request.post('/api/chat/pause', {
+    params: { workspace: root },
+    headers: { 'nojae-session-id': session },
+  })
+  return res.status()
+}
+
+/**
+ * Wait until **this tab** has no reply streaming any more.
+ *
+ * The Send control coming back says this tab's stream ended; the tab's slot is
+ * retired by the server's own cleanup, a hair later. Asking the pause route is
+ * asking that same slot, and a 409 is that pair saying it holds no reply — so the
+ * tab's next post cannot race a slot nobody has released yet.
+ */
+async function expectNoReplyFor(
+  request: import('@playwright/test').APIRequestContext,
+  root: string,
+  session: string,
 ): Promise<void> {
   await expect
-    .poll(
-      async () => {
-        const res = await request.post('/api/chat/pause', { params: { workspace: root } })
-        return res.status()
-      },
-      { message: `${root} should hold no reply any more` },
-    )
+    .poll(() => pauseStatus(request, root, session), {
+      message: `the tab's reply on ${root} should be over`,
+    })
     .toBe(409)
 }
 
@@ -145,12 +188,14 @@ async function expectNoReplyOn(
  *
  * Both tabs hold the same canonical folder, so nothing here is about *which* folder
  * a request names — that half is the two-folder case above. What the same-folder
- * cases assert is what the two tabs do **not** share: their conversation, their
- * agent, their draft, their meters, and the right to the folder's reply slot.
+ * cases assert is that each tab holds its own reply on that one folder: two streams
+ * at once, a Pause that reaches one of them, and everything a tab shows staying its
+ * own. `prepare` is for a caller that has to serve a read the launch gate wants.
  */
 async function twoTabsOnOneFolder(
   context: import('@playwright/test').BrowserContext,
   request: import('@playwright/test').APIRequestContext,
+  prepare?: (page: import('@playwright/test').Page) => Promise<void>,
 ): Promise<{
   pageA: import('@playwright/test').Page
   pageB: import('@playwright/test').Page
@@ -161,6 +206,10 @@ async function twoTabsOnOneFolder(
   expect(agents.agents.length, 'the suite offers at least two agents').toBeGreaterThanOrEqual(2)
   const pageA = await context.newPage()
   const pageB = await context.newPage()
+  if (prepare) {
+    await prepare(pageA)
+    await prepare(pageB)
+  }
   await openWorkBenchTab(pageA)
   await openWorkBenchTab(pageB)
   await setRoot(pageA, ROOT_A)
@@ -300,6 +349,7 @@ test('closing a tab mid-reply stops its own turn and the other tab completes', a
 
   const pageA = await context.newPage()
   const pageB = await context.newPage()
+  const sessionA = tabSession(pageA)
   await openWorkBenchTab(pageA)
   await openWorkBenchTab(pageB)
   await setRoot(pageA, ROOT_A)
@@ -316,6 +366,10 @@ test('closing a tab mid-reply stops its own turn and the other tab completes', a
   await pageA.getByTestId('composer-send').click()
   await expect(pageA.locator(STOP)).toBeVisible()
 
+  // A's id is read here, while its tab can still be asked: it lives in the tab's
+  // memory, and closing the tab takes it with the page.
+  const idA = await requireSession(sessionA)
+
   await pageB.locator(DRAFT).fill(prompt)
   await pageB.getByTestId('composer-send').click()
   await expect(pageB.locator(STOP)).toBeVisible()
@@ -324,17 +378,8 @@ test('closing a tab mid-reply stops its own turn and the other tab completes', a
   // worker. B owns a different workspace and is untouched.
   await pageA.close()
 
-  // A has no reply streaming any more. Pause asks the workspace's own slot, so a
-  // 409 here is the server saying so while B may still be streaming.
-  await expect
-    .poll(
-      async () => {
-        const res = await request.post('/api/chat/pause', { params: { workspace: ROOT_A } })
-        return res.status()
-      },
-      { message: "A's turn should be over once its tab is closed" },
-    )
-    .toBe(409)
+  // A's own pair holds no reply any more, while B may still be streaming.
+  await expectNoReplyFor(request, ROOT_A, idA)
 
   // B's reply finishes normally, and it is a whole answer rather than a cut stream.
   await expect(pageB.getByTestId('composer-send')).toBeVisible({ timeout: 90_000 })
@@ -349,63 +394,61 @@ test('closing a tab mid-reply stops its own turn and the other tab completes', a
 
 // -- two tabs on one folder ---------------------------------------------------
 //
-// The same-folder half: both tabs name ROOT_A, so what is asserted is what they do
-// not share. Every assertion is a count or an identity — a transcript, a chosen
-// agent, a draft, a meter reading — never a pixel or a layout.
+// The same-folder half: both tabs name ROOT_A, so both address their own reply on
+// one folder. What is asserted is what they do not share — their conversation,
+// their agent, their meters, and which reply a Pause reaches — and what they now
+// do at the same time. Every assertion is a count or an identity, never a pixel or
+// a layout.
 
-test('two tabs on one folder keep their own conversation, agent, draft and meters', async ({
+test('two tabs on one folder stream at once, each holding only its own messages', async ({
   context,
   request,
 }) => {
   const { pageA, pageB, agentA, agentB } = await twoTabsOnOneFolder(context, request)
+  const promptA = 'A asks about river deltas.'
+  const promptB = 'B asks about tidal flats.'
 
-  // One folder, spelled once: both tabs show the server's canonical path.
+  // One folder, spelled once: both tabs show the server's canonical path, and each
+  // keeps its own chosen agent and its own draft.
   await expect(pageA.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
   await expect(pageB.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
-
-  // Each tab holds its own chosen agent and its own draft.
   expect(await selectedAgent(pageA)).toBe(agentA)
   expect(await selectedAgent(pageB)).toBe(agentB)
-  await pageA.locator(DRAFT).fill('A: one')
-  await pageB.locator(DRAFT).fill('B: two')
-  await expect(pageA.locator(DRAFT)).toHaveValue('A: one')
-  await expect(pageB.locator(DRAFT)).toHaveValue('B: two')
 
-  // Tab 2's meters are its own: no turn has run in it, so they read blank.
-  await expect(pageB.getByTestId('session-clock')).toHaveText('00:00:00')
-  await expect(pageB.getByTestId('session-context')).toHaveText('— ctx')
-
-  // A reply in tab 1: it streams and then ends, and tab 2 sees none of it.
-  await pageA.locator(DRAFT).fill(PROMPT)
+  // Both send on the same folder: two replies, in flight at the same time.
+  await pageA.locator(DRAFT).fill(promptA)
   await pageA.getByTestId('composer-send').click()
   await expect(pageA.locator(STOP)).toBeVisible()
-  await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
-  await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
-  await expect(pageA.locator(MESSAGE_CARD)).toHaveCount(2)
-  await expect(pageA.locator(REPLY_CARD)).toHaveCount(1)
-
-  await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(0)
-  await expect(pageB.locator(REPLY_CARD)).toHaveCount(0)
-  await expect(pageB.locator(DRAFT)).toHaveValue('B: two')
-  expect(await selectedAgent(pageB)).toBe(agentB)
-  await expect(pageB.getByTestId('session-clock')).toHaveText('00:00:00')
-  await expect(pageB.getByTestId('session-context')).toHaveText('— ctx')
-
-  // …and the other direction: tab 2's own turn leaves tab 1 exactly as it was.
-  await expectNoReplyOn(request, ROOT_A)
-  await pageB.locator(DRAFT).fill(PROMPT)
+  await pageB.locator(DRAFT).fill(promptB)
   await pageB.getByTestId('composer-send').click()
-  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
-  await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(2)
-  await expect(pageB.locator(REPLY_CARD)).toHaveCount(1)
-
-  await expect(pageA.locator(MESSAGE_CARD)).toHaveCount(2)
-  await expect(pageA.locator(REPLY_CARD)).toHaveCount(1)
+  await expect(pageB.locator(STOP)).toBeVisible()
+  // Neither was refused: both tabs own a reply on the folder at this moment.
+  await expect(pageA.locator(STOP)).toBeVisible()
+  await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
   await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
+
+  // Each finishes whole, on its own.
+  await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  for (const page of [pageA, pageB]) {
+    await expect(page.locator(COMPOSER_ERROR)).toHaveCount(0)
+    await expect(page.locator(MESSAGE_CARD)).toHaveCount(2)
+    await expect(page.locator(REPLY_CARD)).toHaveCount(1)
+    await expect(page.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
+  }
+
+  // Each transcript holds the question of its own tab and none of the sibling's.
+  await expect(pageA.locator(USER_CARD)).toHaveCount(1)
+  await expect(pageB.locator(USER_CARD)).toHaveCount(1)
+  await expect(pageA.locator(USER_CARD)).toContainText(promptA)
+  await expect(pageB.locator(USER_CARD)).toContainText(promptB)
+  await expect(pageA.locator(USER_CARD)).not.toContainText(promptB)
+  await expect(pageB.locator(USER_CARD)).not.toContainText(promptA)
   expect(await selectedAgent(pageA)).toBe(agentA)
+  expect(await selectedAgent(pageB)).toBe(agentB)
 })
 
-test("pause in a tab ends that tab's own reply and the sibling has nothing to pause", async ({
+test('a pause in one tab ends its own reply and the sibling keeps streaming', async ({
   context,
   request,
 }) => {
@@ -414,92 +457,198 @@ test("pause in a tab ends that tab's own reply and the sibling has nothing to pa
   await pageA.locator(DRAFT).fill(PROMPT)
   await pageA.getByTestId('composer-send').click()
   await expect(pageA.locator(STOP)).toBeVisible()
+  await pageB.locator(DRAFT).fill(PROMPT)
+  await pageB.getByTestId('composer-send').click()
+  await expect(pageB.locator(STOP)).toBeVisible()
 
-  // Tab 2 has no reply on that folder, so it offers no Pause to reach one with.
-  await expect(pageB.locator(PAUSE)).toHaveCount(0)
+  // Two replies in flight, so two Pauses on screen — one per tab, each naming the
+  // reply of the tab that shows it.
+  await expect(pageA.locator(PAUSE)).toHaveCount(1)
+  await expect(pageB.locator(PAUSE)).toHaveCount(1)
 
-  // Tab 1's Pause ends tab 1's reply: the stream stops, Stop gives way to Send,
-  // and nothing was reported as a failure.
+  // Tab 1's Pause ends tab 1's reply: Stop gives way to Send, and nothing is
+  // reported as a failure.
   await pageA.locator(PAUSE).click()
   await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
   await expect(pageA.locator(STOP)).toHaveCount(0)
   await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
 
-  // Tab 2 is still on its own conversation: nothing was paused, nothing was added.
-  await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(0)
-  await expect(pageB.locator(PAUSE)).toHaveCount(0)
+  // Tab 2's reply was not the one paused: it still streams, and still offers its
+  // own Pause for it. That is the addressing rule, read on the one control whose
+  // whole job is to name a reply.
+  await expect(pageB.locator(PAUSE)).toHaveCount(1)
   await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
+
+  // …and the reverse direction: tab 2's own Pause ends tab 2's reply only.
+  await pageB.locator(PAUSE).click()
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(STOP)).toHaveCount(0)
+  await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
+  // Tab 1 kept the fragment its own Pause left, and tab 2 never added one to it.
+  await expect(pageA.locator(REPLY_CARD)).toHaveCount(1)
+  await expect(pageB.locator(REPLY_CARD)).toHaveCount(1)
 })
 
-test('a save from the sibling tab is refused in words naming the folder, and the file is unchanged', async ({
-  context,
-  request,
-}) => {
+test('a save from either tab lands while the folder streams', async ({ context, request }) => {
   const { pageA, pageB } = await twoTabsOnOneFolder(context, request)
 
-  // The fixture the spec owns: one file in the folder both tabs are on.
-  const target = path.join(ROOT_A, 'note.txt')
-  fs.writeFileSync(target, 'seeded', 'utf8')
+  // The fixtures the spec owns: one file per direction, in the folder both tabs are
+  // on, written from outside the app.
+  const first = path.join(ROOT_A, 'first.txt')
+  const second = path.join(ROOT_A, 'second.txt')
+  fs.writeFileSync(first, 'seeded', 'utf8')
+  fs.writeFileSync(second, 'seeded', 'utf8')
 
-  // Tab 2 opens that file through the app's own Editor and types into it.
+  // Direction one: tab 2 holds the buffer, tab 1 holds the reply.
   await openEditor(pageB, ROOT_A)
-  await openFile(pageB, 'note.txt')
+  await openFile(pageB, 'first.txt')
   await typeAtEnd(pageB, ' typed')
   await expect(pageB.locator(TAB_DIRTY)).toHaveCount(1)
 
-  // Tab 1 owns the folder's reply while tab 2 asks to write.
   await pageA.locator(DRAFT).fill(PROMPT)
   await pageA.getByTestId('composer-send').click()
   await expect(pageA.locator(STOP)).toBeVisible()
 
+  // A reply streaming is not a write lock: the save lands, and the buffer goes clean.
   await expect(pageB.locator(SAVE_BUTTON)).toBeEnabled()
   await pageB.locator(SAVE_BUTTON).click()
-
-  // The refusal is about the **folder**, and it names it — the fact that says the
-  // write was refused for the folder's state, not for anything about this tab.
-  const refusal = pageB.locator(NOTICE_ERROR).first()
-  await expect(refusal).toBeVisible()
-  await expect(refusal).toContainText(foldPath(ROOT_A))
-
-  // The buffer keeps its edits and the disk never moved.
-  await expect(pageB.locator(TAB_DIRTY)).toHaveCount(1)
-  expect(fs.readFileSync(target, 'utf8')).toBe('seeded')
+  await expect(pageB.locator(TAB_DIRTY)).toHaveCount(0)
+  await expect(pageB.locator(NOTICE_ERROR)).toHaveCount(0)
+  expect(fs.readFileSync(first, 'utf8')).toContain('typed')
 
   // Tab 1's reply is untouched and finishes on its own.
   await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
   await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
+
+  // Direction two: the roles swapped. Tab 1 opens the other file, and tab 2 — back
+  // on the WorkBench, where its composer is — holds the reply.
+  await pageB.getByTestId('tab-workbench').click()
+  await expect(pageB.locator(DRAFT)).toBeVisible()
+  await openEditor(pageA, ROOT_A)
+  await openFile(pageA, 'second.txt')
+  await typeAtEnd(pageA, ' typed')
+  await expect(pageA.locator(TAB_DIRTY)).toHaveCount(1)
+
+  await pageB.locator(DRAFT).fill(PROMPT)
+  await pageB.getByTestId('composer-send').click()
+  await expect(pageB.locator(STOP)).toBeVisible()
+
+  await expect(pageA.locator(SAVE_BUTTON)).toBeEnabled()
+  await pageA.locator(SAVE_BUTTON).click()
+  await expect(pageA.locator(TAB_DIRTY)).toHaveCount(0)
+  await expect(pageA.locator(NOTICE_ERROR)).toHaveCount(0)
+  expect(fs.readFileSync(second, 'utf8')).toContain('typed')
+
+  // The reply that was streaming, from the tab that was not saving, ends whole.
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
+  await expect(pageB.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
 })
 
-test('a second reply on the folder is refused, and the first one completes untouched', async ({
+/**
+ * Declare the two connectors a lot's instruction depends on as active for this
+ * conversation.
+ *
+ * The suite's server runs with its connectors disabled, so its own MCP read holds
+ * no row and Launch would refuse before claiming anything. Re-serving that one read
+ * is the launch gate's own input, not a bypass: the gate is not what this case is
+ * about.
+ */
+async function declareLotConnectors(page: import('@playwright/test').Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/mcp',
+    async (route) => {
+      const body = await (await route.fetch()).json()
+      const row = (id: string) => ({ id, label: id, active: true, status: 'running' })
+      body.connectors = [row('fedit'), row('console')]
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+    },
+  )
+}
+
+/**
+ * Pick a lot in an open dialog and wait for Launch to become live: the option list
+ * and the count come from the folder's own listing, so both are awaited.
+ */
+async function chooseLot(page: import('@playwright/test').Page, prefix: string): Promise<void> {
+  const lot = page.getByLabel('Task lot')
+  await expect(lot.locator(`option[value="${prefix}"]`)).toHaveCount(1)
+  await lot.selectOption(prefix)
+  await expect(page.getByTestId('batch-launch')).toBeEnabled()
+}
+
+test('a lot in one tab runs while the sibling talks, and a second launch is refused', async ({
   context,
   request,
 }) => {
-  const { pageA, pageB } = await twoTabsOnOneFolder(context, request)
+  // The lot Tab A runs: one numbered task file in the folder both tabs are on. Its
+  // file never leaves the lot here, so the lot's own retry schedule is what the
+  // Stop at the end cuts short.
+  fs.mkdirSync(path.join(ROOT_A, 'todos', 'done'), { recursive: true })
+  fs.writeFileSync(
+    path.join(ROOT_A, 'todos', 'ed-01-a-task.md'),
+    '# A task\n\nWrite the file the instruction names.\n',
+    'utf8',
+  )
 
-  await pageA.locator(DRAFT).fill(PROMPT)
-  await pageA.getByTestId('composer-send').click()
+  const { pageA, pageB } = await twoTabsOnOneFolder(context, request, declareLotConnectors)
+
+  // Tab A launches the lot on the folder both tabs are on.
+  await pageA.getByTestId('composer-batch').click()
+  await expect(pageA.getByTestId('batch-dialog')).toBeVisible()
+  await chooseLot(pageA, 'ed-')
+  await pageA.getByTestId('batch-launch').click()
+
+  // The lot owns tab A from here: its meter is on screen and Stop is live.
+  await expect(pageA.getByTestId('batch-progress')).toBeVisible()
   await expect(pageA.locator(STOP)).toBeVisible()
+  await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
 
-  // Tab 2 sends on the same folder: refused, in one sentence naming the folder.
+  // Tab B holds an ordinary conversation on that same folder, and it progresses:
+  // a lot's slot is the folder's, a reply's is the tab's, and the two never collide.
   await pageB.locator(DRAFT).fill(PROMPT)
   await pageB.getByTestId('composer-send').click()
-  const refusal = pageB.locator(COMPOSER_ERROR)
-  await expect(refusal).toBeVisible()
-  await expect(refusal).toContainText(foldPath(ROOT_A))
-  // The turn was refused, so it left no reply behind — only the user's own card.
-  await expect(pageB.locator(REPLY_CARD)).toHaveCount(0)
-  await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(1)
-  await expect(pageB.locator(SEND)).toBeVisible()
+  await expect(pageB.locator(STOP)).toBeVisible()
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
+  await expect(pageB.locator(REPLY_CARD)).toHaveCount(1)
+  await expect(pageB.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
 
-  // Tab 1 kept its own controls and its stream, which completes whole.
+  // Tab A's lot is still the folder's one lot, still on screen.
+  await expect(pageA.getByTestId('batch-progress')).toBeVisible()
+
+  // A second launch on that folder is refused, in one sentence naming the folder —
+  // whichever tab asks. Tab B asks through the dialog it owns, and the answer is the
+  // folder's claim, not a reply's.
+  await pageB.getByTestId('composer-batch').click()
+  await expect(pageB.getByTestId('batch-dialog')).toBeVisible()
+  await chooseLot(pageB, 'ed-')
+  await pageB.getByTestId('batch-launch').click()
+  await expect(pageB.getByTestId('batch-error')).toContainText(foldPath(ROOT_A))
+  // …and no lot started in this tab.
+  await expect(pageB.getByTestId('batch-progress')).toHaveCount(0)
+  await pageB.getByTestId('batch-cancel').click()
+
+  // The claim is the folder's, whatever asks: the route a launch calls answers the
+  // same way to a request of the spec's own.
+  const claimed = await request.post('/api/batch/lot/claim', {
+    params: { workspace: ROOT_A },
+  })
+  expect(claimed.status()).toBe(409)
+  expect(await claimed.text()).toContain(foldPath(ROOT_A))
+
+  // Stop ends tab A's lot, so nothing is left running behind the teardown.
+  await pageA.locator(STOP).click()
   await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
-  await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
-  await expect(pageA.locator(REPLY_CARD)).toHaveCount(1)
-  await expect(pageA.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
 })
 
 test('a restart and a reload in one tab reach no other tab', async ({ context, request }) => {
   const { pageA, pageB } = await twoTabsOnOneFolder(context, request)
+  const sessionA = tabSession(pageA)
 
   // Tab 1's own finished conversation, so Restart has one to wipe.
   await pageA.locator(DRAFT).fill(PROMPT)
@@ -508,7 +657,6 @@ test('a restart and a reload in one tab reach no other tab', async ({ context, r
   await expect(pageA.locator(MESSAGE_CARD)).toHaveCount(2)
 
   // Tab 2's own conversation, still streaming while tab 1 restarts.
-  await expectNoReplyOn(request, ROOT_A)
   await pageB.locator(DRAFT).fill(PROMPT)
   await pageB.getByTestId('composer-send').click()
   await expect(pageB.locator(STOP)).toBeVisible()
@@ -527,9 +675,96 @@ test('a restart and a reload in one tab reach no other tab', async ({ context, r
   await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
   await expect(pageB.getByTestId('session-clock')).not.toHaveText('00:00:00')
 
+  // Tab 1's id, read while its tab is still on the page that minted it: a reload
+  // mints a fresh one, and the old pair is what going away retires.
+  const idA = await requireSession(sessionA)
+
   // The same statement for a reload: tab 1 comes back empty, tab 2 keeps its thread.
   await pageA.reload()
   await expect(pageA.locator(MESSAGE_CARD)).toHaveCount(0)
   await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(2)
   await expect(pageB.locator(REPLY_CARD)).toHaveCount(1)
+  // The reload retired **tab 1's** old pair — it holds no reply any more — and that
+  // is the only slot it touched.
+  await expectNoReplyFor(request, ROOT_A, idA)
+})
+
+test('a reload mid-stream reaches no other tab, whose reply completes whole', async ({
+  context,
+  request,
+}) => {
+  const { pageA, pageB } = await twoTabsOnOneFolder(context, request)
+  const sessionA = tabSession(pageA)
+
+  await pageA.locator(DRAFT).fill(PROMPT)
+  await pageA.getByTestId('composer-send').click()
+  await expect(pageA.locator(STOP)).toBeVisible()
+  const idA = await requireSession(sessionA)
+  await pageB.locator(DRAFT).fill(PROMPT)
+  await pageB.getByTestId('composer-send').click()
+  await expect(pageB.locator(STOP)).toBeVisible()
+
+  // Reloading A abandons its own reply: the stream is cancelled with the page, and
+  // the pair it held is retired. B's slot is a different pair and is untouched.
+  await pageA.reload()
+  await expectNoReplyFor(request, ROOT_A, idA)
+
+  // B's reply completes whole, with the transcript it built.
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(COMPOSER_ERROR)).toHaveCount(0)
+  await expect(pageB.locator(MESSAGE_CARD)).toHaveCount(2)
+  await expect(pageB.locator(REPLY_CARD)).toHaveCount(1)
+  await expect(pageB.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
+
+  // A came back empty — and with a **fresh** id, so its next turn is addressed
+  // like any other: a reply of its own starts and ends on the same folder.
+  await expect(pageA.locator(MESSAGE_CARD)).toHaveCount(0)
+  await expect(pageA.locator(DRAFT)).toBeVisible()
+  await pageA.locator(DRAFT).fill(PROMPT)
+  await pageA.getByTestId('composer-send').click()
+  await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageA.locator(COMPOSER_ERROR)).toHaveCount(0)
+  await expect(pageA.locator(REPLY_CARD)).toHaveCount(1)
+})
+
+test('a third tab moves freely while two others stream on one folder', async ({
+  context,
+  request,
+}) => {
+  const { pageA, pageB } = await twoTabsOnOneFolder(context, request)
+
+  await pageA.locator(DRAFT).fill(PROMPT)
+  await pageA.getByTestId('composer-send').click()
+  await expect(pageA.locator(STOP)).toBeVisible()
+  await pageB.locator(DRAFT).fill(PROMPT)
+  await pageB.getByTestId('composer-send').click()
+  await expect(pageB.locator(STOP)).toBeVisible()
+
+  // Tab 1's own folder is locked while **its** reply streams — the lock is the
+  // precondition the next step reads, so it is asserted rather than assumed.
+  await expect(pageA.locator(LOCATION_SET)).toBeDisabled()
+
+  // A third tab joins on the installation folder and is free to move: the lock is
+  // this tab's own work, so two siblings streaming elsewhere freeze nothing here.
+  const pageC = await context.newPage()
+  await openWorkBenchTab(pageC)
+  await setRoot(pageC, ROOT_B)
+  await expect(pageC.locator(LOCATION_FIELD)).toHaveValue(ROOT_B)
+
+  // …and it is live there: its own turn runs while the other two still stream.
+  await pageC.locator(DRAFT).fill(PROMPT)
+  await pageC.getByTestId('composer-send').click()
+  await expect(pageC.locator(STOP)).toBeVisible()
+  await expect(pageC.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageC.locator(COMPOSER_ERROR)).toHaveCount(0)
+
+  // The two on ROOT_A finish whole, each on its own.
+  await expect(pageA.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  await expect(pageB.locator(SEND)).toBeVisible({ timeout: 90_000 })
+  for (const page of [pageA, pageB]) {
+    await expect(page.locator(COMPOSER_ERROR)).toHaveCount(0)
+    await expect(page.locator(REPLY_CARD)).toHaveCount(1)
+    await expect(page.locator(REPLY_CARD)).not.toContainText('Cut short by the server')
+  }
+  await pageC.close()
 })

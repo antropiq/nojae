@@ -122,14 +122,14 @@ describe('the read/write gate', () => {
     expect(codeSurface().getAttribute('data-readonly')).toBe('false')
   })
 
-  it('goes read-only for the whole duration of a streamed reply', async () => {
+  // A reply in flight is not a lock: the human may write while an agent works, and
+  // the mtime guard is what protects the agent's edit.
+  it('stays read/write for the whole duration of a streamed reply', async () => {
     await openFile()
     for (const phase of ['waiting', 'reasoning', 'answering', 'reconnecting'] as const) {
       act(() => useChatStore.setState({ phase }))
-      expect(codeSurface().getAttribute('data-readonly')).toBe('true')
+      expect(codeSurface().getAttribute('data-readonly')).toBe('false')
     }
-    act(() => useChatStore.setState({ phase: 'idle' }))
-    expect(codeSurface().getAttribute('data-readonly')).toBe('false')
   })
 
   it('is read-only while a batch runs, in the idle gap between its turns', async () => {
@@ -146,13 +146,13 @@ describe('the read/write gate', () => {
   it('refuses a change that arrives while the gate is shut', async () => {
     await openFile()
 
-    act(() => useChatStore.setState({ phase: 'answering' }))
+    act(() => useBatchStore.setState({ active: true }))
     expect(writeBufferText('src/a.py', 'sneaked\n')).toBe(false)
     expect(store().recordFor('src/a.py')?.text).toBe('one\n')
     expect(store().recordFor('src/a.py')?.dirty).toBe(false)
 
-    // The same call, once the reply is over, is taken.
-    act(() => useChatStore.setState({ phase: 'idle' }))
+    // The same call, once the lot has stopped, is taken.
+    act(() => useBatchStore.setState({ active: false }))
     expect(writeBufferText('src/a.py', 'mine\n')).toBe(true)
     expect(store().recordFor('src/a.py')?.dirty).toBe(true)
   })

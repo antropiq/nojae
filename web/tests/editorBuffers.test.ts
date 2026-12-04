@@ -148,18 +148,14 @@ describe('the save guard: a stale mtime answers 409, never an overwrite', () => 
   })
 
   it('a 409 whose detail is a sentence is a refusal, not a conflict', async () => {
-    // The chat-stream gate answers the same status with prose. The buffer keeps its
-    // edits and the server's sentence becomes the notice — no conflict is recorded,
-    // because nothing about the disk moved.
+    // Only the mtime guard answers a 409 with the conflict object. A sentence is a
+    // refusal: the buffer keeps its edits and the server's words become the notice,
+    // with no conflict recorded.
     await openRecord('src/a.py', 1000)
     useEditorStore.getState().updateText('src/a.py', 'mine\n')
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
       Promise.resolve(
-        jsonResponse(
-          { detail: 'Cannot save: /w has a chat reply streaming in it' },
-          false,
-          409,
-        ),
+        jsonResponse({ detail: 'Cannot save: /w is being moved' }, false, 409),
       ),
     )
 

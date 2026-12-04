@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   decodeBlock,
@@ -8,6 +8,7 @@ import {
   type SequenceGap,
 } from '../src/shared/stream/reader'
 import type { ServerFrame } from '../src/shared/stream/frames'
+import { SESSION_HEADER, resetTabSession, tabSessionId } from '../src/shared/api/tab-session'
 
 // The wire, as `src/api/events.py` writes it: id, event, then one JSON data line.
 function sse(seq: number, event: string, payload: unknown): string {
@@ -35,6 +36,8 @@ function splitAt(text: string, size: number): string[] {
   for (let at = 0; at < text.length; at += size) pieces.push(text.slice(at, at + size))
   return pieces
 }
+
+const SESSION_ID = '3f2a1c00-0000-4000-8000-000000000001'
 
 function collect() {
   const frames: ServerFrame[] = []
@@ -232,6 +235,18 @@ function refusedResponse(status: number, detail: unknown): Response {
 }
 
 describe('the chat stream request', () => {
+  // The chat POST addresses this tab's reply, so these cases run with an id
+  // already minted: the mint itself is the tab-session suite's subject.
+  beforeEach(async () => {
+    resetTabSession()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: SESSION_ID }) })),
+    )
+    await tabSessionId()
+    vi.unstubAllGlobals()
+  })
+
   it('posts the body and runs the stream to its terminal frame', async () => {
     const fetchMock = vi.fn(
       async (_url: string | URL | Request, _init?: RequestInit): Promise<Response> =>
@@ -262,6 +277,11 @@ describe('the chat stream request', () => {
     expect(url).toBe('/api/chat')
     expect(options?.method).toBe('POST')
     expect(options?.body).toBe(JSON.stringify({ messages: [] }))
+    // The one header that addresses this tab's reply rides with the body.
+    expect(options?.headers).toEqual({
+      'Content-Type': 'application/json',
+      [SESSION_HEADER]: SESSION_ID,
+    })
   })
 
   it('never replays a stream that broke after text arrived', async () => {
