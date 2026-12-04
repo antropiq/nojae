@@ -12,15 +12,14 @@ Nothing imports the module from ``src`` yet — win-03 wires it into the inbound
 lock and win-04 into the consumers — so these call it directly.
 """
 
-from typing import List, Tuple
+from typing import ClassVar
 
 import pytest
 
 from mcp_connectors import path_norm
 
-
 # (input, expected canonical form) — A-D1's list of accepted spellings.
-CANONICAL: List[Tuple[str, str]] = [
+CANONICAL: list[tuple[str, str]] = [
     # The §6 test-1 inputs, at this layer.
     (r"src\config.py", "src/config.py"),
     (r"a\..\b", "b"),
@@ -120,7 +119,7 @@ NOT_QUALIFIED = [
 
 
 class TestCanonicalRel:
-    IDS = [row[0] for row in CANONICAL]
+    IDS: ClassVar[list[str]] = [row[0] for row in CANONICAL]
 
     @pytest.mark.parametrize("text,expected", CANONICAL, ids=IDS)
     def test_it_emits_the_slash_joined_form(self, text: str, expected: str) -> None:

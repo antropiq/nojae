@@ -509,6 +509,113 @@ describe('a folder the pool refused is a launch refusal', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Two lots on one folder would read each other's progress as their own — a task
+// is judged finished by its file leaving the lot folder, which a neighbour's turn
+// can do — so the launch takes the folder's lot slot on the server. A refusal is
+// the server's sentence, shown while the dialog is still open; every ending gives
+// the slot back, so a finished lot never leaves a folder refused.
+
+describe("a lot takes its folder's slot", () => {
+  const TAKEN = 'Cannot start a batch lot: /w/tab-a has a batch lot running on it'
+
+  it('a refused claim stops the launch and posts no task turn', async () => {
+    const sent: string[] = []
+    const payloads: Record<string, unknown>[] = []
+    const items = [task(1, 'ed-01-a.md')]
+    stubRoutes({ sent, payloads, tasks: items, lotTaken: TAKEN })
+    await seedLot(items)
+
+    await batch().launch()
+
+    expect(sent).toEqual([])
+    expect(payloads).toEqual([])
+    expect(batch().active).toBe(false)
+    expect(batch().pinnedAgent).toBeNull()
+    expect(batch().pinnedWorkspace).toBeNull()
+    // The server's own sentence, verbatim, naming the folder.
+    expect(batch().error).toBe(TAKEN)
+  })
+
+  it('the refusal lands in the dialog, which stays open', async () => {
+    const sent: string[] = []
+    const items = [task(1, 'ed-01-a.md')]
+    stubRoutes({ sent, tasks: items, lotTaken: TAKEN })
+    await queryClient.fetchQuery(agentsQuery())
+    useAgentsStore.setState({ current: 'code' })
+    useBatchStore.setState({
+      listing: listingOf(items),
+      prefix: 'ed-',
+      prefixes: [{ prefix: 'ed-', tasks: 1, hasLot: false }],
+      open: true,
+    })
+
+    render(
+      <Providers>
+        <BatchDialog />
+      </Providers>,
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('batch-launch'))
+    })
+
+    expect(batch().open).toBe(true)
+    expect(screen.getByTestId('batch-error').textContent).toBe(TAKEN)
+    expect(sent).toEqual([])
+  })
+
+  it('a lot that ends frees its folder exactly once', async () => {
+    const sent: string[] = []
+    const lotCalls: string[] = []
+    const items = [task(1, 'ed-01-a.md')]
+    stubRoutes({ sent, tasks: items, lotCalls })
+    await seedLot(items)
+
+    await batch().launch()
+
+    const claims = lotCalls.filter((call) => call.includes('/claim'))
+    const releases = lotCalls.filter((call) => call.includes('/release'))
+    expect(claims).toHaveLength(1)
+    expect(releases).toHaveLength(1)
+    expect(releases[0]).toContain(`workspace=${encodeURIComponent(LOT_WORKSPACE)}`)
+    expect(batch().lotClaimHeld).toBeNull()
+  })
+
+  it('a stopped lot frees its folder', async () => {
+    const sent: string[] = []
+    const lotCalls: string[] = []
+    const items = [task(1, 'ed-01-a.md')]
+    stubRoutes({
+      sent,
+      tasks: items,
+      lotCalls,
+      movedAfter: { 1: Infinity },
+      duringTurn: () => batch().stopLot(),
+    })
+    await seedLot(items)
+
+    await batch().launch()
+
+    expect(lotCalls.filter((call) => call.includes('/release'))).toHaveLength(1)
+    expect(batch().lotClaimHeld).toBeNull()
+  })
+
+  it('a lot refused by its own gates gives the slot straight back', async () => {
+    const sent: string[] = []
+    const lotCalls: string[] = []
+    const items = [task(1, 'ed-01-a.md')]
+    stubRoutes({ sent, tasks: items, lotCalls, modes: seededAgentsBody({ noModelFor: 'code' }) })
+    await seedLot(items, { agent: 'code' })
+
+    await batch().requestLaunch()
+
+    // The launch stopped on the agent gate, so no lot ran — and no claim is left.
+    expect(sent).toEqual([])
+    expect(batch().lotClaimHeld).toBeNull()
+    expect(lotCalls.filter((call) => call.includes('/release'))).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // "A batch is running" is a fact about **one tab**. The flag and the mirrors
 // written from it are module state of a per-tab store, so a lot in A blocks
 // nothing in B. jsdom has one module instance, so — the way the other suites

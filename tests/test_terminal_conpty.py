@@ -37,13 +37,11 @@ import os
 import threading
 import time
 from contextlib import suppress
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import pytest
 
-from src.core import proctree
-from src.core import proctree_jobs
-from src.core import workspace
+from src.core import proctree, proctree_jobs, workspace
 from src.core.termhub import constants as termhub_constants
 from src.core.termhub import drivers as termhub_drivers
 from src.core.termhub import pty_conpty, pty_posix, shells
@@ -77,21 +75,21 @@ class FakeConsole:
     def __init__(self, cols: int, rows: int) -> None:
         self.cols = cols
         self.rows = rows
-        self.pid: Optional[int] = None
-        self.spawned: Optional[Dict[str, Any]] = None
-        self.written: List[str] = []
-        self.sizes: List[Tuple[int, int]] = []
-        self.reads: List[str] = []
-        self.read_error: Optional[Exception] = None
+        self.pid: int | None = None
+        self.spawned: dict[str, Any] | None = None
+        self.written: list[str] = []
+        self.sizes: list[tuple[int, int]] = []
+        self.reads: list[str] = []
+        self.read_error: Exception | None = None
         self.alive = True
         self.eof = False
-        self.status: Optional[int] = None
+        self.status: int | None = None
         self.cancelled = False
         self.released = False
         self.spawn_raises = False
         self.spawn_answers = True
         # The pid the console reports for its shell (the agent's ``pid`` prop).
-        self.shell_pid: Optional[int] = 4242
+        self.shell_pid: int | None = 4242
         self.hide_pid = False
 
     # the surface the driver uses
@@ -133,7 +131,7 @@ class FakeConsole:
     def iseof(self) -> bool:
         return self.eof
 
-    def get_exitstatus(self) -> Optional[int]:
+    def get_exitstatus(self) -> int | None:
         return self.status
 
     def cancel_io(self) -> bool:
@@ -145,7 +143,7 @@ class FakeWinpty:
     """The planted dependency module: the consoles it made, in creation order."""
 
     def __init__(self) -> None:
-        self.consoles: List[FakeConsole] = []
+        self.consoles: list[FakeConsole] = []
         self.create_fails = False
         # Knobs applied to every console this factory makes, so a test can arm
         # the failure before ``spawn_shell`` creates the console itself.
@@ -202,10 +200,10 @@ def planted_children(monkeypatch: pytest.MonkeyPatch, *snapshots):
 
 def spawned_pair(
     module: FakeWinpty,
-    argv: Tuple[str, ...] = ("C:\\Git\\bin\\bash.exe", "-i"),
+    argv: tuple[str, ...] = ("C:\\Git\\bin\\bash.exe", "-i"),
     cols: int = 80,
     rows: int = 24,
-) -> Tuple[pty_conpty.ConPty, pty_conpty.ConPTYChild]:
+) -> tuple[pty_conpty.ConPty, pty_conpty.ConPTYChild]:
     """A pair the session would have opened and spawned onto, in that order."""
     pair = pty_conpty.ConPty(cols, rows)
     child = pair.spawn_shell(list(argv), "C:\\work", {"TERM": "xterm-256color"})
@@ -332,7 +330,7 @@ class TestFramingOfBytes:
             gathered += chunk
             if len(chunk) < 3:
                 break
-        assert gathered == "café中文".encode("utf-8")
+        assert gathered == "café中文".encode()
 
     def test_write_is_a_plain_byte_writer(self, fake_winpty):
         # C-D5: Ctrl-C is an input event, not a byte this code special-cases.
@@ -343,7 +341,7 @@ class TestFramingOfBytes:
 
     def test_non_ascii_input_bytes_reach_the_console_as_their_characters(self, fake_winpty):
         pair, _child = spawned_pair(fake_winpty)
-        pair.write("café中文 ☃".encode("utf-8"))
+        pair.write("café中文 ☃".encode())
         assert fake_winpty.last.written == ["café中文 ☃"]
 
 
@@ -375,12 +373,12 @@ class TestTheEndOfTheStream:
 
     def test_an_empty_read_with_a_live_shell_keeps_the_pump_waiting(self, fake_winpty):
         pair, _child = spawned_pair(fake_winpty)
-        answer: List[Any] = []
+        answer: list[Any] = []
 
         def reader() -> None:
             try:
                 answer.append(pair.read(64))
-            except BaseException as exc:  # reported through the list
+            except BaseException as exc:  # noqa: BLE001 — carried to the assertion
                 answer.append(exc)
 
         thread = threading.Thread(target=reader, daemon=True)
@@ -404,12 +402,12 @@ class TestTheEndOfTheStream:
     def test_releasing_the_pair_answers_the_far_end_without_waiting(self, fake_winpty):
         # What ends a blocked pump on this mechanism, from the teardown's side.
         pair, _child = spawned_pair(fake_winpty)
-        answer: List[Any] = []
+        answer: list[Any] = []
 
         def reader() -> None:
             try:
                 answer.append(pair.read(64))
-            except BaseException as exc:
+            except BaseException as exc:  # noqa: BLE001 — carried to the assertion
                 answer.append(exc)
 
         thread = threading.Thread(target=reader, daemon=True)
@@ -434,7 +432,9 @@ class TestTheEndOfTheStream:
         pair, _child = spawned_pair(fake_winpty)
         assert pair.close_slave() is None  # the session's ``finally``, one shape
         with pytest.raises(pty_conpty.ConPtyError):
-            pair.slave_fd  # reaching this is a caller that branched wrong
+            # Reading the property *is* the call under test: it raises, so there
+            # is no result to assign.
+            pair.slave_fd  # noqa: B018
 
 
 class TestTheChildReportsSeparatelyFromTheStream:
@@ -561,12 +561,12 @@ class RecordingJob:
     console, the job class replaced), never left to a Windows-only test.
     """
 
-    def __init__(self, name: Optional[str] = None) -> None:
+    def __init__(self, name: str | None = None) -> None:
         self.name = name
-        self.assignments: List[Tuple[int, bool]] = []
+        self.assignments: list[tuple[int, bool]] = []
         self.closed = 0
 
-    def assign(self, pid: Optional[int], *, leader: bool = False) -> Optional[bool]:
+    def assign(self, pid: int | None, *, leader: bool = False) -> bool | None:
         self.assignments.append((pid, leader))
         return True
 
@@ -595,7 +595,7 @@ class TestTheSessionOwnsOneJob:
         self._force_the_planted_driver(monkeypatch)
         monkeypatch.setattr(proctree_jobs, "ProcessJob", RecordingJob)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         session = terminal_session.TerminalSession(emit)
@@ -646,7 +646,7 @@ class TestTheSessionOwnsOneJob:
         monkeypatch.setattr(proctree_jobs, "ProcessJob", RecordingJob)
         fake_winpty.create_fails = True
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         session = terminal_session.TerminalSession(emit)
@@ -667,7 +667,7 @@ class TestTheSessionOwnsOneJob:
         tests; this one pins the *call*, which is the session's half.)"""
         self._force_the_planted_driver(monkeypatch)
         monkeypatch.setattr(proctree_jobs, "ProcessJob", RecordingJob)
-        asked: List[Tuple[Any, ...]] = []
+        asked: list[tuple[Any, ...]] = []
 
         async def fake_kill_session_tree(
             pid: int, reap_leader: Any, grace_seconds: float
@@ -679,7 +679,7 @@ class TestTheSessionOwnsOneJob:
         monkeypatch.setattr(proctree, "kill_session_tree", fake_kill_session_tree)
 
         async def scenario() -> None:
-            async def emit(_event: Dict[str, Any]) -> None:
+            async def emit(_event: dict[str, Any]) -> None:
                 pass
 
             session = terminal_session.TerminalSession(emit)
@@ -712,9 +712,9 @@ class TestTheSessionOwnsOneJob:
             """The real job class, recording what the session asked and what
             the inert half answered."""
 
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
-                self.asked: List[Tuple[int, bool, Optional[bool]]] = []
+                self.asked: list[tuple[int, bool, bool | None]] = []
                 self.close_calls = 0
 
             def assign(self, pid, *, leader: bool = False):
@@ -730,7 +730,7 @@ class TestTheSessionOwnsOneJob:
         monkeypatch.setattr(proctree_jobs, "JOBS_SUPPORTED", False)
         monkeypatch.setattr(proctree_jobs, "ProcessJob", ObservingJob)
         planted_children(monkeypatch, [], [(777, "openconsole.exe")])
-        asked: List[Tuple[Any, ...]] = []
+        asked: list[tuple[Any, ...]] = []
 
         async def fake_kill_session_tree(
             pid: int, reap_leader: Any, grace_seconds: float
@@ -740,7 +740,7 @@ class TestTheSessionOwnsOneJob:
         monkeypatch.setattr(proctree, "kill_session_tree", fake_kill_session_tree)
 
         async def scenario() -> None:
-            async def emit(_event: Dict[str, Any]) -> None:
+            async def emit(_event: dict[str, Any]) -> None:
                 pass
 
             session = terminal_session.TerminalSession(emit)
@@ -782,7 +782,7 @@ class TestTheConsoleStartsInItsSocketsFolder:
         monkeypatch.setattr(pty_posix, "available", lambda: False)
         monkeypatch.setattr(proctree_jobs, "ProcessJob", RecordingJob)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         with workspace.scope(str(root)):
@@ -895,12 +895,12 @@ class TestRealPseudoConsole:
         self, monkeypatch, tmp_path
     ):
         """C-D3 case 1: an ``exit``/Ctrl-D ends the pump on the driver's EOF."""
-        frames: List[Dict[str, Any]] = []
+        frames: list[dict[str, Any]] = []
 
-        async def emit(event: Dict[str, Any]) -> None:
+        async def emit(event: dict[str, Any]) -> None:
             frames.append(event)
 
-        async def scenario() -> Dict[str, Any]:
+        async def scenario() -> dict[str, Any]:
             session = terminal_session.TerminalSession(emit)
             session.spawn(cols=100, rows=30)
             try:
@@ -919,12 +919,12 @@ class TestRealPseudoConsole:
     def test_a_ctrl_d_eof_also_ends_the_pump_with_an_exit_frame(
         self, monkeypatch, tmp_path
     ):
-        frames: List[Dict[str, Any]] = []
+        frames: list[dict[str, Any]] = []
 
-        async def emit(event: Dict[str, Any]) -> None:
+        async def emit(event: dict[str, Any]) -> None:
             frames.append(event)
 
-        async def scenario() -> Dict[str, Any]:
+        async def scenario() -> dict[str, Any]:
             session = terminal_session.TerminalSession(emit)
             session.spawn(cols=100, rows=30)
             try:
@@ -953,7 +953,7 @@ class TestRealPseudoConsole:
         """
         grace = termhub_constants.STOP_GRACE_SECONDS
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         async def scenario() -> None:
@@ -984,7 +984,7 @@ class TestRealPseudoConsole:
     ):
         """The server-side round-trip (the shell's side is in the Results note)."""
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         session = terminal_session.TerminalSession(emit)
@@ -1010,7 +1010,7 @@ class TestRealPseudoConsole:
         console: two distinct pids, both live, neither the app itself.
         """
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         session = terminal_session.TerminalSession(emit)
@@ -1044,13 +1044,13 @@ class TestRealPseudoConsole:
         """
         monkeypatch.setattr(termhub_constants, "STOP_GRACE_SECONDS", 1.0)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
-        async def scenario() -> Dict[str, Any]:
+        async def scenario() -> dict[str, Any]:
             incoming: asyncio.Queue = asyncio.Queue()
 
-            async def receive_frame() -> Optional[Dict[str, Any]]:
+            async def receive_frame() -> dict[str, Any] | None:
                 return await incoming.get()
 
             session = terminal_session.TerminalSession(emit)
@@ -1120,13 +1120,13 @@ class TestRealPseudoConsole:
         """
         monkeypatch.setattr(termhub_constants, "STOP_GRACE_SECONDS", 1.0)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
-        async def scenario() -> Dict[str, Any]:
+        async def scenario() -> dict[str, Any]:
             incoming: asyncio.Queue = asyncio.Queue()
 
-            async def receive_frame() -> Optional[Dict[str, Any]]:
+            async def receive_frame() -> dict[str, Any] | None:
                 return await incoming.get()
 
             session = terminal_session.TerminalSession(emit)
@@ -1167,7 +1167,7 @@ class TestRealPseudoConsole:
         grace = 1.0
         monkeypatch.setattr(termhub_constants, "STOP_GRACE_SECONDS", grace)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         async def scenario() -> float:
@@ -1203,13 +1203,13 @@ class TestRealPseudoConsole:
         grace = 1.0
         monkeypatch.setattr(termhub_constants, "STOP_GRACE_SECONDS", grace)
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
-        async def scenario() -> Tuple[str, int]:
+        async def scenario() -> tuple[str, int]:
             incoming: asyncio.Queue = asyncio.Queue()
 
-            async def receive_frame() -> Optional[Dict[str, Any]]:
+            async def receive_frame() -> dict[str, Any] | None:
                 return await incoming.get()
 
             session = terminal_session.TerminalSession(emit)
@@ -1251,7 +1251,7 @@ class TestRealPseudoConsole:
         # hermetic rule: patch the seam's own attribute, not a path).
         monkeypatch.setattr(pty_conpty, "_child_processes", lambda: [])
 
-        async def emit(_event: Dict[str, Any]) -> None:
+        async def emit(_event: dict[str, Any]) -> None:
             pass
 
         async def scenario() -> int:
@@ -1280,7 +1280,7 @@ class TestRealPseudoConsole:
         cannot promise is UTF-8, this is the test that says so.
         """
         payload = "café中文 ☃"
-        gathered: List[bytes] = []
+        gathered: list[bytes] = []
 
         spec = shells.select_shell()  # the pane's own choice — never a test path
         pair = pty_conpty.ConPty(100, 30)
@@ -1288,7 +1288,7 @@ class TestRealPseudoConsole:
             list(spec), str(tmp_path), shells.child_environment(spec, 100, 30)
         )
         try:
-            pair.write(f"echo {payload}\r".encode("utf-8"))
+            pair.write(f"echo {payload}\r".encode())
             deadline = time.time() + 20.0
             stream = b""
             while time.time() < deadline:
@@ -1327,7 +1327,7 @@ def _wait_for_member_outside(job: Any, known: set, timeout: float = 10.0):
     return None
 
 
-def _wait_until_gone(pid: Optional[int], timeout: float = 5.0) -> bool:
+def _wait_until_gone(pid: int | None, timeout: float = 5.0) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
         if proctree_jobs.process_is_gone(pid):

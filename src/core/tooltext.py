@@ -31,7 +31,6 @@ to repair.
 
 import json
 import re
-from typing import Dict, List
 
 # An attribute value: quoted or bare, and never empty. Quoting is stripped by
 # :func:`_unquote` rather than by the pattern, so one spelling covers both.
@@ -94,7 +93,7 @@ def _dsl_arguments(body: str) -> str:
     ``{"path": "x"}`` spelling some models use inside these tags still reaches
     the executor; anything else is no arguments at all.
     """
-    args: Dict[str, str] = {}
+    args: dict[str, str] = {}
     for match in _PARAMETER.finditer(body):
         args[_unquote(match.group(1))] = match.group(2).strip()
     if args:
@@ -109,7 +108,7 @@ def _dsl_arguments(body: str) -> str:
     return stripped
 
 
-def _calls_from_json(body: str) -> List[Dict[str, str]]:
+def _calls_from_json(body: str) -> list[dict[str, str]]:
     """Calls of a ``<tool_call>`` wrapper holding a JSON body.
 
     Accepts one object or a list of them, in the shape models emit: a ``name``
@@ -124,7 +123,7 @@ def _calls_from_json(body: str) -> List[Dict[str, str]]:
     except json.JSONDecodeError:
         return []
     items = data if isinstance(data, list) else [data]
-    calls: List[Dict[str, str]] = []
+    calls: list[dict[str, str]] = []
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -141,14 +140,14 @@ def _calls_from_json(body: str) -> List[Dict[str, str]]:
     return calls
 
 
-def _calls_of(match: "re.Match[str]") -> List[Dict[str, str]]:
+def _calls_of(match: "re.Match[str]") -> list[dict[str, str]]:
     """The calls one matched block spells out (possibly none)."""
     wrapper = match.group("wrapper")
     if wrapper is not None:
         # A wrapper either holds inner tags or the JSON body that is written
         # instead of them: read the tags to find out, and fall back to the JSON
         # so the Hermes spelling resolves through the same function.
-        calls: List[Dict[str, str]] = []
+        calls: list[dict[str, str]] = []
         for inner in _BLOCK.finditer(wrapper):
             calls.extend(_calls_of(inner))
         return calls or _calls_from_json(wrapper)
@@ -168,7 +167,7 @@ def _calls_of(match: "re.Match[str]") -> List[Dict[str, str]]:
     ]
 
 
-def find_text_tool_calls(text: str) -> List[Dict[str, str]]:
+def find_text_tool_calls(text: str) -> list[dict[str, str]]:
     """Every tool call ``text`` spells out, in the order it writes them.
 
     A whole-string convenience over :class:`TextToolCallFilter`, which is what
@@ -220,12 +219,12 @@ class TextToolCallFilter:
 
     def __init__(self) -> None:
         self._held = ""
-        self.calls: List[Dict[str, str]] = []
+        self.calls: list[dict[str, str]] = []
 
     def feed(self, text: str) -> str:
         """The part of the stream that is now provably free of a call."""
         self._held += text
-        released: List[str] = []
+        released: list[str] = []
         while True:
             match = _BLOCK.search(self._held)
             if match is None:

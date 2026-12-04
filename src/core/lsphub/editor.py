@@ -21,7 +21,7 @@ workspace-relative paths.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 from . import rendering
 
@@ -48,7 +48,7 @@ from .tools import _capability_present
 #: ``executeCommand`` or ``applyEdit`` — because the pane reads code and never
 #: writes it. The document sync is not an action: it is the hub's step before
 #: one, and it appears nowhere below.
-EDITOR_ACTIONS: Dict[str, Dict[str, Any]] = {
+EDITOR_ACTIONS: dict[str, dict[str, Any]] = {
     "status": {
         "method": None,
         "capability": None,
@@ -88,7 +88,7 @@ def supports_action(capabilities: Any, action: str) -> bool:
     return _capability_present(capabilities, spec["capability"])
 
 
-def _relative_path(workspace_root: Union[str, Path], uri: str) -> str:
+def _relative_path(workspace_root: str | Path, uri: str) -> str:
     """``uri`` as a workspace-relative, ``/``-joined path.
 
     Relative to the **working location**, not the server's root, and with the
@@ -123,14 +123,14 @@ def _location_range(location: Any) -> Any:
     )
 
 
-def _location_uri(location: Any) -> Optional[str]:
+def _location_uri(location: Any) -> str | None:
     """The URI of a ``Location`` or a ``LocationLink`` (``None`` if neither)."""
     return getattr(location, "uri", None) or getattr(location, "target_uri", None)
 
 
 def location_answer(
-    workspace_root: Union[str, Path], location: Any
-) -> Optional[Dict[str, Any]]:
+    workspace_root: str | Path, location: Any
+) -> dict[str, Any] | None:
     """One LSP location as ``{path, line, character}``, or ``None``.
 
     Accepts either LSP shape — a ``Location`` (``uri``/``range``) or a
@@ -157,8 +157,8 @@ def location_answer(
 
 
 def references_answer(
-    workspace_root: Union[str, Path], locations: Any
-) -> List[Dict[str, Any]]:
+    workspace_root: str | Path, locations: Any
+) -> list[dict[str, Any]]:
     """A references result as a list of locations, in the server's order.
 
     Possibly empty. Some servers answer a single location rather than a list,
@@ -168,7 +168,7 @@ def references_answer(
         return []
     if not isinstance(locations, (list, tuple)):
         locations = [locations]
-    answers: List[Dict[str, Any]] = []
+    answers: list[dict[str, Any]] = []
     for location in locations:
         answer = location_answer(workspace_root, location)
         if answer is not None:
@@ -190,7 +190,7 @@ def _hover_markdown(contents: Any) -> str:
     value = getattr(contents, "value", None)
     if isinstance(value, str):
         return value
-    parts: List[str] = []
+    parts: list[str] = []
     for item in contents or []:
         if isinstance(item, str):
             parts.append(item)
@@ -201,7 +201,7 @@ def _hover_markdown(contents: Any) -> str:
     return "\n".join(part for part in parts if part)
 
 
-def _range_answer(range_: Any) -> Optional[Dict[str, Any]]:
+def _range_answer(range_: Any) -> dict[str, Any] | None:
     """An LSP range as ``{start: {line, character}, end: {line, character}}``.
 
     Both ends stay **0-based**, exactly as the server sent them: the ``+1``
@@ -221,7 +221,7 @@ def _range_answer(range_: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def hover_answer(hover: Any) -> Optional[Dict[str, Any]]:
+def hover_answer(hover: Any) -> dict[str, Any] | None:
     """A hover result as ``{markdown, range}``, or ``None``.
 
     ``range`` is ``None`` when the server named no range — the markdown is
@@ -240,10 +240,10 @@ def hover_answer(hover: Any) -> Optional[Dict[str, Any]]:
 
 
 def diagnostics_answer(
-    entry: Optional[Tuple[Optional[int], Any]],
+    entry: tuple[int | None, Any] | None,
     limit: int,
-    oldest_version: Optional[int] = None,
-) -> Dict[str, Any]:
+    oldest_version: int | None = None,
+) -> dict[str, Any]:
     """One inbox entry as the pane's structured diagnostics answer.
 
     ``entry`` is what :meth:`lsphub.session.DiagnosticsInbox.peek` holds for the
@@ -293,9 +293,9 @@ def diagnostics_answer(
         return {"analysed": False, "items": [], "suppressed": 0}
     published = list(diagnostics or [])
     cap = max(int(limit), 0)
-    items: List[Dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
     for diagnostic in published[:cap]:
-        item: Dict[str, Any] = {
+        item: dict[str, Any] = {
             "range": _range_answer(getattr(diagnostic, "range", None)),
             # The absent-severity rule is the rendering module's: a server that
             # omitted the field means "error".

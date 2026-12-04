@@ -11,6 +11,7 @@ import {
   gatedStream,
   hangUntilAborted,
   image,
+  jsonResponse,
   resetChat,
   stubRoutes,
   token,
@@ -347,6 +348,28 @@ describe('the session clock banks the turn, less what it waited', () => {
     await turn
     // The turn is over, so nothing is running on any agent: the line goes blank.
     expect(chat().session.agentMode).toBeNull()
+  })
+})
+
+describe('a refused request is an answer, shown where the reply would have streamed', () => {
+  // One reply per folder: a second post naming a busy folder is a 409 carrying
+  // the server's own sentence. The turn opened no reply, so nothing is left half
+  // done — the error line says it, and the tab is idle and sendable again.
+  const SENTENCE = 'Cannot start a chat reply: /w/tab-a has a chat reply streaming in it'
+
+  it('shows the server’s sentence verbatim, and leaves no half turn behind', async () => {
+    stubRoutes({
+      onChat: () => jsonResponse({ detail: SENTENCE }, false, 409),
+    })
+
+    await chat().send({ userMessages: [userTurn('ask again')], agentMode: 'code' })
+
+    expect(chat().error).toBe(SENTENCE)
+    expect(chat().phase).toBe('idle')
+    expect(chat().pausePending).toBe(false)
+    // The empty bubble the turn opened goes back; the user's own turn stays.
+    expect(transcript().map((message) => message.raw)).toEqual(['ask again'])
+    expect(reply()).toBeUndefined()
   })
 })
 

@@ -17,11 +17,8 @@ import pytest
 from mcp_connectors import console_mcp as c
 from mcp_connectors import policy_file as connector_policy
 from mcp_connectors import policy_shared as shared
-
 from src.core import appdb
-
-from tests.conftest import console_python
-from tests.conftest import console_tool
+from tests.conftest import console_python, console_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -529,7 +526,7 @@ def test_the_creating_names_are_allowed_only_as_path_scoped_workspace_work():
 # --- pol-08: the workspace policy constrains the agent inside the root -------
 
 
-def write_policy(root: Path, rules, *, raw: str = None) -> Path:
+def write_policy(root: Path, rules, *, raw: str | None = None) -> Path:
     """Leave a ``.nojae/read-write-policy.json`` in the rooted workspace."""
     folder = root / shared.POLICY_DIRNAME
     folder.mkdir(exist_ok=True)

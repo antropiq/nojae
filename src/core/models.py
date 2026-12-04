@@ -1,4 +1,5 @@
-from typing import Any, Dict, List, Literal, Mapping, Optional
+from collections.abc import Mapping
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -26,13 +27,13 @@ class SamplingParams(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
 
-    temperature: Optional[float] = Field(default=None, alias="temp")
-    top_p: Optional[float] = Field(default=None, alias="top-p")
-    top_k: Optional[int] = Field(default=None, alias="top-k")
-    min_p: Optional[float] = Field(default=None, alias="min-p")
-    repeat_penalty: Optional[float] = Field(default=None, alias="repeat-penalty")
-    presence_penalty: Optional[float] = Field(default=None, alias="presence-penalty")
-    reasoning_effort: Optional[ReasoningEffort] = Field(default=None, alias="reasoning")
+    temperature: float | None = Field(default=None, alias="temp")
+    top_p: float | None = Field(default=None, alias="top-p")
+    top_k: int | None = Field(default=None, alias="top-k")
+    min_p: float | None = Field(default=None, alias="min-p")
+    repeat_penalty: float | None = Field(default=None, alias="repeat-penalty")
+    presence_penalty: float | None = Field(default=None, alias="presence-penalty")
+    reasoning_effort: ReasoningEffort | None = Field(default=None, alias="reasoning")
 
     @field_validator("reasoning_effort", mode="before")
     @classmethod
@@ -43,7 +44,7 @@ class SamplingParams(BaseModel):
                 return None
         return value
 
-    def to_kwargs(self) -> Dict[str, Any]:
+    def to_kwargs(self) -> dict[str, Any]:
         """The sampling parameters as request-body kwargs; an unset one is omitted."""
         return self.model_dump(include=set(SAMPLING_FIELDS), exclude_none=True)
 
@@ -55,7 +56,7 @@ class EndpointsConfig(SamplingParams):
 
     serverUrl: str = ""
     apiKey: str = ""
-    endpoint: Optional[str] = None
+    endpoint: str | None = None
     sysprompt: str = DEFAULT_LLM_SYSPROMPT
     supports_vision: bool = False
 
@@ -69,8 +70,8 @@ class EndpointsConfig(SamplingParams):
     @classmethod
     def from_store(
         cls,
-        server: Optional[Mapping[str, Any]],
-        model: Optional[Mapping[str, Any]],
+        server: Mapping[str, Any] | None,
+        model: Mapping[str, Any] | None,
     ) -> "EndpointsConfig":
         """Build the configuration from the store's server and model rows.
 
@@ -107,7 +108,7 @@ class EndpointsConfig(SamplingParams):
                 value = value.strip()
             return default if value is None else value
 
-        data: Dict[str, Any] = {
+        data: dict[str, Any] = {
             "serverUrl": member(server, "url", ""),
             "apiKey": member(server, "apiKey", ""),
             "endpoint": member(model, "name"),
@@ -123,6 +124,6 @@ class EndpointsConfig(SamplingParams):
         }
         return cls.model_validate(data)
 
-    def model_list(self) -> List[str]:
+    def model_list(self) -> list[str]:
         """The one model name a request can be sent with, or nothing."""
         return [self.endpoint] if self.endpoint else []

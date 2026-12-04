@@ -1,12 +1,12 @@
 """``core/skills.py`` — the two roots, the walk, and what one ``SKILL.md`` says.
 
-The first classes pin the **discovery half** (spec §5.1–6): which folders are
+The first classes pin the **discovery half** (spec §5.1-6): which folders are
 scanned, in what order, what counts as a skill, and what a root that cannot be
 walked costs — every one of those cases is about *paths*, because that half reads
 no file. The classes from :class:`TestTheHeaderReader` on pin the
-**header half** (§5.7–9, D4): what the frontmatter reader accepts, what the scan
+**header half** (§5.7-9, D4): what the frontmatter reader accepts, what the scan
 turns into a :class:`skills.Skill`, and what each kind of damaged file costs.
-The last two classes pin the **catalogue** (§5.10–15, §5.21a): precedence and
+The last two classes pin the **catalogue** (§5.10-15, §5.21a): precedence and
 shadowing, and the rendered block — its grouping, its two caps, and the five
 sentences §6 marks load-bearing.
 
@@ -33,14 +33,16 @@ import contextvars
 import json
 import logging
 import os
+from collections.abc import Iterator
+from dataclasses import FrozenInstanceError
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
-from typing import Optional
+from typing import Any
 
 import pytest
 
 from src.core import skills, workspace
-from src.core.editorfs import constants as editorfs_constants, policy_file
+from src.core.editorfs import constants as editorfs_constants
+from src.core.editorfs import policy_file
 from src.core.editorfs.constants import policy_shared as shared
 from tests.conftest import scoped, workspace_guard_root
 from tests.llmkit_fakes import CLOSE_DELIM, OPEN_DELIM
@@ -81,11 +83,11 @@ def write_skill(
     root: Path,
     folder: str,
     *,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    extra_lines: Optional[List[str]] = None,
+    name: str | None = None,
+    description: str | None = None,
+    extra_lines: list[str] | None = None,
     body: str = "the body, which the scan must never reach\n",
-    frontmatter: Optional[str] = None,
+    frontmatter: str | None = None,
 ) -> Path:
     """A skill folder whose ``SKILL.md`` carries exactly the frontmatter asked for.
 
@@ -109,17 +111,17 @@ def write_skill(
     return skill
 
 
-def folder_names(paths: List[skills.SkillPath]) -> List[str]:
+def folder_names(paths: list[skills.SkillPath]) -> list[str]:
     """The folder name of each discovered path, in discovery order."""
     return [Path(item.path).parent.name for item in paths]
 
 
-def skill_names(items: List[skills.Skill]) -> List[str]:
+def skill_names(items: list[skills.Skill]) -> list[str]:
     """The name of each offered skill, in scan order."""
     return [item.name for item in items]
 
 
-def write_policy(root: Path, rules: List[Dict[str, Any]]) -> Path:
+def write_policy(root: Path, rules: list[dict[str, Any]]) -> Path:
     """Give ``root`` exactly ``rules`` as its workspace policy, and make the scan see it.
 
     The file is the real one at the real location (``<root>/.nojae/read-write-policy.json``)
@@ -179,11 +181,11 @@ class _CountingHandle:
     "the body is never read" claim this pins.
     """
 
-    def __init__(self, inner) -> None:  # noqa: ANN001
+    def __init__(self, inner) -> None:
         self._inner = inner
         self.consumed = 0
 
-    def readline(self, *args):  # noqa: ANN002, ANN201
+    def readline(self, *args):
         line = self._inner.readline(*args)
         self.consumed += len(line)
         return line
@@ -196,14 +198,14 @@ class _CountingHandle:
     def __enter__(self) -> "_CountingHandle":
         return self
 
-    def __exit__(self, *exc) -> None:  # noqa: ANN002
+    def __exit__(self, *exc) -> None:
         self._inner.__exit__(*exc)
 
     def __getattr__(self, name: str):
         return getattr(self._inner, name)
 
 
-def record_opens_of(monkeypatch: pytest.MonkeyPatch, marker: Path) -> List[_CountingHandle]:
+def record_opens_of(monkeypatch: pytest.MonkeyPatch, marker: Path) -> list[_CountingHandle]:
     """Wrap :func:`builtins.open` so every read of ``marker`` reports its size.
 
     The only honest way to assert "the body was not read": the answer being right
@@ -212,9 +214,9 @@ def record_opens_of(monkeypatch: pytest.MonkeyPatch, marker: Path) -> List[_Coun
     """
     wanted = workspace.canonical(str(marker))
     real_open = builtins.open
-    seen: List[_CountingHandle] = []
+    seen: list[_CountingHandle] = []
 
-    def recording_open(file, *args, **kwargs):  # noqa: ANN001, ANN202
+    def recording_open(file, *args, **kwargs):
         handle = real_open(file, *args, **kwargs)
         if workspace.canonical(str(file)) == wanted:
             counting = _CountingHandle(handle)
@@ -821,7 +823,7 @@ class TestThePolicyVerdictOnTheProjectRoot:
             write_skill(root, folder, description=f"The {folder} description.")
         write_skill(root_of(home), "user-skill", description="One more skill.")
 
-        asks: List[str] = []
+        asks: list[str] = []
         real_verdict = skills._project_root_verdict
 
         def counting_verdict() -> shared.Verdict:
@@ -853,9 +855,9 @@ class TestThePolicyVerdictOnTheProjectRoot:
         write_skill(root_of(workspace_root), "pruned-skill", description="Unread.")
 
         real_scandir = os.scandir
-        walked: List[str] = []
+        walked: list[str] = []
 
-        def recording_scandir(path, *args, **kwargs):  # noqa: ANN001, ANN002, ANN202
+        def recording_scandir(path, *args, **kwargs):
             walked.append(str(path))
             return real_scandir(path, *args, **kwargs)
 
@@ -932,7 +934,7 @@ class TestTheContract:
         assert skills.SKILLS_ROOT_PARTS == (".agents", "skills")
 
     def test_the_two_shapes_are_frozen_and_carry_the_pinned_fields(self):
-        """The contract table's shapes, so tasks 02–03 do not invent their own."""
+        """The contract table's shapes, so tasks 02-03 do not invent their own."""
         entry = skills.SkillPath(
             scope=skills.SCOPE_USER, root="/one/root", path="/one/root/s/SKILL.md"
         )
@@ -947,14 +949,14 @@ class TestTheContract:
         assert skills.KIND_ERROR != skills.KIND_NOTE
 
         for value in (entry, finding):
-            with pytest.raises(Exception):
-                setattr(value, "kind", "changed")
+            with pytest.raises(FrozenInstanceError):
+                value.kind = "changed"
 
 
 # -- the header reader ------------------------------------------------------------
 
 class TestTheHeaderReader:
-    """§5.7–9: the two keys, read from between the two ``---`` lines and no further."""
+    """§5.7-9: the two keys, read from between the two ``---`` lines and no further."""
 
     def test_read_header_answers_the_two_keys_and_no_finding(
         self, workspace_root: Path, home: Path
@@ -1142,7 +1144,7 @@ class TestTheSkillShape:
         )
 
         for field in ("name", "description", "path", "scope"):
-            with pytest.raises(Exception):
+            with pytest.raises(FrozenInstanceError):
                 setattr(entry, field, "changed")
 
 
@@ -1225,7 +1227,7 @@ class TestTheLenientAndStrictSplit:
         self,
         workspace_root: Path,
         home: Path,
-        description: Optional[str],
+        description: str | None,
     ):
         """§5.8 / D4: the offer *is* the description, so a skill without one cannot be offered."""
         skill = write_skill(
@@ -1669,7 +1671,7 @@ class TestPrecedenceAndShadowing:
         assert len(logged) == 1
 
 
-# -- the rendered catalogue (§5.11–15) --------------------------------------------
+# -- the rendered catalogue (§5.11-15) --------------------------------------------
 
 class TestTheRenderedCatalogue:
     def test_project_entries_are_grouped_before_user_entries_under_their_own_root(
@@ -1961,7 +1963,7 @@ class TestTheRenderedCatalogue:
         write_skill(root_of(workspace_root), "pdf-processing", description="Project PDFs.")
         offered, _ = skills.scan()
 
-        def no_open(*args, **kwargs):  # noqa: ANN002, ANN003
+        def no_open(*args, **kwargs):
             raise AssertionError("the renderer opened a file")
 
         monkeypatch.setattr(builtins, "open", no_open)

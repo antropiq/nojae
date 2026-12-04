@@ -37,8 +37,8 @@ import hashlib
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Tuple
 
 import pytest
 
@@ -52,7 +52,7 @@ def in_the_store_package(relative: Path) -> bool:
     return relative.parts[:3] == ("src", "core", "appdb")
 
 
-def store_sources() -> List[Path]:
+def store_sources() -> list[Path]:
     """Every ``*.py`` of the store package, the thing the shape guards read."""
     return sorted(Path(appdb.__file__).resolve().parent.glob("*.py"))
 
@@ -100,7 +100,7 @@ def raw(path: Path, read_only: bool = False) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _tables(conn: sqlite3.Connection) -> List[str]:
+def _tables(conn: sqlite3.Connection) -> list[str]:
     """Every table the file holds, SQLite's own bookkeeping excluded."""
     return sorted(
         row[0]
@@ -168,8 +168,8 @@ class TestThePath:
         spelling the filename with a separator in it (which is what a
         hand-written ``"src/../nojae.db"`` or a ``"~/"`` would look like).
         """
-        imported: List[str] = []
-        calls: List[str] = []
+        imported: list[str] = []
+        calls: list[str] = []
         for path in store_sources():
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
@@ -413,11 +413,10 @@ class TestTheSchema:
     def test_a_model_without_a_server_is_refused(self, store_root: Path):
         """``server_id NOT NULL REFERENCES`` — an orphan row is unrenderable."""
         appdb.prepare()
-        with raw(store_root / "nojae.db") as conn:
-            with pytest.raises(sqlite3.IntegrityError):
-                conn.execute(
-                    "INSERT INTO models (server_id, name) VALUES (999, 'm')"
-                )
+        with raw(store_root / "nojae.db") as conn, pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO models (server_id, name) VALUES (999, 'm')"
+            )
 
     def test_prompt_helpers_holds_any_number_of_rows(self, store_root: Path):
         """No count constraint (§4.5): the row count is the user's business."""
@@ -719,7 +718,7 @@ class TestTheConnection:
         main = appdb.connection()
         assert appdb.connection() is main
 
-        seen: Dict[str, object] = {}
+        seen: dict[str, object] = {}
 
         def worker() -> None:
             seen["handle"] = appdb.connection()
@@ -781,8 +780,8 @@ class TestTheConnection:
         with raw(store_root / "nojae.db") as seed:
             seed.execute("INSERT INTO servers (name, url) VALUES ('S', 'http://s')")
 
-        errors: List[BaseException] = []
-        read: List[Tuple[object, ...]] = []
+        errors: list[BaseException] = []
+        read: list[tuple[object, ...]] = []
         holding = threading.Event()
         release = threading.Event()
 
@@ -834,7 +833,7 @@ class TestTheConnection:
         appdb.prepare()
         holding = threading.Event()
         release = threading.Event()
-        errors: List[BaseException] = []
+        errors: list[BaseException] = []
 
         def hold_the_lock() -> None:
             first = appdb.connect()  # opened by the thread that uses it
@@ -855,7 +854,7 @@ class TestTheConnection:
         thread = threading.Thread(target=hold_the_lock)
         thread.start()
         second = appdb.connect()
-        waited: Optional[float] = None
+        waited: float | None = None
         try:
             assert holding.wait(timeout=10), "the first writer never got its lock"
             # The lock is released a moment *after* the second writer starts
@@ -903,12 +902,12 @@ class TestTheModuleBoundary:
         can bypass it. Parsed, not grepped, so a docstring that mentions the
         driver does not trip it and a function-local import does not pass it.
         """
-        speakers: List[Path] = []
+        speakers: list[Path] = []
         for folder in ("src", "mcp_connectors", "lsp_connectors"):
             for path in sorted((REPO_ROOT / folder).rglob("*.py")):
                 if "__pycache__" in path.parts:
                     continue
-                names: List[str] = []
+                names: list[str] = []
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                     if isinstance(node, ast.Import):
                         names += [alias.name for alias in node.names]
@@ -923,7 +922,7 @@ class TestTheModuleBoundary:
 
     def test_the_store_module_touches_no_http_layer(self):
         """AGENTS.md: core never touches FastAPI, and nothing under ``core`` imports the API layer."""
-        names: List[str] = []
+        names: list[str] = []
         for path in store_sources():
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Import):
@@ -980,7 +979,7 @@ class TestTheModuleBoundary:
             str(Path("src") / "core" / "editorfs" / "builtin_policy.py"),
             str(Path("mcp_connectors") / "path_policy.py"),
         }
-        spellers: List[str] = []
+        spellers: list[str] = []
         for folder in ("src", "mcp_connectors", "lsp_connectors"):
             for path in sorted((REPO_ROOT / folder).rglob("*.py")):
                 relative = path.relative_to(REPO_ROOT)

@@ -62,10 +62,44 @@ so a working-location switch invalidates nothing in it.
 """
 
 from pathlib import Path
-from typing import Optional
 
-from src.config import PROJECT_ROOT, env_flag  # noqa: F401 — the store's patch seam
+# Bound here on purpose: ``appdb.PROJECT_ROOT`` and ``appdb.env_flag`` are the
+# store's patch seam.
+from src.config import PROJECT_ROOT, env_flag
 
+from .seeding import (
+    AGENT_DEFAULTS_MODULE_NAME,
+    SEEDED_MAX_TOOL_ITERATION,
+    SEEDED_PROMPT_HELPER_COLOR,
+    SEEDED_PROMPT_HELPER_COUNT,
+    SEEDED_RESERVED_MAX_TOOL_ITERATION,
+    _agent_definitions,
+    _seed,
+)
+
+# ``agents`` reads ``appdb.SEEDED_MAX_TOOL_ITERATION`` as it is imported, so
+# seeding has to be bound here first.
+# isort: split
+from .agents import (
+    _AGENT_INTEGER_COLUMNS,
+    AGENT_MODES_MODULE_NAME,
+    BUILT_IN_AGENT_REFUSAL,
+    READONLY_AGENT_REFUSAL,
+    RESERVED_AGENT_IDS_FALLBACK,
+    _agent_problem,
+    _agent_row,
+    _agent_rows_by_id,
+    _reserved_agent_ids,
+    add_agent,
+    agent_max_tool_iteration,
+    built_in_agent_ids,
+    built_in_refusal,
+    delete_agent,
+    readonly_refusal,
+    resolve_agent,
+    resolve_agents,
+    update_agent,
+)
 from .constants import (
     BUSY_TIMEOUT_MS,
     DB_FILENAME,
@@ -78,15 +112,21 @@ from .constants import (
     WAL_SIDECAR_SUFFIXES,
 )
 from .errors import AppStoreError
-from .paths import (
-    _describe,
-    database_path,
-    sidecar_paths,
-    test_mode,
-    test_root,
+from .fixture import (
+    TEST_MODEL_KEYS,
+    TEST_SERVER_KEYS,
+    TEST_SETTINGS_DIR,
+    TEST_SETTINGS_FILENAME,
+    TEST_TYPE_WORDS,
+    TestFixtureError,
+    _check_types,
+    _checked_block,
+    _describe_value,
+    _read_test_fixture,
+    materialise_test_fixture,
+    test_settings_path,
 )
-from .handle import _uri, close_thread_connection, connect, connection
-from .gate import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
+from .gate import (
     _create_if_not_exists,
     _ensure_schema,
     _exclusive_create,
@@ -97,32 +137,22 @@ from .gate import (  # noqa: F401 — bound here, so appdb.<name> keeps resolvin
     prepare,
     version_of,
 )
-from .seeding import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    AGENT_DEFAULTS_MODULE_NAME,
-    SEEDED_MAX_TOOL_ITERATION,
-    SEEDED_PROMPT_HELPER_COLOR,
-    SEEDED_PROMPT_HELPER_COUNT,
-    SEEDED_RESERVED_MAX_TOOL_ITERATION,
-    _agent_definitions,
-    _seed,
+from .handle import _uri, close_thread_connection, connect, connection
+from .lifecycle import boot, store_state
+from .paths import (
+    _describe,
+    database_path,
+    sidecar_paths,
+    test_mode,
+    test_root,
 )
-from .fixture import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    TEST_MODEL_KEYS,
-    TEST_SERVER_KEYS,
-    TEST_SETTINGS_DIR,
-    TEST_SETTINGS_FILENAME,
-    TEST_TYPE_WORDS,
-    TestFixtureError,
-    _checked_block,
-    _check_types,
-    _describe_value,
-    _read_test_fixture,
-    materialise_test_fixture,
-    test_settings_path,
+from .prompt_helpers import (
+    add_prompt_helper,
+    delete_prompt_helper,
+    load_prompt_helpers,
+    update_prompt_helper,
 )
-from .lifecycle import boot, store_state  # noqa: F401 — the façade's boot seam
-from .rows import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    FINDING_ERROR,
+from .rows import (
     _AGENT_COLUMNS,
     _AGENT_JSON,
     _BOOLEAN_COLUMNS,
@@ -132,18 +162,14 @@ from .rows import (  # noqa: F401 — bound here, so appdb.<name> keeps resolvin
     _PROMPT_HELPER_JSON,
     _SERVER_COLUMNS,
     _SERVER_JSON,
+    FINDING_ERROR,
     _finding,
     _kind_of,
     _read,
     _record,
     _select,
 )
-from .writes import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    _checkpoint,
-    _write,
-    backup_before_delete,
-)
-from .servers import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
+from .servers import (
     add_model,
     add_server,
     delete_model,
@@ -154,35 +180,14 @@ from .servers import (  # noqa: F401 — bound here, so appdb.<name> keeps resol
     update_model,
     update_server,
 )
-from .agents import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    AGENT_MODES_MODULE_NAME,
-    BUILT_IN_AGENT_REFUSAL,
-    RESERVED_AGENT_IDS_FALLBACK,
-    READONLY_AGENT_REFUSAL,
-    add_agent,
-    agent_max_tool_iteration,
-    built_in_agent_ids,
-    built_in_refusal,
-    delete_agent,
-    readonly_refusal,
-    resolve_agent,
-    resolve_agents,
-    update_agent,
-    _agent_problem,
-    _agent_row,
-    _agent_rows_by_id,
-    _AGENT_INTEGER_COLUMNS,
-    _reserved_agent_ids,
-)
-from .prompt_helpers import (  # noqa: F401 — bound here, so appdb.<name> keeps resolving
-    add_prompt_helper,
-    delete_prompt_helper,
-    load_prompt_helpers,
-    update_prompt_helper,
+from .writes import (
+    _checkpoint,
+    _write,
+    backup_before_delete,
 )
 
 #: Where test mode's throw-away root is, once it has been made (:func:`test_root`).
 #: It is declared here because :func:`test_root` writes it, and a patch has to
 #: land on the namespace every reader of it goes through.
-_test_root: Optional[Path] = None
+_test_root: Path | None = None
 

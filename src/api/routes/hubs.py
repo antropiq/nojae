@@ -4,18 +4,17 @@ A hub is bound to a folder at birth, so every route here answers about the
 folder its request named, and the pool is the only thing it is read through.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from src.core.mcphub import load_externals, set_externals_enabled
-from src.core.lsphub import all_servers, set_lsp_enabled
-from src.core import hubpool
-
 from src.api.routes.inputs import LspIn, LspQueryIn, McpIn
 from src.api.routes.seam import require_workspace
-from src.api.routes.state import _chat_streaming_on
+from src.api.routes.state import _chat_streaming_on, chat_streaming_sentence
 from src.api.routes.turn import _allowed_server_ids
+from src.core import hubpool
+from src.core.lsphub import all_servers, set_lsp_enabled
+from src.core.mcphub import load_externals, set_externals_enabled
 
 # -- the workspace's own tools, reached only through the pool ---------------
 
@@ -36,7 +35,7 @@ def _hub_pool(request: Request) -> hubpool.HubPool:
     return pool
 
 
-def _acquire_hub_set(request: Request) -> Tuple[Optional[Any], bool]:
+def _acquire_hub_set(request: Request) -> tuple[Any | None, bool]:
     """This workspace's :class:`~src.core.hubpool.HubSet`, admitting it.
 
     ``(hub_set, built)``: the flag is the **visible restart** — true when
@@ -59,7 +58,7 @@ def _acquire_hub_set(request: Request) -> Tuple[Optional[Any], bool]:
 
 async def _acquire_hub_set_async(
     request: Request,
-) -> Tuple[Optional[Any], bool]:
+) -> tuple[Any | None, bool]:
     """:func:`_acquire_hub_set` for a route that already runs on the loop."""
     resolved = require_workspace(request)
     pool = _hub_pool(request)
@@ -69,7 +68,7 @@ async def _acquire_hub_set_async(
     return acquired.hub_set, acquired.built
 
 
-def _read_hub_set(request: Request) -> Tuple[Optional[Any], bool]:
+def _read_hub_set(request: Request) -> tuple[Any | None, bool]:
     """The workspace's set **without admitting it** — a read asks, not builds.
 
     A folder someone only meant to browse must be left exactly as it was: no
@@ -89,8 +88,8 @@ def _read_hub_set(request: Request) -> Tuple[Optional[Any], bool]:
 def _mcp_payload(
     manager: Any,
     built: bool,
-    extra_errors: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    extra_errors: list[str] | None = None,
+) -> dict[str, Any]:
     """Connector list (live ``.nojae/mcp-settings.json`` scan) merged with manager status.
 
     Connectors are active on their file ``enable`` flag — the single source
@@ -130,14 +129,14 @@ def _mcp_payload(
 
 
 @router.get("/mcp")
-def get_mcp(request: Request) -> Dict[str, Any]:
+def get_mcp(request: Request) -> dict[str, Any]:
     """List **this workspace's** declared MCP connectors with live status."""
     hub_set, built = _acquire_hub_set(request)
     return _mcp_payload(hub_set.mcp if hub_set else None, built)
 
 
 @router.post("/mcp")
-def post_mcp(body: McpIn, request: Request) -> Dict[str, Any]:
+def post_mcp(body: McpIn, request: Request) -> dict[str, Any]:
     """Activate MCP connectors for the Chat tab.
 
     Toggles write the entry ``enable`` flag back to the workspace's
@@ -182,7 +181,7 @@ def post_mcp(body: McpIn, request: Request) -> Dict[str, Any]:
 
 
 @router.post("/mcp/restart")
-async def post_mcp_restart(request: Request) -> Dict[str, Any]:
+async def post_mcp_restart(request: Request) -> dict[str, Any]:
     """Restart **this workspace's** MCP hub: reconnect from its own declaration.
 
     Everything is torn down (client sessions and, with them, every local
@@ -205,7 +204,7 @@ async def post_mcp_restart(request: Request) -> Dict[str, Any]:
     if _chat_streaming_on(resolved.root):
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot restart the MCP hub while a chat reply is streaming on {resolved.root}",
+            detail=chat_streaming_sentence("restart the MCP hub", resolved.root),
         )
     hub_set, _built = await _acquire_hub_set_async(request)
     manager = hub_set.mcp if hub_set is not None else None
@@ -223,8 +222,8 @@ async def post_mcp_restart(request: Request) -> Dict[str, Any]:
 def _lsp_payload(
     manager: Any,
     built: bool,
-    extra_errors: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    extra_errors: list[str] | None = None,
+) -> dict[str, Any]:
     """Language-server list (file scan + validation errors) + live status.
 
     A server is active when its ``enable`` flag says so — the one gate, the
@@ -267,14 +266,14 @@ def _lsp_payload(
 
 
 @router.get("/lsp")
-def get_lsp(request: Request) -> Dict[str, Any]:
+def get_lsp(request: Request) -> dict[str, Any]:
     """List **this workspace's** declared language servers with live status."""
     hub_set, built = _acquire_hub_set(request)
     return _lsp_payload(hub_set.lsp if hub_set else None, built)
 
 
 @router.post("/lsp")
-def post_lsp(body: LspIn, request: Request) -> Dict[str, Any]:
+def post_lsp(body: LspIn, request: Request) -> dict[str, Any]:
     """Activate language servers for the Chat tab.
 
     Activation writes one place: the ``enable`` flag of every declared entry
@@ -320,7 +319,7 @@ def post_lsp(body: LspIn, request: Request) -> Dict[str, Any]:
 
 
 @router.post("/lsp/restart")
-async def post_lsp_restart(request: Request) -> Dict[str, Any]:
+async def post_lsp_restart(request: Request) -> dict[str, Any]:
     """Restart **this workspace's** LSP hub: respawn from its own declaration.
 
     Every language server of the folder the request names is shut down
@@ -346,7 +345,7 @@ async def post_lsp_restart(request: Request) -> Dict[str, Any]:
     if _chat_streaming_on(resolved.root):
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot restart the LSP hub while a chat reply is streaming on {resolved.root}",
+            detail=chat_streaming_sentence("restart the LSP hub", resolved.root),
         )
     hub_set, _built = await _acquire_hub_set_async(request)
     manager = hub_set.lsp if hub_set is not None else None
@@ -360,7 +359,7 @@ async def post_lsp_restart(request: Request) -> Dict[str, Any]:
 
 
 @router.post("/lsp/query")
-def post_lsp_query(body: LspQueryIn, request: Request) -> Dict[str, Any]:
+def post_lsp_query(body: LspQueryIn, request: Request) -> dict[str, Any]:
     """Answer one Editor-pane question about a buffer, as structured JSON.
 
     The Editor's code pane asks the hub one question at a time in the app's
@@ -418,7 +417,7 @@ def post_lsp_query(body: LspQueryIn, request: Request) -> Dict[str, Any]:
 
 
 @router.get("/lsp/log")
-def get_lsp_log(request: Request, server: str = "") -> Dict[str, Any]:
+def get_lsp_log(request: Request, server: str = "") -> dict[str, Any]:
     """Tail of one language server's log file (for the settings panel).
 
     The log is the **request's workspace's** server's: two workspaces can

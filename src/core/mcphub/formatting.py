@@ -5,10 +5,10 @@ handed to the LLM client, and the plain text of a ``CallToolResult`` fed back
 as the tool turn.
 """
 
-from typing import Any, Dict, List
+from typing import Any
 
 
-def tools_to_openai_format(tools: List[Any]) -> List[Dict[str, Any]]:
+def tools_to_openai_format(tools: list[Any]) -> list[dict[str, Any]]:
     """Convert MCP tool objects into OpenAI function-calling format."""
     return [
         {
@@ -40,8 +40,8 @@ def extract_tool_result_text(result: Any, max_length: int = 120_000) -> str:
         ]
         return "\n".join(error_texts) or "[Tool execution failed — no details.]"
 
-    text_parts: List[str] = []
-    non_text_types: List[str] = []
+    text_parts: list[str] = []
+    non_text_types: list[str] = []
     for item in result.content:
         if hasattr(item, "text"):
             text_parts.append(item.text)

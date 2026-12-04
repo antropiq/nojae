@@ -13,6 +13,7 @@ Creates, renames and deletes are not here: those operations on *paths* live in
 :mod:`editorfs.mutate`, on the same gate.
 """
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -20,17 +21,18 @@ import re
 import shutil
 import tempfile
 import time
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
 
 from . import constants
 from .policy import (
     WorkspacePathError,
     missing_path_error,
     normalise_rel,
-    resolve_save_target,
     resolve_in_workspace,
+    resolve_save_target,
 )
 
 logger = logging.getLogger("nojae.editor")
@@ -49,7 +51,7 @@ class WorkspaceSaveConflict(WorkspacePathError):
             f"{path} changed on disk since it was read "
             f"(disk {disk_mtime}, buffer {buffer_mtime})",
         )
-        self.detail_object: Dict[str, Any] = {
+        self.detail_object: dict[str, Any] = {
             "reason": "stale",
             "path": path,
             "diskMtime": disk_mtime,
@@ -61,7 +63,7 @@ class WorkspaceSaveConflict(WorkspacePathError):
 # endpoint and the browser cannot disagree about what a file *is*: the editor keys
 # its grammar on exactly these ids. An unknown extension, or a dotfile such as
 # ``.gitignore``, is ``plaintext`` — never a guess.
-LANGUAGE_BY_EXTENSION: Dict[str, str] = {
+LANGUAGE_BY_EXTENSION: dict[str, str] = {
     ".py": "python",
     ".pyi": "python",
     ".js": "javascript",
@@ -95,7 +97,7 @@ def language_for(name: str) -> str:
     return LANGUAGE_BY_EXTENSION.get(lower[index:], "plaintext")
 
 
-def read_file(rel: str) -> Dict[str, Any]:
+def read_file(rel: str) -> dict[str, Any]:
     """The payload of ``GET /api/fs/file`` for one workspace-relative path.
 
     * the same gate as the tree (:func:`policy.resolve_in_workspace`), so a path
@@ -165,7 +167,7 @@ def read_file(rel: str) -> Dict[str, Any]:
     # with one).
     binary_sniff = b"\0" in raw[: constants.BINARY_SNIFF_BYTES]
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "path": normalised,
         "size": size,
         "mtime": stat.st_mtime,
@@ -185,7 +187,7 @@ def read_file(rel: str) -> Dict[str, Any]:
     return payload
 
 
-def _decode_utf8(raw: bytes, *, truncated: bool) -> Optional[str]:
+def _decode_utf8(raw: bytes, *, truncated: bool) -> str | None:
     """Strict UTF-8 decode of the bytes, or None when they are not text.
 
     ``truncated`` only matters at the tail: a read cut mid-character would make an
@@ -205,7 +207,7 @@ def _decode_utf8(raw: bytes, *, truncated: bool) -> Optional[str]:
         return None
 
 
-def stat_paths(paths: Iterable[str]) -> List[Dict[str, Any]]:
+def stat_paths(paths: Iterable[str]) -> list[dict[str, Any]]:
     """``mtime``/``size``/``exists`` for each exact workspace-relative path.
 
     An absent path answers ``exists: false`` — that is the answer the freshness
@@ -219,7 +221,7 @@ def stat_paths(paths: Iterable[str]) -> List[Dict[str, Any]]:
     That is a refusal about the request rather than an answer about a file, so it
     travels for the whole batch instead of becoming a list of absences.
     """
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for raw in paths:
         try:
             normalised, resolved = resolve_in_workspace(raw)
@@ -273,7 +275,7 @@ def backup_key(resolved: Path) -> str:
     return hashlib.sha1(str(resolved).encode("utf-8")).hexdigest()[:12]
 
 
-def list_backups(resolved: Path) -> List[str]:
+def list_backups(resolved: Path) -> list[str]:
     """The chain of pre-save copies for one file, oldest first."""
     backup_dir = Path(constants.BACKUP_DIR)
     if not backup_dir.is_dir():
@@ -283,7 +285,7 @@ def list_backups(resolved: Path) -> List[str]:
     )
 
 
-def backup_for_write(resolved: Path) -> Optional[Path]:
+def backup_for_write(resolved: Path) -> Path | None:
     """Copy the current bytes aside before they are replaced.
 
     Returns the backup's path, or ``None`` when there was nothing on disk to copy
@@ -302,10 +304,8 @@ def backup_for_write(resolved: Path) -> Optional[Path]:
     # file would be born past the age limit and get swept seconds later. The
     # sweep's clock is "how long has this been recoverable", so the copy is
     # stamped with the time of the copy.
-    try:
+    with contextlib.suppress(OSError):
         os.utime(destination, None)
-    except OSError:
-        pass
     prune_backup_chain(resolved)
     prune_old_backups()
     return destination
@@ -327,8 +327,8 @@ def prune_backup_chain(resolved: Path) -> int:
     return removed
 
 
-def prune_old_backups(*, older_than_days: Optional[int] = None,
-                      now: Optional[float] = None) -> int:
+def prune_old_backups(*, older_than_days: int | None = None,
+                      now: float | None = None) -> int:
     """Delete every editor backup older than the retention window.
 
     The per-file keep above is incomplete: once a file is renamed or deleted,
@@ -359,17 +359,15 @@ def fsync_dir(path: str) -> None:
     that is what has to survive a crash — so the directory gets the fsync the file
     got. Failure is not a failure: the mutation already happened.
     """
-    try:
+    with contextlib.suppress(OSError):
         dir_fd = os.open(path, os.O_RDONLY)
         try:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-    except OSError:
-        pass
 
 
-def _atomic_replace(resolved: Path, payload: bytes, *, mode: Optional[int]) -> None:
+def _atomic_replace(resolved: Path, payload: bytes, *, mode: int | None) -> None:
     """``payload`` into a temp file in the target's directory, then rename over.
 
     Same-directory is the rule: a temp on another filesystem turns ``os.replace``
@@ -379,7 +377,9 @@ def _atomic_replace(resolved: Path, payload: bytes, *, mode: Optional[int]) -> N
     must not quietly turn a ``0755`` script into ``0600``.
     """
     parent = os.path.dirname(str(resolved))
-    handle = tempfile.NamedTemporaryFile(
+    # The handle is closed by the ``with`` below *before* the rename and the
+    # cleanup unlink, and its name is needed before that block opens.
+    handle = tempfile.NamedTemporaryFile(  # noqa: SIM115
         dir=parent, prefix=f".{os.path.basename(str(resolved))}.", suffix=".tmp",
         delete=False,
     )
@@ -395,18 +395,16 @@ def _atomic_replace(resolved: Path, payload: bytes, *, mode: Optional[int]) -> N
     except BaseException:
         # Never leave the temp behind on the failure path — it holds a full
         # copy of the buffer and no one will ever look for it.
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(temp_path)
-        except OSError:
-            pass
         raise
     # The replace already happened; a missed durability hint is not a failure.
     fsync_dir(parent)
 
 
 def write_file(
-    rel: str, text: str, *, if_unmodified_since: Optional[float] = None
-) -> Dict[str, Any]:
+    rel: str, text: str, *, if_unmodified_since: float | None = None
+) -> dict[str, Any]:
     """The save route's core: one whole buffer back to disk, or a refusal.
 
     * the write gate on the **leaf** (:func:`policy.resolve_save_target`): the

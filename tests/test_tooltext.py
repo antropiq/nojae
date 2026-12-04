@@ -3,8 +3,8 @@
 import pytest
 
 from src.core.tooltext import (
-    TextToolCallFilter,
     _MAX_BLOCK_LEN,
+    TextToolCallFilter,
     find_text_tool_calls,
 )
 

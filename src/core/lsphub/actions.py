@@ -13,7 +13,7 @@ file"; a given text is synced as a full-text change and never written back.
 
 import asyncio
 from pathlib import Path
-from typing import Any, Dict, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 from . import constants, rendering
 from .constants import DEFAULT_MAX_DIAGNOSTICS, DIAGNOSTICS_WAIT_SECONDS, REQUEST_TIMEOUT
@@ -42,7 +42,7 @@ class DocumentSync(NamedTuple):
 
 
 async def sync_document(
-    session: ServerSession, path: Path, text: Optional[str] = None
+    session: ServerSession, path: Path, text: str | None = None
 ) -> DocumentSync:
     """didOpen/didChange the document, answer what was sent.
 
@@ -102,7 +102,7 @@ async def sync_document(
     return DocumentSync(uri=uri, version=version, text_version=text_version)
 
 
-def position(arguments: Dict[str, Any]) -> Any:
+def position(arguments: dict[str, Any]) -> Any:
     from lsprotocol import types as lsp
 
     line = arguments.get("line")
@@ -147,7 +147,7 @@ async def fetch_diagnostics(session: ServerSession, root: Path, uri: str) -> str
     return rendering.truncate(rendering.render_diagnostics(root, pushed, limit, uri))
 
 
-async def workspace_symbols(session: ServerSession, arguments: Dict[str, Any]) -> str:
+async def workspace_symbols(session: ServerSession, arguments: dict[str, Any]) -> str:
     """The one action that needs no document: a whole-workspace symbol query."""
     from lsprotocol import types as lsp
 
@@ -164,7 +164,7 @@ async def workspace_symbols(session: ServerSession, arguments: Dict[str, Any]) -
 
 
 async def run_action(
-    session: ServerSession, action: str, arguments: Dict[str, Any], path: Path
+    session: ServerSession, action: str, arguments: dict[str, Any], path: Path
 ) -> str:
     """One catalogue action against an already policy-checked file."""
     from lsprotocol import types as lsp

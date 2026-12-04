@@ -26,9 +26,9 @@ The promises this change exists to keep:
 """
 
 import json
-import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -229,12 +229,12 @@ class _RecordingHub:
     installed = True
 
     def __init__(self) -> None:
-        self.restarts: List[Any] = []
+        self.restarts: list[Any] = []
 
     async def restart(self, *args) -> None:
         self.restarts.append(args)
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         return []
 
 

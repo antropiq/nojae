@@ -33,7 +33,7 @@ supposed to protect a folder demonstrably did not load.
 """
 
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import builtin_policy, constants
 from .constants import policy_glob
@@ -66,14 +66,14 @@ class _Entry:
     name invalidates the entry instead of answering from it.
     """
 
-    __slots__ = ("stamp", "names", "rules", "findings")
+    __slots__ = ("findings", "names", "rules", "stamp")
 
     def __init__(
         self,
-        stamp: Optional[Tuple[int, int]],
-        names: Tuple[str, str],
-        rules: Tuple[shared.Rule, ...],
-        findings: Tuple[shared.PolicyFinding, ...],
+        stamp: tuple[int, int] | None,
+        names: tuple[str, str],
+        rules: tuple[shared.Rule, ...],
+        findings: tuple[shared.PolicyFinding, ...],
     ) -> None:
         self.stamp = stamp
         self.names = names
@@ -87,7 +87,7 @@ class _Entry:
 # hold same-sized config files — a same-size edit is possible — so a stamp cannot
 # identify a file across roots. The test suite also patches the location per
 # test; a root-less cache would make those tests order-dependent.
-_CACHE: Dict[str, _Entry] = {}
+_CACHE: dict[str, _Entry] = {}
 
 # How many workspaces are remembered. A process switches working location rarely,
 # so this is a bound against a long uptime rather than a working set: past it the
@@ -96,7 +96,7 @@ _CACHE: Dict[str, _Entry] = {}
 _CACHE_MAX_ROOTS = 32
 
 
-def _file_stamp(path: str) -> Optional[Tuple[int, int]]:
+def _file_stamp(path: str) -> tuple[int, int] | None:
     try:
         info = os.stat(path)
     except OSError:
@@ -154,7 +154,7 @@ def invalidate_policy_cache() -> None:
 # -- the accessors ---------------------------------------------------------------
 
 
-def workspace_rules() -> Tuple[shared.Rule, ...]:
+def workspace_rules() -> tuple[shared.Rule, ...]:
     """Every rule the file contributes — matched or not, in file order.
 
     Empty when the file is absent, and empty when it carries an error: a broken
@@ -164,7 +164,7 @@ def workspace_rules() -> Tuple[shared.Rule, ...]:
     return _current().rules
 
 
-def workspace_findings() -> Tuple[shared.PolicyFinding, ...]:
+def workspace_findings() -> tuple[shared.PolicyFinding, ...]:
     """What the loader noticed about the file — errors and notes together.
 
     Every message already names the file, and for a per-rule finding the index of
@@ -173,7 +173,7 @@ def workspace_findings() -> Tuple[shared.PolicyFinding, ...]:
     return _current().findings
 
 
-def policy_file_info() -> Dict[str, Any]:
+def policy_file_info() -> dict[str, Any]:
     """What the file *is*: ``{"path", "exists", "version", "mtime"}``.
 
     The path is always filled, including when the file is absent, because a rule
@@ -207,7 +207,7 @@ def policy_file_info() -> Dict[str, Any]:
     }
 
 
-def matching_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+def matching_rules(rel: str, *, fold: bool = False) -> list[shared.Rule]:
     """The level-B rules matching a normalised workspace-relative ``rel``.
 
     :func:`editorfs.policy_modes.list_workspace_rules` is its only caller: which
@@ -228,7 +228,7 @@ def matching_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
     ]
 
 
-def policy_blocking_error() -> Optional[WorkspacePathError]:
+def policy_blocking_error() -> WorkspacePathError | None:
     """A 422 when the workspace policy failed to load, else ``None``.
 
     Asked by the **write** gate only. Reads stay available so the user can see what
@@ -256,7 +256,7 @@ def policy_blocking_error() -> Optional[WorkspacePathError]:
 # -- shadowing by level A --------------------------------------------------------
 
 
-def _level_a_notes(rules: List[shared.Rule]) -> List[shared.PolicyFinding]:
+def _level_a_notes(rules: list[shared.Rule]) -> list[shared.PolicyFinding]:
     """Notes for a workspace rule that nojae's own rule already overrides.
 
     Level A is live only while the workspace *is* this installation
@@ -278,7 +278,7 @@ def _level_a_notes(rules: List[shared.Rule]) -> List[shared.PolicyFinding]:
     filesystem answer inside the cache entry, whose stamp is the file's own, and
     make the panel's findings depend on which volume the file was last read from.
     """
-    notes: List[shared.PolicyFinding] = []
+    notes: list[shared.PolicyFinding] = []
     for rule in rules:
         witness = _witness_path(rule.pattern)
         if not witness:
@@ -313,7 +313,7 @@ def _witness_path(pattern: str) -> str:
     ``**/node_modules/**/README.md`` -> ``node_modules/README.md`` — in each case a
     path the rule really matches, which is all a witness has to be.
     """
-    components: List[str] = []
+    components: list[str] = []
     for component in pattern.split("/"):
         if component == policy_glob.CROSS_COMPONENT:
             continue

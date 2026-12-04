@@ -10,13 +10,13 @@ the install-level file beside the connector scripts is the committed
 
 import sys
 from pathlib import Path
-from typing import Optional
+
+from src.core import workspace
 
 # The one reach-capability seam, re-exported through *this* module so both hubs
 # answer the question with the same function and a test forces it the same way
 # it redirects any other hub constant.
 from .process import guardrails_speak_here  # noqa: F401 — bound as a hub attribute
-from src.core import workspace
 
 # The reserved folder's name comes from ``mcp_connectors/policy_shared`` — a
 # module outside ``src`` so the stdio connectors can read it too. Two constants
@@ -58,7 +58,7 @@ MCP_CATALOGUE_PATH = MCP_CONNECTORS_DIR / "catalog-mcp.json"
 # **A pin, not the default.** When not ``None`` it wins over the computed path
 # below — one patchable override keeps the tests' one-attribute redirect
 # without re-introducing an import-time constant.
-MCP_SETTINGS_PATH: Optional[Path] = None
+MCP_SETTINGS_PATH: Path | None = None
 
 
 def mcp_settings_path() -> Path:
@@ -89,7 +89,7 @@ STOP_GRACE_SECONDS = 5.0
 # back what the command had already printed when *it* fires. A caller that knows
 # better (the chat side, for a language server's cold start) passes its own;
 # patch this attribute to move the net.
-TOOL_CALL_TIMEOUT: Optional[float] = 3600.0
+TOOL_CALL_TIMEOUT: float | None = 3600.0
 
 CONNECTORS_MISSING_HINT = (
     'The "mcp" package is not installed — run: pip install -e ".[mcp]"'

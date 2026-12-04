@@ -31,14 +31,15 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 
 from src.core import workspace as workspace_seam
 from src.core.lsphub import constants as lsp_constants
 from src.core.lsphub.discovery import load_lsp_servers
-from src.core.mcphub import catalogue, constants as mcp_constants
+from src.core.mcphub import catalogue
+from src.core.mcphub import constants as mcp_constants
 from src.core.mcphub.discovery import load_externals
 from src.core.wizard import prompts, snippet
 
@@ -51,15 +52,15 @@ PATH_REFERENCE = "${NOJAE_PATH_LOCATION}"
 # -- helpers -------------------------------------------------------------------
 
 
-def catalogue_entries() -> Dict[str, Dict[str, Any]]:
+def catalogue_entries() -> dict[str, dict[str, Any]]:
     entries, notes = catalogue.load_catalogue()
     assert notes == [], notes
     return {entry["id"]: entry for entry in entries}
 
 
-def member_leaves(member: Any) -> List[str]:
+def member_leaves(member: Any) -> list[str]:
     """Every string leaf of a member, in file order."""
-    found: List[str] = []
+    found: list[str] = []
     if isinstance(member, str):
         found.append(member)
     elif isinstance(member, dict):
@@ -71,14 +72,14 @@ def member_leaves(member: Any) -> List[str]:
     return found
 
 
-def write_declaration(path: Path, entries: Dict[str, Any]) -> Path:
+def write_declaration(path: Path, entries: dict[str, Any]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(entries, indent=2), encoding="utf-8")
     return path
 
 
 @pytest.fixture
-def declarations(tmp_path: Path) -> Dict[str, Path]:
+def declarations(tmp_path: Path) -> dict[str, Path]:
     """The two declaration files this suite may write — ``tmp_path`` ones."""
     folder = tmp_path / "declarations"
     folder.mkdir()
@@ -88,12 +89,12 @@ def declarations(tmp_path: Path) -> Dict[str, Path]:
     }
 
 
-def local_entry(command: List[str], **extra: Any) -> Dict[str, Any]:
+def local_entry(command: list[str], **extra: Any) -> dict[str, Any]:
     """A minimal ``local`` member — the shape both hubs' loaders judge."""
     return {"type": "local", "enable": True, "command": list(command), **extra}
 
 
-def lsp_member(root: str = PATH_REFERENCE, **extra: Any) -> Dict[str, Any]:
+def lsp_member(root: str = PATH_REFERENCE, **extra: Any) -> dict[str, Any]:
     """A minimal LSP declaration member pointing at the workspace."""
     return {
         "command": ["fake-langserver", "--stdio"],
@@ -121,7 +122,7 @@ def plant_shim(folder: Path, name: str = "fake-langserver") -> Path:
     return shim
 
 
-def answer_says_replaced(warning: Optional[str]) -> bool:
+def answer_says_replaced(warning: str | None) -> bool:
     """Does the sentinel's warning say it will not authenticate until replaced?"""
     assert warning is not None
     return "will not authenticate until" in warning and SENTINEL in warning
@@ -278,7 +279,7 @@ class TestTheSnippetIsAlwaysAMemberNeverAFile:
         assert text.startswith('"fetch": {')
 
     def test_a_present_declaration_file_changes_no_shape(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         """The file existing is a sentence, not a different output (AC-19)."""
         write_declaration(declarations["mcp"], {})
@@ -316,7 +317,7 @@ class TestTheSnippetIsAlwaysAMemberNeverAFile:
 
 class TestTheLoaderIsTheOnlyValidator:
     def test_an_accepted_mcp_member_is_accepted_by_the_real_loader(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         """Run the real file walk over the member and compare the two answers."""
         for entry_id, entry in catalogue_entries().items():
@@ -330,11 +331,11 @@ class TestTheLoaderIsTheOnlyValidator:
             assert errors == [], (entry_id, errors)
 
     def test_a_refused_mcp_member_is_refused_in_the_loaders_own_words(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = declarations["mcp"]
         # A ``local`` entry with no command: the loader's own refusal.
-        refused: Dict[str, Any] = {"type": "local", "enable": True}
+        refused: dict[str, Any] = {"type": "local", "enable": True}
         write_declaration(path, {"broken": refused})
 
         ours = snippet.loader_verdict("mcp", "broken", refused, path)
@@ -347,7 +348,7 @@ class TestTheLoaderIsTheOnlyValidator:
         assert "command" in ours["sentence"]
 
     def test_an_accepted_lsp_member_is_accepted_by_the_real_loader(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = declarations["lsp"]
         member = lsp_member()
@@ -361,7 +362,7 @@ class TestTheLoaderIsTheOnlyValidator:
         assert [server["id"] for server in servers] == ["pyright"]
 
     def test_a_refused_lsp_member_is_refused_in_the_loaders_own_words(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = declarations["lsp"]
         refused = lsp_member(workspaceRoot="a/relative/root")
@@ -376,7 +377,7 @@ class TestTheLoaderIsTheOnlyValidator:
         assert "workspaceRoot" in ours["sentence"]
 
     def test_a_reach_refusal_is_a_note_in_the_hubs_own_words(
-        self, declarations: Dict[str, Path], monkeypatch: pytest.MonkeyPatch
+        self, declarations: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ):
         """A ``local`` candidate the hub would refuse says so, verbatim.
 
@@ -404,7 +405,7 @@ class TestTheLoaderIsTheOnlyValidator:
         assert answer["offered"] is True
 
     def test_the_lsp_hub_refuses_in_the_same_words(
-        self, declarations: Dict[str, Path], monkeypatch: pytest.MonkeyPatch
+        self, declarations: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(
             lsp_constants, "guardrails_speak_here", lambda prefixes=None: False
@@ -508,7 +509,7 @@ class TestTheCommandIsResolved:
         assert snippet.readiness(member)["readiness"] is None
 
     def test_a_not_installed_candidate_is_still_offered_with_its_install_line(
-        self, declarations: Dict[str, Path], tmp_path: Path
+        self, declarations: dict[str, Path], tmp_path: Path
     ):
         path = declarations["mcp"]
         empty = tmp_path / "empty-bin"
@@ -548,7 +549,7 @@ class TestNothingIsEverSpawned:
                 monkeypatch.setattr(os, name, refuse)
 
     def test_the_whole_module_answers_with_the_machinery_poisoned(
-        self, no_processes, declarations: Dict[str, Path], tmp_path: Path
+        self, no_processes, declarations: dict[str, Path], tmp_path: Path
     ):
         bin_dir = tmp_path / "bin"
         plant_shim(bin_dir)
@@ -606,7 +607,7 @@ class TestNothingIsEverSpawned:
 
 class TestADuplicateIdIsAWarning:
     def test_an_id_already_declared_produces_the_warning_and_the_snippet(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = write_declaration(
             declarations["mcp"], {"git": local_entry(["uvx", "mcp-server-git"])}
@@ -625,7 +626,7 @@ class TestADuplicateIdIsAWarning:
         assert answer["member"] == entry["member"]
 
     def test_an_underscore_note_key_of_that_name_warns_too(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         """A comment key there would make the pasted member a duplicate of it."""
         path = write_declaration(
@@ -641,7 +642,7 @@ class TestADuplicateIdIsAWarning:
         assert "_git" in answer["duplicate"]
         assert answer["offered"] is True
 
-    def test_a_fresh_id_has_no_warning(self, declarations: Dict[str, Path]):
+    def test_a_fresh_id_has_no_warning(self, declarations: dict[str, Path]):
         path = write_declaration(declarations["mcp"], {"other": {"type": "remote"}})
         answer = snippet.assess(
             "mcp",
@@ -656,7 +657,7 @@ class TestADuplicateIdIsAWarning:
         assert snippet.duplicate_warning("git", missing) is None
 
     def test_reading_the_declaration_file_writes_nothing(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         """The read names its path and never touches the file (AC-14)."""
         path = write_declaration(declarations["mcp"], {"git": {"type": "remote"}})
@@ -675,7 +676,7 @@ class TestADuplicateIdIsAWarning:
 
 class TestTheValues:
     def test_every_catalogue_member_is_offered_with_no_finding(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = write_declaration(declarations["mcp"], {})
         for entry_id, entry in catalogue_entries().items():
@@ -686,7 +687,7 @@ class TestTheValues:
             assert answer["offered"] is True, entry_id
 
     def test_no_member_carries_the_workspace_spelled_absolutely(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         root = workspace_seam.current_root()
         path = write_declaration(declarations["mcp"], {})
@@ -800,7 +801,7 @@ class TestTheValues:
 
 
 class TestTheAnswer:
-    def test_it_carries_no_number(self, declarations: Dict[str, Path]):
+    def test_it_carries_no_number(self, declarations: dict[str, Path]):
         """§5 / AC-17: the wizard shows whose reasoning, never how much of it."""
         path = write_declaration(declarations["mcp"], {})
         answer = snippet.assess(
@@ -822,7 +823,7 @@ class TestTheAnswer:
                 continue
             assert not isinstance(value, (int, float)), key
 
-    def test_every_expected_key_is_present(self, declarations: Dict[str, Path]):
+    def test_every_expected_key_is_present(self, declarations: dict[str, Path]):
         path = write_declaration(declarations["mcp"], {})
         answer = snippet.assess(
             "mcp",
@@ -838,7 +839,7 @@ class TestTheAnswer:
         }
 
     def test_it_refuses_a_member_the_loader_refuses(
-        self, declarations: Dict[str, Path]
+        self, declarations: dict[str, Path]
     ):
         path = write_declaration(declarations["lsp"], {})
         answer = snippet.assess(
@@ -874,7 +875,7 @@ class TestTheModuleLeavesTheLoaderAlone:
     """``${NAME}`` expansion is the loader's job and stays there (§8)."""
 
     def test_an_unresolved_reference_is_kept_verbatim_with_a_note(
-        self, declarations: Dict[str, Path], monkeypatch: pytest.MonkeyPatch
+        self, declarations: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.delenv("NOT_SET_ANYWHERE_MARKER", raising=False)
         path = write_declaration(declarations["mcp"], {})

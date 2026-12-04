@@ -23,27 +23,25 @@ import ast
 import re
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 
-from src.core import agent_modes, batch
+from src.core import agent_modes, appdb, batch
 from src.core import agent_modes_defaults as defaults
-from src.core import appdb
-
 
 # -- helpers --------------------------------------------------------------------
 
-def rows_by_id() -> Dict[str, Dict[str, Any]]:
+def rows_by_id() -> dict[str, dict[str, Any]]:
     """Every agent the store's read answers, by id."""
     return {agent["id"]: agent for agent in appdb.resolve_agents()["agents"]}
 
 
-def ids() -> List[str]:
+def ids() -> list[str]:
     return [mode.id for mode in resolved()["modes"]]
 
 
-def resolved() -> Dict[str, Any]:
+def resolved() -> dict[str, Any]:
     return agent_modes.resolve_modes()
 
 
@@ -54,7 +52,7 @@ def mode_of(mode_id: str) -> agent_modes.AgentMode:
     raise AssertionError(f"no agent {mode_id!r} in {ids()}")
 
 
-def errors() -> List[str]:
+def errors() -> list[str]:
     return [f.message for f in resolved()["findings"] if f.kind == agent_modes.KIND_ERROR]
 
 
@@ -287,7 +285,7 @@ class TestTheReaderIsAlone:
         tree = ast.parse(Path(agent_modes.__file__).read_text(encoding="utf-8"))
         forbidden = ("fastapi", "litellm", "src.api", "mcphub", "lsphub", "termhub",
                      "editorfs", "chat", "batch", "llmkit")
-        offenders: List[str] = []
+        offenders: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 offenders.extend(
@@ -308,14 +306,17 @@ class TestTheReaderIsAlone:
         tree = ast.parse(source)
         writers = {"write_text", "write_bytes", "mkdir", "makedirs", "unlink",
                    "rename", "remove", "rmdir", "chmod", "symlink", "fdopen"}
-        offenders: List[str] = []
+        offenders: list[str] = []
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for call in ast.walk(node):
-                if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
-                    if call.func.attr in writers:
-                        offenders.append(f"{node.name}.{call.func.attr}")
+                if (
+                    isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr in writers
+                ):
+                    offenders.append(f"{node.name}.{call.func.attr}")
         assert offenders == []
         assert "O_CREAT" not in source
         assert not re.search(r"^\s*(?:import|from)\s+sqlite3\b", source, re.MULTILINE)
@@ -374,7 +375,7 @@ PERSONA_TUPLES = (
 )
 
 
-def persona_lines(attribute: str) -> List[str]:
+def persona_lines(attribute: str) -> list[str]:
     """The lines of one persona, looked up by its module attribute name."""
     return list(getattr(defaults, attribute))
 
@@ -535,7 +536,7 @@ class TestPersonaProse:
         """
         source = ast.parse(Path(defaults.__file__).read_text(encoding="utf-8"))
         wanted = {name for name, _ in PERSONA_TUPLES}
-        tuples: Dict[str, ast.Tuple] = {}
+        tuples: dict[str, ast.Tuple] = {}
         for node in ast.walk(source):
             if (not isinstance(node, ast.AnnAssign)
                     or not isinstance(node.value, ast.Tuple)):
@@ -585,7 +586,7 @@ class TestTheContentModuleIsStillCoreOnly:
         assert "O_CREAT" not in source
         assert "ensure_agent_modes_file" not in source
 
-    def test_it_imports_only_the_read_model_batch_and_the_standard_library(self):
+    def test_it_imports_only_the_read_model_and_the_batch_constants(self):
         """The seam is ``agent_modes``, the constants are ``core.batch``.
 
         ``from src.core import agent_modes, batch`` is one ``ImportFrom`` of
@@ -599,7 +600,7 @@ class TestTheContentModuleIsStillCoreOnly:
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
-        assert imported == {"typing", "src.core", "src.core.agent_modes"}
+        assert imported == {"src.core", "src.core.agent_modes"}
         forbidden = ("fastapi", "litellm", "src.api", "mcphub", "lsphub",
                      "termhub", "editorfs", "config", "llmkit", "appdb")
         assert not any(any(part in name for part in forbidden) for name in imported)

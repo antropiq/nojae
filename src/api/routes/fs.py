@@ -1,10 +1,8 @@
 """The Editor's file routes: every writer here is guarded, and browser-only."""
 
-from typing import Any, Dict, List
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
-
-from src.core import editorfs
 
 from src.api.routes.inputs import (
     FileCreateIn,
@@ -14,6 +12,7 @@ from src.api.routes.inputs import (
 )
 from src.api.routes.seam import require_workspace
 from src.api.routes.state import _refuse_if_chat_streaming
+from src.core import editorfs
 
 # -- the guarded write surface (browser-only) ------------------------------
 
@@ -21,7 +20,7 @@ router = APIRouter()
 
 
 @router.get("/fs/tree")
-def get_fs_tree(request: Request, path: str = "") -> Dict[str, Any]:
+def get_fs_tree(request: Request, path: str = "") -> dict[str, Any]:
     """One directory level of **this request's** workspace, for the Editor tab.
 
     ``path`` is relative to the folder the request named ("" is its root).
@@ -38,11 +37,11 @@ def get_fs_tree(request: Request, path: str = "") -> Dict[str, Any]:
     try:
         return editorfs.list_dir(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/file")
-def get_fs_file(request: Request, path: str) -> Dict[str, Any]:
+def get_fs_file(request: Request, path: str) -> dict[str, Any]:
     """The whole text of one workspace-relative file, for the Editor tab.
 
     A name the tree pruned answers **404** here, never the policy refusal
@@ -59,7 +58,7 @@ def get_fs_file(request: Request, path: str) -> Dict[str, Any]:
     try:
         return editorfs.read_file(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/search")
@@ -69,7 +68,7 @@ def get_fs_search(
     q: str = "",
     caseSensitive: bool = False,
     regex: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Every match of one query inside one scope of **this request's** workspace.
 
     ``path`` is the scope and uses the tree's convention — "" meaning the
@@ -89,13 +88,13 @@ def get_fs_search(
             path, query=q, case_sensitive=caseSensitive, regex=regex
         )
     except editorfs.SearchQueryError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/files")
-def get_fs_files(request: Request) -> Dict[str, Any]:
+def get_fs_files(request: Request) -> dict[str, Any]:
     """Every candidate path of the quick-open finder, for the whole workspace.
 
     Fetched once per dialog open and filtered per keystroke in the browser,
@@ -109,17 +108,17 @@ def get_fs_files(request: Request) -> Dict[str, Any]:
 
 
 @router.put("/fs/file")
-def put_fs_file(request: Request, body: FileSaveIn) -> Dict[str, Any]:
+def put_fs_file(request: Request, body: FileSaveIn) -> dict[str, Any]:
     """One whole editor buffer, back to disk (``PUT /api/fs/file``).
 
     The rules all live in :func:`src.core.editorfs.files.write_file`,
     including the atomic temp-file + ``os.replace`` that keeps the file's
     mode and its exact bytes (CRLF included, no normalisation).
 
-    Refused while a chat reply streams on **this request's** workspace: that
-    reply may be editing these very files through its tools, so a save
-    landing in the middle of one would race the model — and a reply
-    streaming against another folder does not lock this one's files. The
+    Refused while the **request's** folder has a chat reply streaming in it:
+    that reply may be editing these very files through its tools, so a save
+    landing in the middle of one would race the model — whoever started the
+    reply — and a reply on another folder does not lock this one. The
     payload answers the new ``size``/``mtime`` so the caller re-baselines on
     the server's truth.
 
@@ -138,13 +137,13 @@ def put_fs_file(request: Request, body: FileSaveIn) -> Dict[str, Any]:
     except editorfs.WorkspaceSaveConflict as exc:
         # The object, not the sentence: the client offers reload-or-
         # overwrite, and that choice needs both numbers, not prose.
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.post("/fs/create")
-def post_fs_create(request: Request, body: FileCreateIn) -> Dict[str, Any]:
+def post_fs_create(request: Request, body: FileCreateIn) -> dict[str, Any]:
     """One new file or folder inside the working location.
 
     The rules live in :func:`src.core.editorfs.mutate.create_path` — notably
@@ -163,13 +162,13 @@ def post_fs_create(request: Request, body: FileCreateIn) -> Dict[str, Any]:
     try:
         return editorfs.create_path(body.path, is_dir=body.dir)
     except editorfs.WorkspacePathExists as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.delete("/fs/file")
-def delete_fs_file(request: Request, path: str) -> Dict[str, Any]:
+def delete_fs_file(request: Request, path: str) -> dict[str, Any]:
     """One file or one whole folder, moved to the trash (``DELETE /api/fs/file``).
 
     The rules live in :func:`src.core.editorfs.mutate.trash_path`, including
@@ -193,11 +192,11 @@ def delete_fs_file(request: Request, path: str) -> Dict[str, Any]:
     try:
         return editorfs.trash_path(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.post("/fs/rename")
-def post_fs_rename(request: Request, body: FileRenameIn) -> Dict[str, Any]:
+def post_fs_rename(request: Request, body: FileRenameIn) -> dict[str, Any]:
     """One path to another path — a rename, which is also a move.
 
     The rules live in :func:`src.core.editorfs.mutate.rename_path`, whose
@@ -219,13 +218,13 @@ def post_fs_rename(request: Request, body: FileRenameIn) -> Dict[str, Any]:
     try:
         return editorfs.rename_path(body.frm, body.to)
     except editorfs.WorkspacePathExists as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.post("/fs/move-batch")
-def post_fs_move_batch(request: Request, body: FileMoveBatchIn) -> Dict[str, Any]:
+def post_fs_move_batch(request: Request, body: FileMoveBatchIn) -> dict[str, Any]:
     """Several files into one existing folder — one request, or nothing moves.
 
     The rules live in :func:`src.core.editorfs.mutate.move_paths_batch`,
@@ -250,15 +249,17 @@ def post_fs_move_batch(request: Request, body: FileMoveBatchIn) -> Dict[str, Any
     try:
         return editorfs.move_paths_batch(body.paths, body.to_parent)
     except editorfs.WorkspacePathExists as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/stat")
 def get_fs_stat(
-    request: Request, path: List[str] = Query(default_factory=list)
-) -> Dict[str, Any]:
+    # FastAPI resolves ``Query`` here; moving it into the body would lose the
+    # repeated-parameter declaration the route's contract is built on.
+    request: Request, path: list[str] = Query(default_factory=list)  # noqa: B008
+) -> dict[str, Any]:
     """``mtime``/``size``/``exists`` for a handful of exact paths.
 
     The freshness probe: the client names the files it has open, so nothing
@@ -269,11 +270,11 @@ def get_fs_stat(
     try:
         return {"paths": editorfs.stat_paths(path)}
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/status")
-def get_fs_status(request: Request) -> Dict[str, Any]:
+def get_fs_status(request: Request) -> dict[str, Any]:
     """Which files of **this request's** workspace git considers unstaged.
 
     One call for the whole tree (not one per row). A workspace that is not a
@@ -287,11 +288,11 @@ def get_fs_status(request: Request) -> Dict[str, Any]:
     try:
         return editorfs.git_status()
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/fs/diff")
-def get_fs_diff(request: Request, path: str) -> Dict[str, Any]:
+def get_fs_diff(request: Request, path: str) -> dict[str, Any]:
     """The two sides of one file: ``original`` as of ``HEAD``, ``modified``
     as it sits on disk.
 
@@ -305,4 +306,4 @@ def get_fs_diff(request: Request, path: str) -> Dict[str, Any]:
     try:
         return editorfs.file_diff(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

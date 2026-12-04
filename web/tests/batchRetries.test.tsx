@@ -329,6 +329,31 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     expect(batch().status).toBe('failed')
   })
 
+  // A task turn the chat route refused before any frame (a folder that already has
+  // a reply streaming in it) is not progress: the loop reads the error line and the
+  // lot fails, rather than waiting on a phase that never moves.
+  it('a refused task turn fails the lot instead of hanging on it', async () => {
+    const sent: string[] = []
+    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    stubRoutes({
+      sent,
+      tasks: items,
+      refuseTurns: 'Cannot start a chat reply: /w/tab-a has a chat reply streaming in it',
+    })
+    await seedLot(items)
+
+    await batch().launch()
+
+    expect(sent).toHaveLength(1)
+    expect(batch().status).toBe('failed')
+    expect(batch().active).toBe(false)
+    expect(chat().error).toContain('/w/tab-a')
+    expect(chat().error).toContain('streaming')
+    // The refused turn left no bubble behind, and the tab is sendable again.
+    expect(chat().phase).toBe('idle')
+    expect(chat().messages.some((message) => message.role === 'assistant')).toBe(false)
+  })
+
   // A listing that cannot answer is not evidence of an unfinished task: it must not
   // burn turns relaunching work that was already done.
   it('a listing that fails does not trigger a retry', async () => {

@@ -49,8 +49,8 @@ for the volume actually walked, supplied by the caller from
 import fnmatch
 import ntpath
 import os
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Iterable, Mapping, Optional
 
 
 def env_list(shared_key: str, legacy_key: str, default: str) -> list[str]:
@@ -62,8 +62,8 @@ def env_list(shared_key: str, legacy_key: str, default: str) -> list[str]:
 
 
 def _env_absolute(
-    name: str, env: Optional[Mapping[str, str]] = None
-) -> Optional[str]:
+    name: str, env: Mapping[str, str] | None = None
+) -> str | None:
     """One absolute directory the OS states in ``name``, or None.
 
     The Windows half of the guardrails: the values arrive at read time from the
@@ -107,7 +107,7 @@ _SYSTEM_DENY_ENV: tuple[str, ...] = (
 _SCRATCH_ENV: tuple[str, ...] = ("TEMP", "TMP")
 
 
-def scratch_prefix_candidates(env: Optional[Mapping[str, str]] = None) -> list[str]:
+def scratch_prefix_candidates(env: Mapping[str, str] | None = None) -> list[str]:
     """The scratch directories ``env`` names (the Windows half).
 
     ``TEMP`` and ``TMP`` are usually one folder; the module-level dedupe keeps
@@ -116,7 +116,7 @@ def scratch_prefix_candidates(env: Optional[Mapping[str, str]] = None) -> list[s
     return [v for v in (_env_absolute(name, env) for name in _SCRATCH_ENV) if v]
 
 
-def system_deny_prefix_candidates(env: Optional[Mapping[str, str]] = None) -> list[str]:
+def system_deny_prefix_candidates(env: Mapping[str, str] | None = None) -> list[str]:
     """The Windows system trees ``env`` states — never written to.
 
     ``ProgramW6432`` names the same folder ``ProgramFiles`` does on a 64-bit
@@ -126,7 +126,7 @@ def system_deny_prefix_candidates(env: Optional[Mapping[str, str]] = None) -> li
 
 
 def system_read_deny_prefix_candidates(
-    env: Optional[Mapping[str, str]] = None,
+    env: Mapping[str, str] | None = None,
 ) -> list[str]:
     """The Windows analogue of ``/etc/shadow``: the hive directory the system
     root keeps — readable material is fine, this directory is not.
@@ -239,7 +239,7 @@ _ASCII_LETTERS: frozenset[str] = frozenset(
 
 def component_hit(
     parts: tuple[str, ...], entries: Iterable[str], *, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """Return the first entry matching ``parts``, or None.
 
     An entry is either a single component (matched by name) or a sequence such
@@ -297,7 +297,7 @@ def _rooted_parts(text: str) -> tuple[str, tuple[str, ...]]:
 
 def prefix_hit(
     text: str, prefixes: Iterable[str], *, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     r"""The protected prefix ``text`` sits under, or None.
 
     **Component-wise**: the roots must agree first — a POSIX
@@ -338,7 +338,7 @@ def under_prefix(path: Path, prefix: str, *, fold: bool = False) -> bool:
 
 def glob_hit(
     text: str, patterns: Iterable[str], *, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """The whole-path glob ``text`` matches, or None."""
     if fold:
         # The patterns are written lowercase; folding the compared text is a
@@ -352,7 +352,7 @@ def glob_hit(
 
 def prefix_deny_reason(
     resolved: Path, *, for_write: bool, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """The *location* half of :func:`deny_reason` — protected prefixes only.
 
     Split out so a caller can ask the name/component half first: the scratch
@@ -367,7 +367,7 @@ def prefix_deny_reason(
 
 def name_component_deny_reason(
     resolved: Path, *, for_write: bool, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """The *identity* half of :func:`deny_reason` — components, names, globs."""
     components = DENY_COMPONENTS_WRITE if for_write else DENY_COMPONENTS_READ
     hit = component_hit(resolved.parts, components, fold=fold)
@@ -390,7 +390,7 @@ def name_component_deny_reason(
 
 def deny_reason(
     resolved: Path, *, for_write: bool, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """Explain why ``resolved`` is off-limits, or None when it is allowed.
 
     Reads and writes share the shape of the test but not its list: writing is
@@ -407,7 +407,7 @@ def deny_reason(
     return name_component_deny_reason(resolved, for_write=for_write, fold=fold)
 
 
-def mount_form_to_drive(text: str) -> Optional[str]:
+def mount_form_to_drive(text: str) -> str | None:
     r"""The MSYS mount form ``/c/dev/x`` as ``C:/dev/x``, or None when it is not one.
 
     Git's Windows toolset accepts this spelling of a drive path (``ls.exe``
@@ -454,7 +454,7 @@ def root_form(text: str) -> str:
     return "relative"
 
 
-def lists_are_meaningful(text: str, prefixes: Optional[Iterable[str]] = None) -> bool:
+def lists_are_meaningful(text: str, prefixes: Iterable[str] | None = None) -> bool:
     """Does any of these prefixes speak ``text``'s path form at all?
 
     A prefix is honoured by text comparison (:func:`prefix_hit`), so a list of

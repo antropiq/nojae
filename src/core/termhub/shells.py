@@ -49,7 +49,7 @@ shell program here is not permission to run one there.
 
 import ntpath
 import os
-from typing import Dict, List, Mapping, Optional, Tuple
+from collections.abc import Mapping
 
 # The shared probe lives in ``mcp_connectors/`` because a connector runs in its
 # own process and cannot import ``src``; ``src`` may import it (the precedent is
@@ -62,11 +62,11 @@ from mcp_connectors.path_norm import is_qualified
 from . import constants
 
 # The selected shell: the program plus its own interactive flag.
-ShellSpec = Tuple[str, ...]
+ShellSpec = tuple[str, ...]
 
 # Where a Windows install of Git may be when the probe finds nothing on PATH —
 # the terminal's own patch-point, seeded from the shared probe's list.
-GIT_INSTALL_CANDIDATES: List[str] = list(gitbash.GIT_INSTALL_CANDIDATES)
+GIT_INSTALL_CANDIDATES: list[str] = list(gitbash.GIT_INSTALL_CANDIDATES)
 
 # The override's name, same process-environment-only reasoning as the console
 # connector's: a run's own configuration is what the boot flags carry, and this
@@ -82,8 +82,8 @@ SELECTION_PLATFORM: str = os.name
 
 
 def select_shell(
-    platform: Optional[str] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    platform: str | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> ShellSpec:
     """The program argv for this runner's shell. Raises when there is none.
 
@@ -103,8 +103,8 @@ def child_environment(
     shell: ShellSpec,
     cols: int,
     rows: int,
-    environ: Optional[Mapping[str, str]] = None,
-) -> Dict[str, str]:
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """The environment for ``shell``: the inherited one plus what a terminal needs.
 
     ``TERM`` (``constants.TERM_VALUE``, so vim, less and top can paint), and
@@ -125,7 +125,7 @@ def child_environment(
     ``environ`` defaults to the process environment, exactly as the session
     hands it today; a test passes its own base and sees the same answer.
     """
-    base: Dict[str, str] = dict(os.environ if environ is None else environ)
+    base: dict[str, str] = dict(os.environ if environ is None else environ)
     # The probe decides, not the platform's name: the child gets Git's search
     # order exactly when the selected program *is* a shell inside a verified Git
     # install, which is a question the shared marker answers on either runner.
@@ -180,7 +180,7 @@ def _select_windows(env: Mapping[str, str]) -> ShellSpec:
     return (program, "-i")
 
 
-def _windows_shell_program(spec: str) -> Tuple[Optional[str], str]:
+def _windows_shell_program(spec: str) -> tuple[str | None, str]:
     r"""``spec`` as a Windows shell program, or ``(None, why not)``.
 
     The accepted shape is **drive-qualified** — a drive spec (``C:\…``,
@@ -219,12 +219,12 @@ def _program_is_runnable(spec: str) -> bool:
     return os.path.isfile(spec) and os.access(spec, os.X_OK)
 
 
-def _discover_git_install(env: Mapping[str, str]) -> Optional[str]:
+def _discover_git_install(env: Mapping[str, str]) -> str | None:
     """The Git install root, asked of the shared probe with this module's inputs."""
     return gitbash.discover_git_install(GIT_INSTALL_CANDIDATES, GIT_ENV_OVERRIDE, env)
 
 
-def _git_root_of(program: str) -> Optional[str]:
+def _git_root_of(program: str) -> str | None:
     r"""The Git root a selected ``…\bin\bash.exe`` belongs to, or None.
 
     The root is the verified install whose ``bin\bash.exe`` this is (the parent of

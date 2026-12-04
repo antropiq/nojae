@@ -14,7 +14,6 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import List
 
 import pytest
 
@@ -283,7 +282,7 @@ def test_the_discovery_and_search_answers_come_from_the_shared_probe(
     monkeypatch.setattr(c, "GIT_INSTALL_CANDIDATES", [str(fake_root)])
     monkeypatch.delenv(c.GIT_ENV_OVERRIDE, raising=False)
 
-    calls: List[str] = []
+    calls: list[str] = []
     real_probe = probe.has_git_toolset
 
     def counting(candidate: str):

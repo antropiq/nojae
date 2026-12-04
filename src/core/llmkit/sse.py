@@ -13,7 +13,8 @@ stream.
 """
 
 import json
-from typing import Any, Dict, Iterable, Iterator, Optional
+from collections.abc import Iterable, Iterator
+from typing import Any
 
 from . import constants
 
@@ -30,7 +31,7 @@ class SSEFrameError(ValueError):
     """
 
 
-def _data_payload(raw: str) -> Optional[str]:
+def _data_payload(raw: str) -> str | None:
     """The ``data:`` payload of one frame, or None when it carries no data.
 
     A blank line, a comment line (``: keep-alive`` and anything else prefixed
@@ -44,7 +45,7 @@ def _data_payload(raw: str) -> Optional[str]:
     return line[len(constants.DATA_PREFIX):].strip()
 
 
-def parse_frame(raw: str) -> Optional[Dict[str, Any]]:
+def parse_frame(raw: str) -> dict[str, Any] | None:
     """One SSE frame -> a chunk dict.
 
     ``None`` for everything that is not an event carrying a JSON object: a
@@ -74,7 +75,7 @@ def parse_frame(raw: str) -> Optional[Dict[str, Any]]:
     return parsed
 
 
-def iter_chunks(lines: Iterable[str]) -> Iterator[Dict[str, Any]]:
+def iter_chunks(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
     """Yield chunk dicts until ``[DONE]``, ignoring everything else.
 
     The sentinel ends iteration and is not yielded, and nothing is recorded for

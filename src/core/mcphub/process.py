@@ -20,8 +20,8 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, Optional, Sequence
 
 try:  # imported as part of the package (tests, ``python -m mcp_connectors...``)
     from mcp_connectors import path_policy
@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - depends on how the app is started
 from src.core import workspace
 
 
-def guardrails_speak_here(prefixes: Optional[Sequence[str]] = None) -> bool:
+def guardrails_speak_here(prefixes: Sequence[str] | None = None) -> bool:
     """True when the guardrail prefixes could speak the **workspace's** form.
 
     A prefix matches as *text*, so a list of ``/etc``-shaped entries covers
@@ -66,7 +66,9 @@ def guardrails_speak_here(prefixes: Optional[Sequence[str]] = None) -> bool:
     return path_policy.lists_are_meaningful(resolved, prefixes=entries)
 
 
-def connector_environment(project_root: Path, base_env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+def connector_environment(
+    project_root: Path, base_env: dict[str, str] | None = None
+) -> dict[str, str]:
     """Environment for a connector subprocess.
 
     Adds the project root to ``PYTHONPATH`` so ``mcp_connectors`` imports, and
@@ -89,8 +91,8 @@ def connector_environment(project_root: Path, base_env: Optional[Dict[str, str]]
 
 
 def child_environment(
-    project_root: Path, entry_env: Optional[Dict[str, str]] = None
-) -> Dict[str, str]:
+    project_root: Path, entry_env: dict[str, str] | None = None
+) -> dict[str, str]:
     """The environment one declared entry's child is launched with.
 
     :func:`connector_environment` plus the entry's own ``env`` on top — the
@@ -104,7 +106,7 @@ def child_environment(
     return env
 
 
-def searched_paths(command: str, env: Dict[str, str]) -> str:
+def searched_paths(command: str, env: dict[str, str]) -> str:
     r"""The folders a lookup of ``command`` in ``env`` walks, as one string.
 
     The *search* path, not the variable: ``shutil.which`` consults ``PATH`` only
@@ -121,7 +123,7 @@ def searched_paths(command: str, env: Dict[str, str]) -> str:
     return env.get("PATH") or "nothing: the child environment has no PATH"
 
 
-def resolve_command(command: str, env: Dict[str, str]) -> Optional[str]:
+def resolve_command(command: str, env: dict[str, str]) -> str | None:
     """The program the declaration names, or ``None`` when nothing answers it.
 
     ``shutil.which`` honours ``PATHEXT``, so the extensionless shim a POSIX user

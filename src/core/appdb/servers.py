@@ -6,13 +6,13 @@ row builders, the read and write seams, the pre-delete copy — is read off the
 façade at call time, so a patch of ``appdb.server_row`` is what a write checks.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import src.core.appdb as appdb
 
 # -- servers and models ----------------------------------------------------------
 
-def server_row(server_id: Any) -> Optional[Dict[str, Any]]:
+def server_row(server_id: Any) -> dict[str, Any] | None:
     """One server by id, or ``None`` when there is no such row."""
     if not isinstance(server_id, int) or isinstance(server_id, bool):
         return None
@@ -24,7 +24,7 @@ def server_row(server_id: Any) -> Optional[Dict[str, Any]]:
     return appdb._record(appdb._SERVER_COLUMNS, found[0], appdb._SERVER_JSON)
 
 
-def model_row(model_id: Any) -> Optional[Dict[str, Any]]:
+def model_row(model_id: Any) -> dict[str, Any] | None:
     """One model by id, or ``None`` — the row alone, without its server."""
     if not isinstance(model_id, int) or isinstance(model_id, bool):
         return None
@@ -36,7 +36,7 @@ def model_row(model_id: Any) -> Optional[Dict[str, Any]]:
     return appdb._record(appdb._MODEL_COLUMNS, found[0], appdb._MODEL_JSON)
 
 
-def load_servers() -> List[Dict[str, Any]]:
+def load_servers() -> list[dict[str, Any]]:
     """Every server with its models, as the browser's dicts.
 
     ``[{id, name, url, apiKey, models: [{id, serverId, name, sysPrompt, the six
@@ -61,7 +61,7 @@ def load_servers() -> List[Dict[str, Any]]:
             appdb._select("servers", appdb._SERVER_COLUMNS, order="id")
         )
     ]
-    models_by_server: Dict[int, List[Dict[str, Any]]] = {}
+    models_by_server: dict[int, list[dict[str, Any]]] = {}
     for found in appdb._read(
         appdb._select("models", appdb._MODEL_COLUMNS, order="id")
     ):
@@ -86,7 +86,7 @@ def load_servers() -> List[Dict[str, Any]]:
 # ``UNIQUE`` constraints stay the last line for two tabs saving at once, where
 # the check passed and the statement did not.
 
-def add_server(name: str, url: str, api_key: str = "") -> List[Dict[str, Any]]:
+def add_server(name: str, url: str, api_key: str = "") -> list[dict[str, Any]]:
     """Append one server and answer the whole list.
 
     An **append**, always: a server is addressed by the ``id`` the read hands out,
@@ -102,7 +102,7 @@ def add_server(name: str, url: str, api_key: str = "") -> List[Dict[str, Any]]:
 
 def update_server(
     server_id: int, name: str, url: str, api_key: str
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Rewrite one server; answers the whole list, or ``None`` for no such row.
 
     Every column is written, so a cleared field clears: the dialog owns all three
@@ -117,7 +117,7 @@ def update_server(
     return appdb.load_servers() if changed else None
 
 
-def delete_server(server_id: int) -> Optional[List[Dict[str, Any]]]:
+def delete_server(server_id: int) -> list[dict[str, Any]] | None:
     """Remove one server **and its models**, keeping a copy of the store first.
 
     The cascade is the schema's (``ON DELETE CASCADE``, and ``ON DELETE SET
@@ -140,15 +140,15 @@ def add_model(
     name: str,
     *,
     sys_prompt: str = "",
-    temperature: Optional[float] = None,
-    top_p: Optional[float] = None,
-    top_k: Optional[int] = None,
-    min_p: Optional[float] = None,
-    repeat_penalty: Optional[float] = None,
-    presence_penalty: Optional[float] = None,
-    reasoning: Optional[str] = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    min_p: float | None = None,
+    repeat_penalty: float | None = None,
+    presence_penalty: float | None = None,
+    reasoning: str | None = None,
     supports_vision: bool = False,
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Append one model under ``server_id`` and answer the whole list.
 
     ``None`` when the server is not there: a model is a child row, and a create
@@ -190,15 +190,15 @@ def update_model(
     name: str,
     *,
     sys_prompt: str = "",
-    temperature: Optional[float] = None,
-    top_p: Optional[float] = None,
-    top_k: Optional[int] = None,
-    min_p: Optional[float] = None,
-    repeat_penalty: Optional[float] = None,
-    presence_penalty: Optional[float] = None,
-    reasoning: Optional[str] = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    min_p: float | None = None,
+    repeat_penalty: float | None = None,
+    presence_penalty: float | None = None,
+    reasoning: str | None = None,
     supports_vision: bool = False,
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Rewrite one model; answers the whole list, or ``None`` for no such row.
 
     Every column but ``server_id`` is written, so a cleared sampler clears to
@@ -227,7 +227,7 @@ def update_model(
     return appdb.load_servers() if changed else None
 
 
-def delete_model(model_id: int) -> Optional[List[Dict[str, Any]]]:
+def delete_model(model_id: int) -> list[dict[str, Any]] | None:
     """Remove one model, keeping a copy of the store first.
 
     The agents pointing at it are **not** deleted: ``ON DELETE SET NULL`` leaves

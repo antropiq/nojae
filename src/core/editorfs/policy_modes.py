@@ -17,13 +17,12 @@ connectors answer the same question and cannot import ``src``. This module holds
 the decision and the two rule sources; :mod:`editorfs.policy` holds the locks.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import builtin_policy, constants, fscase, policy_file
-from .policy import WorkspacePathError, workspace_root
-
 from .constants import policy_glob
 from .constants import policy_shared as shared
+from .policy import WorkspacePathError, workspace_root
 
 # The two rule sources, each written in its own place: level A (the app's rules
 # about itself) in :mod:`editorfs.builtin_policy`, level B (the workspace's
@@ -33,7 +32,7 @@ from .constants import policy_shared as shared
 # at all.
 
 
-def list_builtin_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+def list_builtin_rules(rel: str, *, fold: bool = False) -> list[shared.Rule]:
     """Rules nojae's own code contributes.
 
     Not written here: they live in :mod:`editorfs.builtin_policy`, where the
@@ -50,7 +49,7 @@ def list_builtin_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
     return builtin_policy.builtin_rules(rel, fold=fold)
 
 
-def list_workspace_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+def list_workspace_rules(rel: str, *, fold: bool = False) -> list[shared.Rule]:
     """Rules from ``<workspace>/.nojae/read-write-policy.json``.
 
     The loader owns the file: it parses, validates and caches it, and answers the
@@ -71,7 +70,7 @@ def list_workspace_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
     return policy_file.matching_rules(rel, fold=fold)
 
 
-def rule_lists() -> Tuple[List[shared.Rule], List[shared.Rule]]:
+def rule_lists() -> tuple[list[shared.Rule], list[shared.Rule]]:
     """``(level A, level B)`` — every rule the resolver *holds*, matched or not.
 
     The panel asks this rather than reading the two sources itself, so what it
@@ -88,7 +87,7 @@ def rule_lists() -> Tuple[List[shared.Rule], List[shared.Rule]]:
     return builtin_policy.builtin_rule_list(), list(policy_file.workspace_rules())
 
 
-def blocking_write_error() -> Optional[WorkspacePathError]:
+def blocking_write_error() -> WorkspacePathError | None:
     """The 422 the write gate would raise, or ``None`` — asked, never raised.
 
     The panel needs the same answer the gate gives (``blockingWrites``) without
@@ -98,7 +97,7 @@ def blocking_write_error() -> Optional[WorkspacePathError]:
     return policy_file.policy_blocking_error()
 
 
-def policy_snapshot() -> Dict[str, Any]:
+def policy_snapshot() -> dict[str, Any]:
     """The whole policy for the active workspace, as one JSON-ready dict.
 
     What ``GET /api/fs/policy`` answers: the panel a user reads has to be the policy
@@ -146,7 +145,7 @@ def policy_snapshot() -> Dict[str, Any]:
     }
 
 
-def _rule_dict(rule: shared.Rule) -> Dict[str, Any]:
+def _rule_dict(rule: shared.Rule) -> dict[str, Any]:
     """One ``Rule`` as the panel renders it: the pattern verbatim, plus who wrote it.
 
     ``index`` is the rule's position **in its own level's list** — the number a
@@ -162,7 +161,7 @@ def _rule_dict(rule: shared.Rule) -> Dict[str, Any]:
     }
 
 
-def _finding_dict(finding: shared.PolicyFinding) -> Dict[str, Any]:
+def _finding_dict(finding: shared.PolicyFinding) -> dict[str, Any]:
     return {"kind": finding.kind, "index": finding.index, "message": finding.message}
 
 
@@ -192,7 +191,7 @@ def mode_for(rel: str) -> shared.Verdict:
     return shared.verdict_for(candidates)
 
 
-def reserved_hit(rel: str, *, fold: Optional[bool] = None) -> Optional[str]:
+def reserved_hit(rel: str, *, fold: bool | None = None) -> str | None:
     """The component of ``rel`` equal to the reserved folder name, else None.
 
     Checked on the **component list, before any stat** — an absent path still has a

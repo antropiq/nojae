@@ -33,7 +33,7 @@ failing would be a worse harness than the leak it looks for.
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any, Tuple
+from typing import Any
 
 import pytest
 
@@ -51,7 +51,7 @@ from tests.conftest import (
 )
 
 #: The four built-in ids, in the order the seeder writes them.
-BUILT_IN_IDS: Tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
 
 
 class TestEveryTestRunsOnItsOwnTemporaryDatabase:
@@ -151,7 +151,7 @@ class TestTheGuardRefusesEverySpellingOfTheInstallsFile:
         hook written against ``os.open`` would therefore watch nothing and fail
         no test, which is the guard-that-cannot-fail this case exists to catch.
         """
-        args: Tuple[Any, ...] = (str(REAL_DATABASE_PATH), "r", 0)
+        args: tuple[Any, ...] = (str(REAL_DATABASE_PATH), "r", 0)
         with pytest.raises(RuntimeError):
             store_guard_audit_hook("open", args)
         # Not a pass: the name above is the only one the interpreter fires.

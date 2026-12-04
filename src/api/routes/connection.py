@@ -1,12 +1,9 @@
 """The settings store's servers and models, and the live probe of a server URL."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException
-
-from src.core import appdb
-from src.core.llmkit.client import models_url
 
 from src.api.routes.inputs import (
     REASONING_LEVELS,
@@ -20,11 +17,13 @@ from src.api.routes.inputs import (
     _model_columns,
 )
 from src.api.routes.turn import _model_ids
+from src.core import appdb
+from src.core.llmkit.client import models_url
 
 router = APIRouter()
 
 
-def _connection_caps() -> Dict[str, Any]:
+def _connection_caps() -> dict[str, Any]:
     """The numbers and words the form enforces, so none is spelled in the client.
 
     The sampler ranges and the reasoning levels are the same tables the request
@@ -40,7 +39,7 @@ def _connection_caps() -> Dict[str, Any]:
     }
 
 
-def _connection_envelope(servers: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _connection_envelope(servers: list[dict[str, Any]]) -> dict[str, Any]:
     """The connection read's whole answer, for a read **and every write**.
 
     One envelope for both, so a write cannot blank the caps the form's
@@ -65,8 +64,8 @@ def _connection_envelope(servers: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _connection_write(
-    servers: Optional[List[Dict[str, Any]]], what: str, row_id: Optional[int]
-) -> Dict[str, Any]:
+    servers: list[dict[str, Any]] | None, what: str, row_id: int | None
+) -> dict[str, Any]:
     """One addressed server/model write's answer, mapped to its status.
 
     ``None`` from the store means the id named no row — the browser was working
@@ -86,8 +85,8 @@ def _connection_write(
     return _connection_envelope(servers)
 
 
-def _require_free_server_name(name: str, servers: List[Dict[str, Any]],
-                              keep_id: Optional[int] = None) -> None:
+def _require_free_server_name(name: str, servers: list[dict[str, Any]],
+                              keep_id: int | None = None) -> None:
     """422 naming ``name`` when another server already answers to it.
 
     The app refuses before the database does, in words: the ``UNIQUE``
@@ -106,8 +105,8 @@ def _require_free_server_name(name: str, servers: List[Dict[str, Any]],
             )
 
 
-def _require_free_model_name(server: Dict[str, Any], name: str,
-                             keep_id: Optional[int] = None) -> None:
+def _require_free_model_name(server: dict[str, Any], name: str,
+                             keep_id: int | None = None) -> None:
     """422 naming ``name`` when that server already holds a model of it."""
     for model in server["models"]:
         if model["id"] != keep_id and model["name"] == name:
@@ -121,7 +120,7 @@ def _require_free_model_name(server: Dict[str, Any], name: str,
 
 
 @router.get("/servers")
-def get_servers() -> Dict[str, Any]:
+def get_servers() -> dict[str, Any]:
     """Every server **with its models**, plus the caps and the unassigned count.
 
     ``{"servers": [{id, name, url, apiKey, models: [...]}], "caps": {...},
@@ -151,7 +150,7 @@ def get_servers() -> Dict[str, Any]:
 
 
 @router.post("/servers/add")
-def post_servers_add(body: ServerCreateIn) -> Dict[str, Any]:
+def post_servers_add(body: ServerCreateIn) -> dict[str, Any]:
     """Append one server and return the whole read.
 
     An **add**, not a fill: the new row's id is the store's to assign and
@@ -169,7 +168,7 @@ def post_servers_add(body: ServerCreateIn) -> Dict[str, Any]:
 
 
 @router.post("/servers/save")
-def post_servers_save(body: ServerUpdateIn) -> Dict[str, Any]:
+def post_servers_save(body: ServerUpdateIn) -> dict[str, Any]:
     """Rewrite one server and return the whole list.
 
     Addressed by ``id`` — the handle the read hands out. Every field is
@@ -186,7 +185,7 @@ def post_servers_save(body: ServerUpdateIn) -> Dict[str, Any]:
 
 
 @router.post("/servers/delete")
-def post_servers_delete(body: ServerDeleteIn) -> Dict[str, Any]:
+def post_servers_delete(body: ServerDeleteIn) -> dict[str, Any]:
     """Remove one server **and its models**, and return what is left.
 
     The cascade is the schema's, which is why this is the destructive write
@@ -204,7 +203,7 @@ def post_servers_delete(body: ServerDeleteIn) -> Dict[str, Any]:
 
 
 @router.post("/models/add")
-def post_models_add(body: ModelCreateIn) -> Dict[str, Any]:
+def post_models_add(body: ModelCreateIn) -> dict[str, Any]:
     """Append one model under its server and return the whole list.
 
     A ``serverId`` naming no row is a 404 naming it — the browser was adding
@@ -232,7 +231,7 @@ def post_models_add(body: ModelCreateIn) -> Dict[str, Any]:
 
 
 @router.post("/models/save")
-def post_models_save(body: ModelUpdateIn) -> Dict[str, Any]:
+def post_models_save(body: ModelUpdateIn) -> dict[str, Any]:
     """Rewrite one model and return the whole list.
 
     Every column but its server is written, so a cleared sampler clears to
@@ -269,7 +268,7 @@ def post_models_save(body: ModelUpdateIn) -> Dict[str, Any]:
 
 
 @router.post("/models/delete")
-def post_models_delete(body: ModelDeleteIn) -> Dict[str, Any]:
+def post_models_delete(body: ModelDeleteIn) -> dict[str, Any]:
     """Remove one model and return what is left.
 
     The agents pointing at it are **not** deleted: the schema nulls their
@@ -286,7 +285,7 @@ def post_models_delete(body: ModelDeleteIn) -> Dict[str, Any]:
 
 
 @router.get("/models")
-async def get_models(serverUrl: str = "", apiKey: str = "") -> Dict[str, Any]:
+async def get_models(serverUrl: str = "", apiKey: str = "") -> dict[str, Any]:
     """List models exposed by an OpenAI-compatible server URL."""
     url = serverUrl.strip()
     if not url:

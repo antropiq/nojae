@@ -20,15 +20,14 @@ the same verdict (csl-08).
 
 import os
 from pathlib import Path
-from typing import Dict, List
 
 import pytest
 
 from mcp_connectors import gitbash as probe
-from tests.conftest import scoped, selected_shell, shell_probe
 from src.core.termhub import drivers, shells
 from src.core.termhub import session as terminal_session
 from src.core.termhub.session import TerminalUnsupported
+from tests.conftest import scoped, selected_shell, shell_probe
 
 
 @pytest.fixture
@@ -142,7 +141,7 @@ class TestWindowsSelection:
         monkeypatch.setattr(
             shells, "GIT_INSTALL_CANDIDATES", [str(tmp_path / "no-git-here")]
         )
-        env: Dict[str, str] = {probe.GIT_ENV_OVERRIDE: str(root)}
+        env: dict[str, str] = {probe.GIT_ENV_OVERRIDE: str(root)}
         assert shells.select_shell("nt", env)[0] == os.path.join(
             str(root), "bin", "bash.exe"
         )
@@ -245,7 +244,7 @@ class TestWindowsSelection:
 
         root = plant_in(tmp_path)
         monkeypatch.setattr(shells, "GIT_INSTALL_CANDIDATES", [str(root)])
-        env: Dict[str, str] = {"COMSPEC": absurd, "SHELL": "/bin/bash"}
+        env: dict[str, str] = {"COMSPEC": absurd, "SHELL": "/bin/bash"}
         assert shells.select_shell("nt", env)[0] == os.path.join(
             str(root), "bin", "bash.exe"
         )
@@ -313,7 +312,7 @@ class TestChildEnvironment:
         }
         child = shells.child_environment(shell, 132, 41, base)
 
-        entries: List[str] = child["PATH"].split(os.pathsep)
+        entries: list[str] = child["PATH"].split(os.pathsep)
         assert entries[:3] == [
             os.path.join(str(root), "usr", "bin"),
             os.path.join(str(root), "bin"),
@@ -393,7 +392,7 @@ class TestSpawnAsksTheSeam:
                 return TestSpawnAsksTheSeam.FakePty()
 
         monkeypatch.setattr(drivers, "selected_driver", lambda: FakeDriver)
-        started: Dict[str, object] = {}
+        started: dict[str, object] = {}
 
         def record_popen(argv, **kwargs):
             started["argv"] = list(argv)
@@ -403,13 +402,12 @@ class TestSpawnAsksTheSeam:
 
         monkeypatch.setattr(terminal_session.subprocess, "Popen", record_popen)
 
-        async def emit(_event: Dict[str, object]) -> None:  # never reached
+        async def emit(_event: dict[str, object]) -> None:  # never reached
             pass
 
         live = terminal_session.TerminalSession(emit)
-        with scoped(tmp_path):
-            with pytest.raises(OSError):
-                live.spawn(cols=100, rows=30)
+        with scoped(tmp_path), pytest.raises(OSError):
+            live.spawn(cols=100, rows=30)
         # The argv is the seam's spec, flag and all — session.py no longer spells
         # it out, and self.shell (the `open` frame) names the program.
         assert started["argv"] == [os.path.join(str(root), "bin", "bash.exe"), "-i"]

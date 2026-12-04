@@ -17,7 +17,7 @@ bugs that made the css/html tools lie:
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
 from lsprotocol import types as lsp
@@ -134,9 +134,9 @@ class TestLanguageIdForSuffix:
         assert language_id_for_suffix(suffix) == expected
 
 
-def _configuration_handler(info: Dict[str, Any]):
+def _configuration_handler(info: dict[str, Any]):
     """The hub's workspace/configuration handler, bound to a stub client."""
-    captured: Dict[str, Any] = {}
+    captured: dict[str, Any] = {}
 
     class StubClient:
         def feature(self, method: str):
@@ -157,7 +157,7 @@ def _configuration_handler(info: Dict[str, Any]):
     return captured["workspace/configuration"]
 
 
-def _ask(handler, sections: List[str]) -> List[Any]:
+def _ask(handler, sections: list[str]) -> list[Any]:
     params = SimpleNamespace(items=[{"section": s} for s in sections])
     return handler(params)
 

@@ -13,7 +13,7 @@ import json
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,10 +21,11 @@ from fastapi.testclient import TestClient
 from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
+from src.api.routes import state as routes_state
 from src.api.server import create_app
+from src.core import agent_modes_defaults as modes_defaults
 from src.core import batch as batch_core
 from src.core import chat as chat_core
-from src.core import agent_modes_defaults as modes_defaults
 from src.core import workspace as workspace_seam
 from tests.conftest import WorkspaceClient, workspace_params
 from tests.test_workspace_seam import routes_tree_source
@@ -36,7 +37,7 @@ from tests.test_workspace_seam import routes_tree_source
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def route_registrations(source_text: str) -> List[Dict[str, Any]]:
+def route_registrations(source_text: str) -> list[dict[str, Any]]:
     """Every route the API registers, as ``{"verb", "path", "handler"}``.
 
     Read out of the decorator call rather than matched as a substring, so what is
@@ -44,7 +45,7 @@ def route_registrations(source_text: str) -> List[Dict[str, Any]]:
     guard, and a new route cannot hide from it. The same helper
     ``tests/test_workspace_seam.py`` uses, for the same reason.
     """
-    found: List[Dict[str, Any]] = []
+    found: list[dict[str, Any]] = []
     for node in ast.walk(ast.parse(source_text)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -64,7 +65,7 @@ def route_registrations(source_text: str) -> List[Dict[str, Any]]:
 
 def make_lot(
     root: Path,
-    names: List[str],
+    names: list[str],
     dir: str = "todos",
     done: bool = True,
 ) -> Path:
@@ -100,12 +101,12 @@ def batch_client(tmp_path: Path):
 def listing(
     client: TestClient,
     prefix: str,
-    dir: Optional[str] = None,
+    dir: str | None = None,
     *,
     about: Any = None,
 ):
     """One ``GET /api/batch/tasks``, about ``about`` when a row names another folder."""
-    params: Dict[str, Any] = {"prefix": prefix}
+    params: dict[str, Any] = {"prefix": prefix}
     if dir is not None:
         params["dir"] = dir
     if about is not None:
@@ -272,9 +273,9 @@ class TestTaskListingEndpoint:
         assert body["truncated"] is False
 
 
-def prefixes(client: TestClient, dir: Optional[str] = None, *, about: Any = None):
+def prefixes(client: TestClient, dir: str | None = None, *, about: Any = None):
     """One ``GET /api/batch/prefixes``, about ``about`` when a row names another folder."""
-    params: Dict[str, Any] = {}
+    params: dict[str, Any] = {}
     if dir is not None:
         params["dir"] = dir
     if about is not None:
@@ -586,7 +587,7 @@ class TestTheLotIsTheFoldersOwn:
     """
 
     @pytest.fixture
-    def two_lots(self, tmp_path: Path) -> Tuple[Path, Path]:
+    def two_lots(self, tmp_path: Path) -> tuple[Path, Path]:
         """Two folders whose lots differ in prefix *and* in size.
 
         A and B differ in both dimensions on purpose: one difference alone could
@@ -611,7 +612,7 @@ class TestTheLotIsTheFoldersOwn:
         return first, second
 
     def test_each_folder_lists_its_own_lot(
-        self, batch_client: TestClient, two_lots: Tuple[Path, Path]
+        self, batch_client: TestClient, two_lots: tuple[Path, Path]
     ):
         first, second = two_lots
         answers = {}
@@ -639,7 +640,7 @@ class TestTheLotIsTheFoldersOwn:
         assert answers["again-a"] == answers["a"]
 
     def test_dir_stays_relative_in_both(
-        self, batch_client: TestClient, two_lots: Tuple[Path, Path]
+        self, batch_client: TestClient, two_lots: tuple[Path, Path]
     ):
         """The folder travels in the field, so ``dir`` is the same word for both.
 
@@ -659,7 +660,7 @@ class TestTheLotIsTheFoldersOwn:
         assert body_a["workspace"] != body_b["workspace"]
 
     def test_each_folder_is_offered_its_own_prefixes(
-        self, batch_client: TestClient, two_lots: Tuple[Path, Path]
+        self, batch_client: TestClient, two_lots: tuple[Path, Path]
     ):
         """The dialog's dropdown, per folder: A's lots in A, B's in B."""
         first, second = two_lots
@@ -676,7 +677,7 @@ class TestTheLotIsTheFoldersOwn:
         assert body_b["workspace"] == str(second)
 
     def test_a_prefix_from_the_other_folder_lists_nothing(
-        self, batch_client: TestClient, two_lots: Tuple[Path, Path]
+        self, batch_client: TestClient, two_lots: tuple[Path, Path]
     ):
         """Asking A for B's prefix is not an error — A simply holds no such lot."""
         first, second = two_lots
@@ -689,7 +690,7 @@ class TestTheLotIsTheFoldersOwn:
     def test_a_refused_folder_is_the_seams_sentence_from_both_routes(
         self, batch_client: TestClient, tmp_path: Path, route: str
     ):
-        """Spec §5.2 rules 10–12: one sentence, whatever is asked about the folder.
+        """Spec §5.2 rules 10-12: one sentence, whatever is asked about the folder.
 
         The field is asked **first**, so a folder that was named and refused is a
         422 carrying the seam's own sentence rather than a listing of the interim
@@ -698,7 +699,7 @@ class TestTheLotIsTheFoldersOwn:
         ghost = tmp_path / "gone-project"
         resolved, sentence = workspace_seam.resolve(str(ghost))
         assert resolved is None and sentence is not None
-        params: Dict[str, Any] = workspace_params(ghost)
+        params: dict[str, Any] = workspace_params(ghost)
         if route == "tasks":
             params["prefix"] = "ed-"
         response = batch_client.get(f"/api/batch/{route}", params=params)
@@ -731,7 +732,7 @@ class TestTheLotIsTheFoldersOwn:
         measured against, never the words a user reads.
 
         The two absolute forms quote the folder the lock was measured against, so
-        a tab on A is never told about B (spec §5.2 rules 10–12); the ``..``
+        a tab on A is never told about B (spec §5.2 rules 10-12); the ``..``
         refusal needs none, and the sentence it says is unchanged.
         """
         make_lot(tmp_path, ["ed-01-a.md"])
@@ -769,7 +770,137 @@ class TestTheLotIsTheFoldersOwn:
             assert "require_workspace" in called, path
 
 
-def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: Dict[str, Any]):
+def claim_lot(client: TestClient, about: Any = None):
+    """One ``POST /api/batch/lot/claim``, about ``about`` when a row names another folder."""
+    params = workspace_params(about) if about is not None else None
+    return client.post("/api/batch/lot/claim", params=params)
+
+
+def release_lot(client: TestClient, about: Any = None):
+    """One ``POST /api/batch/lot/release``, about ``about`` when a row names another folder."""
+    params = workspace_params(about) if about is not None else None
+    return client.post("/api/batch/lot/release", params=params)
+
+
+class TestTheLotGate:
+    """One lot per folder, refused at launch, naming the folder (§5.4).
+
+    Two lots on one folder read each other's progress — each judges a task
+    finished by its file leaving the lot folder — so the second launch is
+    refused. The rule is the folder's, never the tab's: a lot on A says nothing
+    about B.
+    """
+
+    def test_a_second_lot_on_one_folder_is_refused_naming_it(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        assert claim_lot(batch_client).status_code == 200
+
+        refused = claim_lot(batch_client)
+
+        assert refused.status_code == 409
+        assert str(tmp_path.resolve()) in refused.json()["detail"]
+
+    def test_a_lot_on_one_folder_refuses_nothing_on_another(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        other = tmp_path / "project-b"
+        other.mkdir()
+        assert claim_lot(batch_client).status_code == 200
+
+        assert claim_lot(batch_client, about=other).status_code == 200
+
+    def test_a_lot_on_one_folder_refuses_no_chat_turn_on_another(
+        self, chat_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        seen: dict[str, Any] = {}
+        _chat_stream_stub(monkeypatch, seen)
+        other = tmp_path / "project-b"
+        other.mkdir()
+        assert claim_lot(chat_client).status_code == 200
+
+        response = chat_client.post(
+            "/api/chat",
+            params=workspace_params(other),
+            json={"messages": [{"role": "user", "content": "hi"}],
+                  "agentMode": LOT_AGENT},
+        )
+
+        assert response.status_code == 200
+        assert "event: done" in response.text
+
+    def test_release_frees_the_folder_and_answers_whether_it_did(
+        self, batch_client: TestClient
+    ):
+        assert claim_lot(batch_client).status_code == 200
+
+        first = release_lot(batch_client)
+        again = release_lot(batch_client)
+
+        assert first.status_code == 200
+        assert first.json()["released"] is True
+        # A folder holding no claim: not an error, and it says so.
+        assert again.status_code == 200
+        assert again.json()["released"] is False
+        # Free again, so the next launch is accepted.
+        assert claim_lot(batch_client).status_code == 200
+
+    def test_the_refusal_leaves_the_running_lot_in_place(
+        self, batch_client: TestClient
+    ):
+        assert claim_lot(batch_client).status_code == 200
+        assert claim_lot(batch_client).status_code == 409
+
+        # The first lot's own release still works, and the folder is free again.
+        assert release_lot(batch_client).json()["released"] is True
+        assert claim_lot(batch_client).status_code == 200
+
+    def test_a_claim_no_lot_is_behind_does_not_wedge_the_folder(
+        self, batch_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A tab that reloaded mid-lot leaves a claim nothing releases."""
+        monkeypatch.setattr(routes_state, "LOT_CLAIM_IDLE_SECONDS", 0.0)
+        assert claim_lot(batch_client).status_code == 200
+
+        assert claim_lot(batch_client).status_code == 200
+
+    def test_a_streaming_task_turn_keeps_its_lots_claim_alive(
+        self, chat_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A task turn may run for minutes, so a reply in flight outlives the window."""
+        monkeypatch.setattr(routes_state, "LOT_CLAIM_IDLE_SECONDS", 0.0)
+        streaming = threading.Event()
+        release = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None, **kwargs):
+            streaming.set()
+            release.wait(timeout=5)
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
+                  "tokensEstimated": False})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        assert claim_lot(chat_client).status_code == 200
+
+        def turn():
+            chat_client.post(
+                "/api/chat",
+                json={"messages": [{"role": "user", "content": "task 1"}],
+                      "agentMode": LOT_AGENT},
+            )
+
+        reader = threading.Thread(target=turn)
+        reader.start()
+        assert streaming.wait(timeout=5)
+        try:
+            refused = claim_lot(chat_client)
+        finally:
+            release.set()
+            reader.join(timeout=5)
+
+        assert refused.status_code == 409
+
+
+def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]):
     """A ``stream_chat`` double that records the payload it was handed."""
 
     def fake(messages, model, server_url, emit, sampling=None, **kwargs):
@@ -788,8 +919,8 @@ def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: Dict[str, Any]):
 LOT_AGENT = "code"
 
 
-def _post_chat(client: TestClient, extra: Optional[Dict[str, Any]] = None):
-    body: Dict[str, Any] = {"messages": [{"role": "user", "content": "task 1"}],
+def _post_chat(client: TestClient, extra: dict[str, Any] | None = None):
+    body: dict[str, Any] = {"messages": [{"role": "user", "content": "task 1"}],
                             "agentMode": LOT_AGENT}
     body.update(extra or {})
     return client.post("/api/chat", json=body)
@@ -811,7 +942,7 @@ def chat_client(batch_client, tmp_path, monkeypatch):
 class TestBatchContextOnChat:
     def test_batch_context_is_forwarded_to_stream_chat(self, chat_client,
                                                        monkeypatch):
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
         _chat_stream_stub(monkeypatch, seen)
         response = _post_chat(chat_client, {"batchContext": "The lot: 8 tasks."})
         assert response.status_code == 200
@@ -828,7 +959,7 @@ class TestBatchContextOnChat:
 
     def test_call_shape_without_batch_context_is_unchanged(self, chat_client,
                                                            monkeypatch):
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
         _chat_stream_stub(monkeypatch, seen)
         _post_chat(chat_client)
         assert "batch_instructions" not in seen
@@ -872,7 +1003,7 @@ class TestSystemPromptOrdering:
     def _system_message(self, monkeypatch, **kwargs) -> str:
         # The stubbed LLM client receives the final message list, which is
         # exactly what would be sent upstream.
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
         monkeypatch.setattr(
             "src.core.chat.stream_completion",
             lambda **kwargs: captured.update(kwargs) or iter([]),
@@ -924,8 +1055,8 @@ class TestSystemPromptOrdering:
 class TestChatStreamSlotIsFreed:
     """The streaming guard every mutation route asks is cleared when a reply ends.
 
-    A reply that left a task in ``_CHAT_TASKS`` behind would refuse every hub
-    restart and every Editor write for the rest of the process.
+    A reply whose slot was never retired would refuse every hub restart and every
+    Editor write on its folder for the rest of the process.
     """
 
     def test_the_slot_is_free_again_once_the_reply_has_ended(
@@ -942,13 +1073,15 @@ class TestChatStreamSlotIsFreed:
 
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
+        root = workspace_seam.canonical(str(chat_client.root))
+
         def release_reply():
             streaming.wait(timeout=5)
-            still_streaming = bool(routes._CHAT_TASKS)
+            still_streaming = routes.workspace_is_busy(root)
             release.set()
             results["still_streaming"] = still_streaming
 
-        results: Dict[str, Any] = {}
+        results: dict[str, Any] = {}
         reader = threading.Thread(target=release_reply)
         reader.start()
         chat = chat_client.post("/api/chat",
@@ -965,13 +1098,13 @@ class TestChatStreamSlotIsFreed:
         # done callback, which lands a beat after the stream's terminal event —
         # the SSE generator returns as soon as ``done`` arrives, while the pump
         # is still waiting on ``asyncio.to_thread`` to join the worker thread.
-        # (The task leaves the set only then: the set is also what keeps the
-        # pending task alive, and a guard holding a few milliseconds longer is
-        # the safe direction for every route that asks it.)
+        # (The slot is dropped only then: the table also keeps the pending task
+        # alive, and a guard holding a few milliseconds longer is the safe
+        # direction for every route that asks it.)
         deadline = time.monotonic() + 5
-        while routes._CHAT_TASKS and time.monotonic() < deadline:
+        while routes.workspace_is_busy(root) and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert not routes._CHAT_TASKS
+        assert not routes.workspace_is_busy(root)
 
 
 # ---------------------------------------------------------------------------
@@ -998,7 +1131,7 @@ class TestATaskTurnWithAnEndpointWaitStillEndsNormally:
     def test_a_task_turn_outlasting_a_wait_carries_its_done_frame(
         self, chat_client, monkeypatch
     ):
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
 
         def fake(messages, model, server_url, emit, sampling=None, **kwargs):
             seen.update(kwargs)

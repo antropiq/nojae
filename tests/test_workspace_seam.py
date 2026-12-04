@@ -31,10 +31,10 @@ settings store, reaches a live hub, or reads a real model connection.
 
 import ast
 import contextlib
-import os
 import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Any, ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -43,8 +43,7 @@ from src import config as config_module
 from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.server import create_app
-from src.core import workspace
-from src.core import lsphub
+from src.core import lsphub, workspace
 from tests.conftest import workspace_params
 
 REPO_ROOT = Path(config_module.PROJECT_ROOT).resolve()
@@ -58,7 +57,7 @@ PROCESS_LOCATION_RE = re.compile(r"\bpath_location\b")
 #: No module may name it any more (clws-10 deleted the fallback, its accessor
 #: and the boot seed that wrote it). The empty tuple is the point, not an
 #: oversight: the scan's other half is that a poisoned scratch module is caught.
-PROCESS_LOCATION_ALLOWED: Tuple[Path, ...] = ()
+PROCESS_LOCATION_ALLOWED: tuple[Path, ...] = ()
 
 #: The trees the scan walks. ``src/config.py`` is added per file rather than by
 #: walking ``src``, so the scan's roots are exactly the surfaces the invariant
@@ -66,9 +65,9 @@ PROCESS_LOCATION_ALLOWED: Tuple[Path, ...] = ()
 SCAN_ROOTS = ("src/core", "src/api")
 
 
-def scan_roots() -> List[Path]:
+def scan_roots() -> list[Path]:
     """The files the scan reads: every ``*.py`` under the two trees, plus config."""
-    files: List[Path] = []
+    files: list[Path] = []
     for relative in SCAN_ROOTS:
         files.extend(
             path
@@ -95,15 +94,15 @@ def routes_tree_source() -> str:
 
 
 def process_location_offenders(
-    files: Iterable[Path], allowed: Tuple[Path, ...] = PROCESS_LOCATION_ALLOWED
-) -> List[str]:
+    files: Iterable[Path], allowed: tuple[Path, ...] = PROCESS_LOCATION_ALLOWED
+) -> list[str]:
     """Every file in ``files`` naming the process-wide accessor, by repo path.
 
     One implementation, shared by the guard below and by its self-check — the
     same reason ``test_write_surface_isolation.offenders_for`` is shared: a second
     copy of the walk is how a guard drifts from what it guards.
     """
-    found: List[str] = []
+    found: list[str] = []
     for path in files:
         try:
             text = path.read_text(encoding="utf-8")
@@ -121,7 +120,7 @@ def process_location_offenders(
     return found
 
 
-def route_registrations(source_text: str) -> List[Dict[str, Any]]:
+def route_registrations(source_text: str) -> list[dict[str, Any]]:
     """Every route the API router registers, as ``{"verb", "path", "handler"}``.
 
     Read out of the decorator call (``@router.get("/workspace")``) rather than
@@ -132,7 +131,7 @@ def route_registrations(source_text: str) -> List[Dict[str, Any]]:
     already on it. Same shape as the helper of that name in
     ``tests/test_write_surface_isolation.py``.
     """
-    found: List[Dict[str, Any]] = []
+    found: list[dict[str, Any]] = []
     for node in ast.walk(ast.parse(source_text)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -255,7 +254,7 @@ def hermetic_deny_list(
     return denied
 
 
-def refusal(raw: Optional[str]) -> str:
+def refusal(raw: str | None) -> str:
     """The sentence ``resolve`` answers for a value that is not a workspace.
 
     Fails the test when the value was **accepted**: every caller below is about
@@ -381,9 +380,8 @@ class TestTheScope:
         root = tmp_path / "raised"
         root.mkdir()
         before = workspace.current_root()
-        with pytest.raises(ZeroDivisionError):
-            with workspace.scope(str(root)):
-                raise ZeroDivisionError("a route that failed")
+        with pytest.raises(ZeroDivisionError), workspace.scope(str(root)):
+            raise ZeroDivisionError("a route that failed")
         assert workspace.current_root() == before
 
     def test_outside_a_scope_no_answer_is_an_error(self):
@@ -412,7 +410,7 @@ class TestTheScope:
 
         root = tmp_path / "worker"
         root.mkdir()
-        answers: Dict[str, Any] = {}
+        answers: dict[str, Any] = {}
 
         def ask(key: str, enter: bool) -> None:
             try:
@@ -632,12 +630,12 @@ class TestTheResolverEntersNoScopeOnRefusal:
     """
 
     @staticmethod
-    def _drive(raw: Optional[str], *, as_socket: bool = False) -> Dict[str, Any]:
+    def _drive(raw: str | None, *, as_socket: bool = False) -> dict[str, Any]:
         """Run the dependency through one request, reporting what the seam said."""
         import asyncio
         from types import SimpleNamespace
 
-        async def one_request() -> Dict[str, Any]:
+        async def one_request() -> dict[str, Any]:
             connection = SimpleNamespace(state=SimpleNamespace())
             # The one dependency serves both kinds of connection, so both are
             # driven here: the terminal's socket names its folder in the socket's
@@ -713,7 +711,7 @@ class TestGetWorkspaceReportsTheNamedFolder:
     """Two folders in turn, each answered about itself."""
 
     @pytest.fixture
-    def two_workspaces(self, tmp_path: Path) -> Tuple[Path, Path]:
+    def two_workspaces(self, tmp_path: Path) -> tuple[Path, Path]:
         """Two scratch folders, with **different** reserved files.
 
         Folder A holds a policy file and an MCP declaration; folder B holds
@@ -735,7 +733,7 @@ class TestGetWorkspaceReportsTheNamedFolder:
         return first, second
 
     def test_each_folder_is_answered_about_itself(
-        self, workspace_client: TestClient, two_workspaces: Tuple[Path, Path]
+        self, workspace_client: TestClient, two_workspaces: tuple[Path, Path]
     ):
         from src.core.editorfs import constants as editorfs_constants
 
@@ -905,7 +903,7 @@ class TestEveryReadRouteRefusesWithTheSeamsSentence:
     #: The read routes, with the parameters each one needs beyond the field. The
     #: values are ordinary: the refusal must arrive **before** any of them is
     #: looked at, so a path that exists nowhere is exactly the right input.
-    READ_ROUTES = {
+    READ_ROUTES: ClassVar[dict[str, dict[str, str]]] = {
         "/api/fs/tree": {},
         "/api/fs/file": {"path": "README.md"},
         "/api/fs/stat": {"path": "README.md"},
@@ -917,7 +915,7 @@ class TestEveryReadRouteRefusesWithTheSeamsSentence:
 
     @pytest.mark.parametrize(("path", "extra"), sorted(READ_ROUTES.items()))
     def test_a_refused_folder_is_the_same_422_from_every_read(
-        self, workspace_client: TestClient, tmp_path: Path, path: str, extra: Dict[str, str]
+        self, workspace_client: TestClient, tmp_path: Path, path: str, extra: dict[str, str]
     ):
         ghost = tmp_path / "not-a-project"
         sentence = refusal(str(ghost))
@@ -929,7 +927,7 @@ class TestEveryReadRouteRefusesWithTheSeamsSentence:
 
     @pytest.mark.parametrize(("path", "extra"), sorted(READ_ROUTES.items()))
     def test_a_relative_folder_is_the_same_422_from_every_read(
-        self, workspace_client: TestClient, path: str, extra: Dict[str, str]
+        self, workspace_client: TestClient, path: str, extra: dict[str, str]
     ):
         """The other refusal shape, on the same seven routes."""
         response = workspace_client.get(
@@ -1003,7 +1001,7 @@ class TestTheCatalogueIsNeverScopedToAFolder:
     #: (AGENTS.md, "tests stay hermetic"). Its scope is asserted structurally
     #: below, where every installation-scoped route is checked for the one call
     #: that would make it workspace-scoped.
-    ROUTES = {
+    ROUTES: ClassVar[dict[str, str]] = {
         "/api/config": "models",
         "/api/servers": "servers",
         "/api/agents": "agents",
@@ -1148,7 +1146,7 @@ class TestTheFieldIsSpelledInOnePlace:
             str(Path("src/api/server.py")),
             str(Path("src/core/hubpool.py")),
         }
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in scan_roots():
             if path.name == "workspace.py":
                 continue
@@ -1185,7 +1183,7 @@ class TestTheFieldIsSpelledInOnePlace:
 #: what makes the structural half below fail rather than silently skip it. The
 #: terminal's WebSocket is the one scoped connection that answers with a close
 #: reason instead of a 422; ``tests/test_terminal.py`` holds its case.
-SCOPED_HTTP_REQUESTS: Dict[Tuple[str, str], Dict[str, Any]] = {
+SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/mcp"): {},
     ("POST", "/api/mcp"): {"json": {"enabled": []}},
     ("POST", "/api/mcp/restart"): {},
@@ -1218,6 +1216,8 @@ SCOPED_HTTP_REQUESTS: Dict[Tuple[str, str], Dict[str, Any]] = {
     ("GET", "/api/lsp/log"): {"params": {"server": "x"}},
     ("GET", "/api/batch/tasks"): {},
     ("GET", "/api/batch/prefixes"): {},
+    ("POST", "/api/batch/lot/claim"): {},
+    ("POST", "/api/batch/lot/release"): {},
     # The connector wizard's workspace-scoped half: the scan about this folder and
     # the two model steps, which answer about *this* folder's facts whatever the
     # dialog's installation-scoped reads said.
@@ -1284,7 +1284,7 @@ class TestEveryWorkspaceScopedRouteNeedsTheField:
     )
     def test_an_absent_field_is_the_seams_422(
         self, workspace_client: TestClient, method: str, path: str,
-        kwargs: Dict[str, Any],
+        kwargs: dict[str, Any],
     ):
         response = workspace_client.request(method, path, **kwargs)
         if path == "/api/workspace":
@@ -1314,7 +1314,7 @@ class TestAChatTurnIsAboutTheFolderItNames:
     @pytest.fixture
     def instructions_stub(self, workspace_client: TestClient, monkeypatch):
         """The chat route with the model call replaced by a recorder."""
-        seen: List[Dict[str, Any]] = []
+        seen: list[dict[str, Any]] = []
 
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None,
@@ -1383,7 +1383,7 @@ class TestAChatTurnIsAboutTheFolderItNames:
             for root in order:
                 self._post(client, root)
             assert len(seen) == 2
-            for answer, root in zip(seen, order):
+            for answer, root in zip(seen, order, strict=True):
                 block = answer["agent_instructions"]
                 marker = "FIRST" if root is first else "SECOND"
                 assert f"# rules {marker}" in block

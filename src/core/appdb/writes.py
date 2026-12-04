@@ -6,8 +6,9 @@ The shared names — the path, the handle, the rollback — are read off the fa�
 at call time, so a patch of ``appdb.PROJECT_ROOT`` moves what a write lands in.
 """
 
+import contextlib
 import sqlite3
-from typing import Any, Optional, Tuple
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -43,7 +44,7 @@ from .errors import AppStoreError
 #: taken **after** a checkpoint: under WAL the newest commits sit in ``-wal``, so
 #: a bare copy of the main file would be the store as of its last checkpoint
 #: rather than as of now. See :func:`_checkpoint`.
-def backup_before_delete() -> Optional[str]:
+def backup_before_delete() -> str | None:
     """Copy the whole store into the app's dated backup folder. Never raises.
 
     Answers the copy's path, or ``None`` when there was nothing to copy or the
@@ -76,15 +77,13 @@ def _checkpoint() -> None:
     that cannot take the lock leaves the store as it was, and a slightly older
     snapshot is worth more than none, because the delete still lands.
     """
-    try:
+    # Including "there is no store to checkpoint": the copy answers ``None``
+    # for that too, and the caller's next read is what reports it.
+    with contextlib.suppress(sqlite3.Error, AppStoreError):
         appdb.connection().execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except (sqlite3.Error, AppStoreError):
-        # Including "there is no store to checkpoint": the copy answers ``None``
-        # for that too, and the caller's next read is what reports it.
-        pass
 
 
-def _write(sql: str, params: Tuple[Any, ...] = ()) -> int:
+def _write(sql: str, params: tuple[Any, ...] = ()) -> int:
     """Run one write statement in a transaction of its own.
 
     The write side's twin of :func:`_read`: a driver error becomes

@@ -12,7 +12,7 @@ never imported here, so discovery keeps working without the optional extra.
 import importlib.util
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import constants
 from .validation import (
@@ -55,8 +55,8 @@ def entry_from_declaration(
     connector_id: str,
     entry: Any,
     *,
-    refused_local: Optional[bool] = None,
-) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    refused_local: bool | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
     """One declaration entry, read and validated — the loader's per-entry rule.
 
     The **only** place the shape of a connector entry is judged, so the file
@@ -79,7 +79,7 @@ def entry_from_declaration(
     asks the seam here, which is what a caller checking a single entry wants.
     """
     prefix = f"{name}: '{connector_id}'"
-    errors: List[str] = []
+    errors: list[str] = []
     if refused_local is None:
         refused_local = mcp_reach_is_refused()
     if not isinstance(entry, dict):
@@ -94,7 +94,7 @@ def entry_from_declaration(
     # one block, *before* the shape checks below consume it — so a whole ``url``
     # can be an environment reference, and an unresolved name is reported by name
     # before (and thereby explains) the shape error it causes.
-    missing: List[str] = []
+    missing: list[str] = []
     headers = str_map(entry.get("headers"))
     env = str_map(entry.get("env"))
     if headers is None or env is None:
@@ -107,7 +107,7 @@ def entry_from_declaration(
     env, names = expand_env_map(env)
     missing.extend(names)
     endpoint = ""
-    command: Optional[List[str]] = None
+    command: list[str] | None = None
     if kind == "remote":
         url = entry.get("url")
         if isinstance(url, str):
@@ -163,8 +163,8 @@ def entry_from_declaration(
 
 
 def load_externals(
-    path: Optional[Path] = None,
-) -> Tuple[List[Dict[str, Any]], List[str]]:
+    path: Path | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
     """Read the workspace's ``.nojae/mcp-settings.json`` into connector dicts.
 
     A missing file yields ``([], [])``; unreadable/invalid JSON yields one
@@ -183,8 +183,8 @@ def load_externals(
     calls — the rule has one home.
     """
     root = path or constants.mcp_settings_path()
-    connectors: List[Dict[str, Any]] = []
-    errors: List[str] = []
+    connectors: list[dict[str, Any]] = []
+    errors: list[str] = []
     if not root.is_file():
         return connectors, errors
     try:
@@ -210,8 +210,8 @@ def load_externals(
 
 
 def set_externals_enabled(
-    enabled: Dict[str, bool], path: Optional[Path] = None
-) -> List[str]:
+    enabled: dict[str, bool], path: Path | None = None
+) -> list[str]:
     """Write ``enable`` flags back to the declaration file, keeping everything else.
 
     Only entries already present are touched; other keys, entry order and

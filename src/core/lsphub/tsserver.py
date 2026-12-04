@@ -8,12 +8,12 @@ and the projectInfo payload telling Volar which tsconfig governs a file.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .constants import PROJECT_CONFIG_NAMES
 
 
-def parse_tsserver_request(params: Any) -> Optional[Tuple[int, str, Any]]:
+def parse_tsserver_request(params: Any) -> tuple[int, str, Any] | None:
     """Split one ``tsserver/request`` payload into ``(id, command, args)``.
 
     Volar sends ``sendNotification('tsserver/request', [id, command, args])``.
@@ -42,7 +42,7 @@ def parse_tsserver_request(params: Any) -> Optional[Tuple[int, str, Any]]:
     return request_id, command, args
 
 
-def tsserver_response_params(request_id: int, result: Any) -> List[Any]:
+def tsserver_response_params(request_id: int, result: Any) -> list[Any]:
     """The payload Volar's ``tsserver/response`` handler expects.
 
     Its handler destructures ``params`` into ``id`` and the answer, so the pair
@@ -53,7 +53,7 @@ def tsserver_response_params(request_id: int, result: Any) -> List[Any]:
     return [[request_id, result]]
 
 
-def find_project_config(root: Path) -> Optional[str]:
+def find_project_config(root: Path) -> str | None:
     """Absolute path of the tsconfig/jsconfig a projectInfo answer should use.
 
     Volar builds its language service from the ``configFileName`` in this
@@ -68,7 +68,7 @@ def find_project_config(root: Path) -> Optional[str]:
     return None
 
 
-def tsserver_project_info(file_name: str, config_file: Optional[str]) -> Optional[Dict[str, Any]]:
+def tsserver_project_info(file_name: str, config_file: str | None) -> dict[str, Any] | None:
     """A ``projectInfo`` answer for one file, or ``None`` for no project.
 
     ``projectKind: "external"`` says "this file belongs to that config file",

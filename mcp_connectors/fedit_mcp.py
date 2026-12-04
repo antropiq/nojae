@@ -60,6 +60,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import difflib
 import hashlib
 import os
@@ -68,10 +69,10 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable, Optional
 
 from mcp.server.mcpserver import MCPServer
 
@@ -86,7 +87,7 @@ except ImportError:  # run as a plain script path, as externals.json does
 # Root directory the connector is scoped to; set by main() from --root-dir.
 # When None (a module imported without main()), the full policy applies to every
 # path.
-ROOT_DIR: Optional[Path] = None
+ROOT_DIR: Path | None = None
 
 # streamable_http_path="/mcp" is the transport default
 server = MCPServer(
@@ -239,7 +240,7 @@ def join_text(lines: Iterable[str], final_newline: bool,
     return (UTF8_BOM + body) if bom else body
 
 
-def binary_reason(payload: bytes) -> Optional[str]:
+def binary_reason(payload: bytes) -> str | None:
     """Why ``payload`` is a binary file, or None when it is not.
 
     A NUL byte is what ``file(1)`` calls binary, and it makes a file useless to
@@ -253,7 +254,7 @@ def binary_reason(payload: bytes) -> Optional[str]:
     return f"it contains a NUL byte at offset {nul}"
 
 
-def undecodable_reason(payload: bytes) -> Optional[str]:
+def undecodable_reason(payload: bytes) -> str | None:
     """Why ``payload`` is not valid UTF-8, or None when it is.
 
     Text in another encoding is real text: it can be displayed with the bad bytes
@@ -268,7 +269,7 @@ def undecodable_reason(payload: bytes) -> Optional[str]:
     return None
 
 
-def not_editable_reason(payload: bytes) -> Optional[str]:
+def not_editable_reason(payload: bytes) -> str | None:
     """Why ``payload`` cannot be edited by this connector, or None if it can."""
     return binary_reason(payload) or undecodable_reason(payload)
 
@@ -296,7 +297,7 @@ def read_payload_for_edit(resolved: Path) -> str:
     return payload.decode("utf-8")
 
 
-def _terminator_warning(text: str) -> Optional[str]:
+def _terminator_warning(text: str) -> str | None:
     """Warn when a file mixes terminator styles, which the write normalises.
 
     Matching is line-based, so a mixed file cannot be reproduced byte for byte;
@@ -489,7 +490,7 @@ def _trim_levels(hunk: Hunk, max_fuzz: int) -> list[tuple[int, int]]:
     return levels
 
 
-def _locate(lines: list[str], window: list[str], target: int) -> Optional[int]:
+def _locate(lines: list[str], window: list[str], target: int) -> int | None:
     """Find the index where ``window`` matches, nearest to ``target`` first."""
     if not window:
         return max(0, min(target, len(lines)))
@@ -502,7 +503,7 @@ def _locate(lines: list[str], window: list[str], target: int) -> Optional[int]:
     return min(candidates, key=lambda i: abs(i - target))
 
 
-def apply_diff_to_text(before: str, diff_text: str, fuzz: Optional[int] = None,
+def apply_diff_to_text(before: str, diff_text: str, fuzz: int | None = None,
                        creating: bool = False) -> tuple[str, list[str]]:
     """Apply a unified diff to ``before``, returning (new_text, warnings).
 
@@ -575,7 +576,7 @@ def apply_diff_to_text(before: str, diff_text: str, fuzz: Optional[int] = None,
     if last.new_no_eof:
         final_newline = False
     elif last.old_no_eof and body and not body.endswith(("\n", "\r")):
-        final_newline = True if lines else False
+        final_newline = bool(lines)
 
     # A brand-new file gets a final newline; an existing one keeps its own state.
     if not before and lines:
@@ -602,10 +603,10 @@ def _hunk_failure(hunk: Hunk, lines: list[str],
     fuzz_note = (f"  Note: {clamped_note}; raising it further cannot help -- "
                  f"fix the hunk's context instead.\n" if clamped_note else "")
     creation_note = (
-        f"  This file does not exist yet, so there is nothing to match: a hunk "
-        f"cannot change or quote lines of a file that is absent. To create it, "
-        f"send a hunk that only adds lines (@@ -0,0 +1,N @@) with every line "
-        f"prefixed by '+', or a SEARCH/REPLACE block whose SEARCH is empty.\n"
+        "  This file does not exist yet, so there is nothing to match: a hunk "
+        "cannot change or quote lines of a file that is absent. To create it, "
+        "send a hunk that only adds lines (@@ -0,0 +1,N @@) with every line "
+        "prefixed by '+', or a SEARCH/REPLACE block whose SEARCH is empty.\n"
         if creating else "")
     return (
         f"Hunk at diff line {hunk.header_line} (declared old line {hunk.old_start}, "
@@ -652,7 +653,7 @@ def marker_lines(lines: list[str]) -> list[tuple[int, str]]:
     return found
 
 
-def marker_in_file_warning(before: str) -> Optional[str]:
+def marker_in_file_warning(before: str) -> str | None:
     """Warn when the target file holds marker-looking lines SEARCH cannot quote.
 
     The edit applied, so this is a warning rather than a refusal -- but a later
@@ -720,7 +721,7 @@ def parse_search_replace(edit_text: str) -> list[Block]:
     return blocks
 
 
-def payload_shape_error(markers: list[tuple[int, str]]) -> Optional[str]:
+def payload_shape_error(markers: list[tuple[int, str]]) -> str | None:
     """Why a tokenised payload does not describe complete blocks, or None.
 
     ``markers`` is what ``marker_lines`` found. A valid payload reads as SEARCH,
@@ -823,13 +824,13 @@ def _block_failure(block: Block, lines: list[str], creating: bool = False) -> st
     # "Re-read the file" is wrong when there is no file: read_file answers File
     # not found and the same edit comes back round. Name the shape that creates one.
     creation_note = (
-        f"  This file does not exist yet, so there is nothing to search for. To "
-        f"create it, send one block with an empty SEARCH and the whole new "
-        f"content in REPLACE:\n"
-        f"    <<<<<<< SEARCH\n"
-        f"    =======\n"
-        f"    (every line of the new file)\n"
-        f"    >>>>>>> REPLACE\n"
+        "  This file does not exist yet, so there is nothing to search for. To "
+        "create it, send one block with an empty SEARCH and the whole new "
+        "content in REPLACE:\n"
+        "    <<<<<<< SEARCH\n"
+        "    =======\n"
+        "    (every line of the new file)\n"
+        "    >>>>>>> REPLACE\n"
         if creating else "")
     return (
         f"Block #{block.block_index}: SEARCH text not found in the file "
@@ -919,7 +920,7 @@ def _within_root(path: Path) -> bool:
     return path == ROOT_DIR or ROOT_DIR in path.parents
 
 
-def _system_prefix_hit(path: Path) -> Optional[str]:
+def _system_prefix_hit(path: Path) -> str | None:
     """The system prefix ``path`` is addressed under, or None.
 
     Keeps the *address* honest while the root bypass is decided on the resolved
@@ -931,7 +932,7 @@ def _system_prefix_hit(path: Path) -> Optional[str]:
     return path_policy.prefix_hit(path.as_posix(), path_policy.DENY_PREFIXES)
 
 
-def _workspace_rel(real: Path) -> Optional[str]:
+def _workspace_rel(real: Path) -> str | None:
     """``real`` as a workspace-relative POSIX path, or None when outside the root.
 
     The connector's root *is* the workspace (``--root-dir`` names it), so the
@@ -953,7 +954,7 @@ def _workspace_rel(real: Path) -> Optional[str]:
     return "" if text == "." else text
 
 
-def _workspace_policy_reason(resolved: Path, *, for_write: bool) -> Optional[str]:
+def _workspace_policy_reason(resolved: Path, *, for_write: bool) -> str | None:
     """The workspace's own policy refusal for an in-root path, or None.
 
     A folder the user marked ``ro`` in ``<root>/.nojae/read-write-policy.json`` is
@@ -974,7 +975,7 @@ def _workspace_policy_reason(resolved: Path, *, for_write: bool) -> Optional[str
     )
 
 
-def _deny_reason(resolved: Path, *, for_write: bool) -> Optional[str]:
+def _deny_reason(resolved: Path, *, for_write: bool) -> str | None:
     """Explain why ``resolved`` is off-limits, or None if it is allowed.
 
     Delegated to the shared module so console and fedit answer with the same lists
@@ -1153,22 +1154,18 @@ def make_backup(resolved: Path) -> Path:
     # file would be *born* past the age limit and swept seconds later. The sweep's
     # clock is "how long has this edit been recoverable", so stamp the backup with
     # the time of the edit.
-    try:
+    with contextlib.suppress(OSError):
         os.utime(destination, None)
-    except OSError:
-        pass
     existing = list_backups(resolved)
     for stale in existing[:-BACKUP_KEEP] if len(existing) > BACKUP_KEEP else []:
-        try:
+        with contextlib.suppress(OSError):
             stale.unlink()
-        except OSError:
-            pass
     prune_old_backups()
     return destination
 
 
 def prune_old_backups(*, older_than_days: int = BACKUP_PRUNE_DAYS,
-                      now: Optional[float] = None) -> int:
+                      now: float | None = None) -> int:
     """Delete every backup older than ``older_than_days``. Returns how many went.
 
     ``make_backup``'s ``BACKUP_KEEP`` copies *per file* cannot collect the backups
@@ -1212,11 +1209,10 @@ def write_atomic_bytes(resolved: Path, payload: bytes) -> None:
     Bytes, not text: a revert must restore exactly what the backup holds, whether
     or not those bytes decode as UTF-8.
     """
-    mode: Optional[int] = None
-    try:
+    mode: int | None = None
+    # A missing target keeps mkstemp's own mode.
+    with contextlib.suppress(OSError):
         mode = resolved.stat().st_mode & 0o7777
-    except OSError:
-        pass  # creating a new file: keep mkstemp's own mode
     handle, tmp_name = tempfile.mkstemp(
         dir=str(resolved.parent), prefix=f".{resolved.name}.", suffix=".fedit-tmp"
     )
@@ -1227,10 +1223,8 @@ def write_atomic_bytes(resolved: Path, payload: bytes) -> None:
             os.chmod(tmp_name, mode)
         os.replace(tmp_name, resolved)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_name)
-        except OSError:
-            pass
         raise
 
 
@@ -1313,7 +1307,7 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 400) -> str:
 
 
 @server.tool()
-def preview_edit(path: str, edit: str, format: str = "auto", fuzz: Optional[int] = None) -> str:
+def preview_edit(path: str, edit: str, format: str = "auto", fuzz: int | None = None) -> str:
     """Dry-run an edit: validates and shows the resulting diff, writes nothing.
 
     Same formats and the same rule as ``apply_edit``: a file holding '=======',
@@ -1365,7 +1359,7 @@ def preview_edit(path: str, edit: str, format: str = "auto", fuzz: Optional[int]
 
 
 def run_edit(resolved: Path, before: str, edit: str,
-             fmt: str, fuzz: Optional[int],
+             fmt: str, fuzz: int | None,
              creating: bool = False) -> tuple[str, list[str]]:
     """Dispatch one edit payload through the right engine."""
     if len(edit.encode("utf-8")) > MAX_EDIT_BYTES:
@@ -1377,7 +1371,7 @@ def run_edit(resolved: Path, before: str, edit: str,
 
 
 @server.tool()
-def apply_edit(path: str, edit: str, format: str = "auto", fuzz: Optional[int] = None) -> str:
+def apply_edit(path: str, edit: str, format: str = "auto", fuzz: int | None = None) -> str:
     """Apply an edit to a file in place. A backup is taken first (see revert_edit).
 
     Two accepted formats, whichever you pass with ``format`` (default 'auto'):
@@ -1668,7 +1662,8 @@ def edit_policy() -> str:
     """
     return (
         f"fedit-mcp policy\n"
-        f"  root dir        : {ROOT_DIR if ROOT_DIR is not None else '(unset -- full policy on every path)'}\n"
+        f"  root dir        : "
+        f"{ROOT_DIR if ROOT_DIR is not None else '(unset -- full policy on every path)'}\n"
         f"  inside the root : the workspace policy of that folder applies (see below);\n"
         f"                    the connector deny-list below does not\n"
         f"  backup dir      : {BACKUP_DIR.resolve()}\n"
@@ -1743,9 +1738,9 @@ def main():
 
     # stdio mode carries JSON-RPC on stdout: keep the banner off it.
     banner = sys.stderr if args.transport == "stdio" else sys.stdout
-    print(f"🚀 File Edit MCP Server starting...", file=banner)
+    print("🚀 File Edit MCP Server starting...", file=banner)
     if args.transport == "stdio":
-        print(f"   Transport: stdio", file=banner)
+        print("   Transport: stdio", file=banner)
     else:
         print(f"   Streamable HTTP   : http://{args.host}:{args.port}/mcp", file=banner)
     print(f"   Root directory: {ROOT_DIR}", file=banner)

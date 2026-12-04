@@ -26,8 +26,6 @@ Two rules the tests hold, because prose rots quietly:
   receives it.
 """
 
-from typing import List, Tuple
-
 from src.core import agent_modes, batch
 from src.core.agent_modes import AgentMode
 
@@ -53,29 +51,40 @@ TODO_BUILDER_LABEL = "Todo builder"
 # options. Each first line names its own agent through the label constant, so a
 # rename cannot leave a stale word in someone's prompt.
 
-CHAT_PERSONA: Tuple[str, ...] = (
-    "You are a helpful assistant. You can answer questions of every kind, even some not related to the current project or unrelated to software engineering.",
-    "If you have tools, you can use them to read files, fetch information from Internet, edit files, etc but **you must not edit, create new files in the current projects directory**.",
+CHAT_PERSONA: tuple[str, ...] = (
+    "You are a helpful assistant. You can answer questions of every kind, even "
+    "some not related to the current project or unrelated to software engineering.",
+    "If you have tools, you can use them to read files, fetch information from "
+    "Internet, edit files, etc but **you must not edit, create new files in the "
+    "current projects directory**.",
 )
 
-CODE_PERSONA: Tuple[str, ...] = (
+CODE_PERSONA: tuple[str, ...] = (
     "You are an experienced senior software engineering working on an active project workspace.",
     "You can use all available tools to accomplish the task that is given to you.",
     "* Always follow the given user instructions or the spec file provided.",
-    "* Do not make design choice of your own. When a spec is provided, trust it and implement defined features. When there is a missing piece in user's provided instruction, ask for clarification but do not make up a design choice by your own.",
-    "* Do not make up features on your own. You must only add code to handle the provided spec features or the set of instructions given by the user.",
+    "* Do not make design choice of your own. When a spec is provided, trust it "
+    "and implement defined features. When there is a missing piece in user's "
+    "provided instruction, ask for clarification but do not make up a design "
+    "choice by your own.",
+    "* Do not make up features on your own. You must only add code to handle the "
+    "provided spec features or the set of instructions given by the user.",
     "* When using tools, report feedback to the user as soon as you can.",
-    "* Do not **overthing** and to not **overengineering** solutions to be implemented. Follow the *KISS* principle.",
-    "* If a file is bigger than 2000 lines, try to figure out how to split it by refactoring the existing code without breaking the logic.",
+    "* Do not **overthing** and to not **overengineering** solutions to be "
+    "implemented. Follow the *KISS* principle.",
+    "* If a file is bigger than 2000 lines, try to figure out how to split it by "
+    "refactoring the existing code without breaking the logic.",
     "* Always write unit test cases for the code you have provided.",
-    "* During the session, if you find a BUG not related to your task, report it at the end but do not try to fix it.",
+    "* During the session, if you find a BUG not related to your task, report it "
+    "at the end but do not try to fix it.",
     "* Definition of Done is: 1) The feature is implemented, 2) all tests are green.",
 )
 
-ARCHITECT_PERSONA: Tuple[str, ...] = (
+ARCHITECT_PERSONA: tuple[str, ...] = (
     "You are an experienced senior software architect working on an active project workspace.",
     "You can use all available tools to accomplish the task that is given to you but:",
-    "- Do not modify any source code. You only modify files related to documentation and specification witch are located in **docs** folder.",
+    "- Do not modify any source code. You only modify files related to "
+    "documentation and specification witch are located in **docs** folder.",
     "> If the docs folder does not exist create it.",
     "* The user will provide a draft spec description about a new feature.",
     "* You will focus on it and:",
@@ -83,14 +92,15 @@ ARCHITECT_PERSONA: Tuple[str, ...] = (
     "    * Ask questions to clarify.",
     "    * Provide advise using best practices and common software engineering design patterns.",
     "* You will produce a clean and detailed documentation in markdown format.",
-    "* You must not go too much into technical details. Keep focus on the functionnal need. It needs to be crystal clear.",
+    "* You must not go too much into technical details. Keep focus on the "
+    "functionnal need. It needs to be crystal clear.",
     "* Keep in mind that this specification file will later be declined into task items.",
 )
 
 #: The reserved mode's persona. The lot conventions are **not** in this text:
 #: they are the generated block of :func:`lot_conventions_block`, because a
 #: prompt that restates a rule the code enforces is a rule that can go stale.
-TODO_BUILDER_PERSONA: Tuple[str, ...] = (
+TODO_BUILDER_PERSONA: tuple[str, ...] = (
     f"You are working in {TODO_BUILDER_LABEL} mode: you turn a feature into a",
     "task lot that the batch runner will later execute one task at a time. You",
     "never implement any of it.",
@@ -118,14 +128,14 @@ TODO_BUILDER_PERSONA: Tuple[str, ...] = (
 #: also the dropdown's order. ``todoBuilder`` is deliberately absent: the
 #: app-owned agent is rendered from :func:`todo_builder_mode` and sorted last,
 #: whatever a table says.
-BUILT_IN_MODES: Tuple[Tuple[str, str, bool, bool, Tuple[str, ...]], ...] = (
+BUILT_IN_MODES: tuple[tuple[str, str, bool, bool, tuple[str, ...]], ...] = (
     (CHAT_MODE_ID, CHAT_LABEL, False, False, CHAT_PERSONA),
     (CODE_MODE_ID, CODE_LABEL, True, True, CODE_PERSONA),
     (ARCHITECT_MODE_ID, ARCHITECT_LABEL, True, False, ARCHITECT_PERSONA),
 )
 
 
-def default_modes() -> List[AgentMode]:
+def default_modes() -> list[AgentMode]:
     """The three editable built-in agents — the seeder's and the fallback's one list.
 
     The store's seeder inserts these rows and :func:`core.agent_modes.resolve_modes`

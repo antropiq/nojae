@@ -36,8 +36,9 @@ at a recorder — no test reads a real connection or opens the install's store.
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,12 +80,12 @@ class Seam:
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.calls: List[Dict[str, Any]] = []
+        self.calls: list[dict[str, Any]] = []
         self.answer: Any = {"servers": []}
-        self.failure: Optional[BaseException] = None
+        self.failure: BaseException | None = None
         monkeypatch.setattr(modelstep, "send", self._send)
 
-    def _send(self, **kwargs: Any) -> Dict[str, Any]:
+    def _send(self, **kwargs: Any) -> dict[str, Any]:
         self.calls.append(kwargs)
         if self.failure is not None:
             raise self.failure
@@ -95,13 +96,13 @@ class Seam:
         )
         return {"choices": [{"message": {"role": "assistant", "content": text}}]}
 
-    def facts(self, index: int = -1) -> Dict[str, Any]:
+    def facts(self, index: int = -1) -> dict[str, Any]:
         """The scan facts the model was handed on call ``index``."""
         content = self.calls[index]["messages"][1]["content"]
         marker = "The scan's facts, as JSON:\n"
         return json.loads(content.split(marker, 1)[1])
 
-    def candidate(self, index: int = -1) -> Dict[str, Any]:
+    def candidate(self, index: int = -1) -> dict[str, Any]:
         """The chosen candidate the prepare step was handed on call ``index``."""
         content = self.calls[index]["messages"][1]["content"]
         marker = "The chosen candidate, as JSON:\n"
@@ -136,7 +137,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
         yield test_client
 
 
-def locate(root: Path) -> Dict[str, str]:
+def locate(root: Path) -> dict[str, str]:
     """The field a request names its folder with."""
     return workspace_params(root)
 
@@ -158,9 +159,9 @@ def write_json(path: Path, data: Any) -> Path:
     return path
 
 
-def snapshot(root: Path) -> Dict[str, Tuple[int, bytes]]:
+def snapshot(root: Path) -> dict[str, tuple[int, bytes]]:
     """Every file under ``root``: its relative name, its mtime and its bytes."""
-    found: Dict[str, Tuple[int, bytes]] = {}
+    found: dict[str, tuple[int, bytes]] = {}
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
@@ -185,7 +186,7 @@ def poison_hub_acquisition(monkeypatch: pytest.MonkeyPatch, client: TestClient) 
 # -- what the model answers ----------------------------------------------------
 
 
-def a_proposal(**extra: Any) -> Dict[str, Any]:
+def a_proposal(**extra: Any) -> dict[str, Any]:
     """One LSP proposal in the shape task 03's parser accepts."""
     return {
         "id": "fake-langserver",
@@ -197,7 +198,7 @@ def a_proposal(**extra: Any) -> Dict[str, Any]:
     }
 
 
-def a_prepared(member: Dict[str, Any], declared_id: str = "fake") -> Dict[str, Any]:
+def a_prepared(member: dict[str, Any], declared_id: str = "fake") -> dict[str, Any]:
     """One prepared answer: the member plus the guidance that must not enter it."""
     return {
         "id": declared_id,
@@ -208,7 +209,7 @@ def a_prepared(member: Dict[str, Any], declared_id: str = "fake") -> Dict[str, A
     }
 
 
-def lsp_member(root: str = PATH_REFERENCE, **extra: Any) -> Dict[str, Any]:
+def lsp_member(root: str = PATH_REFERENCE, **extra: Any) -> dict[str, Any]:
     """A minimal LSP declaration member pointing at the workspace."""
     return {
         "command": ["fake-langserver", "--stdio"],
@@ -329,7 +330,7 @@ class TestTheConnectionIsResolvedOncePerRequest:
         assumed: a second resolution inside a step would be the drift a mid-dialog
         settings save would exploit.
         """
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
         real = api_config.load_endpoints_config
 
         def counting(agent: Any) -> Any:
@@ -523,7 +524,7 @@ class TestTheScanAndBothPostsAnswerAboutTheFoldersTheyName:
         # The served language: named as served, so it cannot lead.
         assert by_extension[".py"]["servers"] == ["python"]
         # And the count ordering the gap rule reads off: Python leads the list.
-        assert [item["extension"] for item in seam.facts()["extensions"]][0] == ".py"
+        assert next(item["extension"] for item in seam.facts()["extensions"]) == ".py"
 
 
 # -- installation scope: a vanished folder cannot break these reads ------------
@@ -703,7 +704,7 @@ class TestDiscoveryNeedsNoHub:
 class TestNoRouteWrites:
     #: ``(verb, path, query, body)`` — the query half is only ever ``agentMode``,
     #: which the connection read takes as a parameter because a GET has no body.
-    ENDPOINTS: Tuple[Tuple[str, str, Dict[str, str], Optional[Dict[str, Any]]], ...] = (
+    ENDPOINTS: tuple[tuple[str, str, dict[str, str], dict[str, Any] | None], ...] = (
         ("get", "/api/wizard/catalogue", {}, None),
         ("get", "/api/wizard/connection", {"agentMode": AGENT}, None),
         ("get", "/api/wizard/scan", {}, None),
@@ -767,7 +768,7 @@ class TestNoAnswerCarriesTheCredential:
         root = a_project(tmp_path / "project", "main.py")
         seam.answer = {"servers": [a_proposal()]}
 
-        bodies: List[str] = []
+        bodies: list[str] = []
         bodies.append(client.get("/api/wizard/catalogue", params=locate(root)).text)
         bodies.append(
             client.get(
@@ -1163,12 +1164,12 @@ class TestTheWizardRoutesAreNotAWriteSurface:
                 assert marker not in f"/api{path}", (path, marker)
 
 
-def _wizard_registrations() -> List[Tuple[str, str]]:
+def _wizard_registrations() -> list[tuple[str, str]]:
     """Every wizard route the API registers, read out of its decorators."""
     import ast
 
     source = routes_tree_source()
-    found: List[Tuple[str, str]] = []
+    found: list[tuple[str, str]] = []
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue

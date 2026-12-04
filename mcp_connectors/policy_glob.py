@@ -48,8 +48,6 @@ pattern that would mean "this whole workspace" is a bare ``**``, and
 :func:`pattern_error` refuses it, so the root is never caught by accident.
 """
 
-from typing import List, Optional
-
 try:  # imported as part of the package (tests, the app through ``editorfs``)
     from . import path_norm
 except ImportError:  # run as a plain script path, as externals.json does
@@ -112,7 +110,7 @@ def literal_prefix(pattern: str) -> str:
     fires. An empty answer is legitimate and means "this rule starts with a
     wildcard, so there is no prefix to check" -- not a failure.
     """
-    prefix: List[str] = []
+    prefix: list[str] = []
     for component in pattern.split("/"):
         if not component or component in (".", ".."):
             break
@@ -122,7 +120,7 @@ def literal_prefix(pattern: str) -> str:
     return "/".join(prefix)
 
 
-def pattern_error(pattern: str) -> Optional[str]:
+def pattern_error(pattern: str) -> str | None:
     """Why ``pattern`` can never match a workspace-relative path, or ``None``.
 
     These are the shapes that cannot be what the author meant -- not the shapes
@@ -160,7 +158,7 @@ def pattern_error(pattern: str) -> Optional[str]:
 
 def reserved_component_hit(
     rel: str, dirname: str, *, fold: bool = False
-) -> Optional[str]:
+) -> str | None:
     """The component of ``rel`` equal to the reserved folder name, else ``None``.
 
     Checked on the **component list, before any ``stat``**: an absent path still
@@ -193,7 +191,7 @@ def reserved_component_hit(
 # -- the matcher ---------------------------------------------------------------
 
 
-def _path_segments(rel: str) -> Optional[List[str]]:
+def _path_segments(rel: str) -> list[str] | None:
     """``rel`` as components, or ``None`` when it is not a normalised path.
 
     Callers normalise (``editorfs.policy.normalise_rel``), so an un-normalised
@@ -222,7 +220,7 @@ def _path_segments(rel: str) -> Optional[List[str]]:
 
 
 def _match_with_subtree(
-    pattern: List[str], path: List[str], *, fold: bool = False
+    pattern: list[str], path: list[str], *, fold: bool = False
 ) -> bool:
     """The direct match, plus the folder rule that covers its subtree.
 
@@ -232,14 +230,14 @@ def _match_with_subtree(
     ends. The cut starts at 1, so the empty path -- the workspace root -- is
     matched by nothing.
     """
-    for cut in range(1, len(path) + 1):
-        if _match_segments(pattern, path[:cut], fold=fold):
-            return True
-    return False
+    return any(
+        _match_segments(pattern, path[:cut], fold=fold)
+        for cut in range(1, len(path) + 1)
+    )
 
 
 def _match_segments(
-    pattern: List[str], path: List[str], *, fold: bool = False
+    pattern: list[str], path: list[str], *, fold: bool = False
 ) -> bool:
     """One pattern against one complete path, component by component."""
     if not pattern:

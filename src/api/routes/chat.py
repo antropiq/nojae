@@ -2,32 +2,33 @@
 
 import asyncio
 import threading
-from typing import Any, AsyncIterator, Dict
+from collections.abc import AsyncIterator
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from src.api.events import sse_format
-from src.config import agent_instructions_block, network_fail_budget
-from src.core import agent_modes
-from src.core import skills as skills_core
-from src.core.chat import stream_chat
-
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.hubs import _acquire_hub_set_async
 from src.api.routes.inputs import ChatIn
 from src.api.routes.seam import require_workspace
 from src.api.routes.state import (
-    _CHAT_TASKS,
-    _arm_chat_handle,
     _chat_reply_handle,
+    _claim_chat_reply,
     _clear_chat_handle,
+    _drop_chat_task,
+    _hold_chat_task,
 )
 from src.api.routes.turn import (
     MCP_TOOL_NAMES_KWARG,
     _chat_tool_kwargs,
     turn_can_open_a_file,
 )
+from src.config import agent_instructions_block, network_fail_budget
+from src.core import agent_modes
+from src.core import skills as skills_core
+from src.core.chat import stream_chat
 
 # -- the chat routes ---------------------------------------------------------
 
@@ -64,6 +65,10 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     named, so a turn on A neither blocks a write on B nor is paused by B's tab.
     Two workspaces therefore stream at the same time, and nothing here queues
     them.
+
+    **One reply per folder**: a post naming a folder that already has a reply
+    streaming is refused with 409 naming that folder, rather than taking the
+    slot over and leaving the first reply without its Pause.
     """
     # Asked first: a turn must not arm the pause handle for a workspace that
     # was refused, and the project-instructions block read below is the
@@ -112,39 +117,46 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     queue: asyncio.Queue = asyncio.Queue()
     cancel_event = threading.Event()
     pause_event = threading.Event()
+    # One reply per folder: the slot is taken **before** anything is owned, so a
+    # second turn on a busy folder is refused naming the folder instead of
+    # silently taking over the first reply's cues.
+    _claim_chat_reply(resolved.root, cancel_event, pause_event)
     # **The turn's tools are resolved once, at its start**, beside its agent
     # and its connection: the workspace's own set, admitted by this request
     # because a turn is the clearest possible sign that a tab is working on
     # that folder. A folder the pool cannot serve is refused here — before the
     # pause handle is armed — rather than running the turn with nobody's tools.
-    hub_set, _built = await _acquire_hub_set_async(request)
-    _arm_chat_handle(resolved.root, cancel_event, pause_event)
-    # The same mode decides the hub gate: a mode whose flag is false
-    # contributes no tool schemas to the request at all, so the persona and
-    # the affordance can never disagree. Order of the three levels does not
-    # matter — they intersect.
-    tool_kwargs = _chat_tool_kwargs(
-        hub_set, body.mcpEnabled, body.lspEnabled, mode=mode, agent=agent
-    )
-    # The skills catalogue is resolved **here** too — once, at the turn's
-    # start — so a skill folder edited mid-turn cannot split this reply. The
-    # gate is evaluated **before** the scan: a turn with no way to open a file
-    # must not walk two folder trees and read every header it finds in order to
-    # throw the result away, so a refusal forwards ``""`` and never touches the
-    # file system. When it says yes, the scan and the render run now and are
-    # never cached — the same freshness AGENTS.md has: edit a SKILL.md and the
-    # next message sees it. No exception is caught around the scan: it cannot
-    # raise over a damaged input, and the workspace seam cannot raise here — a
-    # silent catch would turn a real bug into a turn that quietly has no
-    # catalogue.
-    skills_block = ""
-    if turn_can_open_a_file(tool_kwargs):
-        found_skills, _skill_findings = skills_core.scan()
-        skills_block = skills_core.catalogue_block(found_skills)
-    # The MCP names the gate read are the merge's own bookkeeping, not a
-    # ``stream_chat`` keyword: out of the dict before the splat below, or
-    # every tool-capable turn would arrive with an unexpected argument.
-    tool_kwargs.pop(MCP_TOOL_NAMES_KWARG, None)
+    try:
+        hub_set, _built = await _acquire_hub_set_async(request)
+        # The same mode decides the hub gate: a mode whose flag is false
+        # contributes no tool schemas to the request at all, so the persona and
+        # the affordance can never disagree. Order of the three levels does not
+        # matter — they intersect.
+        tool_kwargs = _chat_tool_kwargs(
+            hub_set, body.mcpEnabled, body.lspEnabled, mode=mode, agent=agent
+        )
+        # The skills catalogue is resolved **here** too — once, at the turn's
+        # start — so a skill folder edited mid-turn cannot split this reply. The
+        # gate is evaluated **before** the scan: a turn with no way to open a file
+        # must not walk two folder trees and read every header it finds in order to
+        # throw the result away, so a refusal forwards ``""`` and never touches the
+        # file system. When it says yes, the scan and the render run now and are
+        # never cached — the same freshness AGENTS.md has: edit a SKILL.md and the
+        # next message sees it. No exception is caught around the scan on its own:
+        # the whole preparation shares one handler, because a turn that never
+        # streams must give its slot back.
+        skills_block = ""
+        if turn_can_open_a_file(tool_kwargs):
+            found_skills, _skill_findings = skills_core.scan()
+            skills_block = skills_core.catalogue_block(found_skills)
+        # The MCP names the gate read are the merge's own bookkeeping, not a
+        # ``stream_chat`` keyword: out of the dict before the splat below, or
+        # every tool-capable turn would arrive with an unexpected argument.
+        tool_kwargs.pop(MCP_TOOL_NAMES_KWARG, None)
+    except BaseException:
+        # The turn never starts, so the folder's slot goes back at once.
+        _clear_chat_handle(resolved.root, cancel_event)
+        raise
 
     def emit(event: Any) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, event)
@@ -211,10 +223,10 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
 
     task = asyncio.create_task(pump())
     # Keyed with the workspace, so the question the hub restarts ask is
-    # "is a reply streaming *here*". The dict is also what keeps the task
+    # "is a reply streaming *here*". The table is also what keeps the task
     # alive: the event loop holds only weak references to bare tasks.
-    _CHAT_TASKS[task] = resolved.root
-    task.add_done_callback(lambda _done: _CHAT_TASKS.pop(task, None))
+    _hold_chat_task(task, resolved.root)
+    task.add_done_callback(_drop_chat_task)
 
     async def event_stream() -> AsyncIterator[str]:
         seq = 0
@@ -250,7 +262,7 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
 
 
 @router.post("/chat/pause", status_code=200)
-async def post_chat_pause(request: Request) -> Dict[str, Any]:
+async def post_chat_pause(request: Request) -> dict[str, Any]:
     """Ask the one in-flight chat reply to stop at its next boundary.
 
     The worker closes the upstream stream, reports its exact usage and

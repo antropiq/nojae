@@ -80,7 +80,7 @@ describe('the fs payloads', () => {
     // The chat-stream gate answers the same status with a sentence: it is not a
     // conflict, and the client must not invent numbers for it.
     expect(
-      fsSaveConflict.safeParse({ detail: 'Cannot save while a chat reply is streaming' }).success,
+      fsSaveConflict.safeParse({ detail: 'Cannot save: /w has a chat reply streaming in it' }).success,
     ).toBe(false)
   })
 })

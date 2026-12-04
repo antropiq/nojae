@@ -7,9 +7,10 @@ reason means. Nothing here judges an answer's quality: the only judgement made
 is whether a stream ended honestly.
 """
 
-from typing import Any, Callable, Dict, Optional
+from collections.abc import Callable
+from typing import Any
 
-Emit = Callable[[Dict[str, Any]], None]
+Emit = Callable[[dict[str, Any]], None]
 
 
 # --- chunk reading ------------------------------------------------------------
@@ -53,7 +54,7 @@ def _extract_reasoning(chunk: Any) -> str:
     )
 
 
-def _extract_usage(chunk: Any) -> Optional[Dict[str, Optional[int]]]:
+def _extract_usage(chunk: Any) -> dict[str, int | None] | None:
     """The chunk's usage block as ``{prompt_tokens, completion_tokens,
     total_tokens}`` with ``None`` for missing or zero fields; ``None`` when the
     server sent no usage.
@@ -62,7 +63,7 @@ def _extract_usage(chunk: Any) -> Optional[Dict[str, Optional[int]]]:
     if not usage:
         return None
 
-    def field(name: str) -> Optional[int]:
+    def field(name: str) -> int | None:
         value = _field(usage, name)
         return int(value) if value else None
 
@@ -109,7 +110,10 @@ def close_llm_stream(response_generator: Any) -> None:
     close = getattr(response_generator, "close", None)
     if not callable(close):
         return
-    try:
+    # Deliberately broad: teardown of a generator can raise anything, and a
+    # cancel path must not turn that into a crash. ``suppress(Exception)`` would
+    # be the same swallow under another name.
+    try:  # noqa: SIM105
         close()
-    except Exception:  # noqa: BLE001 — closing on cancel is best-effort
+    except Exception:  # noqa: BLE001, S110 — teardown of a half-read stream
         pass

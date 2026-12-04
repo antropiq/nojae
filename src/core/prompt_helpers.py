@@ -18,7 +18,7 @@ here.
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from src.core import appdb
 
@@ -50,7 +50,7 @@ AppStoreError = appdb.AppStoreError
 
 # -- the read and write sides --------------------------------------------------
 
-def load_prompt_helpers() -> List[Dict[str, Any]]:
+def load_prompt_helpers() -> list[dict[str, Any]]:
     """Every bullet the store holds, in insertion order.
 
     ``[{id, color, content}]``, at **any** count — including zero, which is the
@@ -63,7 +63,7 @@ def load_prompt_helpers() -> List[Dict[str, Any]]:
     return appdb.load_prompt_helpers()
 
 
-def payload() -> Dict[str, Any]:
+def payload() -> dict[str, Any]:
     """The read's whole answer: the bullets, and the caps that bound them.
 
     ``{"slots": [...], "caps": {"contentMaxChars": int, "defaultColor": str}}``.
@@ -79,7 +79,7 @@ def payload() -> Dict[str, Any]:
     }
 
 
-def add_prompt_helper(color: str, content: str = "") -> List[Dict[str, Any]]:
+def add_prompt_helper(color: str, content: str = "") -> list[dict[str, Any]]:
     """Append one bullet and answer the whole list.
 
     An append, always: there is no free slot to fill and no index to aim at, so
@@ -90,7 +90,7 @@ def add_prompt_helper(color: str, content: str = "") -> List[Dict[str, Any]]:
 
 def save_prompt_helper(
     helper_id: int, color: str, content: str
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Rewrite one bullet; answers the whole list, or ``None`` for no such row.
 
     Saving empty ``content`` clears the bullet and keeps its colour. ``None``
@@ -103,7 +103,7 @@ def save_prompt_helper(
 
 def delete_prompt_helper(
     helper_id: int,
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Remove one bullet, after a copy of the whole store.
 
     The copy is the store's own rule, kept in :mod:`src.core.appdb` so every

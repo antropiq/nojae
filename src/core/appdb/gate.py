@@ -5,10 +5,11 @@ level they move. Every shared name is read off the façade at call time, so a
 patch of ``appdb.SCHEMA_VERSION`` or ``appdb.UPGRADES`` is what the gate sees.
 """
 
+import contextlib
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -35,7 +36,7 @@ def _user_version(conn: sqlite3.Connection, target: Path) -> int:
     return int(row[0]) if row else 0
 
 
-def prepare() -> Dict[str, Any]:
+def prepare() -> dict[str, Any]:
     """Bring the store to :data:`SCHEMA_VERSION`, or refuse. The boot's one call.
 
     ``{"created": bool, "upgraded_from": Optional[int], "version": int,
@@ -173,10 +174,8 @@ def _rollback(conn: sqlite3.Connection) -> None:
     rollback that itself fails (there is nothing to undo) is swallowed rather
     than allowed to replace it.
     """
-    try:
+    with contextlib.suppress(sqlite3.Error):
         conn.execute("ROLLBACK")
-    except sqlite3.Error:
-        pass
 
 
 def _ensure_schema(conn: sqlite3.Connection) -> None:
@@ -204,7 +203,7 @@ def _create_if_not_exists(statement: str) -> str:
 def _set_user_version(conn: sqlite3.Connection, level: int) -> None:
     """Record the schema level. An integer is interpolated, never a parameter:
     SQLite takes no placeholder in a ``PRAGMA``."""
-    conn.execute("PRAGMA user_version = %d" % int(level))
+    conn.execute(f"PRAGMA user_version = {int(level)}")
 
 
 def version_of() -> int:

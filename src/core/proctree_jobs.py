@@ -50,8 +50,9 @@ import asyncio
 import ctypes
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +190,7 @@ class _ProcessIdList(ctypes.Structure):
     ]
 
 
-def _bind_job_calls() -> Optional[Dict[str, Any]]:
+def _bind_job_calls() -> dict[str, Any] | None:
     """The kernel32 calls, each with its prototype, or ``None`` if unavailable.
 
     Bound once at import, so a missing call is one answer (``jobs_available()``
@@ -220,7 +221,7 @@ def _bind_job_calls() -> Optional[Dict[str, Any]]:
                 "TerminateProcess", _BOOL, [_HANDLE, _UINT]),
             "close_handle": ("CloseHandle", _BOOL, [_HANDLE]),
         }
-        bound: Dict[str, Any] = {}
+        bound: dict[str, Any] = {}
         for key, (name, restype, argtypes) in signatures.items():
             function = getattr(kernel32, name)
             function.restype = restype
@@ -235,7 +236,7 @@ def _bind_job_calls() -> Optional[Dict[str, Any]]:
 # ``proctree`` imports this module on every platform, so the absence of the
 # mechanism has to be data, never an ImportError. Every primitive re-reads this
 # at call time, which makes it the seam a test patches to fake a missing binding.
-_api: Optional[Dict[str, Any]] = _bind_job_calls() if os.name == "nt" else None
+_api: dict[str, Any] | None = _bind_job_calls() if os.name == "nt" else None
 
 
 def jobs_available() -> bool:
@@ -250,7 +251,7 @@ def jobs_available() -> bool:
 
 # -- the job primitives (the seam) -------------------------------------------
 
-def open_job(name: Optional[str] = None) -> Optional[Any]:
+def open_job(name: str | None = None) -> Any | None:
     """Create a job with kill-on-close, or ``None`` where jobs do not exist.
 
     The limit is set while the job is still empty, so no member is ever born
@@ -315,7 +316,7 @@ def assign_pid_to_job(handle: Any, pid: int) -> bool:
     return assigned
 
 
-def job_member_pids(handle: Any) -> Optional[Tuple[int, ...]]:
+def job_member_pids(handle: Any) -> tuple[int, ...] | None:
     """The job's live members, or ``None`` when the job could not be asked.
 
     An exited member leaves the list immediately, waited-for or not: a Windows
@@ -398,7 +399,7 @@ def close_job_handle(handle: Any) -> bool:
     return bool(api["close_handle"](handle))
 
 
-def process_is_gone(pid: Optional[int]) -> bool:
+def process_is_gone(pid: int | None) -> bool:
     """Is ``pid`` no longer a live process? The cross-platform liveness probe.
 
     The tests need one, because the usual idiom is a weapon on the other
@@ -459,10 +460,10 @@ def process_is_gone(pid: Optional[int]) -> bool:
 # The lookup the shared entry points use: a teardown is handed a *pid*, and the
 # job containing it is found here, keyed by the pid the caller registered with
 # ``assign(pid, leader=True)``.
-_JOBS_BY_LEADER: Dict[int, "ProcessJob"] = {}
+_JOBS_BY_LEADER: dict[int, "ProcessJob"] = {}
 
 
-def job_for(pid: Optional[int]) -> Optional["ProcessJob"]:
+def job_for(pid: int | None) -> Optional["ProcessJob"]:
     """The job holding the tree led by ``pid``, if one was ever opened for it."""
     if pid is None:
         return None
@@ -484,10 +485,10 @@ class ProcessJob:
     both platforms and the POSIX path stays exactly what it is today.
     """
 
-    def __init__(self, name: Optional[str] = None) -> None:
+    def __init__(self, name: str | None = None) -> None:
         self.name = name
-        self._handle: Optional[Any] = open_job(name) if jobs_available() else None
-        self._leaders: List[int] = []
+        self._handle: Any | None = open_job(name) if jobs_available() else None
+        self._leaders: list[int] = []
         self._closed = False
 
     def __repr__(self) -> str:  # a raw handle in a log line is not a clue
@@ -502,15 +503,15 @@ class ProcessJob:
         return self._handle is not None
 
     @property
-    def handle(self) -> Optional[Any]:
+    def handle(self) -> Any | None:
         return self._handle
 
     @property
-    def leaders(self) -> Tuple[int, ...]:
+    def leaders(self) -> tuple[int, ...]:
         """The pids registered with ``leader=True`` — the caller's own children."""
         return tuple(self._leaders)
 
-    def assign(self, pid: Optional[int], *, leader: bool = False) -> Optional[bool]:
+    def assign(self, pid: int | None, *, leader: bool = False) -> bool | None:
         """Contain ``pid`` in the job; call it right after each spawn.
 
         ``leader=True`` marks the caller's **own** child, the pid the shared
@@ -532,7 +533,7 @@ class ProcessJob:
             _JOBS_BY_LEADER[pid] = self
         return True
 
-    def members(self) -> Optional[Tuple[int, ...]]:
+    def members(self) -> tuple[int, ...] | None:
         """The job's live members; ``None`` when the job could not be asked."""
         if self._handle is None:
             return None
@@ -562,7 +563,7 @@ class ProcessJob:
 async def terminate_and_drain(
     job: ProcessJob,
     reap_leader: ReapLeader,
-    grace_seconds: Optional[float] = None,
+    grace_seconds: float | None = None,
 ) -> None:
     """Terminate the job's tree with the escalation ``proctree`` documents.
 
@@ -623,9 +624,9 @@ async def terminate_and_drain(
 
 
 async def kill_job_tree(
-    pid: Optional[int],
+    pid: int | None,
     reap_leader: ReapLeader,
-    grace_seconds: Optional[float] = None,
+    grace_seconds: float | None = None,
 ) -> None:
     """The job half's twin of ``proctree``'s two entry points.
 

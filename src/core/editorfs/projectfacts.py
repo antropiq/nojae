@@ -53,12 +53,13 @@ point of a proposal.
 import json
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from . import constants, tree
-from .policy_modes import mode_for
 from .constants import policy_shared as shared
+from .policy_modes import mode_for
 
 try:  # the stdlib TOML reader, from 3.11 on
     import tomllib
@@ -74,7 +75,7 @@ except ImportError:  # pragma: no cover - depends on the interpreter
 #: cares about, plus the configs that say which linter or toolchain a project
 #: already chose. A credential file is not here and never becomes one — the scan
 #: is not a second file reader, and this list *is* the rule.
-MANIFESTS: Tuple[str, ...] = (
+MANIFESTS: tuple[str, ...] = (
     # The manifests themselves.
     "package.json",
     "pyproject.toml",
@@ -107,7 +108,7 @@ MANIFESTS: Tuple[str, ...] = (
 #: LSP ``workspaceRoot`` naturally defaults to: a ``web/package.json`` is what
 #: makes ``web`` the front end, and the two TypeScript configs answer the same
 #: question where a bundler is not involved.
-FRONT_END_MANIFESTS: Tuple[str, ...] = ("package.json", "tsconfig.json", "jsconfig.json")
+FRONT_END_MANIFESTS: tuple[str, ...] = ("package.json", "tsconfig.json", "jsconfig.json")
 
 _FRONT_END_NAMES = frozenset(FRONT_END_MANIFESTS)
 
@@ -130,7 +131,7 @@ _GEM_LINE = re.compile(r"""^\s*gem\s+['"]([^'"]+)['"]""")
 # -- the manifest readers: names only, one per ecosystem -----------------------
 
 
-def _requirement_name(requirement: Any) -> Optional[str]:
+def _requirement_name(requirement: Any) -> str | None:
     """The package name of one requirement string, or ``None``.
 
     ``fastapi[all]>=0.110 ; python_version >= '3.10'`` is ``fastapi``: the name is
@@ -148,7 +149,7 @@ def _requirement_name(requirement: Any) -> Optional[str]:
     return text or None
 
 
-def _npm_names(text: str) -> List[str]:
+def _npm_names(text: str) -> list[str]:
     """The keys of a ``package.json`` dependency block — all four of them."""
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -162,7 +163,7 @@ def _npm_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _composer_names(text: str) -> List[str]:
+def _composer_names(text: str) -> list[str]:
     """The keys of a ``composer.json`` ``require`` / ``require-dev`` block."""
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -182,7 +183,7 @@ def _toml(text: str) -> Any:
     return tomllib.loads(text)
 
 
-def _pyproject_names(text: str) -> List[str]:
+def _pyproject_names(text: str) -> list[str]:
     """The package names a ``pyproject.toml`` declares.
 
     Three spellings, because a Python project may use any of them: PEP 621's
@@ -223,7 +224,7 @@ def _pyproject_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _cargo_names(text: str) -> List[str]:
+def _cargo_names(text: str) -> list[str]:
     """The keys of every ``*dependencies`` table of a ``Cargo.toml``."""
     data = _toml(text)
     if not isinstance(data, dict):
@@ -242,7 +243,7 @@ def _cargo_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _requirements_names(text: str) -> List[str]:
+def _requirements_names(text: str) -> list[str]:
     """The package names of a ``requirements.txt``, one requirement per line."""
     names = set()
     for line in text.splitlines():
@@ -255,7 +256,7 @@ def _requirements_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _go_names(text: str) -> List[str]:
+def _go_names(text: str) -> list[str]:
     """The module paths a ``go.mod`` requires — the block form and the one-liner."""
     names = set()
     in_block = False
@@ -278,7 +279,7 @@ def _go_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _gemfile_names(text: str) -> List[str]:
+def _gemfile_names(text: str) -> list[str]:
     """The gem names a ``Gemfile`` declares."""
     names = set()
     for line in text.splitlines():
@@ -288,7 +289,7 @@ def _gemfile_names(text: str) -> List[str]:
     return sorted(names)
 
 
-def _gradle_names(text: str) -> List[str]:
+def _gradle_names(text: str) -> list[str]:
     """The ``group:artifact`` coordinates a ``build.gradle`` declares.
 
     Only a line naming a dependency configuration *as a word* is considered, so
@@ -308,7 +309,7 @@ def _gradle_names(text: str) -> List[str]:
 #: Which reader answers for which allow-listed name. A name that is not a key
 #: here is on the list for its **presence** alone (the linter and toolchain
 #: configs, which declare no dependency of their own).
-_PARSERS: Dict[str, Any] = {
+_PARSERS: dict[str, Any] = {
     "package.json": _npm_names,
     "pyproject.toml": _pyproject_names,
     "requirements.txt": _requirements_names,
@@ -339,7 +340,7 @@ def _read_manifest(path: Path) -> str:
     return raw.decode("utf-8")
 
 
-def _manifest_dependencies(name: str, path: Path) -> List[str]:
+def _manifest_dependencies(name: str, path: Path) -> list[str]:
     """The dependency names one manifest declares, or none.
 
     Answers an empty list for a name on the allow-list whose parser is not there,
@@ -359,12 +360,12 @@ def _manifest_dependencies(name: str, path: Path) -> List[str]:
 # -- the declared servers, handed in as plain data -----------------------------
 
 
-def _as_entries(raw: Any) -> List[Any]:
+def _as_entries(raw: Any) -> list[Any]:
     """The declared half of the argument, as a list (anything else is nothing)."""
     return list(raw) if isinstance(raw, (list, tuple)) else []
 
 
-def _entry_id(entry: Any) -> Optional[str]:
+def _entry_id(entry: Any) -> str | None:
     """The id of one declared server: a bare string, or a dict's ``id``."""
     if isinstance(entry, str):
         return entry or None
@@ -374,7 +375,7 @@ def _entry_id(entry: Any) -> Optional[str]:
     return None
 
 
-def _entry_extensions(entry: Any) -> List[str]:
+def _entry_extensions(entry: Any) -> list[str]:
     """The ``extensions`` one declared server claims, lower-cased and sorted."""
     if not isinstance(entry, dict):
         return []
@@ -389,8 +390,8 @@ def _entry_extensions(entry: Any) -> List[str]:
 
 
 def _declared(
-    declared: Optional[Dict[str, Any]]
-) -> Tuple[List[str], List[Dict[str, Any]], Dict[str, List[str]]]:
+    declared: dict[str, Any] | None
+) -> tuple[list[str], list[dict[str, Any]], dict[str, list[str]]]:
     """``(mcp ids, lsp entries, extension -> lsp ids)`` — normalised, sorted.
 
     The echo is normalised rather than passed through so the payload is the same
@@ -402,8 +403,8 @@ def _declared(
         {entry_id for entry_id in map(_entry_id, _as_entries(declared.get("mcp")))
          if entry_id}
     )
-    lsp_entries: List[Dict[str, Any]] = []
-    coverage: Dict[str, List[str]] = {}
+    lsp_entries: list[dict[str, Any]] = []
+    coverage: dict[str, list[str]] = {}
     for entry in _as_entries(declared.get("lsp")):
         entry_id = _entry_id(entry)
         if entry_id is None:
@@ -423,7 +424,7 @@ def _declared(
 # -- the walk ------------------------------------------------------------------
 
 
-def _front_end(candidates: Sequence[str]) -> Optional[str]:
+def _front_end(candidates: Sequence[str]) -> str | None:
     """The shallowest folder holding a front-end manifest, or ``None``.
 
     Shallowest, because the project's own ``web/`` beats a vendor's
@@ -437,7 +438,7 @@ def _front_end(candidates: Sequence[str]) -> Optional[str]:
     return min(candidates, key=lambda rel: (rel.count("/") if rel else 0, rel))
 
 
-def project_facts(declared: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def project_facts(declared: dict[str, Any] | None = None) -> dict[str, Any]:
     """What this folder is made of, as derived facts and nothing else.
 
     ``declared`` is the already-declared servers as plain data —
@@ -467,9 +468,9 @@ def project_facts(declared: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     mcp_ids, lsp_servers, coverage = _declared(declared)
     root = Path(tree.workspace_root())
-    counts: Dict[str, int] = {}
-    manifests: List[Dict[str, Any]] = []
-    front_candidates: List[str] = []
+    counts: dict[str, int] = {}
+    manifests: list[dict[str, Any]] = []
+    front_candidates: list[str] = []
     total = 0
     kept = 0
     truncated = False
@@ -483,8 +484,8 @@ def project_facts(declared: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             # Unreadable directory: end this branch rather than fail the scan.
             return
 
-        dirs: List[os.DirEntry] = []
-        plain_files: List[Tuple[os.DirEntry, str]] = []
+        dirs: list[os.DirEntry] = []
+        plain_files: list[tuple[os.DirEntry, str]] = []
         for scan_entry in entries:
             child_rel = tree._rel_of(rel, scan_entry.name)
             verdict = mode_for(child_rel).mode

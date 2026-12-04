@@ -151,6 +151,10 @@ export interface BatchSnapshot {
    * today): a lot that could not resolve its agent never launched, so a running
    * one always has an agent and nothing to explain here. */
   agentNote: string | null
+  /** The folder this tab holds the folder's **lot slot** on, or null. Two lots
+   * on one folder would read each other's progress as their own, so the launch
+   * takes the slot and every ending gives it back. */
+  lotClaimHeld: string | null
 }
 
 export interface BatchStore extends BatchSnapshot {
@@ -164,8 +168,9 @@ export interface BatchStore extends BatchSnapshot {
   closeDialog: (options?: { reset?: boolean }) => void
   /** The dialog's Launch, in its exact order. */
   requestLaunch: () => Promise<void>
-  /** Run the lot. `poolChecked` says the caller already asked the pool. */
-  launch: (options?: { poolChecked?: boolean }) => Promise<void>
+  /** Run the lot. `poolChecked`/`claimed` say the caller already asked the pool
+   * and the lot slot. */
+  launch: (options?: { poolChecked?: boolean; claimed?: boolean }) => Promise<void>
   stopLot: () => void
   /** Stop + wipe: the one way back to a launchable state after a stopped lot. */
   clearLotRun: () => void
@@ -436,6 +441,50 @@ async function ensureWorkspaceToolsAvailable(): Promise<boolean> {
   }
 }
 
+// -- the lot's slot on its folder ---------------------------------------------
+
+// A lot runs its tasks on one folder, and two lots on one folder would read each
+// other's progress as their own — a task is judged finished by its file leaving
+// the lot folder, which a neighbour's turn can do. So the launch takes the
+// folder's lot slot on the server and every ending gives it back.
+//
+// Only a **refusal** refuses: an unreachable API is left to the first task turn,
+// exactly as the pool gate leaves it, so a dead server is explained once.
+async function claimLotSlot(): Promise<boolean> {
+  // Claimed before the pins exist, so the folder is the tab's own: the one the
+  // launch is about to pin.
+  const root = lotWorkspace(null)
+  try {
+    const res = await fetchOnce(lotUrl('/api/batch/lot/claim', null), { method: 'POST' })
+    if (res.ok) {
+      useBatchStore.setState({ lotClaimHeld: root })
+      return true
+    }
+    const body: unknown = await res.json().catch(() => null)
+    useBatchStore.setState({
+      error: describeRefusal(
+        body,
+        'This folder already has a batch lot running on it.',
+      ),
+    })
+    return false
+  } catch {
+    return true
+  }
+}
+
+// Give the slot back, once: the first caller clears the held folder and posts the
+// release for it, and the others find nothing to release. A failed release is not
+// reported — the server's own idle window frees a claim nothing is behind.
+function releaseLotSlot(): void {
+  const held = useBatchStore.getState().lotClaimHeld
+  if (!held) return
+  useBatchStore.setState({ lotClaimHeld: null })
+  void fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' }).catch(
+    () => undefined,
+  )
+}
+
 // -- the waits ----------------------------------------------------------------
 
 // The pause before a relaunch, long enough for a task's trailing `mv` (or a brief
@@ -595,6 +644,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   pinnedAgent: null,
   pinnedWorkspace: null,
   agentNote: null,
+  lotClaimHeld: null,
 
   fetchPrefixes: async () => {
     set({ error: null, prefixesLoading: true })
@@ -668,7 +718,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     })
   },
 
-  launch: async ({ poolChecked = false } = {}) => {
+  launch: async ({ poolChecked = false, claimed = false } = {}) => {
     if (get().active || !canLaunchOf(get())) return // one batch at a time
     if (!ensureFreshChat()) return
     if (!ensureToolsAvailable()) return
@@ -680,13 +730,20 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     // the pool's sentence, and it stops the lot here — before the pins, so a lot
     // that never launched owns neither an agent nor a folder.
     if (!poolChecked && !(await ensureWorkspaceToolsAvailable())) return
+    // ...nor can two lots share a folder: they would read each other's progress
+    // as their own. The slot is taken last, after the gates that cost nothing,
+    // and it stops the lot here — before the pins.
+    if (!claimed && !(await claimLotSlot())) return
 
     // Both pins are read after the refusals — a lot that never launched owns
     // neither an agent nor a folder — and together, because they are one
     // decision: which folder, as which agent.
     const agent = lotAgent()
     const listing = get().listing
-    if (!agent || !listing) return
+    if (!agent || !listing) {
+      releaseLotSlot()
+      return
+    }
     const pinnedAgent = agent.id
     const pinnedWorkspace = useWorkspaceStore.getState().workspace
 
@@ -777,6 +834,9 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       // belonging to a folder the user has left.
       set({ active: false, current: null, pinnedWorkspace: null })
       useChatStore.getState().setLotActive(false)
+      // Every ending of a lot — finished, stopped, aborted, thrown — frees the
+      // folder here, so a finished lot never leaves a folder refused.
+      releaseLotSlot()
     }
   },
 
@@ -800,9 +860,16 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     await get().validate()
     if (!canLaunchOf(get())) return
     if (!(await ensureWorkspaceToolsAvailable())) return
+    // The **lot slot** question is asked here for the same reason, and it is the
+    // one that refuses a second lot on a folder: two lots on one folder read each
+    // other's progress, so the sentence belongs on this dialog while it is open.
+    if (!(await claimLotSlot())) return
     useSessionStore.getState().setActiveView('workbench')
     set({ open: false })
-    await get().launch({ poolChecked: true })
+    await get().launch({ poolChecked: true, claimed: true })
+    // A refusal still owed by the launch's own gates stops the lot before it
+    // starts, and it frees the slot on the way out: no lot, no claim.
+    if (!get().active) releaseLotSlot()
   },
 
   // Stop kills the whole lot; the transcript is kept, exactly like an interactive
@@ -812,6 +879,9 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     if (!get().active) return
     set({ active: false, status: 'stopped' })
     useChatStore.getState().stop() // aborts the in-flight turn
+    // A stopped lot is over, so the folder is free at once: the loop's own
+    // `finally` releases too, and whichever runs first is the only release.
+    releaseLotSlot()
   },
 
   // Restart means Stop + wipe: the one way back to a launchable state after a
@@ -832,5 +902,8 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       agentNote: null,
     })
     useChatStore.getState().setLotActive(false)
+    // Restart is also an ending: a claim left behind by a lot that never ran
+    // would refuse this folder's next launch.
+    releaseLotSlot()
   },
 }))

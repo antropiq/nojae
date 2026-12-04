@@ -16,7 +16,8 @@ than from the environment.
 import os
 import re
 import shlex
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 from src.config import PROVIDED_ENV_NAMES, provided_env_values
 
@@ -26,7 +27,7 @@ from src.config import PROVIDED_ENV_NAMES, provided_env_values
 ENV_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 
-def expand_env(value: str) -> Tuple[str, List[str]]:
+def expand_env(value: str) -> tuple[str, list[str]]:
     """Substitute ``${NAME}`` / ``${NAME:-fallback}`` references in a string.
 
     Two value sources, and which one a name uses is decided by the **name**, not
@@ -46,15 +47,12 @@ def expand_env(value: str) -> Tuple[str, List[str]]:
     rather than blanked out, so a typo stays visible in the entry's validation
     note instead of quietly becoming an empty path or an empty API key.
     """
-    missing: List[str] = []
+    missing: list[str] = []
     app_values = provided_env_values()
 
     def replace(match: "re.Match[str]") -> str:
         name, fallback = match.group(1), match.group(2)
-        if name in PROVIDED_ENV_NAMES:
-            found = app_values.get(name)
-        else:
-            found = os.environ.get(name)
+        found = app_values.get(name) if name in PROVIDED_ENV_NAMES else os.environ.get(name)
         if found is not None:
             return found
         if fallback is not None:
@@ -65,25 +63,25 @@ def expand_env(value: str) -> Tuple[str, List[str]]:
     return ENV_REF_RE.sub(replace, value), missing
 
 
-def expand_env_map(value: Dict[str, str]) -> Tuple[Dict[str, str], List[str]]:
+def expand_env_map(value: dict[str, str]) -> tuple[dict[str, str], list[str]]:
     """Expand every value of a ``headers``/``env`` mapping (keys stay literal)."""
-    expanded: Dict[str, str] = {}
-    missing: List[str] = []
+    expanded: dict[str, str] = {}
+    missing: list[str] = []
     for key, item in value.items():
         expanded[key], names = expand_env(item)
         missing.extend(names)
     return expanded, missing
 
 
-def expand_env_list(values: Sequence[str]) -> Tuple[List[str], List[str]]:
+def expand_env_list(values: Sequence[str]) -> tuple[list[str], list[str]]:
     """Expand an argv list one element at a time.
 
     Per-element on purpose: unlike a shell, an expansion here never re-splits
     into several arguments, so an expanded value containing spaces stays one
     argument.
     """
-    expanded: List[str] = []
-    missing: List[str] = []
+    expanded: list[str] = []
+    missing: list[str] = []
     for item in values:
         text, names = expand_env(item)
         expanded.append(text)
@@ -91,7 +89,7 @@ def expand_env_list(values: Sequence[str]) -> Tuple[List[str], List[str]]:
     return expanded, missing
 
 
-def expand_env_json(value: Any) -> Tuple[Any, List[str]]:
+def expand_env_json(value: Any) -> tuple[Any, list[str]]:
     """Expand string references anywhere inside a decoded JSON structure.
 
     Used for the free-form ``initializationOptions``/``settings`` objects,
@@ -99,18 +97,18 @@ def expand_env_json(value: Any) -> Tuple[Any, List[str]]:
     like ``command`` does. Dict keys are never expanded, and non-strings
     (numbers, booleans, ``null``) are returned untouched.
     """
-    missing: List[str] = []
+    missing: list[str] = []
     if isinstance(value, str):
         return expand_env(value)
     if isinstance(value, list):
-        items: List[Any] = []
+        items: list[Any] = []
         for item in value:
             expanded, names = expand_env_json(item)
             items.append(expanded)
             missing.extend(names)
         return items, missing
     if isinstance(value, dict):
-        result: Dict[str, Any] = {}
+        result: dict[str, Any] = {}
         for key, item in value.items():
             expanded, names = expand_env_json(item)
             result[key] = expanded
@@ -119,7 +117,7 @@ def expand_env_json(value: Any) -> Tuple[Any, List[str]]:
     return value, missing
 
 
-def unresolved_env_note(prefix: str, missing: Sequence[str]) -> Optional[str]:
+def unresolved_env_note(prefix: str, missing: Sequence[str]) -> str | None:
     """One validation note for the environment names an entry referenced."""
     if not missing:
         return None
@@ -127,7 +125,7 @@ def unresolved_env_note(prefix: str, missing: Sequence[str]) -> Optional[str]:
     return f"{prefix}: {names} is not set in the environment — left as written"
 
 
-def str_map(value: Any) -> Optional[Dict[str, str]]:
+def str_map(value: Any) -> dict[str, str] | None:
     """Validate a ``headers``/``env`` entry: string keys, scalar values.
 
     Returns the coerced mapping, ``{}`` for an unset value, or ``None`` when
@@ -137,7 +135,7 @@ def str_map(value: Any) -> Optional[Dict[str, str]]:
         return {}
     if not isinstance(value, dict):
         return None
-    coerced: Dict[str, str] = {}
+    coerced: dict[str, str] = {}
     for key, item in value.items():
         if not isinstance(key, str) or not isinstance(item, (str, int, float, bool)):
             return None
@@ -145,13 +143,13 @@ def str_map(value: Any) -> Optional[Dict[str, str]]:
     return coerced
 
 
-def argv_from_command(command: Any, args: Any) -> Optional[List[str]]:
+def argv_from_command(command: Any, args: Any) -> list[str] | None:
     """Normalize a local connector command into an argv list.
 
     Accepts a kilo-style argv array or a plain command string (shell-quoting
     rules) with an optional ``args`` list appended. ``None`` when invalid.
     """
-    argv: List[str]
+    argv: list[str]
     if isinstance(command, str):
         try:
             argv = shlex.split(command)

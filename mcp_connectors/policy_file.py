@@ -49,11 +49,13 @@ import difflib
 import json
 import os
 import stat as stat_module
+from collections.abc import Sequence
 from itertools import islice
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 try:  # imported as part of the package (tests, `python -m mcp_connectors...`)
-    from . import policy_glob, policy_shared as shared
+    from . import policy_glob
+    from . import policy_shared as shared
 except ImportError:  # run as a plain script path, as externals.json does
     import sys
 
@@ -85,9 +87,9 @@ def load_policy_text(
     text: str,
     *,
     location: str,
-    workspace_root: Optional[str] = None,
-    policy_dirname: Optional[str] = None,
-) -> Tuple[List[shared.Rule], List[shared.PolicyFinding]]:
+    workspace_root: str | None = None,
+    policy_dirname: str | None = None,
+) -> tuple[list[shared.Rule], list[shared.PolicyFinding]]:
     """Parse one policy file's ``text`` into ``(rules, findings)``.
 
     ``location`` is the path quoted in every message. This module never builds
@@ -140,7 +142,7 @@ def load_policy_text(
             )],
         )
 
-    findings: List[shared.PolicyFinding] = [
+    findings: list[shared.PolicyFinding] = [
         _file_error(
             location,
             f"has an unknown key {key!r}: this file understands "
@@ -165,9 +167,9 @@ def load_policy_text(
 def load_policy_file(
     path: str,
     *,
-    workspace_root: Optional[str] = None,
-    policy_dirname: Optional[str] = None,
-) -> Tuple[List[shared.Rule], List[shared.PolicyFinding]]:
+    workspace_root: str | None = None,
+    policy_dirname: str | None = None,
+) -> tuple[list[shared.Rule], list[shared.PolicyFinding]]:
     """Read one policy file and hand its text to :func:`load_policy_text`.
 
     The two ways a read fails are findings, not exceptions, and they are not the
@@ -178,7 +180,7 @@ def load_policy_file(
     error, because that is one the user can fix.
     """
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
     except FileNotFoundError:
         return ([], [])
@@ -201,7 +203,7 @@ def load_policy_file(
 # -- the one question a connector asks ------------------------------------------
 
 
-def workspace_policy_path(root: str, policy_dirname: Optional[str] = None) -> str:
+def workspace_policy_path(root: str, policy_dirname: str | None = None) -> str:
     """Where the policy file lives under ``root`` (it may not exist)."""
     return os.path.join(root, policy_dirname or shared.POLICY_DIRNAME,
                         shared.POLICY_FILENAME)
@@ -210,9 +212,9 @@ def workspace_policy_path(root: str, policy_dirname: Optional[str] = None) -> st
 def workspace_policy_reason(
     rel: str,
     *,
-    root: Optional[str],
+    root: str | None,
     for_write: bool,
-) -> Optional[str]:
+) -> str | None:
     """The workspace policy's refusal for a workspace-relative ``rel``, or None.
 
     This is what makes a folder the user marked ``ro`` uneditable by an agent
@@ -312,28 +314,28 @@ def workspace_policy_reason(
 
 
 class _WorkspaceEntry:
-    __slots__ = ("stamp", "rules", "findings")
+    __slots__ = ("findings", "rules", "stamp")
 
     def __init__(
         self,
-        stamp: Optional[Tuple[int, int]],
-        rules: Tuple[shared.Rule, ...],
-        findings: Tuple[shared.PolicyFinding, ...],
+        stamp: tuple[int, int] | None,
+        rules: tuple[shared.Rule, ...],
+        findings: tuple[shared.PolicyFinding, ...],
     ) -> None:
         self.stamp = stamp
         self.rules = rules
         self.findings = findings
 
 
-_WORKSPACE_CACHE: Dict[str, _WorkspaceEntry] = {}
+_WORKSPACE_CACHE: dict[str, _WorkspaceEntry] = {}
 _WORKSPACE_CACHE_MAX = 32
 
 
 def load_workspace_policy(
     root: str,
     *,
-    policy_dirname: Optional[str] = None,
-) -> Tuple[List[shared.Rule], List[shared.PolicyFinding]]:
+    policy_dirname: str | None = None,
+) -> tuple[list[shared.Rule], list[shared.PolicyFinding]]:
     """This workspace's ``(rules, findings)``, re-read only when the file changed."""
     dirname = policy_dirname or shared.POLICY_DIRNAME
     path = workspace_policy_path(root, dirname)
@@ -358,7 +360,7 @@ def invalidate_workspace_policy_cache() -> None:
     _WORKSPACE_CACHE.clear()
 
 
-def _file_stamp(path: str) -> Optional[Tuple[int, int]]:
+def _file_stamp(path: str) -> tuple[int, int] | None:
     """``(st_mtime_ns, st_size)`` of the policy file, or None when it is absent.
 
     Absence is cached too -- a workspace without a policy file (its seed failed,
@@ -395,7 +397,7 @@ def _rule_error(location: str, index: int, problem: str) -> shared.PolicyFinding
     )
 
 
-def _version_findings(version: Any, location: str) -> List[shared.PolicyFinding]:
+def _version_findings(version: Any, location: str) -> list[shared.PolicyFinding]:
     if version is None:
         return [_file_error(
             location, f"has no \"version\" key (expected {shared.POLICY_VERSION})"
@@ -416,7 +418,7 @@ def _version_findings(version: Any, location: str) -> List[shared.PolicyFinding]
     return []
 
 
-def _readme_findings(readme: Any, location: str) -> List[shared.PolicyFinding]:
+def _readme_findings(readme: Any, location: str) -> list[shared.PolicyFinding]:
     """``readme`` is documentation, accepted and ignored by the matcher.
 
     JSON has no comments and the seeded file is a user's first look at the syntax,
@@ -439,9 +441,9 @@ def _readme_findings(readme: Any, location: str) -> List[shared.PolicyFinding]:
 def _policy_findings(
     policies: Any,
     location: str,
-    workspace_root: Optional[str],
-    policy_dirname: Optional[str],
-) -> Tuple[List[shared.Rule], List[shared.PolicyFinding]]:
+    workspace_root: str | None,
+    policy_dirname: str | None,
+) -> tuple[list[shared.Rule], list[shared.PolicyFinding]]:
     """The ``policies`` list, one rule at a time, in **file order**.
 
     Order is not cosmetic: :func:`editorfs.policy_modes.mode_for` reads each
@@ -456,8 +458,8 @@ def _policy_findings(
             location, f"\"policies\" is {_kind_of(policies)}, not a list"
         )])
 
-    rules: List[shared.Rule] = []
-    findings: List[shared.PolicyFinding] = []
+    rules: list[shared.Rule] = []
+    findings: list[shared.PolicyFinding] = []
 
     for index, entry in enumerate(policies):
         if not isinstance(entry, dict):
@@ -477,12 +479,12 @@ def _policy_findings(
 
 
 def _one_rule(
-    entry: Dict[str, Any],
+    entry: dict[str, Any],
     index: int,
     location: str,
-    workspace_root: Optional[str],
-    policy_dirname: Optional[str],
-) -> Tuple[Optional[shared.Rule], List[shared.PolicyFinding]]:
+    workspace_root: str | None,
+    policy_dirname: str | None,
+) -> tuple[shared.Rule | None, list[shared.PolicyFinding]]:
     """Validate one rule, and build it if every check passed.
 
     The checks run in the order a reader fixes them: first the shape (a field of
@@ -490,7 +492,7 @@ def _one_rule(
     then whether the pattern could reach anything on this disk. Each message
     names ``policies[index]`` and the offending value verbatim.
     """
-    findings: List[shared.PolicyFinding] = [
+    findings: list[shared.PolicyFinding] = [
         _rule_error(
             location, index,
             f"policies[{index}] has an unknown field {key!r}: a rule is "
@@ -572,8 +574,8 @@ def _unreachable_message(
     location: str,
     pattern: str,
     index: int,
-    workspace_root: Optional[str],
-) -> Optional[shared.PolicyFinding]:
+    workspace_root: str | None,
+) -> shared.PolicyFinding | None:
     """A rule whose literal prefix is missing is a typo *only if a name close to it
     is here*; otherwise it is a folder that does not exist yet.
 
@@ -633,7 +635,7 @@ def _unreachable_message(
 
 def _first_missing_component(
     workspace_root: str, prefix: str
-) -> Optional[Tuple[str, str]]:
+) -> tuple[str, str] | None:
     """``(parent_rel, name)`` of the first component of ``prefix`` that is not here.
 
     ``None`` when the prefix is whole, and also when the answer cannot be known —
@@ -671,7 +673,7 @@ def _first_missing_component(
 
 def _sibling_suggestion(
     workspace_root: str, parent_rel: str, name: str
-) -> List[str]:
+) -> list[str]:
     """Names in ``parent_rel`` that are plausibly what ``name`` was meant to be.
 
     Two tests, and the second is the one that keeps the feature usable.
@@ -731,7 +733,7 @@ def _is_a_typo(missing: str, near: str) -> bool:
 # -- shadowing inside the file ---------------------------------------------------
 
 
-def _shadowed_notes(rules: List[shared.Rule]) -> List[shared.PolicyFinding]:
+def _shadowed_notes(rules: list[shared.Rule]) -> list[shared.PolicyFinding]:
     """Notes for a rule that another rule of the same file already swallows.
 
     Two claims are made, and only these two — a wrong note about a rule that
@@ -752,13 +754,13 @@ def _shadowed_notes(rules: List[shared.Rule]) -> List[shared.PolicyFinding]:
     ``**/README.md`` — is never claimed: its reach cannot be summarised by one
     path, and no note beats a wrong note.
     """
-    notes: List[shared.PolicyFinding] = []
+    notes: list[shared.PolicyFinding] = []
     # The index is the rule's position in *the file*, which is not its position in
     # this list once a refused entry has been skipped — so the pattern travels too.
-    hidden_rules: List[Tuple[int, str]] = [
+    hidden_rules: list[tuple[int, str]] = [
         (rule.index, rule.pattern) for rule in rules if rule.mode == shared.HIDDEN
     ]
-    seen: Dict[Tuple[str, str], int] = {}
+    seen: dict[tuple[str, str], int] = {}
 
     for rule in rules:
         key = (rule.pattern, rule.mode)

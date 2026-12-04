@@ -22,7 +22,7 @@ keep in step.
 import asyncio
 import logging
 from contextlib import suppress
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from . import constants
 from .session import Emit, SessionCapacity, TerminalSession
@@ -34,7 +34,7 @@ class TerminalHub:
     """Registry of live PTY sessions, bounded by ``MAX_SESSIONS``."""
 
     def __init__(self) -> None:
-        self._sessions: Dict[str, TerminalSession] = {}
+        self._sessions: dict[str, TerminalSession] = {}
 
     def capacity(self) -> int:
         """Read at call time so a patched cap is honoured."""
@@ -71,10 +71,10 @@ class TerminalHub:
         """
         self._sessions.pop(session_id, None)
 
-    def get(self, session_id: str) -> Optional[TerminalSession]:
+    def get(self, session_id: str) -> TerminalSession | None:
         return self._sessions.get(session_id)
 
-    def list_sessions(self) -> List[Dict[str, Any]]:
+    def list_sessions(self) -> list[dict[str, Any]]:
         """One dict per live session, in id order — the ``GET /api/terminal`` body."""
         return [self._sessions[key].status() for key in sorted(self._sessions)]
 

@@ -110,6 +110,22 @@ is answered by a stub model server the harness starts itself — both hubs are
 switched off, and every test runs on a temporary settings store of its own.
 Detail: [Setting up tests for nojae](docs/SETUP.md#setting-up-tests-for-nojae).
 
+### Lint
+
+```bash
+ruff check src tests tools mcp_connectors   # backend, expected clean
+```
+
+The rule set is `ruff.toml` at the repo root, and the perimeter is those four
+folders — the application, the suite, the maintenance scripts and the stdio
+connectors. `ruff` comes with the `test` extra.
+
+The backend suite runs that same command as one of its cases
+(`tests/test_lint_clean.py`): it fails when the lint is not clean, and its message
+names the offending file and rule, plus the command to re-run. A finding is fixed
+in the code — a `noqa` that explains itself is the only way to keep one — never by
+editing `ruff.toml`.
+
 ---
 
 ## What you get

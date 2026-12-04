@@ -31,8 +31,8 @@ widened for a platform detail.
 
 import os
 import shutil
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence
 
 # What proves a directory is a Git install root rather than a folder holding a
 # stray ``git.exe``: the POSIX toolset, not the launcher.
@@ -41,7 +41,7 @@ TOOLSET_MARKER: str = os.path.join("usr", "bin", "ls.exe")
 # Install roots searched when ``git`` is not on PATH at all. Built from the
 # environment at import; where those names are unset the entries are harmless
 # non-candidates.
-GIT_INSTALL_CANDIDATES: List[str] = [
+GIT_INSTALL_CANDIDATES: list[str] = [
     r"C:\Program Files\Git",
     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Git"),
     os.path.join(os.environ.get("USERPROFILE", ""), "scoop", "apps", "git", "current"),
@@ -52,20 +52,20 @@ GIT_ENV_OVERRIDE: str = "NOJAE_GIT_BASH_DIR"
 # The C-runtime tool trees a Git install may carry. Which one exists is a fact
 # about the install, not about the app, so the search path is built from the
 # trees that are *there* rather than from a hard-coded name.
-GIT_TOOL_TREES: List[str] = ["mingw64", "ucrt64"]
+GIT_TOOL_TREES: list[str] = ["mingw64", "ucrt64"]
 
 
-def has_git_toolset(candidate: str) -> Optional[str]:
+def has_git_toolset(candidate: str) -> str | None:
     r"""``candidate`` as a Git install root when its ``usr\bin\ls.exe`` is there."""
     probe = Path(candidate) / TOOLSET_MARKER
     return str(Path(candidate)) if probe.is_file() else None
 
 
 def discover_git_install(
-    candidates: Optional[Sequence[str]] = None,
-    env_override: Optional[str] = None,
-    environ: Optional[Mapping[str, str]] = None,
-) -> Optional[str]:
+    candidates: Sequence[str] | None = None,
+    env_override: str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> str | None:
     r"""The Git for Windows install root, or None.
 
     1. ``shutil.which("git")`` walked up from ``...\cmd\git.exe`` to the install
@@ -103,8 +103,8 @@ def discover_git_install(
 
 
 def git_search_paths(
-    git_root: str, tool_trees: Optional[Sequence[str]] = None
-) -> List[str]:
+    git_root: str, tool_trees: Sequence[str] | None = None
+) -> list[str]:
     """The command search path for a Git root, in resolution order.
 
     ``usr\\bin`` (the POSIX toolset, so GNU ``find``/``sort``/``tar`` resolve
@@ -126,7 +126,7 @@ def git_search_paths(
     return paths
 
 
-def git_shell_program(git_root: Optional[str]) -> Optional[str]:
+def git_shell_program(git_root: str | None) -> str | None:
     r"""The interactive shell program of a Git root (``bin\\bash.exe``), or None.
 
     The terminal's question, not the connector's: the console connector never
@@ -144,8 +144,8 @@ def git_shell_program(git_root: Optional[str]) -> Optional[str]:
 def git_child_env(
     base: Mapping[str, str],
     git_root: str,
-    tool_trees: Optional[Sequence[str]] = None,
-) -> Dict[str, str]:
+    tool_trees: Sequence[str] | None = None,
+) -> dict[str, str]:
     """A child environment for a shell or tool started under ``git_root``.
 
     Git's directories are **prepended** to ``PATH`` in :func:`git_search_paths`
@@ -155,7 +155,7 @@ def git_child_env(
     Files\\Git\\usr\\bin``) survives verbatim: only split and join on the
     separator, never shlex. Every other key of ``base`` is copied untouched.
     """
-    child: Dict[str, str] = dict(base)
+    child: dict[str, str] = dict(base)
     entries = git_search_paths(git_root, tool_trees)
     ambient = child.get("PATH", "") or ""
     if ambient:

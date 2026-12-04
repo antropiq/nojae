@@ -3,13 +3,12 @@
 import base64
 import binascii
 import re
-from typing import Any, Dict, List, Literal, Optional, Union, get_args
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from src.core import agent_modes
+from src.core import agent_modes, prompt_helpers
 from src.core import batch as batch_core
-from src.core import prompt_helpers
 from src.core.llmkit.sanitize import sanitize_content
 from src.core.models import ReasoningEffort
 
@@ -28,7 +27,7 @@ class SettingsFieldsMixin(BaseModel):
     def _stringify_scalars(cls, value: Any) -> Any:
         if value is None:
             return ""
-        if isinstance(value, (dict, list, BaseModel)) or isinstance(value, bool):
+        if isinstance(value, (dict, list, BaseModel, bool)):
             return value
         if isinstance(value, (str, int, float)):
             return str(value)
@@ -104,7 +103,7 @@ class PromptHelperDeleteIn(BaseModel):
 #: is legitimately negative, and inventing a ceiling for it would refuse a value
 #: the model accepts. The numbers travel to the browser in the read's ``caps``,
 #: so no range is spelled in the client either.
-SAMPLER_RANGES: Dict[str, tuple] = {
+SAMPLER_RANGES: dict[str, tuple] = {
     "temperature": (0.0, None),
     "topP": (0.0, 1.0),
     "topK": (0.0, None),
@@ -146,13 +145,13 @@ class SamplerFieldsMixin(BaseModel):
 
     name: str = ""
     sysPrompt: str = ""
-    temperature: Optional[float] = None
-    topP: Optional[float] = None
-    topK: Optional[int] = None
-    minP: Optional[float] = None
-    repeatPenalty: Optional[float] = None
-    presencePenalty: Optional[float] = None
-    reasoning: Optional[str] = None
+    temperature: float | None = None
+    topP: float | None = None
+    topK: int | None = None
+    minP: float | None = None
+    repeatPenalty: float | None = None
+    presencePenalty: float | None = None
+    reasoning: str | None = None
     supportsVision: bool = False
 
     @field_validator(
@@ -192,7 +191,7 @@ class SamplerFieldsMixin(BaseModel):
     @field_validator("temperature", "topP", "topK", "minP", "repeatPenalty",
                      "presencePenalty")
     @classmethod
-    def _require_in_range(cls, value: Optional[float], info) -> Optional[float]:
+    def _require_in_range(cls, value: float | None, info) -> float | None:
         field = info.field_name
         low, high = SAMPLER_RANGES[field]
         if value is None:
@@ -203,7 +202,7 @@ class SamplerFieldsMixin(BaseModel):
 
     @field_validator("reasoning")
     @classmethod
-    def _require_known_level(cls, value: Optional[str]) -> Optional[str]:
+    def _require_known_level(cls, value: str | None) -> str | None:
         if value is None:
             return None
         level = value.strip().lower()
@@ -217,7 +216,7 @@ class SamplerFieldsMixin(BaseModel):
         return level
 
 
-def _model_columns(body: SamplerFieldsMixin) -> Dict[str, Any]:
+def _model_columns(body: SamplerFieldsMixin) -> dict[str, Any]:
     """The body's sampler columns, as the store write's keyword arguments.
 
     One mapping for the create and the update, because the two write the same
@@ -341,7 +340,7 @@ class McpIn(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    enabled: List[str] = []
+    enabled: list[str] = []
 
 
 class LspIn(BaseModel):
@@ -354,7 +353,7 @@ class LspIn(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    enabled: List[str] = []
+    enabled: list[str] = []
 
 
 class LspQueryIn(BaseModel):
@@ -379,11 +378,11 @@ class LspQueryIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     action: str
-    path: Optional[str] = None
-    line: Optional[int] = None
-    character: Optional[int] = None
-    text: Optional[str] = None
-    lspEnabled: Optional[List[str]] = None
+    path: str | None = None
+    line: int | None = None
+    character: int | None = None
+    text: str | None = None
+    lspEnabled: list[str] | None = None
 
 
 class FileSaveIn(BaseModel):
@@ -403,7 +402,7 @@ class FileSaveIn(BaseModel):
 
     path: str
     text: str = ""
-    ifUnmodifiedSince: Optional[float] = None
+    ifUnmodifiedSince: float | None = None
 
 
 class FileRenameIn(BaseModel):
@@ -438,7 +437,7 @@ class FileMoveBatchIn(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    paths: List[str]
+    paths: list[str]
     to_parent: str
 
 
@@ -461,7 +460,7 @@ class FileCreateIn(BaseModel):
 
 # -- the agents routes' bodies --------------------------------------------------
 
-def _agent_field_sentence(problem: Optional[str], field: str) -> str:
+def _agent_field_sentence(problem: str | None, field: str) -> str:
     """A core validation problem as the 422 that names the field.
 
     The core (``core.agent_modes``) owns the rules — the slug pattern, the label
@@ -487,12 +486,12 @@ class AgentFieldsMixin(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    label: Optional[str] = None
-    maxToolIteration: Optional[int] = None
-    mcpEnable: Optional[bool] = None
-    lspEnable: Optional[bool] = None
-    systemMessage: Optional[str] = None
-    modelId: Optional[int] = None
+    label: str | None = None
+    maxToolIteration: int | None = None
+    mcpEnable: bool | None = None
+    lspEnable: bool | None = None
+    systemMessage: str | None = None
+    modelId: int | None = None
 
     @field_validator("label", "systemMessage", mode="before")
     @classmethod
@@ -588,7 +587,7 @@ class WizardPrepareIn(BaseModel):
 
     agentMode: str = ""
     family: str = ""
-    candidate: Dict[str, Any] = Field(default_factory=dict)
+    candidate: dict[str, Any] = Field(default_factory=dict)
 
 
 # Base64-decoded image size limit for multimodal chat messages; the client
@@ -633,12 +632,12 @@ class ChatContentPart(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     type: Literal["text", "image_url"]
-    text: Optional[str] = None
-    image_url: Optional[ChatImageUrl] = None
+    text: str | None = None
+    image_url: ChatImageUrl | None = None
 
     @field_validator("text")
     @classmethod
-    def _neutralise_control_tokens(cls, value: Optional[str]) -> Optional[str]:
+    def _neutralise_control_tokens(cls, value: str | None) -> str | None:
         # Runs are removed before any shape check sees the text, so a part that
         # was only a run reads as empty to the validators below and to
         # ``ChatIn._require_turns``: control tokens alone are a 422, never a
@@ -664,7 +663,7 @@ class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     role: Literal["user", "assistant"]
-    content: Union[str, List[ChatContentPart]]
+    content: str | list[ChatContentPart]
 
     @model_validator(mode="after")
     def _require_payload(self) -> "ChatMessage":
@@ -686,7 +685,7 @@ class ChatMessage(BaseModel):
                 raise ValueError("message content must not be empty")
         return self
 
-    def payload(self) -> Dict[str, Any]:
+    def payload(self) -> dict[str, Any]:
         """Shape the message for the LLM client (parts dumped to plain dicts)."""
         if isinstance(self.content, str):
             return {"role": self.role, "content": self.content}
@@ -701,12 +700,12 @@ class ChatIn(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    messages: List[ChatMessage]
+    messages: list[ChatMessage]
     # Conversation-scoped MCP filter: the connectors whose tools this conversation
     # may use, intersected with the Settings-activated set. ``None`` is "no filter".
-    mcpEnabled: Optional[List[str]] = None
+    mcpEnabled: list[str] | None = None
     # Same conversation-scoped filter for the language servers.
-    lspEnabled: Optional[List[str]] = None
+    lspEnabled: list[str] | None = None
     # The agent this turn runs as (see core.agent_modes). **Required**: there is
     # no server-side default agent, so a body with no ``agentMode`` is the 422
     # naming the field rather than a turn that runs as some agent the client never
@@ -719,11 +718,11 @@ class ChatIn(BaseModel):
     # cannot drift. Not otherwise validated: this is a single-user app and the
     # same person already owns the workspace's ``sysprompt``, so a caller-chosen
     # system block grants no new privilege.
-    batchContext: Optional[str] = None
+    batchContext: str | None = None
 
     @field_validator("batchContext")
     @classmethod
-    def _cap_batch_context(cls, value: Optional[str]) -> Optional[str]:
+    def _cap_batch_context(cls, value: str | None) -> str | None:
         if value is None:
             return None
         # Read through the module so a patch of the cap (the tests) applies.
@@ -737,7 +736,7 @@ class ChatIn(BaseModel):
 
     @field_validator("messages")
     @classmethod
-    def _require_turns(cls, value: List[ChatMessage]) -> List[ChatMessage]:
+    def _require_turns(cls, value: list[ChatMessage]) -> list[ChatMessage]:
         if not value:
             raise ValueError("messages must not be empty")
         for message in value:
@@ -756,7 +755,7 @@ class ChatIn(BaseModel):
 
     @field_validator("agentMode")
     @classmethod
-    def _mode_id_shape(cls, value: Optional[str]) -> str:
+    def _mode_id_shape(cls, value: str | None) -> str:
         """The *shape* of an agent id — not whether it exists, and not emptiness.
 
         Only the shape belongs in the model: "is this an agent that exists right

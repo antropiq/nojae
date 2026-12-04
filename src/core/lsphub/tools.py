@@ -4,7 +4,7 @@ Kept apart from the manager so ``tools_for_server`` is unit-testable without
 a live server.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 #: ``path``/``line``/``character`` keep the LSP convention (zero-based,
 #: character = UTF-16 code unit); models otherwise invent one-based offsets and
@@ -38,7 +38,7 @@ _PATH_ONLY_SCHEMA = {
 
 #: action -> LSP capability attribute, request method, argument schema, and the
 #: description the model reads. An unadvertised capability never becomes a tool.
-TOOL_SPECS: Dict[str, Dict[str, Any]] = {
+TOOL_SPECS: dict[str, dict[str, Any]] = {
     "diagnostics": {
         "capability": None,  # push notification (or 3.17 pull), always offered
         "method": "textDocument/publishDiagnostics",
@@ -132,7 +132,7 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def _capability_present(capabilities: Any, capability: Optional[str]) -> bool:
+def _capability_present(capabilities: Any, capability: str | None) -> bool:
     """Whether a server advertises one capability (absent/False/None = no)."""
     if capability is None:
         return True
@@ -152,8 +152,8 @@ def action_of_tool_name(server_id: str, tool: str) -> str:
 
 
 def tools_for_server(
-    server: Dict[str, Any], capabilities: Any = None
-) -> List[Dict[str, Any]]:
+    server: dict[str, Any], capabilities: Any = None
+) -> list[dict[str, Any]]:
     """OpenAI function-calling defs for one server, intersected with its caps.
 
     ``capabilities`` is the server's ``initialize`` ``ServerCapabilities``, or
@@ -166,7 +166,7 @@ def tools_for_server(
         if declared is None
         else [action for action in declared if action in TOOL_SPECS]
     )
-    definitions: List[Dict[str, Any]] = []
+    definitions: list[dict[str, Any]] = []
     for action in names:
         spec = TOOL_SPECS[action]
         if capabilities is not None and not _capability_present(

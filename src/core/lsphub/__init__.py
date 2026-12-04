@@ -40,6 +40,7 @@ extra is not installed.
 
 from typing import TYPE_CHECKING, Any
 
+from . import constants
 from .actions import (
     DocumentSync,
     fetch_diagnostics,
@@ -48,7 +49,6 @@ from .actions import (
     sync_document,
     workspace_symbols,
 )
-from . import constants
 
 _MISSING = object()
 
@@ -108,17 +108,17 @@ from .seed import (
     lsp_settings_template_state,
 )
 from .session import DiagnosticsInbox, DocumentStore, ServerSession
-from .tsserver import (
-    find_project_config,
-    parse_tsserver_request,
-    tsserver_project_info,
-    tsserver_response_params,
-)
 from .tools import (
     TOOL_SPECS,
     action_of_tool_name,
     tool_name_for,
     tools_for_server,
+)
+from .tsserver import (
+    find_project_config,
+    parse_tsserver_request,
+    tsserver_project_info,
+    tsserver_response_params,
 )
 
 # Make the constants re-exported through ``__getattr__`` visible to type
@@ -156,9 +156,6 @@ __all__ = [
     "DEFAULT_IDLE_SHUTDOWN_SECONDS",
     "DEFAULT_MAX_DIAGNOSTICS",
     "DIAGNOSTICS_WAIT_SECONDS",
-    "DiagnosticsInbox",
-    "DocumentStore",
-    "DocumentSync",
     "EDITOR_ACTIONS",
     "INIT_TIMEOUT",
     "LSP_CONNECTORS_DIR",
@@ -169,7 +166,6 @@ __all__ = [
     "LSP_SETTINGS_PATH",
     "LSP_SETTINGS_TEMPLATE",
     "LSP_SETTINGS_TEMPLATE_FILENAME",
-    "LspManager",
     "MAX_DOCUMENT_BYTES",
     "MAX_RESULT_CHARS",
     "PROJECT_CONFIG_NAMES",
@@ -177,12 +173,16 @@ __all__ = [
     "REAPER_INTERVAL_SECONDS",
     "REQUEST_TIMEOUT",
     "STOP_GRACE_SECONDS",
-    "ServerSession",
     "TOOL_SPECS",
     "TSSERVER_COMMAND_PREFIX",
     "TSSERVER_PROJECT_INFO",
     "TSSERVER_REQUEST",
     "TSSERVER_RESPONSE",
+    "DiagnosticsInbox",
+    "DocumentStore",
+    "DocumentSync",
+    "LspManager",
+    "ServerSession",
     "action_of_tool_name",
     "all_servers",
     "apply_whole_line_edits",
@@ -219,8 +219,8 @@ __all__ = [
     "set_lsp_enabled",
     "severity_name",
     "supports_action",
-    "sync_document",
     "symbol_kind_name",
+    "sync_document",
     "tool_name_for",
     "tools_for_server",
     "truncate",

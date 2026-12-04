@@ -12,7 +12,7 @@ handle too, and a replaced child must never leave it unreleased.
 
 import asyncio
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 class DiagnosticsInbox:
@@ -24,17 +24,17 @@ class DiagnosticsInbox:
     """
 
     def __init__(self) -> None:
-        self._latest: Dict[str, Tuple[Optional[int], List[Any]]] = {}
-        self._events: Dict[str, asyncio.Event] = {}
+        self._latest: dict[str, tuple[int | None, list[Any]]] = {}
+        self._events: dict[str, asyncio.Event] = {}
 
-    def publish(self, uri: str, version: Optional[int], diagnostics: List[Any]) -> None:
+    def publish(self, uri: str, version: int | None, diagnostics: list[Any]) -> None:
         self._latest[uri] = (version, list(diagnostics))
         self._events.setdefault(uri, asyncio.Event()).set()
 
-    def peek(self, uri: str) -> Optional[Tuple[Optional[int], List[Any]]]:
+    def peek(self, uri: str) -> tuple[int | None, list[Any]] | None:
         return self._latest.get(uri)
 
-    def clear(self, uri: Optional[str] = None) -> None:
+    def clear(self, uri: str | None = None) -> None:
         if uri is None:
             self._latest.clear()
             self._events.clear()
@@ -46,7 +46,7 @@ class DiagnosticsInbox:
         """Drop everything (server went away) so a new session starts clean."""
         self.clear()
 
-    async def wait(self, uri: str, version: Optional[int], timeout: float) -> Optional[List[Any]]:
+    async def wait(self, uri: str, version: int | None, timeout: float) -> list[Any] | None:
         """Wait for the publish of ``version`` (any publish when the server
         does not report versions), returning its diagnostics — or ``None``
         when nothing fresh arrived before the deadline."""
@@ -76,8 +76,8 @@ class DocumentStore:
     """
 
     def __init__(self) -> None:
-        self._docs: Dict[str, Dict[str, Any]] = {}
-        self._last_used: Dict[str, float] = {}
+        self._docs: dict[str, dict[str, Any]] = {}
+        self._last_used: dict[str, float] = {}
 
     @staticmethod
     def _now() -> float:
@@ -86,7 +86,7 @@ class DocumentStore:
         except RuntimeError:
             return 0.0
 
-    def version(self, uri: str) -> Optional[int]:
+    def version(self, uri: str) -> int | None:
         entry = self._docs.get(uri)
         return entry["version"] if entry else None
 
@@ -121,7 +121,7 @@ class DocumentStore:
         entry["text"] = text
         self.touch(uri)
 
-    def text_version(self, uri: str) -> Optional[int]:
+    def text_version(self, uri: str) -> int | None:
         """The version the text the server holds was sent at (``None`` if none).
 
         Never ahead of :meth:`version`, and equal to it unless a sync re-sent
@@ -131,18 +131,18 @@ class DocumentStore:
         entry = self._docs.get(uri)
         return entry["textVersion"] if entry else None
 
-    def text(self, uri: str) -> Optional[str]:
+    def text(self, uri: str) -> str | None:
         entry = self._docs.get(uri)
         return entry["text"] if entry else None
 
-    def remove(self, uri: str) -> Optional[Dict[str, Any]]:
+    def remove(self, uri: str) -> dict[str, Any] | None:
         self._last_used.pop(uri, None)
         return self._docs.pop(uri, None)
 
-    def uris(self) -> List[str]:
+    def uris(self) -> list[str]:
         return list(self._docs)
 
-    def idle_uris(self, idle_seconds: float) -> List[str]:
+    def idle_uris(self, idle_seconds: float) -> list[str]:
         """Documents untouched for at least ``idle_seconds`` (loop clock)."""
         now = self._now()
         return [uri for uri, used in self._last_used.items() if now - used >= idle_seconds]
@@ -153,11 +153,11 @@ class ServerSession:
 
     def __init__(
         self,
-        info: Dict[str, Any],
+        info: dict[str, Any],
         client: Any,
         process: Any,
         log_path: Path,
-        job: Optional[Any] = None,
+        job: Any | None = None,
     ) -> None:
         self.info = info
         self.client = client
@@ -166,14 +166,14 @@ class ServerSession:
         #: The job holding this child's whole process tree on the platform with
         #: no process groups; inert where the group is the boundary. Opened by
         #: the manager before the spawn, released with the child.
-        self.job: Optional[Any] = job
+        self.job: Any | None = job
         self.capabilities: Any = None
         self.documents = DocumentStore()
         self.inbox = DiagnosticsInbox()
         self.pull_diagnostics = False
-        self.stderr_task: Optional[asyncio.Task] = None
-        self.exit_task: Optional[asyncio.Task] = None
+        self.stderr_task: asyncio.Task | None = None
+        self.exit_task: asyncio.Task | None = None
         #: Volar's tsserver relay answers, counted per command, so the status
         #: panel can show a Vue session is actually being served rather than
         #: merely started — the failure mode here is silent, not loud.
-        self.ts_relay_counts: Dict[str, int] = {}
+        self.ts_relay_counts: dict[str, int] = {}

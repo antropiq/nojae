@@ -14,18 +14,18 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
+import uvicorn
 from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import (
     CallToolRequestParams,
     CallToolResult,
-    ListToolsResult,
     ContentBlock,
+    ListToolsResult,
     TextContent,
     Tool,
 )
 from starlette.middleware.cors import CORSMiddleware
-import uvicorn
 
 # ---------------------------------------------------------------------------
 # Restricted FQDN list (restricted-fqdn.txt next to this module)
@@ -73,12 +73,12 @@ async def block_restricted_routes(route):
             await route.abort()
         else:
             await route.continue_()
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — a dropped request must not break the page
         pass
 
 
 # ---------------------------------------------------------------------------
-# Browser state (singleton – one browser per server session)
+# Browser state (singleton - one browser per server session)
 # ---------------------------------------------------------------------------
 _browser = None
 _page = None
@@ -378,9 +378,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
 
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — answered, never raised
         # Answer with the error rather than raising, so no caller is left waiting.
-        return [TextContent(type="text", text=f"Error executing tool: {str(e)}")]
+        return [TextContent(type="text", text=f"Error executing tool: {e!s}")]
 
 
 async def on_list_tools(ctx, params) -> ListToolsResult:

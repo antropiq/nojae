@@ -37,8 +37,8 @@ lazily inside the one function that asks.
 
 import contextvars
 import os
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator, Optional, Tuple
 
 from src import config
 
@@ -110,7 +110,7 @@ def installation() -> str:
 
 # --- the request-scoped workspace ---------------------------------------------
 
-_CURRENT_ROOT: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+_CURRENT_ROOT: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "nojae_workspace_root", default=None
 )
 
@@ -192,7 +192,7 @@ def _deny_list_refusal(denied: str) -> str:
     return f"Working location is on the deny-list: {denied}"
 
 
-def resolve(raw: Optional[str]) -> Tuple[Optional[Workspace], Optional[str]]:
+def resolve(raw: str | None) -> tuple[Workspace | None, str | None]:
     """``(Workspace, None)`` for a folder a request may work on, else ``(None, sentence)``.
 
     Four questions, in this order, each with its own sentence: is anything named
@@ -220,7 +220,7 @@ def resolve(raw: Optional[str]) -> Tuple[Optional[Workspace], Optional[str]]:
     return Workspace(root), None
 
 
-def _restricted_refusal(root: str) -> Optional[str]:
+def _restricted_refusal(root: str) -> str | None:
     """The deny-list sentence for ``root``, or ``None`` when it is not denied.
 
     The entries are realpaths, containment is the shared component-wise rule, and

@@ -8,7 +8,7 @@ what the seeder sees.
 
 import importlib
 import sqlite3
-from typing import Any, Dict, List
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -45,7 +45,7 @@ SEEDED_PROMPT_HELPER_COLOR = "#808080"
 AGENT_DEFAULTS_MODULE_NAME = "src.core.agent_modes_defaults"
 
 
-def _agent_definitions() -> List[Dict[str, Any]]:
+def _agent_definitions() -> list[dict[str, Any]]:
     """The four built-in agents, as the rows they are seeded into.
 
     Read from :data:`AGENT_DEFAULTS_MODULE_NAME`, in that module's own order —
@@ -66,7 +66,7 @@ def _agent_definitions() -> List[Dict[str, Any]]:
     """
     defaults = importlib.import_module(appdb.AGENT_DEFAULTS_MODULE_NAME)
     modes = [*defaults.default_modes(), defaults.todo_builder_mode()]
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for mode in modes:
         blocks = [mode.system_message, *mode.instructions]
         rows.append(
@@ -87,7 +87,7 @@ def _agent_definitions() -> List[Dict[str, Any]]:
     return rows
 
 
-def _seed(conn: sqlite3.Connection, created: bool) -> Dict[str, Any]:
+def _seed(conn: sqlite3.Connection, created: bool) -> dict[str, Any]:
     """Bring the built-in rows into the store. Idempotent, and run every boot.
 
     Returns ``{"agents": {"inserted": n, "reasserted": n}, "promptHelpers": n}``

@@ -33,7 +33,7 @@ removes it.
 """
 
 import re
-from typing import Any, Dict, List
+from typing import Any
 
 _PIPE = "|"
 
@@ -73,7 +73,7 @@ def sanitize_content(content: Any) -> Any:
     if isinstance(content, str):
         return neutralize(content)
     if isinstance(content, list):
-        parts: List[Any] = []
+        parts: list[Any] = []
         changed = False
         for part in content:
             if isinstance(part, dict) and isinstance(part.get("text"), str):
@@ -145,7 +145,7 @@ def _sanitize_message(message: Any) -> Any:
     return cleaned
 
 
-def sanitize_messages(messages: List[Dict]) -> List[Dict]:
+def sanitize_messages(messages: list[dict]) -> list[dict]:
     """A sanitized copy of ``messages``, ready for the request body.
 
     Only a message whose text actually changed is copied; every other entry
@@ -191,9 +191,7 @@ def _open_live(text: str, p: int) -> bool:
             return False
         if char == _PIPE:
             following = text[q + 1:q + 2]
-            if following == "" or following == ">":
-                return True
-            return False
+            return following == "" or following == ">"
         if char == "<":
             if q + 1 >= len(text):
                 return True  # nested undecided

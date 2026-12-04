@@ -36,7 +36,7 @@ remove the agent the lot contract pins.
 import importlib
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from src.core import appdb
 
@@ -66,7 +66,7 @@ MIN_TOOL_ITERATION = 1
 
 #: Agents nojae owns: rendered from code and sorted last whatever the table says.
 #: A row for one cannot be deleted, and only its ``model_id`` is the user's.
-RESERVED_MODE_IDS: Tuple[str, ...] = ("todoBuilder",)
+RESERVED_MODE_IDS: tuple[str, ...] = ("todoBuilder",)
 
 #: The shape of an agent id. It is the table's primary key, the value of
 #: ``ChatIn.agentMode``, and the id the batch runner pins a task turn to — so it
@@ -110,7 +110,7 @@ class AgentMode:
     mcptools: bool
     lsptools: bool
     readonly: bool = False           # True only for the app-owned agents
-    instructions: Tuple[str, ...] = ()  # generated blocks, already rendered
+    instructions: tuple[str, ...] = ()  # generated blocks, already rendered
 
 
 # -- the content this module does not own --------------------------------------
@@ -126,7 +126,7 @@ def _defaults() -> Any:
     return importlib.import_module(DEFAULTS_MODULE_NAME)
 
 
-def _reserved_modes() -> List[AgentMode]:
+def _reserved_modes() -> list[AgentMode]:
     """The app-owned agents, rendered from code — appended last."""
     return [_defaults().todo_builder_mode()]
 
@@ -146,7 +146,7 @@ def _kind_of(value: Any) -> str:
     return type(value).__name__
 
 
-def _mode_id_problem(mode_id: Any) -> Optional[str]:
+def _mode_id_problem(mode_id: Any) -> str | None:
     """Why ``mode_id`` is not usable as an agent id, or ``None`` when it is.
 
     Matched against :data:`MODE_ID_PATTERN` per call rather than through a regex
@@ -164,7 +164,7 @@ def _mode_id_problem(mode_id: Any) -> Optional[str]:
     return None
 
 
-def _label_problem(label: Any) -> Optional[str]:
+def _label_problem(label: Any) -> str | None:
     """Why ``label`` cannot be an agent's label, or ``None`` when it can."""
     if not isinstance(label, str) or not label.strip():
         return "label must not be empty"
@@ -173,7 +173,7 @@ def _label_problem(label: Any) -> Optional[str]:
     return None
 
 
-def _persona_problem(text: Any) -> Optional[str]:
+def _persona_problem(text: Any) -> str | None:
     """Why ``system_message`` cannot be stored, or ``None`` when it can.
 
     An **empty** persona is a value, not a problem: it means "use the model's own
@@ -192,7 +192,7 @@ def _persona_problem(text: Any) -> Optional[str]:
     return None
 
 
-def _tool_iteration_problem(value: Any) -> Optional[str]:
+def _tool_iteration_problem(value: Any) -> str | None:
     """Why ``max_tool_iteration`` cannot be stored, or ``None`` when it can.
 
     A **floor of 1 and no ceiling**: the schema's ``INTEGER NOT NULL`` says nothing
@@ -206,7 +206,7 @@ def _tool_iteration_problem(value: Any) -> Optional[str]:
     return None
 
 
-def caps() -> Dict[str, Any]:
+def caps() -> dict[str, Any]:
     """The numbers and shapes the editor's form enforces, built per call.
 
     Read per call rather than spelled as a literal, for the same reason the caps
@@ -231,7 +231,7 @@ def caps() -> Dict[str, Any]:
 # :class:`AgentMode` the prompt assembly and the tool loop consume and merges the
 # reserved ids from code. One module owns the SQL, this one owns the vocabulary.
 
-def _mode_of_row(row: Dict[str, Any]) -> AgentMode:
+def _mode_of_row(row: dict[str, Any]) -> AgentMode:
     """One store row as the mode a chat turn runs as."""
     return AgentMode(
         id=row["id"],
@@ -243,7 +243,7 @@ def _mode_of_row(row: Dict[str, Any]) -> AgentMode:
     )
 
 
-def _reserved_mode_for(agent_id: str) -> Optional[AgentMode]:
+def _reserved_mode_for(agent_id: str) -> AgentMode | None:
     """The code definition of a reserved id, or ``None`` for an ordinary one."""
     if agent_id not in RESERVED_MODE_IDS:
         return None
@@ -253,7 +253,7 @@ def _reserved_mode_for(agent_id: str) -> Optional[AgentMode]:
     return None
 
 
-def _findings_of(resolved: Dict[str, Any]) -> List[ModeFinding]:
+def _findings_of(resolved: dict[str, Any]) -> list[ModeFinding]:
     """The store's findings, in this module's shape."""
     return [
         ModeFinding(str(item.get("kind") or KIND_ERROR), str(item.get("message") or ""))
@@ -261,7 +261,7 @@ def _findings_of(resolved: Dict[str, Any]) -> List[ModeFinding]:
     ]
 
 
-def resolve_modes() -> Dict[str, Any]:
+def resolve_modes() -> dict[str, Any]:
     """Every agent usable now, in dropdown order, plus what the read noticed.
 
     ``{"modes": [AgentMode…], "findings": [ModeFinding…], "caps": {...}}`` — and
@@ -280,8 +280,8 @@ def resolve_modes() -> Dict[str, Any]:
     so a hand-damaged row cannot change what the lot contract pins.
     """
     resolved = appdb.resolve_agents()
-    modes: List[AgentMode] = []
-    seen: List[str] = []
+    modes: list[AgentMode] = []
+    seen: list[str] = []
     for row in resolved.get("agents") or []:
         agent_id = row["id"]
         seen.append(agent_id)
@@ -301,8 +301,8 @@ def resolve_modes() -> Dict[str, Any]:
 
 
 def resolve_mode(
-    mode_id: Optional[str],
-) -> Tuple[Optional[AgentMode], List[ModeFinding]]:
+    mode_id: str | None,
+) -> tuple[AgentMode | None, list[ModeFinding]]:
     """One agent by id: an id in, a mode or nothing out.
 
     **A missing id resolves to nothing**: a turn with no ``agentMode`` is the 422
@@ -317,7 +317,7 @@ def resolve_mode(
     the same breath that the store has problems.
     """
     resolved = resolve_modes()
-    findings: List[ModeFinding] = resolved["findings"]
+    findings: list[ModeFinding] = resolved["findings"]
     wanted = (mode_id or "").strip()
     if not wanted:
         return (None, findings)

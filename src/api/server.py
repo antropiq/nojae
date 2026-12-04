@@ -1,8 +1,9 @@
 """FastAPI application entry point."""
 
 import logging
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI
@@ -11,24 +12,24 @@ from fastapi.staticfiles import StaticFiles
 from src.api import routes as api_routes
 from src.api.routes import build_router
 from src.config import (
-    apply_llm_debug,
     DEFAULT_HOST,
-    boot_flags,
     PROJECT_ROOT,
+    apply_llm_debug,
+    boot_flags,
     parse_boot_args,
     set_boot_flags,
 )
-from src.core.hubpool import HubPool
-from src.core.termhub import TerminalHub
 from src.core import appdb
 from src.core import workspace as workspace_seam
+from src.core.hubpool import HubPool
+from src.core.termhub import TerminalHub
 
 WEB_DIST = PROJECT_ROOT / "web" / "dist"
 
 _log = logging.getLogger("nojae")
 
 
-def _boot_app_store() -> Dict[str, Any]:
+def _boot_app_store() -> dict[str, Any]:
     """Bring the app's own settings store up; never raise.
 
     :func:`src.core.appdb.boot` already answers a state dict instead of raising,
@@ -203,7 +204,7 @@ def create_app() -> FastAPI:
     return app
 
 
-def run(argv: Optional[Sequence[str]] = None) -> None:
+def run(argv: Sequence[str] | None = None) -> None:
     """Console-script entry: parse this run's flags, then serve the API and UI.
 
     The one place the command line becomes process state, and an unusable value

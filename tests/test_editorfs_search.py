@@ -22,14 +22,15 @@ counted. The scope root alone raises; a file inside the scope never does.
 
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple, Union
+from typing import Any, Union
 
 import pytest
 from fastapi.testclient import TestClient
 
-from src.core import editorfs
 from src.api.server import create_app
+from src.core import editorfs
 from src.core.editorfs import policy_file, policy_seed
 from src.core.editorfs import search as search_module
 from src.core.editorfs.policy import WorkspacePathError
@@ -39,18 +40,17 @@ from src.core.editorfs.search import (
     iter_scope_text,
     search_workspace,
 )
-
 from tests.conftest import WorkspaceClient, scoped, workspace_params
 from tests.test_editorfs import write_policy
 
 
-def scan(rel: str = "") -> Tuple[List[Tuple[str, str]], ScanCounts]:
+def scan(rel: str = "") -> tuple[list[tuple[str, str]], ScanCounts]:
     """Drain the supply for ``rel``: every ``(path, text)`` pair, plus the counts."""
     counts = ScanCounts()
     return list(iter_scope_text(rel, counts=counts)), counts
 
 
-def paths(rel: str = "") -> List[str]:
+def paths(rel: str = "") -> list[str]:
     """Just the yielded paths, in the order the walk supplied them."""
     return [path for path, _ in scan(rel)[0]]
 
@@ -119,10 +119,7 @@ def git(repo: Path, *args: str) -> None:
         "GIT_COMMITTER_NAME": "test",
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
-    proc = subprocess.run(
-        ["git", *args], cwd=repo, env=env,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    proc = subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True)
     assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr.decode()}"
 
 
@@ -288,7 +285,7 @@ class TestPolicyIsTheTreesPolicy:
         write(workspace, "plain.md", "needle\n")
         write_policy(workspace, [{"path": "secret", "mode": "hidden"}])
 
-        listed: List[str] = []
+        listed: list[str] = []
         real_scandir = os.scandir
 
         def spy(path: Union[str, "os.PathLike[str]"]):
@@ -500,7 +497,7 @@ PAYLOAD_KEYS = {
 }
 
 
-def rows(payload: Dict[str, Any]) -> List[Tuple[str, int, int, int]]:
+def rows(payload: dict[str, Any]) -> list[tuple[str, int, int, int]]:
     """The result rows as ``(path, line, column, matchLength)`` — the four numbers
     the caret depends on, without the snippet noise around them."""
     return [
@@ -561,7 +558,7 @@ class TestQueryIsAQuery:
         """
         write(workspace, "a.py", "foo(bar\n")
 
-        listed: List[str] = []
+        listed: list[str] = []
         real_scandir = os.scandir
 
         def spy_scandir(path: Union[str, "os.PathLike[str]"]):
@@ -782,7 +779,7 @@ class TestGitignoreIsTheSecondFilter:
         write(repo, "plain.md", "needle\n")
         (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
 
-        listed: List[str] = []
+        listed: list[str] = []
         real_scandir = os.scandir
 
         def spy(path: Union[str, "os.PathLike[str]"]):

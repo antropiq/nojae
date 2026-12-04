@@ -211,6 +211,13 @@ export interface StubOptions {
    * turns, the window in which the phase is idle and the lot still owns the
    * conversation. */
   onListing?: (() => void) | undefined
+  /** The server's refusal sentence for every task turn, as a 409 before any frame. */
+  refuseTurns?: string | null | undefined
+  /** The server's refusal sentence for the launch's lot claim, as a 409 with no
+   * body otherwise. `null` admits the folder. */
+  lotTaken?: string | null | undefined
+  /** The `/api/batch/lot/*` calls, in the order the app made them. */
+  lotCalls?: string[] | undefined
 }
 
 export function stubRoutes(options: StubOptions): void {
@@ -229,6 +236,9 @@ export function stubRoutes(options: StubOptions): void {
     framesFor = null,
     onFrameApplied = null,
     onListing = null,
+    refuseTurns = null,
+    lotTaken = null,
+    lotCalls = null,
   } = options
   const stillInLot = tasks.slice()
   const turnsOf = new Map<number, number>()
@@ -257,6 +267,10 @@ export function stubRoutes(options: StubOptions): void {
         sent.push(instruction)
         payloads?.push(body)
         chatUrls?.push(key)
+        if (refuseTurns) {
+          // The chat route refused before any frame — a busy folder, say.
+          return { ok: false, status: 409, json: async () => ({ detail: refuseTurns }) }
+        }
         const item = tasks.find((entry) => instruction.includes(`todos/${entry.name}`))
         if (item) {
           const turns = (turnsOf.get(item.number) ?? 0) + 1
@@ -275,6 +289,23 @@ export function stubRoutes(options: StubOptions): void {
           body: sseChunks(frames ?? [DONE], (delivered) =>
             onFrameApplied?.(delivered, frames ?? [DONE]),
           ),
+        }
+      }
+      if (key.startsWith('/api/batch/lot/')) {
+        // The launch's claim on the folder, and every ending's release. A claimed
+        // folder answers 409 with the server's own sentence.
+        lotCalls?.push(`${String(init?.method ?? 'GET')} ${key}`)
+        if (key.startsWith('/api/batch/lot/claim') && lotTaken) {
+          return { ok: false, status: 409, json: async () => ({ detail: lotTaken }) }
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            workspace: LOT_WORKSPACE,
+            claimed: true,
+            released: true,
+          }),
         }
       }
       if (key.startsWith('/api/batch/tasks')) {
@@ -375,6 +406,7 @@ export function resetBatch(): void {
     pinnedAgent: null,
     pinnedWorkspace: null,
     agentNote: null,
+    lotClaimHeld: null,
   })
   // The remembered agent is the tab's: its storage is `sessionStorage`, so that
   // is what a fresh case clears (`resetChat` above already did).

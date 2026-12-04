@@ -31,8 +31,9 @@ with a null ``model_id`` and no servers, the state a first boot leaves.
 """
 
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -82,7 +83,7 @@ def backup_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 # -- what a test reaches for -----------------------------------------------------
 
 def add_server(client: TestClient, name: str = "Local",
-               url: str = "http://x/v1", api_key: str = "sekrit") -> Dict[str, Any]:
+               url: str = "http://x/v1", api_key: str = "sekrit") -> dict[str, Any]:
     """One server through the route, answered as the row the read gives back."""
     response = client.post(
         "/api/servers/add", json={"name": name, "url": url, "apiKey": api_key}
@@ -92,7 +93,7 @@ def add_server(client: TestClient, name: str = "Local",
 
 
 def add_model(client: TestClient, server_id: int,
-              name: str = "gpt-test", **columns: Any) -> Dict[str, Any]:
+              name: str = "gpt-test", **columns: Any) -> dict[str, Any]:
     """One model under ``server_id``, answered as the row the read gives back."""
     response = client.post(
         "/api/models/add", json={"serverId": server_id, "name": name, **columns}
@@ -105,11 +106,11 @@ def add_model(client: TestClient, server_id: int,
     raise AssertionError("the write answered no such model")
 
 
-def servers(client: TestClient) -> List[Dict[str, Any]]:
+def servers(client: TestClient) -> list[dict[str, Any]]:
     return client.get("/api/servers").json()["servers"]
 
 
-def unassigned(client: TestClient) -> Dict[str, int]:
+def unassigned(client: TestClient) -> dict[str, int]:
     return client.get("/api/servers").json()["unassigned"]
 
 

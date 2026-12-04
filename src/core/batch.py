@@ -19,7 +19,7 @@ Three locks bound the one path the caller controls:
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from src.config import PROJECT_ROOT
 from src.core import workspace as workspace_seam
@@ -102,7 +102,7 @@ def leading_digit_run(stem: str, prefix: str) -> str:
     return rest[:index]
 
 
-def parse_task_number(stem: str, prefix: str) -> Optional[int]:
+def parse_task_number(stem: str, prefix: str) -> int | None:
     """The ``NN`` of ``stem``, or None when the stem carries no task number.
 
     The digit run *immediately after* the prefix, ``int()``-normalised
@@ -156,7 +156,7 @@ def entry_size(entry: os.DirEntry) -> int:
         return 0
 
 
-def read_heading(path: Path) -> Optional[str]:
+def read_heading(path: Path) -> str | None:
     """First ``# `` heading of ``path`` (marker stripped), None when none.
 
     Reads only the head of the file: this is a dialog label, not task content --
@@ -174,7 +174,7 @@ def read_heading(path: Path) -> Optional[str]:
     return None
 
 
-def read_lot_text(path: Path, size: int) -> Tuple[Optional[str], Optional[str]]:
+def read_lot_text(path: Path, size: int) -> tuple[str | None, str | None]:
     """``(text, note)`` for the big-picture file; exactly one of them is set.
 
     Over :data:`MAX_BATCH_LOT_BYTES` the body is dropped and the note explains
@@ -213,7 +213,7 @@ def _path_policy():
     return path_policy
 
 
-def resolve_lot_dir(raw: Optional[str]) -> Tuple[str, Path]:
+def resolve_lot_dir(raw: str | None) -> tuple[str, Path]:
     """Normalise ``raw`` and resolve it to a folder inside the workspace.
 
     Three locks, in order: no absolute path and no ``..`` that survives
@@ -297,7 +297,7 @@ def prefix_of(stem: str) -> str:
     return stem[: index + 1] if index != -1 else ""
 
 
-def task_prefixes(raw_dir: Optional[str] = None) -> Dict[str, Any]:
+def task_prefixes(raw_dir: str | None = None) -> dict[str, Any]:
     """Every prefix that has at least one *task* in ``raw_dir``.
 
     The dropdown's source: the batch dialog offers the prefixes the folder
@@ -321,7 +321,7 @@ def task_prefixes(raw_dir: Optional[str] = None) -> Dict[str, Any]:
             404, f"Batch folder does not exist: {raw_dir or DEFAULT_LOT_DIR}"
         ) from exc
 
-    found: Dict[str, Dict[str, Any]] = {}
+    found: dict[str, dict[str, Any]] = {}
     done_folder = False
     for entry in entries:
         if entry.is_dir():
@@ -352,7 +352,7 @@ def task_prefixes(raw_dir: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
-def task_lot(prefix: str, raw_dir: Optional[str] = None) -> Dict[str, Any]:
+def task_lot(prefix: str, raw_dir: str | None = None) -> dict[str, Any]:
     """List the task lot of ``prefix`` in ``raw_dir``: the endpoint's core.
 
     Rules, in the order they apply (each unit-testable on its own):
@@ -402,9 +402,9 @@ def task_lot(prefix: str, raw_dir: Optional[str] = None) -> Dict[str, Any]:
             404, f"Batch folder does not exist: {raw_dir or DEFAULT_LOT_DIR}"
         ) from exc
 
-    tasks: List[Dict[str, Any]] = []
-    skipped: List[Dict[str, str]] = []
-    lot_file: Optional[os.DirEntry] = None
+    tasks: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    lot_file: os.DirEntry | None = None
     done_folder = False
     for entry in entries:
         if entry.is_dir():
@@ -466,8 +466,8 @@ def task_lot(prefix: str, raw_dir: Optional[str] = None) -> Dict[str, Any]:
             )
         tasks = tasks[:MAX_BATCH_TASKS]
 
-    lot: Optional[Dict[str, Any]] = None
-    lot_note: Optional[str] = None
+    lot: dict[str, Any] | None = None
+    lot_note: str | None = None
     if lot_file is not None:
         lot_size = entry_size(lot_file)
         text, lot_note = read_lot_text(Path(lot_file.path), lot_size)

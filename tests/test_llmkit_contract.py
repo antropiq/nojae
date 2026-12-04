@@ -23,7 +23,6 @@ from tests.llmkit_fakes import (
     usage_chunk,
 )
 
-
 # --- the §2.1 request body, as measured -------------------------------------
 #
 # The exact body the app puts on the wire for the current ``.env``
@@ -68,9 +67,11 @@ EXPECTED_STREAM_BODY = {
 
 def close_best_effort(stream) -> None:
     """What the cancel paths do: a close whose failure must not escape."""
-    try:
+    # The try/except form is the one the client's own ``close`` uses, so the
+    # contract mirrors the real swallow rather than a tidier spelling of it.
+    try:  # noqa: SIM105
         stream.close()
-    except Exception:  # noqa: BLE001 — cleanup on cancel is best-effort
+    except Exception:  # noqa: BLE001, S110 — cleanup on cancel is best-effort
         pass
 
 

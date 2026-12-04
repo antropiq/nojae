@@ -78,17 +78,17 @@ def __getattr__(name: str) -> Any:  # PEP 562
 
 
 __all__ = [
+    "CONNECTORS_MISSING_HINT",
     "CONNECT_INTERVAL",
     "CONNECT_RETRIES",
-    "CONNECTORS_MISSING_HINT",
     "EXTERNAL_CONNECT_RETRIES",
     "MCP_CONNECTORS_DIR",
     "MCP_SETTINGS_FILENAME",
     "MCP_SETTINGS_PATH",
     "MCP_SETTINGS_TEMPLATE",
-    "McpManager",
     "PROJECT_ROOT",
     "STOP_GRACE_SECONDS",
+    "McpManager",
     "argv_from_command",
     "connector_environment",
     "ensure_mcp_settings_file",

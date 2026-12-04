@@ -35,8 +35,9 @@ opened, and no test needs a model, a hub or a network.
 import ast
 import re
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -48,10 +49,10 @@ from tests.test_workspace_seam import routes_tree_source
 
 #: The four built-in ids, in the order the seeder writes them — which is also
 #: the dropdown's order, with the app-owned agent last (§4.4).
-BUILT_IN_IDS: Tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
 
 
-def store_sources() -> List[Path]:
+def store_sources() -> list[Path]:
     """Every ``*.py`` of the store package, the thing the shape guards read."""
     return sorted(Path(appdb.__file__).resolve().parent.glob("*.py"))
 
@@ -67,7 +68,7 @@ def store_sources() -> List[Path]:
 #: from task 08 on. ``resolve_agents`` in particular is a read of the ``agents``
 #: table (the unassigned count reads it), not the seam that picks a turn's
 #: connection — which is what separates it from ``resolve_agent``.
-RESOLUTION_NAMES: Tuple[str, ...] = (
+RESOLUTION_NAMES: tuple[str, ...] = (
     "resolve_agent",
     "agent_max_tool_iteration",
 )
@@ -152,7 +153,7 @@ def add_model(path: Path, server_id: int, name: str = "gpt-test",
         conn.close()
 
 
-def pin_agent(path: Path, agent_id: str, model_id: Optional[int]) -> None:
+def pin_agent(path: Path, agent_id: str, model_id: int | None) -> None:
     """Give an agent its model — the one column of a ``readonly`` row the user owns."""
     conn = raw(path)
     try:
@@ -310,10 +311,11 @@ class TestTheReadsAreUncached:
                     for call in ast.walk(node)
                     if isinstance(call, ast.Call)
                     and (
-                        isinstance(call.func, ast.Name)
-                        and call.func.id == "connection"
-                        or isinstance(call.func, ast.Attribute)
-                        and call.func.attr == "connection"
+                        (isinstance(call.func, ast.Name) and call.func.id == "connection")
+                        or (
+                            isinstance(call.func, ast.Attribute)
+                            and call.func.attr == "connection"
+                        )
                     )
                 ]
                 assert not held, f"{node.name} opens a handle instead of using _read"
@@ -558,7 +560,7 @@ class TestTheRefusalSentence:
         sentence's clothes.
         """
         good_model = add_model(seeded / "nojae.db", add_server(seeded / "nojae.db"))
-        cases: List[Tuple[str, Optional[int], Optional[str]]] = [
+        cases: list[tuple[str, int | None, str | None]] = [
             ("no model", None, "no model"),
             ("dangling model", 999999, "no model"),
             ("runnable", good_model, None),
@@ -637,7 +639,7 @@ class TestTheResolutionSeam:
         agent = appdb.resolve_agent("code")[0]
         assert agent
 
-        reads: List[Tuple[str, Any]] = []
+        reads: list[tuple[str, Any]] = []
         real_model_row = appdb.model_row
         real_server_row = appdb.server_row
 
@@ -1056,7 +1058,7 @@ class TestTheTurnResolvesThroughTheStore:
         """
         root = Path(appdb.__file__).resolve().parents[3]
         store_package = (root / "src" / "core" / "appdb").resolve()
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in (root / "src").rglob("*.py"):
             if store_package in path.resolve().parents:
                 continue  # the store package *is* the one that speaks SQL

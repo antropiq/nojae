@@ -10,15 +10,13 @@ two tests that use a real ``tmp_path`` listing to show what pol-04 does with
 """
 
 from pathlib import Path
-from typing import List, Tuple
 
 import pytest
 
 from mcp_connectors import policy_glob as glob
 
-
 # (pattern, matching paths, non-matching paths) — pol-00's table, verbatim.
-TABLE: List[Tuple[str, List[str], List[str]]] = [
+TABLE: list[tuple[str, list[str], list[str]]] = [
     (".env", [".env"], [".env.local", "sub/.env"]),
     ("web/dist", ["web/dist", "web/dist/index.html"], ["web/Dist", "webx/dist"]),
     (".env*", [".env", ".env.test", ".env.local"], ["sub/.env"]),

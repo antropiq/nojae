@@ -28,15 +28,15 @@ What the payload promises:
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import constants
+from .constants import policy_shared as shared
 from .policy import WorkspacePathError, resolve_in_workspace, workspace_root
 from .policy_modes import mode_for
-from .constants import policy_shared as shared
 
 
-def _name_key(entry: Dict[str, Any]) -> Tuple[str, str]:
+def _name_key(entry: dict[str, Any]) -> tuple[str, str]:
     """Sort key: case-insensitive, ties broken by the exact name."""
     return (entry["name"].lower(), entry["name"])
 
@@ -71,7 +71,7 @@ def _has_children(path: Path, rel: str) -> bool:
         return False
 
 
-def list_dir(rel: Optional[str] = None) -> Dict[str, Any]:
+def list_dir(rel: str | None = None) -> dict[str, Any]:
     """The tree payload for one level of the workspace.
 
     ``rel`` is workspace-relative ("" is the root). Raises
@@ -86,8 +86,8 @@ def list_dir(rel: Optional[str] = None) -> Dict[str, Any]:
     if not resolved.is_dir():
         raise WorkspacePathError(404, f"Directory does not exist: {normalised or '.'}")
 
-    dirs: List[Dict[str, Any]] = []
-    files: List[Dict[str, Any]] = []
+    dirs: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
     truncated = False
     try:
         with os.scandir(resolved) as scan:
@@ -106,7 +106,7 @@ def list_dir(rel: Optional[str] = None) -> Dict[str, Any]:
                 # directory here, so the tree cannot be walked out of the
                 # workspace through it.
                 is_dir = scan_entry.is_dir(follow_symlinks=False)
-                entry: Dict[str, Any] = {
+                entry: dict[str, Any] = {
                     "name": scan_entry.name,
                     "path": child_rel,
                     "dir": is_dir,

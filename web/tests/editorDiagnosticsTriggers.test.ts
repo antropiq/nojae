@@ -375,7 +375,7 @@ describe('trigger three: a save that completed', () => {
     const afterEdit = asks(fetchMock).length
 
     for (const [status, detail] of [
-      [409, 'Cannot save while a chat reply is streaming'],
+      [409, 'Cannot save: /w has a chat reply streaming in it'],
       [422, 'Path is read-only by workspace policy: src/app.py'],
     ] as [number, string][]) {
       put = () => jsonResponse({ detail }, false, status)

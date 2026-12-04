@@ -48,8 +48,8 @@ import asyncio
 import logging
 import os
 import signal
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Awaitable, Callable, List
 
 from . import proctree_jobs
 
@@ -116,7 +116,7 @@ async def kill_process_tree(
         os.killpg(pgid, signal.SIGKILL)
 
 
-def session_members(sid: int) -> List[int]:
+def session_members(sid: int) -> list[int]:
     """Pids whose *session id* is ``sid``, this process excluded.
 
     A process only changes its session with ``setsid`` — exactly what
@@ -126,7 +126,7 @@ def session_members(sid: int) -> List[int]:
     wait for them to be reaped rather than calling the tree gone while one still
     holds the terminal.
     """
-    members: List[int] = []
+    members: list[int] = []
     sid_text = str(sid)
     me = os.getpid()
     try:

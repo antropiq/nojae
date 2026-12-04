@@ -426,7 +426,11 @@ describe('saving, and never losing work on the way out', () => {
     store().updateText('src/a.py', 'mine\n')
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
       Promise.resolve(
-        jsonResponse({ detail: 'Cannot save while a chat reply is streaming' }, false, 409),
+        jsonResponse(
+          { detail: 'Cannot save: /w has a chat reply streaming in it' },
+          false,
+          409,
+        ),
       ),
     )
     const result = await store().saveFile('src/a.py')
@@ -438,7 +442,7 @@ describe('saving, and never losing work on the way out', () => {
     // The server's sentence, verbatim, behind what was attempted and naming the path
     // the request carried.
     expect(refusal('src/a.py')?.text).toBe(
-      'Could not save src/a.py: Cannot save while a chat reply is streaming',
+      'Could not save src/a.py: Cannot save: /w has a chat reply streaming in it',
     )
 
     const id = refusal('src/a.py')?.id
@@ -528,7 +532,11 @@ describe('saving, and never losing work on the way out', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
       Promise.resolve(
-        jsonResponse({ detail: 'Cannot save while a chat reply is streaming' }, false, 409),
+        jsonResponse(
+          { detail: 'Cannot save: /w has a chat reply streaming in it' },
+          false,
+          409,
+        ),
       ),
     )
     const failed = await store().saveAndClose()
@@ -538,7 +546,7 @@ describe('saving, and never losing work on the way out', () => {
     expect(store().closePrompt).toBeNull()
     expect(store().open).toHaveLength(1)
     expect(store().recordFor('src/a.py')?.dirty).toBe(true)
-    expect(refusal('src/a.py')?.text).toContain('chat reply is streaming')
+    expect(refusal('src/a.py')?.text).toContain('chat reply streaming in it')
 
     // Asked again with a disk that accepts it, it saves and closes.
     store().requestCloseTab('src/a.py')

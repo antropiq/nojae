@@ -28,7 +28,7 @@ check it.
 """
 
 import importlib
-from typing import Optional, Protocol
+from typing import Protocol
 
 from . import constants, pty_posix
 
@@ -94,12 +94,12 @@ class TerminalDriver(Protocol):
     def open_pair(self) -> TerminalPty: ...
 
 
-def _posix_driver() -> Optional[TerminalDriver]:
+def _posix_driver() -> TerminalDriver | None:
     """``pty_posix`` while its kernel machinery is there — a probe, not a name."""
     return pty_posix if pty_posix.available() else None
 
 
-def _windows_driver() -> Optional[TerminalDriver]:
+def _windows_driver() -> TerminalDriver | None:
     """The console driver while its module *and* its dependency are importable.
 
     A module that does not answer the seam's availability question is not a
@@ -118,7 +118,7 @@ def _windows_driver() -> Optional[TerminalDriver]:
     return module if callable(probe) and probe() else None
 
 
-def selected_driver() -> Optional[TerminalDriver]:
+def selected_driver() -> TerminalDriver | None:
     """The driver this app can run right now, or None. Never ``os.name``."""
     if constants.DRIVER_ABSENT_FORCED:
         return None

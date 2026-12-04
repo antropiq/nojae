@@ -6,7 +6,7 @@ silently; positions read 1-based here though the input schemas ask for
 """
 
 from pathlib import Path
-from typing import Any, List
+from typing import Any
 
 from .constants import MAX_RESULT_CHARS
 
@@ -39,7 +39,7 @@ def severity_name(severity: Any) -> str:
 
 
 def render_diagnostics(
-    root: Path, diagnostics: List[Any], limit: int, default_uri: str = ""
+    root: Path, diagnostics: list[Any], limit: int, default_uri: str = ""
 ) -> str:
     """``path:line:col severity: message (code)`` lines.
 
@@ -48,7 +48,7 @@ def render_diagnostics(
     """
     if not diagnostics:
         return "No diagnostics."
-    lines: List[str] = []
+    lines: list[str] = []
     for diagnostic in diagnostics[:limit]:
         start = diagnostic.range.start
         code = getattr(diagnostic, "code", None)
@@ -104,7 +104,7 @@ def symbol_kind_name(kind: Any) -> str:
 def render_document_symbols(symbols: Any, limit: int = 200) -> str:
     if not symbols:
         return "No symbols."
-    lines: List[str] = []
+    lines: list[str] = []
 
     def walk(items: Any, depth: int) -> None:
         for symbol in items:
@@ -137,7 +137,7 @@ def render_hover(hover: Any) -> str:
     from lsprotocol import types as lsp
 
     contents = hover.contents
-    parts: List[str] = []
+    parts: list[str] = []
     if isinstance(contents, str):
         parts.append(contents)
     elif isinstance(contents, lsp.MarkupContent):
@@ -164,7 +164,7 @@ def render_completion(result: Any, limit: int) -> str:
     items = result.items if isinstance(result, lsp.CompletionList) else result
     if not items:
         return "No completions."
-    lines: List[str] = []
+    lines: list[str] = []
     for item in items[:limit]:
         label = getattr(item, "label", "?")
         detail = getattr(item, "detail", "") or ""
@@ -177,7 +177,7 @@ def render_completion(result: Any, limit: int) -> str:
 def render_signature_help(help_: Any) -> str:
     if help_ is None or not getattr(help_, "signatures", None):
         return "No signature help."
-    lines: List[str] = []
+    lines: list[str] = []
     for signature in help_.signatures:
         label = str(getattr(signature, "label", ""))
         documentation = getattr(signature, "documentation", None)
@@ -193,7 +193,7 @@ def render_signature_help(help_: Any) -> str:
 def render_symbols(root: Path, symbols: Any, limit: int = 40) -> str:
     if not symbols:
         return "No symbols."
-    lines: List[str] = []
+    lines: list[str] = []
     for symbol in symbols[:limit]:
         name = getattr(symbol, "name", "?")
         kind = symbol_kind_name(getattr(symbol, "kind", None))
@@ -205,7 +205,7 @@ def render_symbols(root: Path, symbols: Any, limit: int = 40) -> str:
     return "\n".join(lines)
 
 
-def apply_whole_line_edits(text: str, edits: List[Any]) -> str:
+def apply_whole_line_edits(text: str, edits: list[Any]) -> str:
     """Apply TextEdits to a copy of ``text`` (for the formatting diff preview).
 
     Edits are applied bottom-up, so the offsets of the not-yet-applied ones
@@ -218,22 +218,22 @@ def apply_whole_line_edits(text: str, edits: List[Any]) -> str:
         key=lambda edit: (edit.range.start.line, edit.range.start.character),
         reverse=True,
     )
+
+    def offset(position: Any, starts: list[int]) -> int:
+        if position.line >= len(starts) - 1:
+            # Past the last line: the end of the text, not the start of
+            # a line that does not exist.
+            return starts[-1]
+        return min(starts[position.line] + position.character, starts[position.line + 1])
+
     for edit in ordered:
-        # starts[i] is the offset of line i; starts[-1] is len(text).
+        # starts[i] is the offset of line i; starts[-1] is the end of the text.
         starts = [0]
         for line in text.splitlines(keepends=True):
             starts.append(starts[-1] + len(line))
 
-        def offset(position: Any) -> int:
-            if position.line >= len(starts) - 1:
-                # Past the last line: the end of the text, not the start of
-                # a line that does not exist.
-                return len(text)
-            line_start = starts[position.line]
-            return min(line_start + position.character, starts[position.line + 1])
-
-        start = offset(edit.range.start)
-        end = max(offset(edit.range.end), start)
+        start = offset(edit.range.start, starts)
+        end = max(offset(edit.range.end, starts), start)
         replacement = (
             edit.new_text
             if isinstance(edit.new_text, str)

@@ -41,15 +41,15 @@ accepted by the hub's own loader when it is written into a declaration file.
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import constants
 from .validation import argv_from_command, str_map
 
 
 def load_catalogue(
-    path: Optional[Path] = None,
-) -> Tuple[List[Dict[str, Any]], List[str]]:
+    path: Path | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
     """Read the committed catalogue into entry dicts, plus the reader's notes.
 
     Answers ``([], [sentence])`` for a file that cannot be read, that is absent
@@ -72,9 +72,9 @@ def load_catalogue(
         return [], [f"{source.name} is not readable JSON: {exc}"]
 
 
-def _load_catalogue(source: Path) -> Tuple[List[Dict[str, Any]], List[str]]:
-    entries: List[Dict[str, Any]] = []
-    notes: List[str] = []
+def _load_catalogue(source: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    entries: list[dict[str, Any]] = []
+    notes: list[str] = []
     try:
         data = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -90,8 +90,8 @@ def _load_catalogue(source: Path) -> Tuple[List[Dict[str, Any]], List[str]]:
 
 
 def _entry(
-    prefix: str, entry_id: Any, raw: Any, notes: List[str]
-) -> Optional[Dict[str, Any]]:
+    prefix: str, entry_id: Any, raw: Any, notes: list[str]
+) -> dict[str, Any] | None:
     """One entry, or ``None`` when the groups a listing depends on are unusable.
 
     ``identity`` and ``member`` gate the entry: without a name there is nothing
@@ -140,7 +140,7 @@ def _identity(raw: Any) -> Any:
     return {"name": name, "description": description, "docs": docs}
 
 
-def _member_reason(raw: Any) -> Optional[str]:
+def _member_reason(raw: Any) -> str | None:
     """Why this member group cannot be offered, or ``None`` when it can.
 
     The checks are the loader's own (``mcphub.discovery.load_externals``), in the
@@ -170,13 +170,13 @@ def _is_http(value: Any) -> bool:
     return isinstance(value, str) and value.lower().startswith(("http://", "https://"))
 
 
-def _requires(raw: Any) -> Optional[Dict[str, Dict[str, str]]]:
+def _requires(raw: Any) -> dict[str, dict[str, str]] | None:
     """The ``requires`` mapping: platform -> {package, install line}."""
     if raw is None:
         return {}
     if not isinstance(raw, dict):
         return None
-    coerced: Dict[str, Dict[str, str]] = {}
+    coerced: dict[str, dict[str, str]] = {}
     for platform, item in raw.items():
         if not isinstance(platform, str) or not platform:
             return None
@@ -191,13 +191,13 @@ def _requires(raw: Any) -> Optional[Dict[str, Dict[str, str]]]:
     return coerced
 
 
-def _inputs(raw: Any) -> Optional[List[Dict[str, Any]]]:
+def _inputs(raw: Any) -> list[dict[str, Any]] | None:
     """The ``inputs`` list: the slots the user has to fill after the paste."""
     if raw is None:
         return []
     if not isinstance(raw, list):
         return None
-    coerced: List[Dict[str, Any]] = []
+    coerced: list[dict[str, Any]] = []
     for item in raw:
         if not isinstance(item, dict):
             return None
@@ -217,7 +217,7 @@ def _inputs(raw: Any) -> Optional[List[Dict[str, Any]]]:
     return coerced
 
 
-def _requirements(prefix: str, raw: Any, notes: List[str]) -> Dict[str, Any]:
+def _requirements(prefix: str, raw: Any, notes: list[str]) -> dict[str, Any]:
     """The requirements group, degrading to an empty group with a note."""
     if raw is None:
         return {"requires": {}, "inputs": []}
@@ -241,7 +241,7 @@ def _requirements(prefix: str, raw: Any, notes: List[str]) -> Dict[str, Any]:
     }
 
 
-def _relevance(prefix: str, raw: Any, notes: List[str]) -> Dict[str, List[str]]:
+def _relevance(prefix: str, raw: Any, notes: list[str]) -> dict[str, list[str]]:
     """The relevance group, degrading to no signals with a note."""
     if raw is None:
         return {"signals": []}

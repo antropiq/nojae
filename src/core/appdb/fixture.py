@@ -7,8 +7,9 @@ at call time, so a patch of either moves where the lookup goes.
 """
 
 import sqlite3
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -46,8 +47,8 @@ TEST_SETTINGS_DIR = ("web", "tests")
 #: failure**, never a silently-defaulted sampler — a green suite that measured a
 #: default is worse than a red one. The names are the schema's, so one vocabulary
 #: describes a connection everywhere.
-TEST_SERVER_KEYS: Dict[str, type] = {"name": str, "url": str, "api_key": str}
-TEST_MODEL_KEYS: Dict[str, type] = {
+TEST_SERVER_KEYS: dict[str, type] = {"name": str, "url": str, "api_key": str}
+TEST_MODEL_KEYS: dict[str, type] = {
     "name": str,
     "sys_prompt": str,
     "temperature": float,
@@ -61,7 +62,7 @@ TEST_MODEL_KEYS: Dict[str, type] = {
 }
 
 #: The one type word per approved type, for the sentences that name one.
-TEST_TYPE_WORDS: Dict[type, str] = {
+TEST_TYPE_WORDS: dict[type, str] = {
     str: "a string",
     bool: "a boolean",
     float: "a number",
@@ -114,8 +115,8 @@ def _checked_block(
     path: Path,
     where: str,
     table: Mapping[str, type],
-    extra: Tuple[str, ...] = (),
-) -> Optional[Dict[str, Any]]:
+    extra: tuple[str, ...] = (),
+) -> dict[str, Any] | None:
     """One nested object of the fixture, or ``None`` when it is absent.
 
     Only one level nests: the server carries ``model`` beside its own three
@@ -178,7 +179,7 @@ def _check_types(
             )
 
 
-def _read_test_fixture(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def _read_test_fixture(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(server, model)`` from the fixture, or :class:`TestFixtureError` naming it."""
     import json
 
@@ -228,7 +229,7 @@ def _read_test_fixture(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     return server, model
 
 
-def materialise_test_fixture(conn: sqlite3.Connection) -> Dict[str, int]:
+def materialise_test_fixture(conn: sqlite3.Connection) -> dict[str, int]:
     """Insert the fixture's server and model as rows and point every agent at it.
 
     The temporary database exists and the built-ins are seeded before this runs;

@@ -1,17 +1,17 @@
 """What one chat turn may reach: the model it runs on, its tools."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
 from src.config import max_tool_iteration
 from src.core import agent_modes
+from src.core.llmkit.client import models_url
 from src.core.lsphub import all_servers
 from src.core.mcphub import load_externals
-from src.core.llmkit.client import models_url
 
 
-def _model_ids(payload: Any) -> List[str]:
+def _model_ids(payload: Any) -> list[str]:
     """Extract model ids from an OpenAI-compatible /models payload."""
     data = payload.get("data") if isinstance(payload, dict) else None
     ids = [
@@ -25,10 +25,10 @@ def _model_ids(payload: Any) -> List[str]:
 # Last known context window per (models url, model id): success is cached
 # indefinitely (n_ctx only changes with a server restart, which also flips the
 # key), failures fall back to the stale value or None.
-_CTX_WINDOW_CACHE: Dict[tuple, int] = {}
+_CTX_WINDOW_CACHE: dict[tuple, int] = {}
 
 
-def _context_window(server_url: str, api_key: str, model: str) -> Optional[int]:
+def _context_window(server_url: str, api_key: str, model: str) -> int | None:
     """Context window (tokens) of the configured model, None when unknown.
 
     Reads ``meta.n_ctx`` from an OpenAI-compatible ``/models`` entry
@@ -61,7 +61,7 @@ def _context_window(server_url: str, api_key: str, model: str) -> Optional[int]:
     return _CTX_WINDOW_CACHE.get(key)
 
 
-def _active_connector_ids() -> List[str]:
+def _active_connector_ids() -> list[str]:
     """Connector ids whose tools chat may use.
 
     The one gate is each connector's ``enable`` flag in the workspace's
@@ -71,7 +71,7 @@ def _active_connector_ids() -> List[str]:
     return [connector["id"] for connector in connectors if connector["enable"]]
 
 
-def _active_server_ids() -> List[str]:
+def _active_server_ids() -> list[str]:
     """Language-server ids whose tools chat may use.
 
     One gate decides: the entry's ``enable`` flag in the workspace's
@@ -86,7 +86,7 @@ def _active_server_ids() -> List[str]:
     return [server["id"] for server in servers if server["enable"]]
 
 
-def _allowed_server_ids(enabled: Optional[List[str]]) -> List[str]:
+def _allowed_server_ids(enabled: list[str] | None) -> list[str]:
     """The activated server ids, narrowed by a caller's allowlist.
 
     One implementation, shared by chat (``_lsp_tool_kwargs``) and the Editor
@@ -111,7 +111,7 @@ def _allowed_server_ids(enabled: Optional[List[str]]) -> List[str]:
 MCP_TOOL_NAMES_KWARG = "mcp_tool_names"
 
 
-def turn_can_open_a_file(tool_kwargs: Dict[str, Any]) -> bool:
+def turn_can_open_a_file(tool_kwargs: dict[str, Any]) -> bool:
     """Can this turn open a file at all?
 
     The skills catalogue is an instruction to *read a file*, so it is only ever
@@ -132,9 +132,9 @@ def turn_can_open_a_file(tool_kwargs: Dict[str, Any]) -> bool:
 
 def _mcp_tool_kwargs(
     manager: Any,
-    enabled: Optional[List[str]] = None,
-    agent: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    enabled: list[str] | None = None,
+    agent: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Extra ``stream_chat`` kwargs when MCP connectors are active for chat.
 
     ``manager`` is **this workspace's** connector manager — the one the turn's
@@ -167,7 +167,7 @@ def _mcp_tool_kwargs(
     if not tools:
         return {}
 
-    def tool_executor(name: str, arguments: Dict[str, Any]) -> str:
+    def tool_executor(name: str, arguments: dict[str, Any]) -> str:
         return manager.call_tool_sync(tool_to_server[name], name, arguments)
 
     return {
@@ -188,8 +188,8 @@ LSP_TOOL_TIMEOUT = 90.0
 
 
 def _lsp_tool_kwargs(
-    manager: Any, enabled: Optional[List[str]] = None
-) -> Dict[str, Any]:
+    manager: Any, enabled: list[str] | None = None
+) -> dict[str, Any]:
     """Extra ``stream_chat`` kwargs when language servers are active for chat.
 
     ``manager`` is this workspace's language-server manager, for the same reason
@@ -210,7 +210,7 @@ def _lsp_tool_kwargs(
     if not tools:
         return {}
 
-    def tool_executor(name: str, arguments: Dict[str, Any]) -> str:
+    def tool_executor(name: str, arguments: dict[str, Any]) -> str:
         return manager.call_tool_sync(
             tool_to_server[name], name, arguments, timeout=LSP_TOOL_TIMEOUT
         )
@@ -224,11 +224,11 @@ def _lsp_tool_kwargs(
 
 def _chat_tool_kwargs(
     hub_set: Any,
-    mcp_enabled: Optional[List[str]] = None,
-    lsp_enabled: Optional[List[str]] = None,
-    mode: Optional[agent_modes.AgentMode] = None,
-    agent: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    mcp_enabled: list[str] | None = None,
+    lsp_enabled: list[str] | None = None,
+    mode: agent_modes.AgentMode | None = None,
+    agent: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The single tool loop of ``stream_chat``, fed by both hubs.
 
     ``hub_set`` is **the turn's workspace's** :class:`~src.core.hubpool.HubSet`
@@ -296,7 +296,7 @@ def _chat_tool_kwargs(
     lsp_executor = lsp_kwargs["tool_executor"]
     lsp_tool_names = set(lsp_kwargs["tool_servers"])
 
-    def tool_executor(name: str, arguments: Dict[str, Any]) -> str:
+    def tool_executor(name: str, arguments: dict[str, Any]) -> str:
         if name in lsp_tool_names:
             return lsp_executor(name, arguments)
         return mcp_executor(name, arguments)

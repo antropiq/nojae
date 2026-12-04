@@ -40,7 +40,8 @@ it works from is an argument.
 
 import json
 import re
-from typing import Any, Dict, List, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 # -- the settled spellings -----------------------------------------------------
 
@@ -62,11 +63,11 @@ SECRET_REFERENCE_FORM = '"${NAME}"'
 
 #: The families the prepare step serves — the two panels' own names. The family
 #: comes from the button that opened the dialog and is never a question.
-FAMILIES: Tuple[str, ...] = ("mcp", "lsp")
+FAMILIES: tuple[str, ...] = ("mcp", "lsp")
 
 #: The five facts one proposal must carry. An item missing any of them is
 #: **dropped with a note** by :func:`parse_proposals`, never guessed into shape.
-PROPOSAL_FIELDS: Tuple[str, ...] = (
+PROPOSAL_FIELDS: tuple[str, ...] = (
     "id",
     "command",
     "extensions",
@@ -77,7 +78,7 @@ PROPOSAL_FIELDS: Tuple[str, ...] = (
 #: The facts one prepared answer may carry. Only the first two are required: an
 #: answer that installs nothing and decided nothing is a real answer, and saying
 #: so by omission is honest.
-PREPARED_FIELDS: Tuple[str, ...] = (
+PREPARED_FIELDS: tuple[str, ...] = (
     "id",
     "member",
     "install",
@@ -190,7 +191,7 @@ PREPARE_PROMPT = (
 #: What prepare is told about the family it is serving. The difference is *whose*
 #: the command line and the install line are, which is the one thing the two
 #: flows do not share: MCP offers a curated list, LSP a reasoned one.
-PREPARE_FAMILY_LINES: Dict[str, str] = {
+PREPARE_FAMILY_LINES: dict[str, str] = {
     "mcp": (
         "The candidate is one entry of the committed connector catalogue: which "
         "connector this is, its command line and its install line are the "
@@ -213,13 +214,13 @@ def _json_block(value: Any) -> str:
     return json.dumps(value, indent=2, ensure_ascii=False, default=str)
 
 
-def _user_message(lines: Sequence[str]) -> Dict[str, str]:
+def _user_message(lines: Sequence[str]) -> dict[str, str]:
     return {"role": "user", "content": "\n\n".join(lines)}
 
 
 def propose_messages(
-    facts: Dict[str, Any], declaration_path: str
-) -> List[Dict[str, str]]:
+    facts: dict[str, Any], declaration_path: str
+) -> list[dict[str, str]]:
     """The propose step's messages: the module's prompt plus the scan's facts.
 
     ``facts`` is :func:`src.core.editorfs.projectfacts.project_facts`'s own
@@ -240,10 +241,10 @@ def propose_messages(
 
 def prepare_messages(
     family: str,
-    candidate: Dict[str, Any],
-    facts: Dict[str, Any],
+    candidate: dict[str, Any],
+    facts: dict[str, Any],
     declaration_path: str,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """The prepare step's messages for one family's chosen candidate."""
     if family not in PREPARE_FAMILY_LINES:
         raise ValueError(
@@ -266,7 +267,7 @@ def prepare_messages(
 # -- reading the two answers ---------------------------------------------------
 
 
-def decode_answer(text: str) -> Dict[str, Any]:
+def decode_answer(text: str) -> dict[str, Any]:
     """The one JSON object an answer carries.
 
     A text block around it is tolerated, and anything that is not a JSON object
@@ -274,7 +275,7 @@ def decode_answer(text: str) -> Dict[str, Any]:
     that is already the object is never re-sliced.
     """
     body = (text or "").strip()
-    candidates: List[str] = [body]
+    candidates: list[str] = [body]
     start, end = body.find("{"), body.rfind("}")
     if 0 <= start < end:
         candidates.append(body[start : end + 1])
@@ -317,7 +318,7 @@ def _proposal_refusal(item: Any) -> Any:
     return None
 
 
-def parse_proposals(text: str) -> Tuple[List[Dict[str, Any]], List[str]]:
+def parse_proposals(text: str) -> tuple[list[dict[str, Any]], list[str]]:
     """The proposals an answer holds, **in the model's own order**, plus notes.
 
     An item missing any of :data:`PROPOSAL_FIELDS` — or carrying one in a shape
@@ -332,8 +333,8 @@ def parse_proposals(text: str) -> Tuple[List[Dict[str, Any]], List[str]]:
     raw = payload["servers"]
     if not isinstance(raw, list):
         raise AnswerShapeError('the answer\'s "servers" is not a list')
-    proposals: List[Dict[str, Any]] = []
-    notes: List[str] = []
+    proposals: list[dict[str, Any]] = []
+    notes: list[str] = []
     for index, item in enumerate(raw, start=1):
         reason = _proposal_refusal(item)
         if reason is not None:
@@ -359,7 +360,7 @@ def _install_lines(raw: Any) -> Any:
         return {}
     if not isinstance(raw, dict):
         return "the answer's install lines are not a JSON object"
-    lines: Dict[str, str] = {}
+    lines: dict[str, str] = {}
     for platform, line in raw.items():
         if not isinstance(platform, str) or not platform:
             return "the answer's install lines are not keyed by platform"
@@ -380,7 +381,7 @@ def _decision_lines(raw: Any) -> Any:
     return [line.strip() for line in raw]
 
 
-def parse_prepared(text: str) -> Tuple[Dict[str, Any], List[str]]:
+def parse_prepared(text: str) -> tuple[dict[str, Any], list[str]]:
     """The one prepared entry an answer holds, plus notes.
 
     ``id`` and a non-empty ``member`` are required: without either there is no

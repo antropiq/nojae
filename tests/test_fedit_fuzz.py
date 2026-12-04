@@ -12,7 +12,6 @@ The contract is GNU patch's: an ignored context line is left **untouched** in
 the file, and only context lines may be ignored -- never a ``-``/``+`` line,
 which is the change itself.
 """
-from typing import List, Optional
 
 import pytest
 
@@ -25,7 +24,7 @@ def _backups_go_to_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(f, "BACKUP_DIR", tmp_path / "fedit-backups")
 
 
-def apply(before: str, diff: str, fuzz: Optional[int] = 1) -> str:
+def apply(before: str, diff: str, fuzz: int | None = 1) -> str:
     after, _warnings = f.apply_diff_to_text(before, diff, fuzz=fuzz)
     return after
 
@@ -33,11 +32,9 @@ def apply(before: str, diff: str, fuzz: Optional[int] = 1) -> str:
 SRC = "def f():\n    x = 1\n    return x\n\ndef g():\n    y = 2\n    return y\n"
 
 
-def hunk(old_start: int, body: List[str]) -> str:
+def hunk(old_start: int, body: list[str]) -> str:
     """A one-hunk diff whose declared context is ``body``."""
-    return "--- a/t.py\n+++ b/t.py\n@@ -{},{} +1,1 @@\n".format(
-        old_start, len(body)
-    ) + "\n".join(body) + "\n"
+    return f"--- a/t.py\n+++ b/t.py\n@@ -{old_start},{len(body)} +1,1 @@\n" + "\n".join(body) + "\n"
 
 
 class TestTrimmedContextIsLeftAlone:

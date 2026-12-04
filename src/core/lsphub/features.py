@@ -8,9 +8,10 @@ as one contract; they reach the live session only through the ``sessions``
 mapping and log through ``append_log``, so a restart re-binds a fresh set.
 """
 
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional
+from typing import Any
 
 from .constants import (
     OBJECT_SETTINGS_SECTIONS,
@@ -72,11 +73,11 @@ def client_capabilities() -> Any:
 
 def register_features(
     client: Any,
-    info: Dict[str, Any],
+    info: dict[str, Any],
     log_path: Path,
     sessions: Mapping[str, ServerSession],
     append_log: Callable[[Path, str], None],
-    project_config_for: Callable[[ServerSession, str], Optional[str]],
+    project_config_for: Callable[[ServerSession, str], str | None],
 ) -> None:
     """Answer the server->client messages the hub must not crash on."""
 
@@ -91,7 +92,7 @@ def register_features(
         )
 
     @client.feature("workspace/configuration")
-    def on_configuration(params: Any) -> List[Any]:
+    def on_configuration(params: Any) -> list[Any]:
         """One answer per requested section: ``null`` means 'not set'.
 
         The LSP protocol's ``ConfigurationResponse`` is a per-item value that is
@@ -101,7 +102,7 @@ def register_features(
         Volar dies on ``html.customData``. ``null`` makes every such fallback
         land on its own default.
         """
-        answers: List[Any] = []
+        answers: list[Any] = []
         for item in getattr(params, "items", None) or []:
             section = getattr(item, "section", None) or (
                 item.get("section") if isinstance(item, dict) else None

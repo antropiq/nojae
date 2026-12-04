@@ -8,7 +8,7 @@ so a patch of ``appdb.PROJECT_ROOT`` moves what the boot opens.
 
 import copy
 import sqlite3
-from typing import Any, Dict, Optional
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -21,7 +21,7 @@ from .fixture import TestFixtureError
 #: workspace's, so a working-location switch never touches it.
 #:
 #: Replaced **wholesale** by :func:`boot`, never mutated in place.
-_store_state: Dict[str, Any] = {
+_store_state: dict[str, Any] = {
     "state": "unusable",
     "path": "",
     "sentence": "nojae's settings store has not been opened by this process yet.",
@@ -34,7 +34,7 @@ _store_state: Dict[str, Any] = {
 }
 
 
-def boot() -> Dict[str, Any]:
+def boot() -> dict[str, Any]:
     """Open (or create) the store, bring it to the current level, seed it.
 
     This is the boot's **one** call: :func:`prepare` already refuses a file it
@@ -91,8 +91,8 @@ def boot() -> Dict[str, Any]:
         }
         return _store_state
 
-    conn: Optional[sqlite3.Connection] = None
-    fixture: Optional[Dict[str, int]] = None
+    conn: sqlite3.Connection | None = None
+    fixture: dict[str, int] | None = None
     try:
         conn = appdb.connect()
         conn.execute("BEGIN IMMEDIATE")
@@ -161,7 +161,7 @@ def boot() -> Dict[str, Any]:
     return _store_state
 
 
-def store_state() -> Dict[str, Any]:
+def store_state() -> dict[str, Any]:
     """The store's state as the last boot answered it — a copy, never the record.
 
     ``sentence`` is the one sentence naming the path when the state is

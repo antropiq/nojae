@@ -58,8 +58,8 @@ from .mutate import (
     rename_path,
     sweep_trash,
     trash_batches,
-    trash_dir,
     trash_digest,
+    trash_dir,
     trash_path,
 )
 from .policy import (
@@ -67,9 +67,9 @@ from .policy import (
     normalise_rel,
     policy_blocking_error,
     resolve_existing_in_workspace,
-    resolve_save_target,
     resolve_in_workspace,
     resolve_parent_in_workspace,
+    resolve_save_target,
     resolve_write_target,
     workspace_root,
 )

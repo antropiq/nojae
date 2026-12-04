@@ -7,6 +7,7 @@ from src.core.llm import (
     safe_get_choice_content,
     saw_finish_reason,
 )
+
 # The chunk builders come from the shared double (``tests/llmkit_fakes``) so the
 # stubs and ``llmkit.client.ChatStream`` are held to one interface.
 from tests.llmkit_fakes import FakeStream, content_chunk, finish_chunk

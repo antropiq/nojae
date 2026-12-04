@@ -54,16 +54,16 @@ caches and build output.
 
 import os
 import subprocess
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from . import constants
+from .constants import policy_shared as shared
 from .files import language_for, read_file
 from .policy import WorkspacePathError, resolve_in_workspace, workspace_root
 from .policy_modes import mode_for
-from .constants import policy_shared as shared
 
 
-def _git(args: List[str], cwd: str) -> subprocess.CompletedProcess:
+def _git(args: list[str], cwd: str) -> subprocess.CompletedProcess:
     """Run one git command in ``cwd``, capturing bytes; a non-zero exit is the
     caller's to interpret, so this never raises for one.
 
@@ -79,8 +79,7 @@ def _git(args: List[str], cwd: str) -> subprocess.CompletedProcess:
             ["git", *args],
             cwd=cwd,
             env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             timeout=constants.GIT_COMMAND_TIMEOUT,
         )
     except FileNotFoundError as exc:  # no git on this machine
@@ -97,7 +96,7 @@ def _stderr(proc: subprocess.CompletedProcess) -> str:
     return proc.stderr.decode("utf-8", "replace").strip()
 
 
-def repo_info() -> Optional[Dict[str, str]]:
+def repo_info() -> dict[str, str] | None:
     """``{root, prefix}`` for the repository holding the workspace, else None.
 
     ``prefix`` is the workspace's own path *inside* the repository ("" at the
@@ -124,7 +123,7 @@ def repo_info() -> Optional[Dict[str, str]]:
     }
 
 
-def _to_workspace_rel(path: str, prefix: str) -> Optional[str]:
+def _to_workspace_rel(path: str, prefix: str) -> str | None:
     """Repository-relative -> workspace-relative, or None when it is outside."""
     normalised = path.replace(os.sep, "/").lstrip("/")
     if prefix:
@@ -146,7 +145,7 @@ def _displayable(rel: str) -> bool:
     return mode_for(rel).mode != shared.HIDDEN
 
 
-def _records(raw: bytes) -> List[str]:
+def _records(raw: bytes) -> list[str]:
     """Split a ``-z`` field list into text.
 
     ``surrogateescape`` is what ``os.fsdecode`` uses, so a name that is not
@@ -161,7 +160,7 @@ def _records(raw: bytes) -> List[str]:
     ]
 
 
-def ignored_paths(scope: str = "") -> Optional[Set[str]]:
+def ignored_paths(scope: str = "") -> set[str] | None:
     """The workspace-relative names ``.gitignore`` excludes inside ``scope``.
 
     Asked as ``git status --ignored=matching``, which is the one question "what
@@ -217,7 +216,7 @@ def ignored_paths(scope: str = "") -> Optional[Set[str]]:
     if proc.returncode != 0:
         return None
 
-    names: Set[str] = set()
+    names: set[str] = set()
     for record in _records(proc.stdout):
         # ``!!`` is the ignored column pair; anything else in this output is a
         # change, and this question is about the rules, not about the work tree.
@@ -231,7 +230,7 @@ def ignored_paths(scope: str = "") -> Optional[Set[str]]:
     return names
 
 
-def classify(index_code: str, worktree_code: str) -> Tuple[str, bool]:
+def classify(index_code: str, worktree_code: str) -> tuple[str, bool]:
     """``(kind, comparable)`` for one porcelain status pair.
 
     ``comparable`` answers "is there a committed side to diff against?" — false
@@ -252,7 +251,7 @@ def classify(index_code: str, worktree_code: str) -> Tuple[str, bool]:
     return "modified", True
 
 
-def _status_records(workspace: str, scope: str) -> List[List[str]]:
+def _status_records(workspace: str, scope: str) -> list[list[str]]:
     """The parsed ``porcelain v1 -z`` records for one scope.
 
     Each record is ``[index_code, worktree_code, path, old_path_or_empty]``;
@@ -278,7 +277,7 @@ def _status_records(workspace: str, scope: str) -> List[List[str]]:
             504, f"git status failed: {_stderr(proc) or f'exit {proc.returncode}'}"
         )
     chunks = _records(proc.stdout)
-    records: List[List[str]] = []
+    records: list[list[str]] = []
     index = 0
     while index < len(chunks):
         record = chunks[index]
@@ -295,7 +294,7 @@ def _status_records(workspace: str, scope: str) -> List[List[str]]:
     return records
 
 
-def git_status() -> Dict[str, Any]:
+def git_status() -> dict[str, Any]:
     """The unstaged files of the working location, workspace-relative."""
     repo = repo_info()
     if repo is None:
@@ -308,7 +307,7 @@ def git_status() -> Dict[str, Any]:
         }
 
     workspace = workspace_root()
-    entries: List[Dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
     truncated = False
     for index_code, worktree_code, path, old_path in _status_records(workspace, "."):
         if worktree_code == " ":
@@ -322,7 +321,7 @@ def git_status() -> Dict[str, Any]:
         if len(entries) >= constants.MAX_STATUS_ENTRIES:
             truncated = True
             break
-        entry: Dict[str, Any] = {"path": rel, "kind": kind, "comparable": comparable}
+        entry: dict[str, Any] = {"path": rel, "kind": kind, "comparable": comparable}
         old_rel = _to_workspace_rel(old_path, repo["prefix"]) if old_path else None
         if old_rel:
             entry["oldPath"] = old_rel
@@ -337,7 +336,7 @@ def git_status() -> Dict[str, Any]:
     }
 
 
-def _head_blob(workspace: str, *repo_paths: str) -> Tuple[Optional[str], bool]:
+def _head_blob(workspace: str, *repo_paths: str) -> tuple[str | None, bool]:
     """``(text_or_None, binary)`` for the first of ``repo_paths`` in ``HEAD``.
 
     ``(None, False)`` means no committed side exists at all — the empty left
@@ -367,7 +366,7 @@ def _head_blob(workspace: str, *repo_paths: str) -> Tuple[Optional[str], bool]:
     return None, False
 
 
-def _status_one(workspace: str, repo_path: str) -> Tuple[str, Optional[str]]:
+def _status_one(workspace: str, repo_path: str) -> tuple[str, str | None]:
     """``(kind, oldPath)`` for one repository-relative path, asked of git.
 
     The diff endpoint does not trust the marker the click came from — the tree
@@ -391,7 +390,7 @@ def _status_one(workspace: str, repo_path: str) -> Tuple[str, Optional[str]]:
     return "clean", None
 
 
-def file_diff(rel: str) -> Dict[str, Any]:
+def file_diff(rel: str) -> dict[str, Any]:
     """The payload of ``GET /api/fs/diff``: the two sides of one file.
 
     ``original`` is the file **as of ``HEAD``** and ``modified`` the file on
@@ -412,7 +411,7 @@ def file_diff(rel: str) -> Dict[str, Any]:
     kind, old_path = _status_one(workspace_root(), repo_path)
     old_repo_path = old_path.replace(os.sep, "/") if old_path else None
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "path": normalised,
         "language": language_for(normalised.rsplit("/", 1)[-1]),
         "status": kind,

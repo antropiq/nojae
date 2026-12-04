@@ -7,7 +7,6 @@ Every path answer the store hands out is built here, from the façade's
 import tempfile
 import threading
 from pathlib import Path
-from typing import Tuple
 
 import src.core.appdb as appdb
 
@@ -75,7 +74,7 @@ def database_path() -> Path:
     return _install_root() / appdb.DB_FILENAME
 
 
-def sidecar_paths() -> Tuple[Path, ...]:
+def sidecar_paths() -> tuple[Path, ...]:
     """The WAL sidecars beside :func:`database_path`, in ``-wal``/``-shm`` order."""
     base = str(database_path())
     return tuple(Path(base + suffix) for suffix in appdb.WAL_SIDECAR_SUFFIXES)

@@ -11,16 +11,13 @@ independently of where the rules eventually come from.
 import ast
 import inspect
 from pathlib import Path
-from typing import List, Tuple
 
 import pytest
 
 from mcp_connectors import policy_glob as glob
 from mcp_connectors import policy_shared as shared
-
 from src.core import editorfs
-from src.core.editorfs import builtin_policy, constants, policy_file
-from src.core.editorfs import policy_modes
+from src.core.editorfs import builtin_policy, constants, policy_file, policy_modes
 
 
 @pytest.fixture
@@ -34,9 +31,9 @@ def no_rules(monkeypatch: pytest.MonkeyPatch) -> None:
                         lambda rel, *, fold=False: [])
 
 
-def rules(monkeypatch: pytest.MonkeyPatch, level: str, *pairs: Tuple[str, str]) -> None:
+def rules(monkeypatch: pytest.MonkeyPatch, level: str, *pairs: tuple[str, str]) -> None:
     """Make one level's source return ``[(pattern, mode), ...]`` in file order."""
-    def source(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+    def source(rel: str, *, fold: bool = False) -> list[shared.Rule]:
         return [
             shared.Rule(mode=mode, pattern=pattern, reason=None, index=index, level=level)
             for index, (pattern, mode) in enumerate(pairs)
@@ -214,9 +211,9 @@ class TestTheFoldTravelsFromTheVerdict:
     ):
         from src.core.editorfs import fscase
 
-        asked: List[Tuple[str, bool]] = []
+        asked: list[tuple[str, bool]] = []
 
-        def source(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+        def source(rel: str, *, fold: bool = False) -> list[shared.Rule]:
             asked.append((rel, fold))
             return []
 
@@ -229,7 +226,7 @@ class TestTheFoldTravelsFromTheVerdict:
     def test_the_probe_is_read_once_per_verdict(self, monkeypatch: pytest.MonkeyPatch):
         from src.core.editorfs import fscase
 
-        asks: List[str] = []
+        asks: list[str] = []
         monkeypatch.setattr(
             fscase, "case_folded", lambda root: asks.append(root) or False
         )
@@ -325,7 +322,7 @@ class TestTheVerdictIsTheOnlyRouteToTheRules:
     def test_every_surface_reaches_the_rules_through_one_import(self):
         """An import line, not a mention: prose about the verdict is not wiring."""
         here = Path(editorfs.__file__).parent
-        importers: List[str] = []
+        importers: list[str] = []
         for path in sorted(here.glob("*.py")):
             if path.name == "policy_modes.py":
                 continue
@@ -357,7 +354,7 @@ class TestTheVerdictIsTheOnlyRouteToTheRules:
         place, or the tree and the write gate drift apart again.
         """
         here = Path(editorfs.__file__).parent
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in here.glob("*.py"):
             parsed = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(parsed):

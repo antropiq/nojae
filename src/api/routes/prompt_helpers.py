@@ -1,23 +1,22 @@
 """The prompt-helper bullets of the settings store: one reader, three writes."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
-
-from src.core import prompt_helpers
 
 from src.api.routes.inputs import (
     PromptHelperCreateIn,
     PromptHelperDeleteIn,
     PromptHelperUpdateIn,
 )
+from src.core import prompt_helpers
 
 router = APIRouter()
 
 
 def _helper_write(
-    slots: Optional[List[Dict[str, Any]]], what: str, helper_id: Optional[int]
-) -> Dict[str, Any]:
+    slots: list[dict[str, Any]] | None, what: str, helper_id: int | None
+) -> dict[str, Any]:
     """One addressed prompt-helper write's answer, mapped to its status.
 
     ``None`` from the store means the id named no row — the browser was
@@ -40,7 +39,7 @@ def _helper_write(
 
 
 @router.get("/prompt-helpers")
-def get_prompt_helpers() -> Dict[str, Any]:
+def get_prompt_helpers() -> dict[str, Any]:
     """Every prompt-helper bullet the store holds, at whatever count.
 
     ``{"slots": [{id, color, content}…], "caps": {...}}``. There is **no
@@ -62,7 +61,7 @@ def get_prompt_helpers() -> Dict[str, Any]:
 
 
 @router.post("/prompt-helpers/add")
-def post_prompt_helpers_add(body: PromptHelperCreateIn) -> Dict[str, Any]:
+def post_prompt_helpers_add(body: PromptHelperCreateIn) -> dict[str, Any]:
     """Append one bullet and return the whole list.
 
     An **add**, not a fill: with no count rule there is no free slot to aim
@@ -82,7 +81,7 @@ def post_prompt_helpers_add(body: PromptHelperCreateIn) -> Dict[str, Any]:
 
 
 @router.post("/prompt-helpers/save")
-def post_prompt_helpers_save(body: PromptHelperUpdateIn) -> Dict[str, Any]:
+def post_prompt_helpers_save(body: PromptHelperUpdateIn) -> dict[str, Any]:
     """Rewrite one bullet and return the whole list.
 
     Addressed by ``id`` — the handle the read hands out — because a slot
@@ -99,7 +98,7 @@ def post_prompt_helpers_save(body: PromptHelperUpdateIn) -> Dict[str, Any]:
 
 
 @router.post("/prompt-helpers/delete")
-def post_prompt_helpers_delete(body: PromptHelperDeleteIn) -> Dict[str, Any]:
+def post_prompt_helpers_delete(body: PromptHelperDeleteIn) -> dict[str, Any]:
     """Remove one bullet and return what is left.
 
     The destructive write of the three, so the whole settings store lands in

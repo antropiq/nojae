@@ -1,21 +1,19 @@
 """The connection the app bar reads, and the agent a turn resolves to a row."""
 
 import json
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from src.config import load_endpoints_config, network_fail_budget
-from src.core import agent_modes
-from src.core import appdb
-from src.core.models import EndpointsConfig
-
 from src.api.routes.turn import _context_window
+from src.config import load_endpoints_config, network_fail_budget
+from src.core import agent_modes, appdb
+from src.core.models import EndpointsConfig
 
 router = APIRouter()
 
 
-def _agent_row_for(mode: agent_modes.AgentMode) -> Dict[str, Any]:
+def _agent_row_for(mode: agent_modes.AgentMode) -> dict[str, Any]:
     """The store's row for the agent a turn selected, as the seam wants it.
 
     The mode read and the row are the same source — the ``agents`` table —
@@ -31,7 +29,7 @@ def _agent_row_for(mode: agent_modes.AgentMode) -> Dict[str, Any]:
     return row or {"id": mode.id, "label": mode.label, "modelId": None}
 
 
-def _load_config(agent: Dict[str, Any]) -> EndpointsConfig:
+def _load_config(agent: dict[str, Any]) -> EndpointsConfig:
     """The connection **one agent** runs on, or the refusal a turn answers with.
 
     Two kinds of refusal, in the shape the client already renders: a
@@ -57,7 +55,7 @@ def _load_config(agent: Dict[str, Any]) -> EndpointsConfig:
     return config
 
 
-def _store_block() -> Dict[str, Any]:
+def _store_block() -> dict[str, Any]:
     """Is nojae's settings store usable, and the one sentence when it is not.
 
     The only thing the app bar says about the connection: whether *this* turn
@@ -72,7 +70,7 @@ def _store_block() -> Dict[str, Any]:
     }
 
 
-def _retry_budget_block() -> Dict[str, Any]:
+def _retry_budget_block() -> dict[str, Any]:
     """The endpoint-wait budget the screen must be able to read.
 
     The pair this **run** was booted with (``--network-max-retry`` /
@@ -87,7 +85,7 @@ def _retry_budget_block() -> Dict[str, Any]:
 
 
 @router.get("/config")
-def get_config() -> Dict[str, Any]:
+def get_config() -> dict[str, Any]:
     """Everything the two views read about the connection, **per model**.
 
     ``{"models": [{id, name, serverId, serverName, serverUrl,

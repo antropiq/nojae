@@ -175,7 +175,11 @@ describe('one rule, shown and enforced', () => {
     mark({ dirty: true })
     useNoticesStore
       .getState()
-      .notice('error', 'Could not save a.py: Cannot save while a chat reply is streaming', 'a.py')
+      .notice(
+        'error',
+        'Could not save a.py: Cannot save: /w has a chat reply streaming in it',
+        'a.py',
+      )
     expect(badgeTitle()).toContain('Could not save a.py: Cannot save')
     // A refusal about another path is not this badge's business.
     useNoticesStore.getState().notice('error', 'Could not save other.py: refused', 'other.py')
@@ -212,11 +216,11 @@ describe('one rule, shown and enforced', () => {
       .getState()
       .notice(
         'error',
-        'Could not save a.py: Cannot save while a chat reply is streaming on /srv/first',
+        'Could not save a.py: Cannot save: /srv/first has a chat reply streaming in it',
         'a.py',
       )
     expect(editorMode()).toBe('read_write')
-    expect(badgeTitle()).toContain('streaming on /srv/first')
+    expect(badgeTitle()).toContain('/srv/first')
 
     // And a refusal about another workspace's path is not this badge's business
     // either — the pane is editable and the title says nothing about it.
@@ -225,11 +229,11 @@ describe('one rule, shown and enforced', () => {
       .getState()
       .notice(
         'error',
-        'Could not save b.py: Cannot save while a chat reply is streaming on /srv/second',
+        'Could not save b.py: Cannot save: /srv/second has a chat reply streaming in it',
         'b.py',
       )
     expect(editorMode()).toBe('read_write')
-    expect(badgeTitle()).not.toContain('streaming')
+    expect(badgeTitle()).not.toContain('/srv/second')
   })
 
   // The badge is the pane's "why did that do nothing?" answer, so it names the one

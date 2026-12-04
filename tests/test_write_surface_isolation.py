@@ -53,9 +53,8 @@ the intent" style as the file-icons sync test.
 import ast
 import asyncio
 import json
-import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 import pytest
@@ -166,7 +165,7 @@ FORBIDDEN_LSP_METHODS = (
 )
 
 
-def scan_roots() -> List[Path]:
+def scan_roots() -> list[Path]:
     """The trees the marker scan walks: everything that is *not* a caller."""
     return [
         REPO_ROOT / "src" / "core",
@@ -176,12 +175,12 @@ def scan_roots() -> List[Path]:
     ]
 
 
-def offenders_for(markers, roots, allowed=ALLOWED_HOMES) -> List[str]:
+def offenders_for(markers, roots, allowed=ALLOWED_HOMES) -> list[str]:
     """Every file under ``roots`` carrying one of ``markers``, named relative to
     the repo. One implementation, shared by the guard and by its self-check
     below (a second copy of the walk is how a guard drifts from what it guards).
     """
-    found: List[str] = []
+    found: list[str] = []
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.rglob("*"))
         for path in candidates:
@@ -209,7 +208,7 @@ def in_store_package(path: Path) -> bool:
     return path.parent.name == "appdb"
 
 
-def agent_writer_callers(source_root: Path) -> List[str]:
+def agent_writer_callers(source_root: Path) -> list[str]:
     """Every file under ``src`` that names the store's agent write accessors.
 
     One implementation, shared by the guard below and by its self-check — the
@@ -221,7 +220,7 @@ def agent_writer_callers(source_root: Path) -> List[str]:
     module, not through an import of each name — so a hub that bound the function
     directly would not hide from this.
     """
-    found: List[str] = []
+    found: list[str] = []
     for path in source_root.rglob("*.py"):
         if "__pycache__" in path.parts or in_store_package(path):
             continue  # this *defines* the writers
@@ -232,7 +231,7 @@ def agent_writer_callers(source_root: Path) -> List[str]:
     return sorted(found)
 
 
-def advertisement_offenders(listing: List[Dict[str, Any]]) -> List[str]:
+def advertisement_offenders(listing: list[dict[str, Any]]) -> list[str]:
     """Every advertised tool def that names one of the agent write routes.
 
     One implementation, shared by the MCP and LSP advertisement guards below and
@@ -242,7 +241,7 @@ def advertisement_offenders(listing: List[Dict[str, Any]]) -> List[str]:
     what a client is actually told; the LSP defs are flattened to the same shape
     by the caller.
     """
-    found: List[str] = []
+    found: list[str] = []
     for tool in listing:
         haystack = f"{tool['name']} {tool['description']} {tool['schema']}"
         for marker in AGENTS_WRITE_MARKERS:
@@ -254,13 +253,13 @@ def advertisement_offenders(listing: List[Dict[str, Any]]) -> List[str]:
     return found
 
 
-def http_import_offenders(roots: List[Path]) -> List[str]:
+def http_import_offenders(roots: list[Path]) -> list[str]:
     """Every ``*.py`` under ``roots`` that imports an HTTP client, by file name.
 
     One implementation, used by the guard on the connector tree and by its
     self-check below — the same reason ``offenders_for`` is shared.
     """
-    found: List[str] = []
+    found: list[str] = []
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.glob("*.py"))
         for path in candidates:
@@ -268,7 +267,7 @@ def http_import_offenders(roots: List[Path]) -> List[str]:
                 parsed = ast.parse(path.read_text(encoding="utf-8"))
             except (OSError, SyntaxError, UnicodeDecodeError):
                 continue
-            names: List[str] = []
+            names: list[str] = []
             for node in ast.walk(parsed):
                 if isinstance(node, ast.Import):
                     names.extend(alias.name for alias in node.names)
@@ -280,7 +279,7 @@ def http_import_offenders(roots: List[Path]) -> List[str]:
     return found
 
 
-def route_registrations(source_text: str, path_prefix: str) -> List[Dict[str, Any]]:
+def route_registrations(source_text: str, path_prefix: str) -> list[dict[str, Any]]:
     """Every route the API registers on a path under ``path_prefix``.
 
     Each answer is ``{"verb", "path", "handler"}``, read out of the decorator
@@ -289,7 +288,7 @@ def route_registrations(source_text: str, path_prefix: str) -> List[Dict[str, An
     trip a guard built on this, and a new route cannot hide from one. Both the
     verb guard and the arity guard below share this one walk.
     """
-    found: List[Dict[str, Any]] = []
+    found: list[dict[str, Any]] = []
     for node in ast.walk(ast.parse(source_text)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -307,7 +306,7 @@ def route_registrations(source_text: str, path_prefix: str) -> List[Dict[str, An
     return found
 
 
-def builder_paths(builder, bases: List[str]) -> List[str]:
+def builder_paths(builder, bases: list[str]) -> list[str]:
     """The path of every URL ``builder`` produces from ``bases``.
 
     One implementation, shared by the two ``llmkit`` URL guards below and by
@@ -316,7 +315,7 @@ def builder_paths(builder, bases: List[str]) -> List[str]:
     return [urlsplit(builder(base)).path for base in bases]
 
 
-def connector_tool_lists() -> Dict[str, List[Dict[str, Any]]]:
+def connector_tool_lists() -> dict[str, list[dict[str, Any]]]:
     """The tool listing each local MCP connector advertises, by connector id.
 
     These are the scripts referenced as ``local`` entries in
@@ -340,7 +339,7 @@ def connector_tool_lists() -> Dict[str, List[Dict[str, Any]]]:
     return listings
 
 
-def lsp_tool_defs() -> List[Dict[str, Any]]:
+def lsp_tool_defs() -> list[dict[str, Any]]:
     """The defs the hub would publish for the servers in the committed template.
 
     The declaration file itself is gitignored and machine-local, so the
@@ -352,7 +351,7 @@ def lsp_tool_defs() -> List[Dict[str, Any]]:
             encoding="utf-8"
         )
     )
-    definitions: List[Dict[str, Any]] = []
+    definitions: list[dict[str, Any]] = []
     for server_id, entry in template.items():
         if not isinstance(entry, dict) or "command" not in entry:
             continue
@@ -363,7 +362,7 @@ def lsp_tool_defs() -> List[Dict[str, Any]]:
     return definitions
 
 
-def mutation_offenders(table: Dict[str, Dict[str, Any]]) -> List[str]:
+def mutation_offenders(table: dict[str, dict[str, Any]]) -> list[str]:
     """Every entry of an LSP action table whose method mutates a document.
 
     One implementation, shared by the two tables' guards below and by their
@@ -371,7 +370,7 @@ def mutation_offenders(table: Dict[str, Dict[str, Any]]) -> List[str]:
     the walk is how a guard drifts from what it guards. An entry with no method
     (``status``, which the hub's own state answers) is never an offender.
     """
-    found: List[str] = []
+    found: list[str] = []
     for action, spec in table.items():
         method = str(spec.get("method") or "")
         for word in FORBIDDEN_LSP_METHODS:
@@ -405,7 +404,7 @@ class TestNoToolNamesAWriteRoute:
         tools exist at all. The listing here is ``list_tools`` plus the server's
         own ``instructions`` text — the whole thing a connected client is told.
         """
-        offenders: List[str] = []
+        offenders: list[str] = []
         for connector_id, listing in connector_tool_lists().items():
             offenders.extend(f"{connector_id}: {item}"
                              for item in advertisement_offenders(listing))
@@ -506,7 +505,7 @@ class TestNoCodePathCallsThem:
         # still stays the routes' alone, so the borrow cannot widen into a write.
         writers = ("write_file", "create_path",
                    "rename_path", "move_paths_batch", "trash_path")
-        callers: List[str] = []
+        callers: list[str] = []
         for path in (REPO_ROOT / "src").rglob("*.py"):
             if path.parent.name == "editorfs":
                 continue  # these *define* the helpers
@@ -653,7 +652,7 @@ class TestTheAgentRoutesStayPinnedToTheirPaths:
     #: The whole surface ``/agents`` may ever answer. The reader answers the list
     #: the dropdown, the dialog and the hub gray-out all read; the three writes
     #: are create, update and delete (§4.5).
-    AGENT_VERBS = {
+    AGENT_VERBS: ClassVar[dict[str, list[str]]] = {
         "/agents": ["get"],
         "/agents/add": ["post"],
         "/agents/save": ["post"],
@@ -683,7 +682,7 @@ class TestTheAgentRoutesStayPinnedToTheirPaths:
     def test_the_writes_are_pinned_to_post_and_take_one_body(self):
         """The three writes are the store's whole writable reach, verbs and all."""
         registered = self._registered()
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in registered:
             by_path.setdefault(entry["path"], []).append(entry["verb"])
         assert by_path == self.AGENT_VERBS, (
@@ -728,7 +727,7 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
 
     #: The whole ``/prompt-helpers`` surface. The reader answers the count the
     #: store holds; the three writes are create, update-one and delete (§4.5).
-    PROMPT_HELPER_VERBS = {
+    PROMPT_HELPER_VERBS: ClassVar[dict[str, list[str]]] = {
         "/prompt-helpers": ["get"],
         "/prompt-helpers/add": ["post"],
         "/prompt-helpers/save": ["post"],
@@ -750,7 +749,7 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
         return route_registrations(routes_tree_source(), "/prompt-helpers")
 
     def test_the_surface_is_exactly_the_reader_and_the_three_writes(self):
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in self._registered():
             by_path.setdefault(entry["path"], []).append(entry["verb"])
         assert by_path == self.PROMPT_HELPER_VERBS, (
@@ -774,7 +773,7 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
                 assert len(args) == 1, entry["path"]
 
     def test_no_tool_advertises_a_prompt_helper_write(self):
-        offenders: List[str] = []
+        offenders: list[str] = []
         for connector_id, listing in connector_tool_lists().items():
             for tool in listing:
                 haystack = f"{tool['name']} {tool['description']} {tool['schema']}"
@@ -803,7 +802,7 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
         rather than through the browser.
         """
         names = ("add_prompt_helper", "save_prompt_helper", "delete_prompt_helper")
-        callers: List[str] = []
+        callers: list[str] = []
         for path in (REPO_ROOT / "src" / "core").rglob("*.py"):
             if path.parent.name == "appdb" or path.name == "prompt_helpers.py":
                 continue  # these *define* the accessors
@@ -831,7 +830,7 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
             "def post_prompt_helpers_delete(body: PromptHelperDeleteIn):\n"
             "    return {}\n"
         )
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in route_registrations(poisoned, "/prompt-helpers"):
             by_path.setdefault(entry["path"], []).append(entry["verb"])
         assert by_path == {
@@ -864,7 +863,7 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
     """
 
     #: The whole ``/servers`` and ``/models`` surface, verbs and all.
-    CONNECTION_VERBS = {
+    CONNECTION_VERBS: ClassVar[dict[str, list[str]]] = {
         "/servers": ["get"],
         "/servers/add": ["post"],
         "/servers/save": ["post"],
@@ -895,7 +894,7 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
         )
 
     def test_the_surface_is_exactly_the_two_reads_and_the_six_writes(self):
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in self._registered():
             by_path.setdefault(entry["path"], []).append(entry["verb"])
         assert by_path == self.CONNECTION_VERBS, (
@@ -918,7 +917,7 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
                 assert len(args) == 1, entry["path"]
 
     def test_no_tool_advertises_a_connection_write(self):
-        offenders: List[str] = []
+        offenders: list[str] = []
         for connector_id, listing in connector_tool_lists().items():
             for tool in listing:
                 haystack = f"{tool['name']} {tool['description']} {tool['schema']}"
@@ -947,7 +946,7 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
         """
         names = ("add_server", "update_server", "delete_server",
                  "add_model", "update_model", "delete_model")
-        callers: List[str] = []
+        callers: list[str] = []
         for path in (REPO_ROOT / "src" / "core").rglob("*.py"):
             if in_store_package(path):
                 continue
@@ -972,7 +971,7 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
             "def post_models_delete(body: ModelDeleteIn):\n"
             "    return {}\n"
         )
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in route_registrations(poisoned, "/servers") + (
             route_registrations(poisoned, "/models")
         ):
@@ -1036,7 +1035,7 @@ SENTINEL_HOMES = {
 }
 
 
-def sentinel_bearers(roots: List[Path]) -> List[str]:
+def sentinel_bearers(roots: list[Path]) -> list[str]:
     """Every file under ``roots`` that spells the sentinel, repo-relative.
 
     One implementation, shared by the guard below and by its self-check — the same
@@ -1044,7 +1043,7 @@ def sentinel_bearers(roots: List[Path]) -> List[str]:
     mirrors of a module are skipped: the question is what the app's *sources*
     teach, and a ``.pyc`` is that same source seen twice.
     """
-    found: List[str] = []
+    found: list[str] = []
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.rglob("*"))
         for path in candidates:
@@ -1117,7 +1116,7 @@ class TestTheSentinelStopsWithTheWizard:
             "missing api key", "not ready", "placeholder key", "needs_key",
             "key_required", "auth_precheck", "precheck",
         )
-        offenders: List[str] = []
+        offenders: list[str] = []
         for folder in ("mcphub", "lsphub"):
             for path in (REPO_ROOT / "src" / "core" / folder).rglob("*.py"):
                 text = path.read_text(encoding="utf-8").lower()
@@ -1178,7 +1177,7 @@ class TestTheModelClientCannotReachAWriteRoute:
 
     # Every shape ``SERVER_URL`` actually takes (D9): with and without the
     # ``/v1`` tail, with and without a trailing slash.
-    SERVER_URL_SHAPES = [
+    SERVER_URL_SHAPES: ClassVar[list[str]] = [
         "http://host:8080/v1",
         "http://host:8080/v1/",
         "http://host:8080",
@@ -1187,7 +1186,7 @@ class TestTheModelClientCannotReachAWriteRoute:
 
     # The two suffixes the client may ever append, keyed by the builder that
     # owns each one.
-    BUILDER_SUFFIXES = {
+    BUILDER_SUFFIXES: ClassVar[dict[Any, str]] = {
         chat_completions_url: "/v1/chat/completions",
         models_url: "/v1/models",
     }
@@ -1510,7 +1509,7 @@ class TestTheGuardsActuallyFail:
             "    return {}\n"
         )
         registered = route_registrations(poisoned, "/agents")
-        by_path: Dict[str, List[str]] = {}
+        by_path: dict[str, list[str]] = {}
         for entry in registered:
             by_path.setdefault(entry["path"], []).append(entry["verb"])
         assert by_path == {
@@ -1583,7 +1582,7 @@ WIZARD_SPAWN_SPELLINGS = (
     "create_subprocess", "system", "kill", "terminate",
 )
 
-def wizard_python_files() -> List[Path]:
+def wizard_python_files() -> list[Path]:
     """The wizard's Python surface: its package, and the scan it is grounded in.
 
     One implementation, shared by the guard below and by its self-check — the same
@@ -1653,13 +1652,13 @@ def wizard_route_block(source_text: str) -> str:
     return "\n".join(chunks)
 
 
-def wizard_write_offenders(python_files: List[Path], route_block: str) -> List[str]:
+def wizard_write_offenders(python_files: list[Path], route_block: str) -> list[str]:
     """Every forbidden writer or spawn spelling the wizard's code could call.
 
     One implementation, shared by the guard and by both poisoned self-checks
     below, so what is proven is that *this* walk sees the leak.
     """
-    found: List[str] = []
+    found: list[str] = []
     forbidden = set(WIZARD_FORBIDDEN_WRITERS) | set(WIZARD_SPAWN_SPELLINGS)
     for path in python_files:
         try:
@@ -1677,9 +1676,9 @@ def wizard_write_offenders(python_files: List[Path], route_block: str) -> List[s
     return found
 
 
-def wizard_verbs(routes_source: str) -> Dict[str, List[str]]:
+def wizard_verbs(routes_source: str) -> dict[str, list[str]]:
     """The ``/wizard`` surface as ``{path: [verb]}``, read out of the decorators."""
-    by_path: Dict[str, List[str]] = {}
+    by_path: dict[str, list[str]] = {}
     for entry in route_registrations(routes_source, "/wizard"):
         by_path.setdefault(entry["path"], []).append(entry["verb"])
     return by_path

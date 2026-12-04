@@ -1,12 +1,9 @@
 """The agents of the settings store: the dropdown's reader and the dialog's writes."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-
-from src.core import agent_modes
-from src.core import appdb
 
 from src.api.routes.inputs import (
     AgentCreateIn,
@@ -14,11 +11,12 @@ from src.api.routes.inputs import (
     AgentUpdateIn,
     _agent_field_sentence,
 )
+from src.core import agent_modes, appdb
 
 router = APIRouter()
 
 
-def _agent_payload() -> Dict[str, Any]:
+def _agent_payload() -> dict[str, Any]:
     """The agent list in the shape both the dropdown and the dialog read.
 
     The store's rows as-is, plus the caps the dialog's form enforces so no cap
@@ -52,8 +50,8 @@ def _agent_payload() -> Dict[str, Any]:
 
 
 def _agent_write(
-    agents: Optional[List[Dict[str, Any]]], what: str, agent_id: str
-) -> Dict[str, Any]:
+    agents: list[dict[str, Any]] | None, what: str, agent_id: str
+) -> dict[str, Any]:
     """One addressed agent write's answer, mapped to its status.
 
     ``None`` from the store means the id named no row — the browser was working
@@ -119,8 +117,8 @@ def _require_usable_agent_fields(body: BaseModel, *, creating: bool) -> None:
             )
 
 
-def _require_free_agent_label(label: str, agents: List[Dict[str, Any]],
-                              keep_id: Optional[str] = None) -> None:
+def _require_free_agent_label(label: str, agents: list[dict[str, Any]],
+                              keep_id: str | None = None) -> None:
     """422 naming ``label`` when another agent already answers to it.
 
     The app refuses before the database does, in words: the dialog creates an
@@ -143,7 +141,7 @@ def _require_free_agent_label(label: str, agents: List[Dict[str, Any]],
 
 
 @router.get("/agents")
-def get_agents() -> Dict[str, Any]:
+def get_agents() -> dict[str, Any]:
     """Every agent the store holds, **read-only**, with its model and the caps.
 
     The composer's dropdown, the modes dialog's tabs and the hub panels'
@@ -163,7 +161,7 @@ def get_agents() -> Dict[str, Any]:
 
 
 @router.post("/agents/add")
-def post_agents_add(body: AgentCreateIn) -> Dict[str, Any]:
+def post_agents_add(body: AgentCreateIn) -> dict[str, Any]:
     """Create one agent and return the whole list.
 
     Refused with a 422 naming the field for: an id outside the slug pattern, a
@@ -213,7 +211,7 @@ def post_agents_add(body: AgentCreateIn) -> Dict[str, Any]:
 
 
 @router.post("/agents/save")
-def post_agents_save(body: AgentUpdateIn) -> Dict[str, Any]:
+def post_agents_save(body: AgentUpdateIn) -> dict[str, Any]:
     """Rewrite one agent and return the whole list.
 
     A **``readonly``** agent refuses every field but its model association,
@@ -251,7 +249,7 @@ def post_agents_save(body: AgentUpdateIn) -> Dict[str, Any]:
 
 
 @router.post("/agents/delete")
-def post_agents_delete(body: AgentDeleteIn) -> Dict[str, Any]:
+def post_agents_delete(body: AgentDeleteIn) -> dict[str, Any]:
     """Remove one agent and return what is left.
 
     A **built-in** agent refuses deletion: nojae's own rows cannot be deleted,

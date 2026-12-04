@@ -6,8 +6,6 @@ them through this module at call time, so a test that needs another timeout
 patches one attribute here instead of a literal in the module under test.
 """
 
-from typing import Optional
-
 # The frame an OpenAI-compatible server sends last. It is transport framing,
 # so it ends the read loop and nothing else: it never counts as evidence that
 # the answer finished, which is a chunk's ``finish_reason`` alone.
@@ -25,7 +23,7 @@ API_KEY_PLACEHOLDER = "none"
 # slow first token rather than surface as a *truncated answer*. ``None`` means
 # "no read timeout" to httpx.
 CONNECT_TIMEOUT = 10.0
-READ_TIMEOUT: Optional[float] = None
+READ_TIMEOUT: float | None = None
 WRITE_TIMEOUT = 30.0
 POOL_TIMEOUT = 10.0
 

@@ -36,9 +36,10 @@ import shutil
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import constants, fscase
+from .constants import policy_shared as shared
 from .files import fsync_dir
 from .policy import (
     WorkspacePathError,
@@ -52,7 +53,6 @@ from .policy import (
     workspace_root,
 )
 from .policy_modes import mode_for, refusal_message
-from .constants import policy_shared as shared
 
 
 class WorkspacePathExists(WorkspacePathError):
@@ -69,7 +69,7 @@ class WorkspacePathExists(WorkspacePathError):
             f"{path} already exists "
             f"({'a folder' if is_dir else 'a file'}), and a create never replaces it",
         )
-        self.detail_object: Dict[str, Any] = {
+        self.detail_object: dict[str, Any] = {
             "reason": "exists",
             "path": path,
             "dir": is_dir,
@@ -99,7 +99,7 @@ def _missing_parent_error(normalised: str) -> WorkspacePathError:
     )
 
 
-def create_path(rel: str, *, is_dir: bool) -> Dict[str, Any]:
+def create_path(rel: str, *, is_dir: bool) -> dict[str, Any]:
     """The create route's core: one new name inside the workspace, or a refusal.
 
     Rules, each one mirrored by a test:
@@ -202,7 +202,7 @@ def _rename_oserror(
     )
 
 
-def rename_path(frm: str, to: str) -> Dict[str, Any]:
+def rename_path(frm: str, to: str) -> dict[str, Any]:
     """The rename route's core: move one path, or refuse.
 
     Taking the **whole target path** (not a bare new name) is what makes a move
@@ -313,7 +313,7 @@ def rename_path(frm: str, to: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def move_paths_batch(paths: List[str], to_parent: str) -> Dict[str, Any]:
+def move_paths_batch(paths: list[str], to_parent: str) -> dict[str, Any]:
     """The move-batch route's core: N files to one folder, or a refusal.
 
     This is **not a second rename** — it is :func:`rename_path`'s rules applied
@@ -381,7 +381,7 @@ def move_paths_batch(paths: List[str], to_parent: str) -> Dict[str, Any]:
 
     # Every source, gated and answered for, before any target is looked at. The
     # first entry that fails decides the answer.
-    entries: List[Dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
     for raw in paths:
         from_rel = normalise_rel(raw)
         if from_rel == "":
@@ -430,14 +430,14 @@ def move_paths_batch(paths: List[str], to_parent: str) -> Dict[str, Any]:
     # so it is judged by its own verdict exactly as a create judges it:
     # a name the policy hides or locks *at the destination* is refused there even
     # though the same name was innocent at the source.
-    targets: Dict[str, Tuple[Path, str]] = {}
+    targets: dict[str, tuple[Path, str]] = {}
     for entry in entries:
         _, to_parent_path, to_name = resolve_parent_in_workspace(entry["to"])
         targets[entry["to"]] = (to_parent_path, to_name)
 
     # Nothing occupied, and no two entries aiming at one name. The second is a
     # hand-built-body guard (see the docstring): three lines, no collision table.
-    seen: Dict[str, str] = {}
+    seen: dict[str, str] = {}
     for entry in entries:
         target = targets[entry["to"]][0] / targets[entry["to"]][1]
         if entry["to"] in seen:
@@ -453,7 +453,7 @@ def move_paths_batch(paths: List[str], to_parent: str) -> Dict[str, Any]:
     # Only now the moves, in the given order, stopping at the first failure
     # (there is no filesystem transaction to borrow, so the payload says what
     # landed rather than pretending the whole list did).
-    moved: List[Dict[str, Any]] = []
+    moved: list[dict[str, Any]] = []
     for entry in entries:
         from_rel = str(entry["from"])
         to_rel = str(entry["to"])
@@ -528,7 +528,7 @@ def trash_digest(resolved: Path) -> str:
     return hashlib.sha1(str(resolved).encode("utf-8")).hexdigest()[:12]
 
 
-def trash_batches() -> List[Path]:
+def trash_batches() -> list[Path]:
     """The batch folders currently in the trash — what a sweep walks over.
 
     Public because a test asserts the shape of what a delete leaves behind
@@ -540,7 +540,7 @@ def trash_batches() -> List[Path]:
     return sorted(item for item in trash.iterdir() if item.is_dir())
 
 
-def _legacy_batches() -> List[Path]:
+def _legacy_batches() -> list[Path]:
     """Batches the *old* code wrote under ``logs/trash`` — swept, never written.
 
     Separate from :func:`trash_batches` so that one stays exactly what its
@@ -552,8 +552,8 @@ def _legacy_batches() -> List[Path]:
     return sorted(item for item in trash.iterdir() if item.is_dir())
 
 
-def sweep_trash(*, older_than_days: Optional[int] = None,
-                now: Optional[float] = None) -> int:
+def sweep_trash(*, older_than_days: int | None = None,
+                now: float | None = None) -> int:
     """Delete every trash batch older than the retention window. Returns how many.
 
     The shape of the fedit connector's ``prune_old_backups`` — age is the only
@@ -598,7 +598,7 @@ def sweep_trash(*, older_than_days: Optional[int] = None,
     return removed
 
 
-def _walk_descendants(root: Path) -> List[Path]:
+def _walk_descendants(root: Path) -> list[Path]:
     """Every path below ``root``, symlinks **not** followed.
 
     ``followlinks=False`` is the whole point: a link inside a folder may point
@@ -606,14 +606,14 @@ def _walk_descendants(root: Path) -> List[Path]:
     report a descendant that is not really inside the subtree. The link *itself*
     is reported, so a link to a denied name still refuses the delete.
     """
-    found: List[Path] = []
+    found: list[Path] = []
     for current, dirs, names in os.walk(str(root), followlinks=False):
         for entry in list(dirs) + list(names):
             found.append(Path(current) / entry)
     return found
 
 
-def _rel_in_workspace(resolved: Path) -> Optional[str]:
+def _rel_in_workspace(resolved: Path) -> str | None:
     """``resolved`` as a workspace-relative path, or ``None`` when it is not in.
 
     The verdict is written against names inside the workspace, so a subtree
@@ -640,8 +640,8 @@ def _rel_in_workspace(resolved: Path) -> Optional[str]:
 
 
 def _subtree_refusal(
-    root: Path, descendants: List[Path]
-) -> Optional[WorkspacePathError]:
+    root: Path, descendants: list[Path]
+) -> WorkspacePathError | None:
     """The first path at or below ``root`` that a policy locks away, else None.
 
     All-or-nothing by construction: this runs before a single byte moves, and
@@ -658,9 +658,9 @@ def _subtree_refusal(
     ``descendants`` is the caller's walk (the same one that counts ``entries``),
     so a delete of a big folder walks it once, not twice.
     """
-    for candidate in [root] + descendants:
+    for candidate in [root, *descendants]:
         try:
-            if candidate.is_symlink():
+            if candidate.is_symlink():  # noqa: SIM108 — the note explains this branch
                 # The link's own *target* is what has to be judged: a link to a
                 # locked path inside an innocent folder is a route to it, and a
                 # link pointing outside the workspace cannot be vouched for at
@@ -710,7 +710,7 @@ def _batch_label(batch: Path) -> str:
     return rel.as_posix()
 
 
-def trash_path(rel: str) -> Dict[str, Any]:
+def trash_path(rel: str) -> dict[str, Any]:
     """The delete route's core: move one path into the trash, or refuse.
 
     Steps, in this order — the order is the test list:

@@ -28,20 +28,20 @@ What it promises (guarded by ``tests/test_editorfs_quickopen.py``):
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from . import constants, tree
-from .policy_modes import mode_for
 from .constants import policy_shared as shared
+from .policy_modes import mode_for
 
 
-def list_workspace_files() -> Dict[str, Any]:
+def list_workspace_files() -> dict[str, Any]:
     """Every candidate path of the quick-open finder, in the tree's order.
 
     Plain values in, dict out: no FastAPI type anywhere, no file contents anywhere.
     """
     root = Path(tree.workspace_root())
-    files: List[str] = []
+    files: list[str] = []
     total = 0
     truncated = False
 
@@ -54,8 +54,8 @@ def list_workspace_files() -> Dict[str, Any]:
             # Unreadable directory: end this branch rather than fail the listing.
             return
 
-        dirs: List[os.DirEntry] = []
-        plain_files: List[os.DirEntry] = []
+        dirs: list[os.DirEntry] = []
+        plain_files: list[os.DirEntry] = []
         for scan_entry in entries:
             child_rel = tree._rel_of(rel, scan_entry.name)
             verdict = mode_for(child_rel).mode

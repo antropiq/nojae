@@ -17,10 +17,11 @@ sibling), and a ``ro`` one is perfectly ordinary until something tries to change
 it.
 """
 
-import os
 import json
+import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +32,7 @@ from src.core.editorfs import policy_file, policy_seed
 from tests.conftest import WorkspaceClient, make_the_install, scoped, workspace_params
 
 
-def write_policy(root: Path, rules: List[Dict[str, str]]) -> Path:
+def write_policy(root: Path, rules: list[dict[str, str]]) -> Path:
     """Leave ``root`` a policy file of exactly ``rules``, as a user would have.
 
     The one way to change what this suite's listings show: there is no
@@ -100,7 +101,7 @@ def client(workspace: Path):
 
 def tree(
     client: TestClient,
-    path: Optional[str] = None,
+    path: str | None = None,
     *,
     about: Any = None,
 ) -> Any:
@@ -110,7 +111,7 @@ def tree(
     second tab's request has — and goes through :func:`workspace_params` like
     every other folder a test names.
     """
-    params: Dict[str, Any] = {} if path is None else {"path": path}
+    params: dict[str, Any] = {} if path is None else {"path": path}
     if about is not None:
         params.update(workspace_params(about))
     return client.get("/api/fs/tree", params=params)
@@ -120,7 +121,7 @@ def read(client: TestClient, path: str):
     return client.get("/api/fs/file", params={"path": path})
 
 
-def names(payload: dict) -> List[str]:
+def names(payload: dict) -> list[str]:
     return [entry["name"] for entry in payload["entries"]]
 
 
@@ -568,7 +569,7 @@ class TestReservedFolderIsAbsentEverywhere:
     nojae's own.
     """
 
-    DEEP = ["nested/.nojae", "nested/.nojae/read-write-policy.json"]
+    DEEP: ClassVar[list[str]] = ["nested/.nojae", "nested/.nojae/read-write-policy.json"]
 
     def test_absent_at_the_root_and_at_any_depth(self, workspace: Path, client):
         for rel in self.DEEP:
@@ -578,7 +579,7 @@ class TestReservedFolderIsAbsentEverywhere:
         assert editorfs.constants.POLICY_DIRNAME not in names(
             tree(client, "nested").json()
         )
-        for rel in self.DEEP + [f"{self.DEEP[0]}/notes.md"]:
+        for rel in [*self.DEEP, f"{self.DEEP[0]}/notes.md"]:
             assert tree(client, rel).status_code == 404, rel
             assert read(client, rel).status_code == 404, rel
 
@@ -782,7 +783,7 @@ class TestTwoWorkspacesSideBySide:
     """
 
     @pytest.fixture
-    def pair(self, tmp_path: Path) -> Tuple[Path, Path]:
+    def pair(self, tmp_path: Path) -> tuple[Path, Path]:
         """Two folders whose answers cannot be confused with each other's."""
         alpha = tmp_path / "project-alpha"
         beta = tmp_path / "project-beta"
@@ -801,7 +802,7 @@ class TestTwoWorkspacesSideBySide:
 
     @pytest.mark.parametrize("first", ["alpha", "beta"], ids=["alpha-first", "beta-first"])
     def test_every_read_answers_about_the_folder_named(
-        self, pair: Tuple[Path, Path], first: str, monkeypatch: pytest.MonkeyPatch
+        self, pair: tuple[Path, Path], first: str, monkeypatch: pytest.MonkeyPatch
     ):
         alpha, beta = pair
         # Neither folder is a repository, whatever sits above ``tmp_path`` on the
@@ -1112,7 +1113,7 @@ class TestReadEndpoint:
         """Six bytes of two-byte characters in a three-byte slice: the cut
         lands inside a character, and that is truncation, not a binary file."""
         payload = self._read_past_the_cap(
-            client, workspace, monkeypatch, "accent.py", "ééé".encode("utf-8"),
+            client, workspace, monkeypatch, "accent.py", "ééé".encode(),
             cap=3, stale_size=3,
         )
         assert payload["binary"] is False

@@ -16,7 +16,7 @@ test instead of reaching a network, and nothing here reads ``.env``.
 import asyncio
 import json
 import logging
-from typing import Any, Dict, List
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -27,10 +27,9 @@ from src.core.llm import TRUNCATION_EVENT_FLAG, TRUNCATION_MESSAGE
 from src.core.llmkit import client as client_module
 from src.core.llmkit import constants
 from src.core.llmkit.client import (
+    TRANSIENT_STATUSES,
     ChatStream,
     LLMRequestError,
-    CONTEXT_OVERFLOW_EVENT_FLAG,
-    TRANSIENT_STATUSES,
     another_attempt_may_help,
     chat_completion,
     chat_completions_url,
@@ -71,9 +70,9 @@ class _Wire:
     """Every ``httpx.Client`` the client builds answers from ``serve``."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.requests: List[httpx.Request] = []
-        self.clients: List[httpx.Client] = []
-        self.client_kwargs: List[Dict[str, Any]] = []
+        self.requests: list[httpx.Request] = []
+        self.clients: list[httpx.Client] = []
+        self.client_kwargs: list[dict[str, Any]] = []
         self.handler = None
         self._real_client = httpx.Client
         monkeypatch.setattr(httpx, "Client", self._factory)
@@ -95,12 +94,12 @@ class _Wire:
         assert len(self.requests) == 1, "expected exactly one request"
         return self.requests[0]
 
-    def json_body(self) -> Dict[str, Any]:
+    def json_body(self) -> dict[str, Any]:
         return json.loads(self.request.content)
 
     def serve_stream(
         self,
-        chunks: List[Dict[str, Any]],
+        chunks: list[dict[str, Any]],
         done: bool = True,
         status: int = 200,
     ) -> None:
@@ -146,7 +145,7 @@ def wire(monkeypatch: pytest.MonkeyPatch) -> _Wire:
 
 def start(**overrides: Any) -> ChatStream:
     """One streamed call with the contract fixture's own values."""
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "model": MODEL,
         "server_url": SERVER,
         "messages": [],
@@ -841,7 +840,9 @@ class TestDebugPayloadLogging:
 
 
 class TestTruncationReachesTheTerminalFrameThroughTheRealParse:
-    MESSAGES = [{"role": "user", "content": "What is the capital of France?"}]
+    MESSAGES: ClassVar[list[dict[str, str]]] = [
+        {"role": "user", "content": "What is the capital of France?"}
+    ]
 
     def serve_cut_reply(self, wire: _Wire, done: bool) -> None:
         """Answer chunks, then the stream dies: never a finish_reason frame."""
@@ -850,9 +851,9 @@ class TestTruncationReachesTheTerminalFrameThroughTheRealParse:
             done=done,
         )
 
-    def ask(self, **overrides: Any) -> List[Dict[str, Any]]:
+    def ask(self, **overrides: Any) -> list[dict[str, Any]]:
         """One chat reply over whatever the wire serves."""
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             list(self.MESSAGES),
             MODEL,
@@ -901,7 +902,7 @@ class TestTruncationReachesTheTerminalFrameThroughTheRealParse:
             ],
             done=done,
         )
-        executed: List[str] = []
+        executed: list[str] = []
         events = self.ask(
             tools=[{"type": "function",
                     "function": {"name": "execute_command"}}],

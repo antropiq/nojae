@@ -19,7 +19,7 @@ Three answers that must not be confused, and each has its own class below:
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
 
@@ -37,7 +37,7 @@ def write(root: Path, rel: str, body: str = "x\n") -> Path:
     return target
 
 
-def write_policy(root: Path, rules: List[Dict[str, str]]) -> Path:
+def write_policy(root: Path, rules: list[dict[str, str]]) -> Path:
     """Leave ``root`` a policy file of exactly ``rules``, as a user would have."""
     from tests.test_editorfs import write_policy as shared_writer
 
@@ -57,7 +57,7 @@ def workspace(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def facts(root: Path, declared: Any = None) -> Dict[str, Any]:
+def facts(root: Path, declared: Any = None) -> dict[str, Any]:
     """The scan, asked about ``root`` — the scope a request would enter."""
     with scoped(root):
         return projectfacts_module.project_facts(declared)
@@ -75,18 +75,18 @@ def settle_the_policies_own_reads(root: Path) -> None:
     facts(root)
 
 
-def extensions(payload: Dict[str, Any]) -> Dict[str, int]:
+def extensions(payload: dict[str, Any]) -> dict[str, int]:
     """The extension counts as ``{extension: count}``, order-free."""
     return {
         item["extension"]: item["count"] for item in payload["extensions"]
     }
 
 
-def manifest_paths(payload: Dict[str, Any]) -> List[str]:
+def manifest_paths(payload: dict[str, Any]) -> list[str]:
     return [item["path"] for item in payload["manifests"]]
 
 
-def manifest(payload: Dict[str, Any], path: str) -> Dict[str, Any]:
+def manifest(payload: dict[str, Any], path: str) -> dict[str, Any]:
     for item in payload["manifests"]:
         if item["path"] == path:
             return item
@@ -394,7 +394,7 @@ class TestAllowList:
         # The policy's own reads happen on the first scan; the one under the spy
         # then opens nothing at all.
         settle_the_policies_own_reads(workspace)
-        opened: List[str] = []
+        opened: list[str] = []
         real_open = open
 
         def spying_open(path, *args, **kwargs):
@@ -452,7 +452,7 @@ class TestAllowList:
         write(workspace, "data.json", json.dumps({"dependencies": {"poison": "1"}}))
 
         settle_the_policies_own_reads(workspace)
-        opened: List[str] = []
+        opened: list[str] = []
         real_open = open
 
         def spying_open(path, *args, **kwargs):

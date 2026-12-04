@@ -28,8 +28,9 @@ The promises this change exists to keep:
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,7 +105,7 @@ class TestThePinStillPins:
         assert json.loads(pinned.read_text(encoding="utf-8"))["only"]["enable"] is False
 
 
-def _entry(root: Path) -> Dict[str, Any]:
+def _entry(root: Path) -> dict[str, Any]:
     """The smallest entry the loader accepts: a command and an existing root."""
     return {
         "enable": True,
@@ -187,12 +188,12 @@ class _RecordingHub:
     installed = True
 
     def __init__(self) -> None:
-        self.restarts: List[Any] = []
+        self.restarts: list[Any] = []
 
     async def restart(self, *args) -> None:
         self.restarts.append(args)
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         return []
 
 
@@ -271,9 +272,8 @@ class TestTheEntryPoints:
         self, seed_client, tmp_path: Path
     ):
         """The payload shape the Settings → LSP panel renders, per workspace."""
-        from tests.conftest import workspace_params
-
         from src.core.lsphub import ensure_lsp_settings_template
+        from tests.conftest import workspace_params
 
         client, _ = seed_client
         target = tmp_path / "fresh-root"
@@ -334,9 +334,8 @@ class TestTheEntryPoints:
         and nothing about the folder is refused because one file could not be
         written.
         """
-        from tests.conftest import workspace_params
-
         from src.core.lsphub import ensure_lsp_settings_template
+        from tests.conftest import workspace_params
 
         client, _ = seed_client
         target = tmp_path / "locked-root"

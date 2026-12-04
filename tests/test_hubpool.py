@@ -17,7 +17,8 @@ The promises:
   files on the first ``acquire`` and nothing on the second, and a read of a
   folder nobody admitted leaves it untouched;
 * **the ceiling** refuses the ``N+1``th workspace with one sentence naming the
-  bound, and never evicts a live one to make room;
+  bound (and, when it holds a slot, the installation folder), and never evicts a
+  live one to make room;
 * **the idle rule** stops a workspace past its window through the managers' own
   ``stop_all`` and frees its slot;
 * **the veto** — a workspace the API calls busy is never let go, however long it
@@ -29,14 +30,15 @@ The promises:
   ``${PROJECT_ROOT}`` stays the installation in both.
 """
 
-import asyncio
 import ast
-import logging
+import asyncio
 import json
+import logging
 import os
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -48,7 +50,7 @@ from src.core.hubpool import HubPool, ceiling_sentence
 
 #: The one way a test names a folder on a request (clws-01): the hub routes are
 #: workspace-scoped, so every case below asks about a ``tmp_path`` folder.
-from tests.conftest import make_the_install, workspace_params, scoped
+from tests.conftest import make_the_install, workspace_params
 from tests.test_workspace_seam import routes_tree_source
 
 #: The three files the reserved folder gains when a folder is admitted. The LSP
@@ -61,7 +63,7 @@ SEEDED_FILENAMES = (
 )
 
 
-def declaration_of(root: Path, ids: List[str]) -> Path:
+def declaration_of(root: Path, ids: list[str]) -> Path:
     """Give ``root`` an MCP declaration whose entries are named by ``ids``.
 
     Written by hand rather than seeded, because the point is that two folders
@@ -97,7 +99,7 @@ class RecordingManager:
 
     #: every instance ever built, in order — how "two roots get two of each"
     #: and "the second acquire built nothing" are measured
-    built: List["RecordingManager"] = []
+    built: ClassVar[list["RecordingManager"]] = []
 
     #: when set, ``start_all`` yields control, so a test can put two admissions
     #: genuinely in flight at once instead of one after the other
@@ -105,15 +107,15 @@ class RecordingManager:
 
     installed = True
 
-    def __init__(self, entries: List[Dict[str, Any]], *args: Any) -> None:
+    def __init__(self, entries: list[dict[str, Any]], *args: Any) -> None:
         self.entries = list(entries)
         self.extra_args = args
         self.starts = 0
         self.stops = 0
-        self.restarts: List[Any] = []
-        self.started: List[str] = []
-        self.stopped: List[str] = []
-        self.statuses: List[Dict[str, Any]] = [
+        self.restarts: list[Any] = []
+        self.started: list[str] = []
+        self.stopped: list[str] = []
+        self.statuses: list[dict[str, Any]] = [
             {"id": entry["id"], "status": "stopped"} for entry in self.entries
         ]
         RecordingManager.built.append(self)
@@ -129,7 +131,7 @@ class RecordingManager:
     async def restart(self, *args: Any) -> None:
         self.restarts.append(args)
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         return self.statuses
 
     # -- the per-entry hot-toggle surface the two ``enable``-flag routes use ---
@@ -209,7 +211,7 @@ def pool() -> HubPool:
 
 
 @pytest.fixture
-def roots(tmp_path: Path) -> List[Path]:
+def roots(tmp_path: Path) -> list[Path]:
     """Five scratch folders, so a patched ceiling is reachable by one more."""
     made = []
     for index in range(5):
@@ -228,14 +230,14 @@ def reserved(root: Path) -> Path:
     return root / mcphub.constants.POLICY_DIRNAME
 
 
-def reserved_files(root: Path) -> List[str]:
+def reserved_files(root: Path) -> list[str]:
     folder = reserved(root)
     if not folder.is_dir():
         return []
     return sorted(item.name for item in folder.iterdir())
 
 
-def lsp_declaration_of(root: Path, ids: List[str]) -> Path:
+def lsp_declaration_of(root: Path, ids: list[str]) -> Path:
     """Give ``root`` a language-server declaration whose entries are ``ids``."""
     folder = reserved(root)
     folder.mkdir(parents=True, exist_ok=True)
@@ -262,7 +264,7 @@ def lsp_declaration_of(root: Path, ids: List[str]) -> Path:
 
 class TestOneSetOfToolsPerWorkspace:
     def test_two_roots_admit_two_sets(
-        self, pool: HubPool, roots: List[Path], real_declarations: None
+        self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
         declaration_of(roots[0], ["console"])
         declaration_of(roots[1], ["fedit", "playwright"])
@@ -284,7 +286,7 @@ class TestOneSetOfToolsPerWorkspace:
         assert pool.roots() == [str(roots[0]), str(roots[1])]
 
     def test_two_spellings_of_one_folder_are_one_entry(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """The pool keys on the seam's canonical form, so ``~/p`` and ``/home/p``
         cannot get two sets of connectors."""
@@ -296,7 +298,7 @@ class TestOneSetOfToolsPerWorkspace:
         assert pool.roots() == [str(root)]
 
     def test_a_live_root_acquired_twice_builds_nothing_and_writes_nothing(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         root = roots[0]
         built = run(pool.acquire(str(root)))
@@ -311,13 +313,13 @@ class TestOneSetOfToolsPerWorkspace:
         assert reserved_files(root) == files
 
     def test_a_set_starts_both_managers_once_on_admission(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         hub_set = run(pool.acquire(str(roots[0]))).hub_set
         assert hub_set is not None
         assert (hub_set.mcp.starts, hub_set.lsp.starts) == (1, 1)
 
-    def test_live_does_not_admit(self, pool: HubPool, roots: List[Path]):
+    def test_live_does_not_admit(self, pool: HubPool, roots: list[Path]):
         """A read of a folder must not start processes or write files."""
         assert pool.live(str(roots[0])) is None
         assert pool.roots() == []
@@ -327,7 +329,7 @@ class TestOneSetOfToolsPerWorkspace:
     def test_two_requests_for_one_unseen_folder_build_one_set(
         self,
         pool: HubPool,
-        roots: List[Path],
+        roots: list[Path],
         monkeypatch: pytest.MonkeyPatch,
     ):
         """Admission is serialised, so two tabs on one folder get one hub.
@@ -339,7 +341,7 @@ class TestOneSetOfToolsPerWorkspace:
         root = str(roots[0])
         monkeypatch.setattr(RecordingManager, "slow_start", True)
 
-        async def both() -> Tuple[Any, Any]:
+        async def both() -> tuple[Any, Any]:
             return await asyncio.gather(pool.acquire(root), pool.acquire(root))
 
         first, second = run(both())
@@ -351,7 +353,7 @@ class TestOneSetOfToolsPerWorkspace:
         assert first.hub_set.mcp.starts == 1
 
     def test_a_cold_start_of_one_workspace_does_not_delay_another(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """The lock is per root, because a cold connector is not everyone's wait.
 
@@ -362,7 +364,7 @@ class TestOneSetOfToolsPerWorkspace:
         """
         started = asyncio.Event()
         release = asyncio.Event()
-        calls: List[Any] = []
+        calls: list[Any] = []
 
         async def slow_start(self) -> None:  # records, then waits to be let go
             self.starts += 1
@@ -373,7 +375,7 @@ class TestOneSetOfToolsPerWorkspace:
 
         monkeypatch.setattr(RecordingManager, "start_all", slow_start)
 
-        async def both() -> Tuple[Any, Any]:
+        async def both() -> tuple[Any, Any]:
             first = asyncio.ensure_future(pool.acquire(str(roots[0])))
             # roots[0] is now mid-admission: its connector start is still running.
             await started.wait()
@@ -391,7 +393,7 @@ class TestOneSetOfToolsPerWorkspace:
         assert quick.hub_set.root == str(roots[1])
 
     def test_an_admission_in_flight_already_holds_a_slot(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """The ceiling counts what is being built, not only what is finished.
 
@@ -400,7 +402,7 @@ class TestOneSetOfToolsPerWorkspace:
         """
         started = asyncio.Event()
         release = asyncio.Event()
-        calls: List[Any] = []
+        calls: list[Any] = []
 
         async def slow_start(self) -> None:
             self.starts += 1
@@ -412,7 +414,7 @@ class TestOneSetOfToolsPerWorkspace:
         monkeypatch.setattr(RecordingManager, "start_all", slow_start)
         monkeypatch.setattr(hubpool, "MAX_LIVE_WORKSPACES", 1)
 
-        async def both() -> Tuple[Any, Any]:
+        async def both() -> tuple[Any, Any]:
             first = asyncio.ensure_future(pool.acquire(str(roots[0])))
             await started.wait()
             second = await pool.acquire(str(roots[1]))
@@ -438,10 +440,10 @@ class TestAReturningTabNeverGetsADyingSet:
     @pytest.fixture
     def slow_teardown(
         self, monkeypatch: pytest.MonkeyPatch
-    ) -> Tuple[asyncio.Event, asyncio.Event]:
+    ) -> tuple[asyncio.Event, asyncio.Event]:
         started = asyncio.Event()
         release = asyncio.Event()
-        calls: List[Any] = []
+        calls: list[Any] = []
 
         async def slow_stop(self) -> None:
             self.stops += 1
@@ -455,7 +457,7 @@ class TestAReturningTabNeverGetsADyingSet:
         return started, release
 
     def test_a_tab_arriving_mid_teardown_waits_and_gets_a_fresh_set(
-        self, pool: HubPool, roots: List[Path], slow_teardown: Tuple[Any, Any]
+        self, pool: HubPool, roots: list[Path], slow_teardown: tuple[Any, Any]
     ):
         started, release = slow_teardown
         root = str(roots[0])
@@ -463,7 +465,7 @@ class TestAReturningTabNeverGetsADyingSet:
         assert dying is not None
         pool.release(root)
 
-        async def scenario() -> Tuple[Any, Any]:
+        async def scenario() -> tuple[Any, Any]:
             reaper = asyncio.ensure_future(pool.reap_once())
             await started.wait()  # the teardown is in flight, holding the lock
             # The arriving tab queues on the lock the teardown holds. Let the
@@ -486,7 +488,7 @@ class TestAReturningTabNeverGetsADyingSet:
         assert let_go == [root]
 
     def test_a_tab_that_arrived_first_saves_the_workspace(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """The reaper re-asks its own condition once it holds the lock.
 
@@ -502,7 +504,7 @@ class TestAReturningTabNeverGetsADyingSet:
         assert hub_set is not None
         pool.release(root)
 
-        async def scenario() -> List[str]:
+        async def scenario() -> list[str]:
             lock = pool._admission_lock(root)
             await lock.acquire()
             try:
@@ -525,7 +527,7 @@ class TestAReturningTabNeverGetsADyingSet:
 
 class TestTheCeiling:
     def test_the_next_root_is_refused_with_one_sentence(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "MAX_LIVE_WORKSPACES", 2)
         for root in roots[:2]:
@@ -550,7 +552,7 @@ class TestTheCeiling:
         assert RecordingManager.built == []
 
     def test_the_ceiling_never_evicts_a_live_workspace(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "MAX_LIVE_WORKSPACES", 1)
         kept = run(pool.acquire(str(roots[0])))
@@ -563,7 +565,7 @@ class TestTheCeiling:
         assert run(pool.acquire(str(roots[0]))).hub_set is kept.hub_set
 
     def test_a_slot_freed_by_the_idle_rule_admits_the_next(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "MAX_LIVE_WORKSPACES", 1)
         run(pool.acquire(str(roots[0])))
@@ -581,10 +583,49 @@ class TestTheCeiling:
         assert "3" in sentence and "/a" in sentence and "/b" in sentence
         assert ceiling_sentence([], 3) == sentence.replace("/a, /b", "none")
 
+    def test_the_installation_slot_is_named_as_the_installation(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A boot-admitted installation is one of the holders, and says so."""
+        install = tmp_path / "the-install"
+        install.mkdir()
+        make_the_install(monkeypatch, install)
+        mine = tmp_path / "my-project"
+        mine.mkdir()
+        holders = [workspace.canonical(str(install)), workspace.canonical(str(mine))]
+
+        sentence = ceiling_sentence(holders, 3)
+
+        # The user's own tab is named as itself; the boot's slot is named for what
+        # it is, and the count is explained so it adds up.
+        assert holders[1] in sentence
+        assert holders[0] in sentence
+        assert "the installation folder" in sentence
+        assert "includes the installation" in sentence
+        # The bound and the way out are still there.
+        assert "3" in sentence
+        assert "Point another tab away" in sentence
+
+    def test_the_sentence_claims_no_installation_slot_when_there_is_none(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install = tmp_path / "the-install"
+        install.mkdir()
+        make_the_install(monkeypatch, install)
+        mine = tmp_path / "my-project"
+        mine.mkdir()
+
+        sentence = ceiling_sentence([workspace.canonical(str(mine))], 3)
+
+        assert str(mine) in sentence
+        assert "installation" not in sentence
+        assert "3" in sentence
+        assert "Point another tab away" in sentence
+
 
 class TestTheIdleRule:
     def test_a_root_past_its_window_is_stopped_and_its_slot_freed(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
         hub_set = run(pool.acquire(str(roots[0]))).hub_set
@@ -600,14 +641,14 @@ class TestTheIdleRule:
         assert (hub_set.mcp.stops, hub_set.lsp.stops) == (1, 1)
 
     def test_a_root_inside_its_window_is_kept(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         run(pool.acquire(str(roots[0])))
         assert run(pool.reap_once()) == []
         assert pool.roots() == [str(roots[0])]
 
     def test_releasing_marks_idle_without_stopping_anything(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         hub_set = run(pool.acquire(str(roots[0]))).hub_set
         assert hub_set is not None
@@ -618,7 +659,7 @@ class TestTheIdleRule:
         assert pool.release(str(roots[1])) is False
 
     def test_an_acquire_of_a_released_root_clears_the_mark(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """A tab that came back is not the tab that left."""
         run(pool.acquire(str(roots[0])))
@@ -627,10 +668,10 @@ class TestTheIdleRule:
         assert run(pool.reap_once()) == []
 
     def test_one_reaper_for_the_whole_pool(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """The reaper is the app's loop's timer, not a thread per workspace."""
-        scheduled: List[float] = []
+        scheduled: list[float] = []
 
         class FakeLoop:
             def call_later(self, delay: float, callback: Any) -> Any:
@@ -647,7 +688,7 @@ class TestTheIdleRule:
 
 class TestTheVeto:
     def test_a_busy_workspace_is_never_let_go(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
         busy = roots[0]
@@ -661,7 +702,7 @@ class TestTheVeto:
         assert (hub_set.mcp.stops, hub_set.lsp.stops) == (0, 0)
 
     def test_the_same_workspace_is_released_once_it_is_not_busy(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
         busy = roots[0]
@@ -674,11 +715,11 @@ class TestTheVeto:
         assert run(pool.reap_once()) == [str(busy)]
 
     def test_the_veto_is_asked_of_the_workspace_and_no_other(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """A reply on A says nothing about B — including to the reaper."""
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
-        asked: List[str] = []
+        asked: list[str] = []
         pool.set_busy_predicate(lambda root: asked.append(root) or root == str(roots[0]))
         for root in roots[:2]:
             run(pool.acquire(str(root)))
@@ -689,7 +730,7 @@ class TestTheVeto:
         assert set(asked) == {str(roots[0]), str(roots[1])}
 
     def test_a_predicate_that_raises_is_answered_as_busy(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """The veto fails closed: a broken answer never tears a hub down."""
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
@@ -709,7 +750,7 @@ class TestTheVeto:
 
 class TestTheVisibleRestart:
     def test_a_returning_tab_is_told_its_tools_were_built(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
         root = roots[0]
@@ -724,7 +765,7 @@ class TestTheVisibleRestart:
         assert returned.hub_set is not None
         assert returned.hub_set.mcp.starts == 1
 
-    def test_a_plain_acquire_answers_reused(self, pool: HubPool, roots: List[Path]):
+    def test_a_plain_acquire_answers_reused(self, pool: HubPool, roots: list[Path]):
         run(pool.acquire(str(roots[0])))
         assert run(pool.acquire(str(roots[0]))).built is False
 
@@ -734,7 +775,7 @@ class TestTheVisibleRestart:
 
 class TestAdmissionSeeds:
     def test_a_fresh_root_gains_its_reserved_files_on_first_acquire(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         root = roots[0]
         assert reserved_files(root) == []
@@ -749,7 +790,7 @@ class TestAdmissionSeeds:
         ]
 
     def test_the_second_acquire_writes_nothing(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         root = roots[0]
         run(pool.acquire(str(root)))
@@ -762,7 +803,7 @@ class TestAdmissionSeeds:
         } == written
 
     def test_a_hand_edited_declaration_survives_admission(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """The reserved folder is *created* when absent and changed outside the
         app, so admission must not touch what an operator wrote."""
@@ -779,7 +820,7 @@ class TestAdmissionSeeds:
         ).read_text(encoding="utf-8") == handwritten
 
     def test_the_declaration_is_seeded_before_the_manager_scans(
-        self, pool: HubPool, roots: List[Path], real_declarations: None
+        self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
         """The ordering rule, as the consequence it exists to keep.
 
@@ -794,7 +835,7 @@ class TestAdmissionSeeds:
         assert [entry["id"] for entry in hub_set.mcp.entries] == ["console", "fedit"]
 
     def test_admission_also_drains_the_workspaces_trash(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """The fourth of the boot's actions, so the two entry points stay one.
 
@@ -820,11 +861,11 @@ class TestAdmissionSeeds:
         )
 
     def test_a_seeding_hiccup_is_a_note_never_a_refusal(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """An unwritable reserved file must not stop a workspace being served."""
 
-        def explodes(root: str) -> Dict[str, Any]:
+        def explodes(root: str) -> dict[str, Any]:
             raise OSError("the disk went away")
 
         monkeypatch.setattr(hubpool, "ensure_mcp_settings_file", explodes)
@@ -885,12 +926,13 @@ class TestAdmissionSeeds:
         make_the_install(monkeypatch, boot)
         with TestClient(create_app()) as client:
             pool = client.app.state.hubpool
-            routes._CHAT_TASKS["a-task"] = str(boot)
+            guard = object()
+            routes._hold_chat_task(guard, str(boot))
             try:
                 assert pool.is_busy(str(boot)) is True
                 assert pool.is_busy(str(tmp_path / "elsewhere")) is False
             finally:
-                routes._CHAT_TASKS.pop("a-task", None)
+                routes._drop_chat_task(guard)
 
 
 # -- the placeholder resolves per workspace -------------------------------------
@@ -942,7 +984,7 @@ class TestThePlaceholderPerWorkspace:
         )
 
     def test_each_workspaces_declaration_expands_to_that_workspace(
-        self, pool: HubPool, roots: List[Path], real_declarations: None
+        self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
         first, second = roots[0], roots[1]
         self._write_declarations(first)
@@ -961,7 +1003,7 @@ class TestThePlaceholderPerWorkspace:
             assert hub_set.lsp.entries[0]["workspaceRoot"] == str(root)
 
     def test_the_two_hubs_of_one_workspace_are_built_in_its_scope(
-        self, pool: HubPool, roots: List[Path], real_declarations: None
+        self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
         """The scope is entered around the build, not left to the caller.
 
@@ -977,7 +1019,7 @@ class TestThePlaceholderPerWorkspace:
         assert workspace.current_root() != str(root)
 
     def test_the_disable_switches_hold_per_workspace(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """The switches keep a hermetic test off every hub, on **any** folder.
 
@@ -999,7 +1041,7 @@ class TestThePlaceholderPerWorkspace:
 
 class TestStatusAndShutdown:
     def test_status_reports_one_line_per_live_workspace(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         run(pool.acquire(str(roots[0])))
         run(pool.acquire(str(roots[1])))
@@ -1020,7 +1062,7 @@ class TestStatusAndShutdown:
         assert [line["idle"] for line in lines] == [False, True]
 
     def test_a_starting_connector_makes_the_workspace_starting(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         hub_set = run(pool.acquire(str(roots[0]))).hub_set
         assert hub_set is not None
@@ -1031,7 +1073,7 @@ class TestStatusAndShutdown:
         assert hub_set.state() == "starting"
 
     def test_stop_all_stops_every_set_once_per_manager(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         sets = [run(pool.acquire(str(root))).hub_set for root in roots[:3]]
         run(pool.stop_all())
@@ -1042,7 +1084,7 @@ class TestStatusAndShutdown:
             assert (hub_set.mcp.stops, hub_set.lsp.stops) == (1, 1)
 
     def test_stop_all_survives_one_manager_that_raises(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """One workspace's broken teardown must not strand the others'."""
         sets = [run(pool.acquire(str(root))).hub_set for root in roots[:2]]
@@ -1058,7 +1100,7 @@ class TestStatusAndShutdown:
         assert sets[1] is not None and sets[1].mcp.stops == 1
 
     def test_a_set_stops_both_managers_even_if_the_first_raises(
-        self, pool: HubPool, roots: List[Path]
+        self, pool: HubPool, roots: list[Path]
     ):
         """A language server that will not join must not spare the connectors.
 
@@ -1078,7 +1120,7 @@ class TestStatusAndShutdown:
         assert hub_set.mcp.stops == 1
 
     def test_an_absent_hub_half_is_skipped_by_the_teardown(
-        self, pool: HubPool, roots: List[Path], caplog: pytest.LogCaptureFixture
+        self, pool: HubPool, roots: list[Path], caplog: pytest.LogCaptureFixture
     ):
         """A workspace with a hub half absent still tears the other one down.
 
@@ -1099,7 +1141,7 @@ class TestStatusAndShutdown:
         assert [r for r in caplog.records if r.levelname == "WARNING"] == []
 
     def test_a_reaper_pass_survives_a_workspace_that_will_not_stop(
-        self, pool: HubPool, roots: List[Path], monkeypatch: pytest.MonkeyPatch
+        self, pool: HubPool, roots: list[Path], monkeypatch: pytest.MonkeyPatch
     ):
         """The slot is freed and the next workspace is still reaped."""
         monkeypatch.setattr(hubpool, "IDLE_RELEASE_SECONDS", 0.0)
@@ -1117,7 +1159,7 @@ class TestStatusAndShutdown:
         assert sets[1] is not None and sets[1].mcp.stops == 1
 
     def test_a_set_restarts_its_managers_in_place(
-        self, pool: HubPool, roots: List[Path], real_declarations: None
+        self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
         """The pool must not replace what a worker thread holds.
 
@@ -1159,7 +1201,6 @@ def route_client(
     The managers are still the recording double (the autouse fixture above), so
     nothing here spawns a connector or a language server.
     """
-    from src import config as config_module
     from src.api.server import create_app
 
     boot = tmp_path / "boot-project"
@@ -1421,7 +1462,7 @@ class TestThePoolIsTheOnlyThingTheHubRoutesReach:
     """
 
     #: The eight hub routes, as the API registers them.
-    HUB_ROUTES = {
+    HUB_ROUTES: ClassVar[set[tuple[str, str]]] = {
         ("get", "/mcp"),
         ("post", "/mcp"),
         ("post", "/mcp/restart"),
@@ -1433,9 +1474,9 @@ class TestThePoolIsTheOnlyThingTheHubRoutesReach:
     }
 
     @staticmethod
-    def _handlers() -> Dict[Tuple[str, str], Any]:
+    def _handlers() -> dict[tuple[str, str], Any]:
         source = routes_tree_source()
-        found: Dict[str, Any] = {}
+        found: dict[str, Any] = {}
         for node in ast.walk(ast.parse(source)):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -1454,7 +1495,7 @@ class TestThePoolIsTheOnlyThingTheHubRoutesReach:
 
     def test_every_hub_route_resolves_its_workspaces_set(self):
         handlers = self._handlers()
-        assert self.HUB_ROUTES <= set(handlers), (
+        assert set(handlers) >= self.HUB_ROUTES, (
             "a hub route was renamed or removed without this list knowing: "
             f"{sorted(self.HUB_ROUTES - set(handlers))}"
         )

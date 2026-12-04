@@ -155,7 +155,11 @@ describe('the save guard: a stale mtime answers 409, never an overwrite', () => 
     useEditorStore.getState().updateText('src/a.py', 'mine\n')
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
       Promise.resolve(
-        jsonResponse({ detail: 'Cannot save while a chat reply is streaming' }, false, 409),
+        jsonResponse(
+          { detail: 'Cannot save: /w has a chat reply streaming in it' },
+          false,
+          409,
+        ),
       ),
     )
 

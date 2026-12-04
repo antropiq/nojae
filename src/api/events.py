@@ -1,9 +1,9 @@
 """SSE frame serialisation for the chat stream."""
 
 import json
-from typing import Any, Dict
+from typing import Any
 
-Event = Dict[str, Any]
+Event = dict[str, Any]
 
 
 def sse_format(seq: int, event: Event) -> str:

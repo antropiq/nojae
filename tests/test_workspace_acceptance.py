@@ -4,6 +4,22 @@ This file turns the spec's §10 — behaviour written so a person can perform it
 into assertions wherever a server process can honestly show the fact. Each
 class below is one §10 item, and each case quotes the item it proves.
 
+It also sweeps the **same-folder** half of the workspace-isolation spec (§3.2),
+which the two-folder classes cannot reach — two tabs on one folder share that
+folder and nothing else:
+
+* item 9, a reply on the folder is paused from the folder
+  (``TestItemNinePauseReachesTheFoldersReply``);
+* item 10, a save from the second tab is refused as a fact about the folder
+  (``TestItemTenTheSameFolderSave``);
+* item 11, a second reply on the folder is refused and the first keeps its
+  Pause (``TestItemElevenTheSecondReply``);
+* item 12, nothing reaches another tab — asserted as the server half, the
+  route scan and each turn's own messages (``TestItemTwelveNothingReachesAnotherTab``).
+
+Those classes say §3.2 in their docstrings; the older ones keep their §10
+numbering.
+
 **The two items a person still has to run** are stated here so this file never
 pretends to cover them:
 
@@ -14,6 +30,10 @@ pretends to cover them:
 Both are items of a manual checklist. Everything else that can be asserted
 hermetically is asserted here: stubbed ``stream_chat``, the pool's
 disabled hubs, and a temporary settings store.
+
+Left to the browser suite: §3.2's item 8 (each tab's own conversation, agent,
+transcript and meters) and the client half of item 12 are browser facts, and
+``web/e2e/11-two-tabs.spec.ts`` is their home.
 
 Items 6 and 10 keep their older homes where one exists:
 
@@ -37,20 +57,19 @@ import os
 import re
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src import config as config_module
-from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.routes import turn
 from src.api.server import create_app
-from src.core import editorfs
-from src.core import workspace
+from src.core import editorfs, workspace
 from src.core.models import EndpointsConfig
 from tests.conftest import neutralise_store, workspace_params
 from tests.test_workspace_seam import routes_tree_source
@@ -89,14 +108,14 @@ def folder(root: Path, *names: str) -> Path:
     return root
 
 
-def tree_names(client: TestClient, root: Path) -> List[str]:
+def tree_names(client: TestClient, root: Path) -> list[str]:
     """The root listing of one workspace, by name."""
     response = client.get("/api/fs/tree", params=workspace_params(root))
     assert response.status_code == 200, response.text
     return [entry["name"] for entry in response.json()["entries"]]
 
 
-def write_policy(root: Path, rules: List[Dict[str, str]]) -> None:
+def write_policy(root: Path, rules: list[dict[str, str]]) -> None:
     """Leave ``root`` the read/write policy file a user would have written."""
     reserved = root / editorfs.constants.POLICY_DIRNAME
     reserved.mkdir(parents=True, exist_ok=True)
@@ -108,7 +127,7 @@ def write_policy(root: Path, rules: List[Dict[str, str]]) -> None:
     )
 
 
-def write_connectors(root: Path, document: Dict[str, Any]) -> None:
+def write_connectors(root: Path, document: dict[str, Any]) -> None:
     """Leave ``root`` its own MCP declaration, so admission does not seed one."""
     reserved = root / editorfs.constants.POLICY_DIRNAME
     reserved.mkdir(parents=True, exist_ok=True)
@@ -125,9 +144,9 @@ def connection(agent_id: str) -> EndpointsConfig:
     )
 
 
-def events(body: str) -> List[Tuple[str, Dict[str, Any]]]:
+def events(body: str) -> list[tuple[str, dict[str, Any]]]:
     """The ``(event, payload)`` frames of one SSE response."""
-    parsed: List[Tuple[str, Dict[str, Any]]] = []
+    parsed: list[tuple[str, dict[str, Any]]] = []
     for frame in body.strip().split("\n\n"):
         name = None
         data = None
@@ -146,11 +165,17 @@ def post_chat(
     root: Path,
     agent_mode: str,
     *,
-    batch_context: Optional[str] = None,
+    batch_context: str | None = None,
+    messages: list[dict[str, str]] | None = None,
 ):
-    """One chat request naming ``root`` and answering as ``agent_mode``."""
-    body: Dict[str, Any] = {
-        "messages": [{"role": "user", "content": "hi"}],
+    """One chat request naming ``root`` and answering as ``agent_mode``.
+
+    ``messages`` is the tab's own transcript; omitted, the request carries the
+    one-turn history the two-folder cases use.
+    """
+    body: dict[str, Any] = {
+        "messages": messages if messages is not None
+        else [{"role": "user", "content": "hi"}],
         "agentMode": agent_mode,
     }
     if batch_context is not None:
@@ -159,16 +184,16 @@ def post_chat(
 
 
 def start_concurrently(
-    jobs: Dict[str, Any]
-) -> Tuple[List[threading.Thread], Dict[str, Any], Dict[str, BaseException]]:
+    jobs: dict[str, Any]
+) -> tuple[list[threading.Thread], dict[str, Any], dict[str, BaseException]]:
     """Start one callable per label on its own thread; join them separately.
 
     ``run_concurrently`` is for turns that finish by themselves. A case that has
     to act **while** the turns are in flight (a save, a Pause) starts them here,
     acts, and only then joins.
     """
-    results: Dict[str, Any] = {}
-    errors: Dict[str, BaseException] = {}
+    results: dict[str, Any] = {}
+    errors: dict[str, BaseException] = {}
 
     def run(label: str, job: Any) -> None:
         try:
@@ -185,13 +210,13 @@ def start_concurrently(
     return threads, results, errors
 
 
-def join_concurrently(threads: List[threading.Thread], timeout: float = 20) -> None:
+def join_concurrently(threads: list[threading.Thread], timeout: float = 20) -> None:
     for thread in threads:
         thread.join(timeout=timeout)
         assert thread.is_alive() is False, "a concurrent turn never finished"
 
 
-def run_concurrently(jobs: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, BaseException]]:
+def run_concurrently(jobs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, BaseException]]:
     """Run one callable per label on its own thread; collect answers and errors."""
     threads, results, errors = start_concurrently(jobs)
     join_concurrently(threads)
@@ -203,7 +228,7 @@ def two_agent_streams(
     monkeypatch: pytest.MonkeyPatch,
     first: Path,
     second: Path,
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any], List[str]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
     """Stream two turns at once, each naming its own folder and its own agent.
 
     ``first`` answers as ``chat`` and ``second`` as ``code``. The stub records
@@ -212,10 +237,10 @@ def two_agent_streams(
     into an error rather than a flaky pass.
     """
     barrier = threading.Barrier(2, timeout=10)
-    records: List[Dict[str, Any]] = []
-    seen_agents: List[str] = []
+    records: list[dict[str, Any]] = []
+    seen_agents: list[str] = []
 
-    def load(agent: Dict[str, Any]) -> Tuple[EndpointsConfig, Optional[str]]:
+    def load(agent: dict[str, Any]) -> tuple[EndpointsConfig, str | None]:
         seen_agents.append(agent["id"])
         return connection(agent["id"]), None
 
@@ -379,7 +404,7 @@ class TestItemThreeTheWritePerFolder:
     """§10.3: while A streams, B's save succeeds and A's is refused naming A.
 
     §10.3's sentence says "while both stream"; the behaviour it is checking is
-    §5.3 rules 13–14, and those make the refusal the **workspace's**. A second
+    §5.3 rules 13-14, and those make the refusal the **workspace's**. A second
     live reply in B would refuse B's save too, so the case that shows both halves
     is A streaming and B idle — the task 04 case, restated here. B is a peer: its
     save is not obstructed by A's reply.
@@ -443,8 +468,10 @@ class TestItemThreeTheWritePerFolder:
             json={"path": "note.txt", "text": "changed in A\n"},
         )
         assert refused_a.status_code == 409, refused_a.text
-        assert "while a chat reply is streaming" in refused_a.json()["detail"]
-        assert str(first.resolve()) in refused_a.json()["detail"]
+        detail = refused_a.json()["detail"]
+        # The refusal's subject is A and its state, not the tab that asked.
+        assert f"{first.resolve()} has a chat reply streaming" in detail
+        assert "save" in detail
         assert (first / "note.txt").read_text(encoding="utf-8") == "note.txt\n"
 
         release.set()
@@ -556,7 +583,7 @@ class TestItemFiveTheTreeAndTheConnectors:
     """§10.5: A's files under A's rules; A's connector offered in A, not B."""
 
     @staticmethod
-    def _pair(tmp_path: Path) -> Tuple[Path, Path]:
+    def _pair(tmp_path: Path) -> tuple[Path, Path]:
         first = folder(
             tmp_path / "project-a", "a-only.txt", "shared.txt", "hidden-in-a.txt"
         )
@@ -632,7 +659,7 @@ class TestItemSixABatchAndAConversation:
         first = folder(tmp_path / "project-a")
         second = folder(tmp_path / "project-b")
         barrier = threading.Barrier(2, timeout=10)
-        records: List[Dict[str, Any]] = []
+        records: list[dict[str, Any]] = []
 
         def fake(
             messages,
@@ -694,7 +721,7 @@ class TestItemSixABatchAndAConversation:
 
 
 # ---------------------------------------------------------------------------
-# §10 items 7–9 — reload, a peer tab, a new tab
+# §10 items 7-9 — reload, a peer tab, a new tab
 # ---------------------------------------------------------------------------
 
 
@@ -741,9 +768,9 @@ class TestItemEightAPeerTab:
     ):
         """§10.8: "A third tab on repository A sees the same answers as tab A." """
         first = folder(tmp_path / "project-a", "a-only.txt")
-        seen: List[Dict[str, str]] = []
+        seen: list[dict[str, str]] = []
 
-        def load(agent: Dict[str, Any]):
+        def load(agent: dict[str, Any]):
             seen.append({"agent": agent["id"], "model": f"model-{agent['id']}"})
             return connection(agent["id"]), None
 
@@ -823,7 +850,7 @@ class TestItemElevenTheCatalogueOnce:
     @staticmethod
     def _before_and_after(
         client: TestClient, tmp_path: Path
-    ) -> Dict[str, Tuple[bytes, bytes]]:
+    ) -> dict[str, tuple[bytes, bytes]]:
         first = folder(tmp_path / "project-a", "a-only.txt")
         second = folder(tmp_path / "project-b", "b-only.txt")
         before = {path: client.get(path).content for path in
@@ -860,6 +887,258 @@ class TestItemElevenTheCatalogueOnce:
         if path == "/api/config":
             for model in body["models"]:
                 assert "workspace" not in model
+
+
+# ---------------------------------------------------------------------------
+# Two tabs on one folder
+# ---------------------------------------------------------------------------
+
+
+def held_turn(
+    monkeypatch: pytest.MonkeyPatch,
+    started: threading.Event,
+    release: threading.Event | None = None,
+) -> None:
+    """Stub a turn that stays in flight until this test lets it finish.
+
+    With ``release``, the reply closes on its terminal frame once the event is
+    set. Without it, the reply stays open until the folder's Pause arrives, so
+    "Pause reached *this* reply" is visible in its own stream.
+    """
+    def fake(
+        messages,
+        model,
+        server_url,
+        emit,
+        sampling=None,
+        cancel_event=None,
+        pause_event=None,
+        **kwargs,
+    ):
+        started.set()
+        if release is None:
+            assert pause_event is not None, "the reply owns no pause handle"
+            while not pause_event.is_set():
+                time.sleep(0.01)
+            emit({"event": "token", "text": "partial"})
+            emit({"event": "pause_ack", "partial": True})
+            return
+        assert release.wait(timeout=10), "the reply was never released"
+        emit(
+            {
+                "event": "done",
+                "took": 0.0,
+                "ttft": 0.0,
+                "tokens": 1,
+                "tokensEstimated": False,
+            }
+        )
+
+    monkeypatch.setattr(
+        api_config,
+        "load_endpoints_config",
+        lambda agent: (connection(agent["id"]), None),
+    )
+    monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+
+class TestItemNinePauseReachesTheFoldersReply:
+    """§3.2.9: a reply on a folder is paused by a Pause naming that folder.
+
+    One folder, one reply: the pause request carries the same folder the reply
+    was started on, so the handle it reads is that reply's. The two-folder half
+    of the item — a quiet folder's Pause reaching nothing — is
+    ``tests/test_chat.py::TestTwoTurnsAtOnce`` and is not repeated here.
+    """
+
+    def test_pause_reaches_the_one_reply_streaming_on_that_folder(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§3.2.9: "A reply started in tab 1 can be paused from tab 1." """
+        shared = folder(tmp_path / "project-a")
+        started = threading.Event()
+
+        held_turn(monkeypatch, started)
+
+        threads, results, errors = start_concurrently(
+            {"reply": lambda: post_chat(client, shared, "chat")}
+        )
+        assert started.wait(timeout=10), "the reply never started"
+
+        paused = client.post("/api/chat/pause", params=workspace_params(shared))
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["reply"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+
+
+class TestItemTenTheSameFolderSave:
+    """§3.2.10: a save from the second tab is refused as a fact about the folder.
+
+    The refusal's subject is the folder and its state — it has a reply streaming
+    in it — never the tab that asked. The status is the route's business: 409 for
+    a busy folder.
+    """
+
+    def test_a_save_on_the_streaming_folder_is_refused_naming_it(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§3.2.10: "refused with a sentence that says why." """
+        shared = folder(tmp_path / "project-a", "note.txt")
+        started = threading.Event()
+        release = threading.Event()
+
+        held_turn(monkeypatch, started, release)
+
+        threads, results, errors = start_concurrently(
+            {"reply": lambda: post_chat(client, shared, "chat")}
+        )
+        assert started.wait(timeout=10), "the reply never started"
+
+        refused = client.put(
+            "/api/fs/file",
+            params=workspace_params(shared),
+            json={"path": "note.txt", "text": "changed by the other tab\n"},
+        )
+        assert refused.status_code == 409, refused.text
+        detail = refused.json()["detail"]
+        # The folder, and the fact that the folder is the busy thing.
+        assert str(shared.resolve()) in detail
+        assert "streaming" in detail
+        assert (shared / "note.txt").read_text(encoding="utf-8") == "note.txt\n"
+
+        release.set()
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["reply"].text)] == ["done"]
+
+
+class TestItemElevenTheSecondReply:
+    """§3.2.11: a second reply on the folder is refused, and the first is intact.
+
+    One case, because it is one contract: the refused post neither opens a second
+    stream nor takes the first reply's Pause. The route's internals are
+    ``tests/test_chat.py::TestOneReplyPerFolder``'s subject, not this file's.
+    """
+
+    def test_the_second_reply_is_refused_and_the_first_keeps_its_pause(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§3.2.11: "refused, with one sentence naming the folder." """
+        shared = folder(tmp_path / "project-a")
+        started = threading.Event()
+
+        held_turn(monkeypatch, started)
+
+        threads, results, errors = start_concurrently(
+            {"first": lambda: post_chat(client, shared, "chat")}
+        )
+        assert started.wait(timeout=10), "tab 1's reply never started"
+
+        refused = post_chat(client, shared, "code")
+        assert refused.status_code == 409, refused.text
+        detail = refused.json()["detail"]
+        assert str(shared.resolve()) in detail
+        assert "streaming" in detail
+
+        # Tab 1's reply still owns the folder's Pause, and ends on its own frame.
+        paused = client.post("/api/chat/pause", params=workspace_params(shared))
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+
+        join_concurrently(threads)
+        assert not errors, errors
+        assert [name for name, _p in events(results["first"].text)] == [
+            "token",
+            "pause_ack",
+        ]
+
+
+def chat_routes(source_text: str) -> list[str]:
+    """The registered paths under ``/chat``, as ``VERB /api/path``.
+
+    Enumerated rather than matched so "the server offers no conversation route"
+    is a statement about what is registered, not about what a docstring says.
+    """
+    return sorted(
+        f"{registration['verb']} /api{registration['path']}"
+        for registration in route_registrations(source_text)
+        if registration["path"].startswith("/chat")
+    )
+
+
+class TestItemTwelveNothingReachesAnotherTab:
+    """§3.2.12: loading a session, restarting or stopping reaches no other tab.
+
+    All three are **client** facts: the conversation lives in the tab that holds
+    it, and the server keeps no session at all — the browser suite owns that half.
+    What a server process can show is the fact that makes it true: a turn is
+    answered from the messages its own request carried, on its own agent, and the
+    only chat surface is the post and its Pause — there is no "current
+    conversation" any route could act on.
+    """
+
+    def test_each_turn_on_one_folder_carries_its_own_messages_and_agent(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """§3.2.12: a second tab's turn reads its own transcript, not a shared one."""
+        shared = folder(tmp_path / "project-a")
+        seen: list[dict[str, Any]] = []
+
+        def load(agent: dict[str, Any]):
+            seen.append({"agent": agent["id"]})
+            return connection(agent["id"]), None
+
+        def fake(
+            messages,
+            model,
+            server_url,
+            emit,
+            sampling=None,
+            cancel_event=None,
+            pause_event=None,
+            **kwargs,
+        ):
+            seen.append({"model": model, "messages": messages})
+            emit(
+                {
+                    "event": "done",
+                    "took": 0.0,
+                    "ttft": 0.0,
+                    "tokens": 0,
+                    "tokensEstimated": False,
+                }
+            )
+
+        monkeypatch.setattr(api_config, "load_endpoints_config", load)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        tab_one = [{"role": "user", "content": "from tab one"}]
+        tab_two = [
+            {"role": "user", "content": "from tab two"},
+            {"role": "assistant", "content": "tab two's own answer"},
+            {"role": "user", "content": "and a follow-up"},
+        ]
+        first = post_chat(client, shared, "chat", messages=tab_one)
+        second = post_chat(client, shared, "code", messages=tab_two)
+        assert first.status_code == second.status_code == 200
+
+        turns = [row for row in seen if "messages" in row]
+        assert turns == [
+            {"model": "model-chat", "messages": tab_one},
+            {"model": "model-code", "messages": tab_two},
+        ]
+        # The only conversation surface is the post and its Pause: nothing the
+        # service holds could be loaded, restarted or stopped from another tab.
+        assert chat_routes(routes_source()) == [
+            "POST /api/chat",
+            "POST /api/chat/pause",
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -911,14 +1190,14 @@ TAKES_THE_FIELD = frozenset(
 )
 
 
-def route_registrations(source_text: str) -> List[Dict[str, Any]]:
+def route_registrations(source_text: str) -> list[dict[str, Any]]:
     """Every route the API registers, as ``{"verb", "path", "handler"}``.
 
     Read out of the decorator call, not matched as a substring, so a docstring
     naming a route cannot satisfy a guard built on this. Same shape as the helper
     in ``tests/test_workspace_seam.py`` and ``tests/test_batch.py``.
     """
-    found: List[Dict[str, Any]] = []
+    found: list[dict[str, Any]] = []
     for node in ast.walk(ast.parse(source_text)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -950,7 +1229,7 @@ def called_names(handler: Any) -> frozenset:
     )
 
 
-def installation_routes_taking_the_field(source_text: str) -> List[str]:
+def installation_routes_taking_the_field(source_text: str) -> list[str]:
     """Installation-scoped registrations that wrongly call the workspace reader."""
     return sorted(
         f"{registration['verb']} /api{registration['path']}"
@@ -962,7 +1241,7 @@ def installation_routes_taking_the_field(source_text: str) -> List[str]:
     )
 
 
-def workspace_routes_without_the_field(source_text: str) -> List[str]:
+def workspace_routes_without_the_field(source_text: str) -> list[str]:
     """Workspace-scoped registrations that never name the field's reader."""
     return sorted(
         f"{registration['verb']} /api{registration['path']}"
@@ -996,10 +1275,10 @@ def poisoned(request):
         assert installation_routes_taking_the_field(poisoned) == ["GET /api/config"]
 
 
-def path_location_offenders(files: Iterable[Path]) -> List[str]:
+def path_location_offenders(files: Iterable[Path]) -> list[str]:
     """Every file naming the retired process-wide accessor, by repo path."""
     pattern = re.compile(r"\bpath_location\b")
-    found: List[str] = []
+    found: list[str] = []
     for path in files:
         try:
             text = path.read_text(encoding="utf-8")
@@ -1014,7 +1293,7 @@ def path_location_offenders(files: Iterable[Path]) -> List[str]:
     return found
 
 
-def src_python_files() -> List[Path]:
+def src_python_files() -> list[Path]:
     return [
         path
         for path in sorted((REPO_ROOT / "src").rglob("*.py"))
@@ -1074,7 +1353,7 @@ SESSION_STORAGE_RE = re.compile(
 )
 
 
-def client_source_files() -> List[Path]:
+def client_source_files() -> list[Path]:
     return [
         path
         for path in sorted((REPO_ROOT / "web" / "src").rglob("*"))
@@ -1082,8 +1361,8 @@ def client_source_files() -> List[Path]:
     ]
 
 
-def wide_storage_offenders(sources: Iterable[Tuple[str, str]]) -> List[str]:
-    found: List[str] = []
+def wide_storage_offenders(sources: Iterable[tuple[str, str]]) -> list[str]:
+    found: list[str] = []
     for label, text in sources:
         for line in text.splitlines():
             if WIDE_STORAGE_RE.search(line):
@@ -1091,14 +1370,14 @@ def wide_storage_offenders(sources: Iterable[Tuple[str, str]]) -> List[str]:
     return found
 
 
-def session_storage_keys(sources: Iterable[Tuple[str, str]]) -> set:
+def session_storage_keys(sources: Iterable[tuple[str, str]]) -> set:
     found = set()
     for _label, text in sources:
         found.update(match.group(1) for match in SESSION_STORAGE_RE.finditer(text))
     return found
 
 
-def read_sources(paths: Iterable[Path]) -> List[Tuple[str, str]]:
+def read_sources(paths: Iterable[Path]) -> list[tuple[str, str]]:
     sources = []
     for path in paths:
         sources.append(
@@ -1140,8 +1419,8 @@ WORKSPACE_QUERY_SPELLING_RE = re.compile(r"""(?:\?|&|["'`])workspace=""")
 WORKSPACE_FIELD_HOME = "useWorkspaceSession.js"
 
 
-def workspace_field_offenders(sources: Iterable[Tuple[str, str]]) -> List[str]:
-    found: List[str] = []
+def workspace_field_offenders(sources: Iterable[tuple[str, str]]) -> list[str]:
+    found: list[str] = []
     for label, text in sources:
         if Path(label).name == WORKSPACE_FIELD_HOME:
             continue

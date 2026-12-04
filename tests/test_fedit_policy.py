@@ -23,7 +23,6 @@ import pytest
 from mcp_connectors import fedit_mcp as f
 from mcp_connectors import policy_file as connector_policy
 from mcp_connectors import policy_shared as shared
-
 from src.core import appdb
 
 DENIED_READ = "may not be read by this connector"
@@ -614,7 +613,7 @@ def ws(tmp_path, monkeypatch):
     connector_policy.invalidate_workspace_policy_cache()
 
 
-def write_policy(root: Path, rules, *, raw: str = None) -> Path:
+def write_policy(root: Path, rules, *, raw: str | None = None) -> Path:
     """Drop a ``.nojae/read-write-policy.json`` in ``root``, verbatim or built."""
     folder = root / shared.POLICY_DIRNAME
     folder.mkdir(exist_ok=True)

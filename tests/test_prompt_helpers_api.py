@@ -22,8 +22,9 @@ appdb-04), which arrives created and seeded: nine empty gray rows, the state a
 first boot leaves.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -71,7 +72,7 @@ def backup_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
-def ids(body: Dict[str, Any]) -> List[int]:
+def ids(body: dict[str, Any]) -> list[int]:
     return [row["id"] for row in body["slots"]]
 
 
@@ -246,7 +247,7 @@ class TestValidationStaysAsStrict:
         self, client: TestClient, color: str
     ):
         for route in ("/api/prompt-helpers/add", "/api/prompt-helpers/save"):
-            body: Dict[str, Any] = {"color": color}
+            body: dict[str, Any] = {"color": color}
             if route.endswith("save"):
                 body["id"] = 1
             response = client.post(route, json=body)
@@ -304,7 +305,7 @@ class TestTheStreamingGateStaysAsItIs:
 
     def test_a_write_lands_while_a_reply_streams(self, client: TestClient):
         armed = object()
-        routes._CHAT_TASKS[armed] = "/some/workspace/in/scope"
+        routes._hold_chat_task(armed, "/some/workspace/in/scope")
         try:
             assert client.post(
                 "/api/prompt-helpers/add", json={"color": "#ff0000", "content": "mid-turn"}
@@ -317,7 +318,7 @@ class TestTheStreamingGateStaysAsItIs:
                 "/api/prompt-helpers/delete", json={"id": 2}
             ).status_code == 200
         finally:
-            routes._CHAT_TASKS.pop(armed, None)
+            routes._drop_chat_task(armed)
 
 
 class TestTheFileIsGone:

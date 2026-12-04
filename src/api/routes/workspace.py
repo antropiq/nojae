@@ -4,22 +4,21 @@ It reports and seeds nothing: a folder someone only meant to browse is left
 exactly as it was, and its tools are read from the pool, never admitted.
 """
 
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import APIRouter, Request
 
-from src.core.mcphub import mcp_settings_file_state
-from src.core.lsphub import lsp_settings_file_state, lsp_settings_template_state
-from src.core.editorfs import policy_seed
-from src.core import workspace as workspace_seam
-
 from src.api.routes.hubs import _hub_pool, _lsp_payload, _mcp_payload, _read_hub_set
 from src.api.routes.seam import require_workspace
+from src.core import workspace as workspace_seam
+from src.core.editorfs import policy_seed
+from src.core.lsphub import lsp_settings_file_state, lsp_settings_template_state
+from src.core.mcphub import mcp_settings_file_state
 
 router = APIRouter()
 
 
-def _policy_block(root: str) -> Dict[str, Any]:
+def _policy_block(root: str) -> dict[str, Any]:
     """What the workspace's policy file looks like, **read-only**.
 
     The pool seeds a default ``.nojae/read-write-policy.json`` when it admits
@@ -34,7 +33,7 @@ def _policy_block(root: str) -> Dict[str, Any]:
     return policy_seed.policy_file_state(root)
 
 
-def _mcp_settings_block(root: str) -> Dict[str, Any]:
+def _mcp_settings_block(root: str) -> dict[str, Any]:
     """What the workspace's MCP declaration file looks like, **read-only**.
 
     A reserved-folder reader: the MCP seed runs at admission, so a GET
@@ -45,7 +44,7 @@ def _mcp_settings_block(root: str) -> Dict[str, Any]:
     return mcp_settings_file_state(root)
 
 
-def _lsp_settings_block(root: str) -> Dict[str, Any]:
+def _lsp_settings_block(root: str) -> dict[str, Any]:
     """What the workspace's LSP declaration file looks like, **read-only**.
 
     The declaration is hand-written — only its *template* is seeded (its
@@ -55,7 +54,7 @@ def _lsp_settings_block(root: str) -> Dict[str, Any]:
     return lsp_settings_file_state(root)
 
 
-def _lsp_template_block(root: str) -> Dict[str, Any]:
+def _lsp_template_block(root: str) -> dict[str, Any]:
     """What the workspace's LSP template file looks like, **read-only**.
 
     A reserved-folder reader: the template seed runs at admission, so a GET
@@ -67,7 +66,7 @@ def _lsp_template_block(root: str) -> Dict[str, Any]:
 
 
 @router.get("/workspace")
-def get_workspace(request: Request) -> Dict[str, Any]:
+def get_workspace(request: Request) -> dict[str, Any]:
     """Report **one workspace**: the folder, and the four reserved files in it.
 
     The app bar's only read of a folder, and the one the tab's field asks

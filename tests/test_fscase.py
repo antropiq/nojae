@@ -30,8 +30,8 @@ module, because that is where ``case_folded`` looks them up.
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Dict, Iterator, List
 
 import pytest
 
@@ -186,7 +186,7 @@ class TestTheCache:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
         """The disk is touched once; every later verdict reads the remembered answer."""
-        probes: List[str] = []
+        probes: list[str] = []
         real_probe = probe_shared._probe
 
         def counting(root: str) -> bool:
@@ -217,7 +217,7 @@ class TestTheCache:
 
     def test_invalidation_forces_a_fresh_probe(self, tmp_path: Path,
                                                monkeypatch: pytest.MonkeyPatch):
-        probes: List[str] = []
+        probes: list[str] = []
         real_probe = probe_shared._probe
 
         def counting(root: str) -> bool:
@@ -284,7 +284,7 @@ class TestTheSwitchForgetsIt:
         second.mkdir()
         # A remembered answer for the first workspace, and none for the second.
         fscase._CACHE[str(first)] = True
-        probe_calls: List[str] = []
+        probe_calls: list[str] = []
         real_probe = probe_shared._probe
 
         def counting(root: str) -> bool:
@@ -357,7 +357,7 @@ class TestTheVerdictUsesTheProbe:
         assert policy_modes.mode_for("Dist/app.js").mode == expected
 
 
-def _write_policy(root: Path, rules: List[Dict[str, str]]) -> None:
+def _write_policy(root: Path, rules: list[dict[str, str]]) -> None:
     from src.core.editorfs import policy_file
 
     folder = root / editorfs.constants.POLICY_DIRNAME

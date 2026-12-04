@@ -20,13 +20,12 @@ the semantics (:func:`mode_for` reads the index for its last-match-wins step),
 which is why this is a tuple of tuples and not a dict.
 """
 
-from typing import List, Tuple
+from src.core import workspace as workspace_seam
 
 from . import constants
 from .constants import policy_glob
 from .constants import policy_shared as shared
 from .policy import workspace_root
-from src.core import workspace as workspace_seam
 
 
 def is_self_workspace() -> bool:
@@ -52,7 +51,7 @@ def is_self_workspace() -> bool:
 # by :func:`editorfs.policy_modes.refusal_message`, because "nojae hides
 # this because this install owns the name" is a different conversation from
 # "your policy hides it" — and the first is a rule the reader cannot edit.
-BUILTIN_RULES: Tuple[Tuple[str, str, str], ...] = (
+BUILTIN_RULES: tuple[tuple[str, str, str], ...] = (
     # The ``**/`` is the point: the name has to be caught at any depth, and a
     # bare ``.env**`` would cover only the root one, because ``**`` never crosses
     # a component *backwards*. ``hidden`` rather than ``ro`` because the name is
@@ -100,7 +99,7 @@ def reserved_reason() -> str:
     )
 
 
-def builtin_rule_list() -> List[shared.Rule]:
+def builtin_rule_list() -> list[shared.Rule]:
     """Every level-A rule as a ``Rule``, in evaluation order — **matched or not**.
 
     What the resolver filters, unfiltered: :func:`builtin_rules` is this list
@@ -125,7 +124,7 @@ def builtin_rule_list() -> List[shared.Rule]:
     ]
 
 
-def builtin_rules(rel: str, *, fold: bool = False) -> List[shared.Rule]:
+def builtin_rules(rel: str, *, fold: bool = False) -> list[shared.Rule]:
     """Every level-A rule matching the normalised workspace-relative ``rel``.
 
     Never raises and never touches the disk: the caller resolved the path before

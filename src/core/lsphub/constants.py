@@ -14,18 +14,18 @@ is the committed source of the template the seed copies.
 """
 
 from pathlib import Path
-from typing import Optional
 
-# The one reach-capability seam, re-exported through *this* module so both hubs
-# answer the question with the same function and a test forces it the same way
-# it redirects any other hub constant.
-from src.core.mcphub.process import guardrails_speak_here  # noqa: F401 — hub attr
+from src.core import workspace
 
 # The reserved folder's name comes from ``mcphub.constants`` (which takes it
 # from ``mcp_connectors/policy_shared``): two constants for one folder name
 # is how the folder stops being one folder.
 from src.core.mcphub.constants import POLICY_DIRNAME
-from src.core import workspace
+
+# The one reach-capability seam, re-exported through *this* module so both hubs
+# answer the question with the same function and a test forces it the same way
+# it redirects any other hub constant.
+from src.core.mcphub.process import guardrails_speak_here  # noqa: F401 — hub attr
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LSP_CONNECTORS_DIR = PROJECT_ROOT / "lsp_connectors"
@@ -55,7 +55,7 @@ LSP_SETTINGS_TEMPLATE = LSP_CONNECTORS_DIR / "lsp_servers.example.json"
 # below — the ``mcphub.constants.MCP_SETTINGS_PATH`` precedent: one patchable
 # override keeps the tests' one-attribute redirect without re-introducing an
 # import-time constant. Left at ``None``, the workspace's own file answers.
-LSP_SETTINGS_PATH: Optional[Path] = None
+LSP_SETTINGS_PATH: Path | None = None
 
 
 def lsp_settings_path() -> Path:

@@ -14,27 +14,18 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Any
-from typing import Iterator
-from typing import Callable
-from typing import cast
-from typing import Optional
-from typing import Dict
-from typing import List
-from typing import Mapping
-from typing import Tuple
+from typing import Any, cast
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import pytest
 
-from src.core import appdb
-from src.core import editorfs
+from src.core import appdb, editorfs
 from src.core.termhub import drivers as termhub_drivers
 from src.core.termhub import pty_conpty as termhub_conpty
 from src.core.termhub import shells as termhub_shells
-
 
 # --- the platform gate (win-01) ---------------------------------------------
 #
@@ -63,7 +54,7 @@ class _Probe:
         self,
         attempt: Callable[[], bool],
         description: str,
-        detail: Optional[Callable[[], str]] = None,
+        detail: Callable[[], str] | None = None,
     ) -> None:
         self._attempt = attempt
         self.description = description
@@ -72,7 +63,7 @@ class _Probe:
         # makes "Git is missing" distinguishable from "the driver is missing"
         # in a runner's output -- so the detail travels with the verdict.
         self._detail = detail
-        self._verdict: Optional[bool] = None
+        self._verdict: bool | None = None
         self._lock = threading.Lock()
 
     def __bool__(self) -> bool:
@@ -184,7 +175,7 @@ case_folded_probe = _Probe(_volume_folds_case, "a volume that folds name case")
 # guards *and* by the tests that want the program itself, so a test that spawns
 # a session and a test that skips one can never disagree about this machine.
 
-_selected_shell: Optional[str] = None
+_selected_shell: str | None = None
 _shell_refusal = ""
 
 
@@ -193,7 +184,7 @@ def _offer_a_shell() -> bool:
     global _selected_shell, _shell_refusal
     try:
         _selected_shell = termhub_shells.select_shell()[0]
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — the seam's own refusal, quoted by a skip
         # Whatever the seam refuses with (no shell on the platform, no Git
         # install), it is the same refusal ``spawn()`` would raise, so this is
         # the pane's own answer rather than a second opinion on it — and its
@@ -222,7 +213,7 @@ windows_driver_probe = _Probe(
 )
 
 
-def selected_shell() -> Optional[str]:
+def selected_shell() -> str | None:
     """The program a terminal session would run here, or ``None``."""
     if not shell_probe:
         return None
@@ -269,7 +260,7 @@ stty_probe = _Probe(
 # a test whose own name does not say it passes its own sentence as the marker's
 # argument:
 # ``@pytest.mark.requires_symlink("a symlinked lot file must never be read")``.
-_GUARD_MARKERS: Dict[str, Tuple[_Probe, str]] = {
+_GUARD_MARKERS: dict[str, tuple[_Probe, str]] = {
     "requires_symlink": (
         symlink_probe,
         "the invariant needs a symlink this platform will not let an "
@@ -344,7 +335,7 @@ def skip_unless(probe: _Probe, reason: str) -> pytest.MarkDecorator:
 # platform name — the same answer on Windows and on a Linux box with a thin
 # PATH. One probe per tool, cached, so the tests asking about `printf` attempt
 # it once.
-_tool_probes: Dict[str, _Probe] = {}
+_tool_probes: dict[str, _Probe] = {}
 
 # The interpreter half cannot be a PATH question: on Windows
 # ``shutil.which("python3")`` answers the Microsoft Store *alias stub* — a file
@@ -353,8 +344,8 @@ _tool_probes: Dict[str, _Probe] = {}
 # candidates, and the seam below hands the test the name that actually ran.
 # One answer for the marker and the command, so a test cannot skip on one
 # verdict and exec another.
-_python_names: Tuple[str, ...] = ("python3", "python")
-_console_python: Optional[str] = None
+_python_names: tuple[str, ...] = ("python3", "python")
+_console_python: str | None = None
 _python_refusal = ""
 
 
@@ -560,7 +551,7 @@ REAL_DATABASE_PATH: Path = (Path(appdb.PROJECT_ROOT) / appdb.DB_FILENAME).resolv
 #: names are spelled here rather than taken from ``appdb.sidecar_paths()``,
 #: because that function answers about the *patched* root the moment a fixture
 #: has moved it, and this tuple must keep naming the real one.
-REAL_STORE_PATHS: Tuple[Path, ...] = (
+REAL_STORE_PATHS: tuple[Path, ...] = (
     REAL_DATABASE_PATH,
     *(
         Path(f"{REAL_DATABASE_PATH}{suffix}").resolve()
@@ -576,10 +567,10 @@ REAL_STORE_PATHS: Tuple[Path, ...] = (
 #: false for the very case that exists to prove the guard works. The trail's own
 #: liveness is asserted separately, so the emptiness of a refused call cannot
 #: hide behind an assertion that passes on nothing.
-SQLITE_OPENS: List[str] = []
+SQLITE_OPENS: list[str] = []
 
 
-def opened_path(raw: Any, *, relative_to_cwd: bool = True) -> Optional[Path]:
+def opened_path(raw: Any, *, relative_to_cwd: bool = True) -> Path | None:
     """The file a driver or ``open`` argument names, or ``None`` for no file.
 
     Both spellings the app uses are handled: the plain path, and the ``file:``
@@ -620,7 +611,7 @@ def opened_path(raw: Any, *, relative_to_cwd: bool = True) -> Optional[Path]:
     return Path(text).expanduser().resolve()
 
 
-def refuse_the_real_store(target: Optional[Path]) -> None:
+def refuse_the_real_store(target: Path | None) -> None:
     """The guard's one question, as a function a test can feed a poisoned path.
 
     Raises rather than returning a verdict, because the caller is an audit hook
@@ -636,7 +627,7 @@ def refuse_the_real_store(target: Optional[Path]) -> None:
         )
 
 
-def store_guard_audit_hook(event: str, args: Tuple[Any, ...]) -> None:
+def store_guard_audit_hook(event: str, args: tuple[Any, ...]) -> None:
     """Refuse the install's own database, at the open and at the create.
 
     Both events, because :func:`src.core.appdb.prepare` creates the file with
@@ -904,7 +895,7 @@ def make_the_install(
     return root
 
 
-def workspace_params(root: Any) -> Dict[str, str]:
+def workspace_params(root: Any) -> dict[str, str]:
     """The **one** way a test builds the ``workspace`` field of a request.
 
     Every workspace-scoped route answers about the folder this names (clws-01),
@@ -948,7 +939,7 @@ class WorkspaceClient:
         self.http = http
         self.root = str(root)
 
-    def _with_workspace(self, params: Any) -> Dict[str, Any]:
+    def _with_workspace(self, params: Any) -> dict[str, Any]:
         """The field, with the caller's parameters on top of it."""
         merged = workspace_params(self.root)
         if isinstance(params, dict):
@@ -1076,12 +1067,12 @@ DEFAULT_MODEL_NAME = "test-model"
 #: The member a call site spells → the column that holds it (§4.2 names the
 #: columns; the member names are the app's payload names, which is what a call
 #: site writes).
-_SERVER_MEMBERS: Dict[str, str] = {
+_SERVER_MEMBERS: dict[str, str] = {
     "serverUrl": "url",
     "serverApiKey": "api_key",
 }
 
-_MODEL_MEMBERS: Dict[str, str] = {
+_MODEL_MEMBERS: dict[str, str] = {
     "endpoint": "name",
     "sysprompt": "sys_prompt",
     "temperature": "temperature",
@@ -1097,7 +1088,7 @@ _MODEL_MEMBERS: Dict[str, str] = {
 #: The values the six samplers and the prompt default to when a call site names
 #: none — today's file template's numbers, kept so a case that only wants "some
 #: configured connection" measures what it used to.
-DEFAULT_CONNECTION: Dict[str, Any] = {
+DEFAULT_CONNECTION: dict[str, Any] = {
     "sysprompt": "You are a helpful assistant.",
     "temperature": 0.2,
     "topP": 0.95,
@@ -1110,7 +1101,7 @@ DEFAULT_CONNECTION: Dict[str, Any] = {
 }
 
 
-def _store_values(members: Mapping[str, Any]) -> Dict[str, Any]:
+def _store_values(members: Mapping[str, Any]) -> dict[str, Any]:
     """The defaults, with the caller's overrides on top."""
     raw = dict(DEFAULT_CONNECTION)
     raw["serverUrl"] = DEFAULT_SERVER_URL
@@ -1151,7 +1142,7 @@ def write_store_connection(root: Path, **members: Any) -> Path:
             [TEST_SERVER_NAME, *(raw[member] for member in _SERVER_MEMBERS)],
         )
         server_id = int(cursor.lastrowid or 0)
-        model_values: Dict[str, Any] = {
+        model_values: dict[str, Any] = {
             column: raw[member]
             for member, column in _MODEL_MEMBERS.items()
             if member in raw
@@ -1165,7 +1156,7 @@ def write_store_connection(root: Path, **members: Any) -> Path:
         )
         model_id = int(cursor.lastrowid or 0)
         statement = "UPDATE agents SET model_id = ?"
-        params: List[Any] = [model_id]
+        params: list[Any] = [model_id]
         if isinstance(raw.get("maxToolIteration"), int):
             statement += ", max_tool_iteration = ?"
             params.append(max(1, int(raw["maxToolIteration"])))
@@ -1203,7 +1194,7 @@ def write_agent_row(agent_id: str, label: str = "", **columns: Any) -> None:
     not have to spell it.
     """
     conn = appdb.connection()
-    values: Dict[str, Any] = {
+    values: dict[str, Any] = {
         "id": agent_id,
         "label": label or agent_id.title(),
         "max_tool_iteration": appdb.SEEDED_MAX_TOOL_ITERATION,
@@ -1249,7 +1240,7 @@ def neutralise_store(
     monkeypatch: pytest.MonkeyPatch,
     root: Path,
     absent: bool = False,
-    agents_without_model: Tuple[str, ...] = (),
+    agents_without_model: tuple[str, ...] = (),
     **members: Any,
 ) -> Path:
     """Point the connection lookups at ``root``, on rows this test owns.
@@ -1327,8 +1318,8 @@ class _ClockForOneModule:
 
 
 def scripted_clock(
-    patch: pytest.MonkeyPatch, values: List[float]
-) -> List[float]:
+    patch: pytest.MonkeyPatch, values: list[float]
+) -> list[float]:
     """Script ``src.core.chat``'s clock to answer ``values`` in order.
 
     Returns a list whose ``pop()`` the scripted clock drains, so a case can keep

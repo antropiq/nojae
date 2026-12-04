@@ -57,12 +57,12 @@ reservation exists to prevent.
 
 import os
 from pathlib import Path
-from typing import Optional, Tuple
 
 from src.core import workspace
 
 from . import fscase
-from .constants import path_norm, policy_shared as shared
+from .constants import path_norm
+from .constants import policy_shared as shared
 
 
 class WorkspacePathError(Exception):
@@ -96,7 +96,7 @@ def _verdict(normalised: str) -> shared.Verdict:
     return mode_for(normalised)
 
 
-def policy_blocking_error() -> Optional[WorkspacePathError]:
+def policy_blocking_error() -> WorkspacePathError | None:
     """A 422 when this workspace's policy file failed to load, else ``None``.
 
     Asked by the write gate alone, and public because that is the one question a
@@ -201,7 +201,7 @@ def _is_within(parent: str, child: str, *, fold: bool) -> bool:
     return child_parts[: len(parent_parts)] == parent_parts
 
 
-def _absolute_parts(text: str) -> Tuple[str, ...]:
+def _absolute_parts(text: str) -> tuple[str, ...]:
     """``text`` as the components a containment compare is allowed to see.
 
     The shared splitter answers what a path *text* is, and for an absolute path
@@ -244,7 +244,7 @@ def _check_workspace_root() -> str:
     return root
 
 
-def _qualified_refusal(text: str, rel: Optional[str]) -> WorkspacePathError:
+def _qualified_refusal(text: str, rel: str | None) -> WorkspacePathError:
     """The 422 for a path text that **cannot** be workspace-relative, by shape.
 
     The sentence names what is wrong with the text — an absolute POSIX path, a
@@ -293,7 +293,7 @@ def _qualified_refusal(text: str, rel: Optional[str]) -> WorkspacePathError:
     )
 
 
-def normalise_rel(rel: Optional[str]) -> str:
+def normalise_rel(rel: str | None) -> str:
     """The textual lock: the canonical root-relative path, or a 422.
 
     Everything downstream — the matcher, the ancestor walk, every ``path``
@@ -364,8 +364,8 @@ def _resolve(normalised: str, *, for_write: bool) -> Path:
 
 
 def resolve_in_workspace(
-    rel: Optional[str], *, for_write: bool = False
-) -> Tuple[str, Path]:
+    rel: str | None, *, for_write: bool = False
+) -> tuple[str, Path]:
     """Resolve ``rel`` to ``(normalised_rel, real_absolute_path)``.
 
     Raises :class:`WorkspacePathError` — 422 when a lock or an ``ro``/``hidden``
@@ -381,7 +381,7 @@ def resolve_in_workspace(
     return (normalised or "", _resolve(normalised, for_write=for_write))
 
 
-def resolve_write_target(rel: Optional[str]) -> Tuple[Tuple[str, Path], ...]:
+def resolve_write_target(rel: str | None) -> tuple[tuple[str, Path], ...]:
     """The strict gate: every path in the chain, each needing ``rw``.
 
     A create, a rename or a delete changes the **directory entries** of every
@@ -416,15 +416,15 @@ def resolve_write_target(rel: Optional[str]) -> Tuple[Tuple[str, Path], ...]:
     # ancestor walk and the matcher must agree about what a component is *by
     # construction*. One pair per level, ancestors first, each prefix
     # ``/``-joined.
-    chain: Tuple[Tuple[str, Path], ...] = ()
+    chain: tuple[tuple[str, Path], ...] = ()
     components = path_norm.path_parts(normalised)
     for depth in range(1, len(components)):
         prefix = "/".join(components[:depth])
         chain += ((prefix, _resolve(prefix, for_write=True)),)
-    return chain + ((normalised, resolved),)
+    return (*chain, (normalised, resolved))
 
 
-def missing_path_error(rel: Optional[str]) -> WorkspacePathError:
+def missing_path_error(rel: str | None) -> WorkspacePathError:
     """The one 404 wording for a path a mutation expected to find.
 
     A save of a file the model deleted, a rename whose source is gone: the
@@ -434,7 +434,7 @@ def missing_path_error(rel: Optional[str]) -> WorkspacePathError:
     return WorkspacePathError(404, f"Path does not exist: {rel or ''}")
 
 
-def resolve_save_target(rel: Optional[str]) -> Tuple[str, Path]:
+def resolve_save_target(rel: str | None) -> tuple[str, Path]:
     """The gate for a **content** write: the leaf's verdict, plus a 404.
 
     Replacing the bytes of a file that is already there changes no directory
@@ -460,8 +460,8 @@ def resolve_save_target(rel: Optional[str]) -> Tuple[str, Path]:
 
 
 def resolve_existing_in_workspace(
-    rel: Optional[str], *, for_write: bool = True
-) -> Tuple[str, Path]:
+    rel: str | None, *, for_write: bool = True
+) -> tuple[str, Path]:
     """The gate plus a 404 when the path is absent — the shape a mutation wants.
 
     A write to a path that is not there is ``404`` naming it (a save of a file
@@ -484,7 +484,7 @@ def resolve_existing_in_workspace(
     return (normalised, resolved)
 
 
-def resolve_parent_in_workspace(rel: Optional[str]) -> Tuple[str, Path, str]:
+def resolve_parent_in_workspace(rel: str | None) -> tuple[str, Path, str]:
     """``(normalised_rel, parent_path, name)`` for a name that does not exist yet.
 
     A create targets a name that is not on disk, so resolving the leaf cannot

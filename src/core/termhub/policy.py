@@ -29,11 +29,10 @@ is the user's business; the routes that *do* take a path are gated by
 """
 
 import ipaddress
-from typing import Dict, Optional, Tuple
 from urllib.parse import urlsplit
 
 # Header values are ``bytes`` in the ASGI scope.
-ScopeHeaders = Dict[bytes, bytes]
+ScopeHeaders = dict[bytes, bytes]
 
 
 def _host_is_local(hostname: str) -> bool:
@@ -47,7 +46,7 @@ def _host_is_local(hostname: str) -> bool:
         return False
 
 
-def origin_allowed(headers: ScopeHeaders) -> Tuple[bool, Optional[str]]:
+def origin_allowed(headers: ScopeHeaders) -> tuple[bool, str | None]:
     """True when the upgrade's ``Origin`` names a local page, or is absent.
 
     Returns ``(allowed, reason)``; the reason names the offending origin so the

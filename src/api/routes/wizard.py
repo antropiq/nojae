@@ -1,22 +1,19 @@
 """The connector wizard's transport: it reads, it thinks, it writes nothing."""
 
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-
-from src.config import agent_connection_refusal
-from src.core.mcphub import load_externals
-from src.core.mcphub import catalogue as mcp_catalogue
-from src.core.lsphub import all_servers
-from src.core import editorfs
-from src.core import agent_modes
-from src.core import appdb
-from src.core import wizard as wizard_core
 
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.inputs import WizardPrepareIn, WizardProposeIn
 from src.api.routes.seam import require_workspace
+from src.config import agent_connection_refusal
+from src.core import agent_modes, appdb, editorfs
+from src.core import wizard as wizard_core
+from src.core.lsphub import all_servers
+from src.core.mcphub import catalogue as mcp_catalogue
+from src.core.mcphub import load_externals
 
 # -- the connector wizard's routes ------------------------------------------
 #
@@ -36,7 +33,7 @@ from src.api.routes.seam import require_workspace
 router = APIRouter()
 
 
-def _wizard_agent(agent_id: str) -> Dict[str, Any]:
+def _wizard_agent(agent_id: str) -> dict[str, Any]:
     """The store's row for the agent the panel is showing, or a 422 naming it.
 
     Never a silent default agent: an id that names no row is a typo, and
@@ -60,7 +57,7 @@ def _wizard_agent(agent_id: str) -> Dict[str, Any]:
     return _agent_row_for(mode)
 
 
-def _wizard_connection(agent: Dict[str, Any]) -> wizard_core.modelstep.Connection:
+def _wizard_connection(agent: dict[str, Any]) -> wizard_core.modelstep.Connection:
     """The connection **this request** runs on, resolved once and held.
 
     Exactly the chat turn's rule: one resolution at the step's start, so a
@@ -84,8 +81,8 @@ def _wizard_connection(agent: Dict[str, Any]) -> wizard_core.modelstep.Connectio
 
 
 def _wizard_names(
-    agent: Dict[str, Any]
-) -> Tuple[Optional[str], Optional[str]]:
+    agent: dict[str, Any]
+) -> tuple[str | None, str | None]:
     """``(model name, server name)`` for the header line, or ``(None, None)``.
 
     The read must answer even when the store is damaged — that is exactly the
@@ -110,7 +107,7 @@ def _wizard_names(
     )
 
 
-def _wizard_declared() -> Dict[str, Any]:
+def _wizard_declared() -> dict[str, Any]:
     """This workspace's declared servers, as :func:`project_facts` wants them.
 
     Read from the two hubs' **loaders**, not from a hub set: the scan takes
@@ -133,7 +130,7 @@ def _wizard_declared() -> Dict[str, Any]:
     }
 
 
-def _wizard_facts() -> Dict[str, Any]:
+def _wizard_facts() -> dict[str, Any]:
     """The scan's derived facts about the folder this request named."""
     return editorfs.project_facts(_wizard_declared())
 
@@ -149,7 +146,7 @@ def _wizard_declaration_path(family: str) -> Path:
     return wizard_core.snippet.declaration_file(family)
 
 
-def _catalogue_entry(entry_id: Any) -> Dict[str, Any]:
+def _catalogue_entry(entry_id: Any) -> dict[str, Any]:
     """One catalogue entry by id, or a 422 naming ``candidate``.
 
     The catalogue is the **only** source of a package name, so the entry is
@@ -168,7 +165,7 @@ def _catalogue_entry(entry_id: Any) -> Dict[str, Any]:
     )
 
 
-def _catalogue_install(entry: Dict[str, Any]) -> Dict[str, str]:
+def _catalogue_install(entry: dict[str, Any]) -> dict[str, str]:
     """The install lines the catalogue itself carries, per platform.
 
     The entry's ``requires`` group and nothing else: it is guidance, so it
@@ -185,7 +182,7 @@ def _catalogue_install(entry: Dict[str, Any]) -> Dict[str, str]:
 
 
 @router.get("/wizard/catalogue")
-def get_wizard_catalogue() -> Dict[str, Any]:
+def get_wizard_catalogue() -> dict[str, Any]:
     """The committed MCP catalogue, for page 1's list — **installation-scoped**.
 
     No model runs and no folder is read, so a tab whose folder has been deleted
@@ -197,7 +194,7 @@ def get_wizard_catalogue() -> Dict[str, Any]:
 
 
 @router.get("/wizard/connection")
-def get_wizard_connection(agentMode: str = "") -> Dict[str, Any]:
+def get_wizard_connection(agentMode: str = "") -> dict[str, Any]:
     """What the dialog's header line and the buttons' gate are built from.
 
     **Installation-scoped**, like the catalogue above: a tab whose folder has
@@ -222,7 +219,7 @@ def get_wizard_connection(agentMode: str = "") -> Dict[str, Any]:
 
 
 @router.get("/wizard/scan")
-def get_wizard_scan(request: Request) -> Dict[str, Any]:
+def get_wizard_scan(request: Request) -> dict[str, Any]:
     """The derived facts about **this request's** folder, and never its bytes.
 
     Every rule (the policy verdict per path, the allow-list, the cap, the
@@ -241,7 +238,7 @@ def get_wizard_scan(request: Request) -> Dict[str, Any]:
 
 
 @router.post("/wizard/propose")
-def post_wizard_propose(body: WizardProposeIn, request: Request) -> Dict[str, Any]:
+def post_wizard_propose(body: WizardProposeIn, request: Request) -> dict[str, Any]:
     """The LSP flow's first step: the servers this folder lacks, best first.
 
     A **plain JSON post**, not SSE: one answer, no frames, no terminal event,
@@ -263,7 +260,7 @@ def post_wizard_propose(body: WizardProposeIn, request: Request) -> Dict[str, An
 
 
 @router.post("/wizard/prepare")
-def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> Dict[str, Any]:
+def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, Any]:
     """Both families' second step: the complete member, and page 3's verdict.
 
     The same resolution as the propose post — one call, one answer, a plain
@@ -286,13 +283,13 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> Dict[str, An
         )
     connection = _wizard_connection(_wizard_agent(body.agentMode))
     declaration_path = _wizard_declaration_path(family)
-    install: Dict[str, str] = {}
+    install: dict[str, str] = {}
     if family == "mcp":
         # Which connector this is comes from the catalogue and nowhere else,
         # so the candidate is looked up here and the model is handed the
         # reviewed entry's own member group.
         entry = _catalogue_entry((body.candidate or {}).get("id"))
-        candidate: Dict[str, Any] = dict(entry["member"])
+        candidate: dict[str, Any] = dict(entry["member"])
         install = _catalogue_install(entry)
     else:
         candidate = dict(body.candidate or {})
@@ -304,7 +301,7 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> Dict[str, An
     # and the verdict empty. A second shape for the failure would put an
     # "which one is this" test in the template, which is the rule this
     # feature is built on not doing.
-    page: Dict[str, Any] = {
+    page: dict[str, Any] = {
         "family": family,
         "outcome": answer["outcome"],
         "sentence": answer["sentence"],

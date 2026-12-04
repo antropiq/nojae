@@ -29,10 +29,11 @@ disk) is a **note** for the UI, not a reason to refuse opening a project:
 everything here answers a dict and raises nothing.
 """
 
+import contextlib
 import json
 import os
 import stat as stat_module
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from . import constants, fscase, policy_file
 from .constants import policy_shared as shared
@@ -45,7 +46,7 @@ from .constants import policy_shared as shared
 # wants to browse (version-control internals, caches), ``ro`` for dependency and
 # build trees whose *documentation* is the reason to keep them visible —
 # browsing ``node_modules`` to read a README is legitimate, editing it is not.
-DEFAULT_POLICY_README: Tuple[str, ...] = (
+DEFAULT_POLICY_README: tuple[str, ...] = (
     "nojae reads this file when it browses this folder.",
     "Rules are matched in order and the LAST match wins, so a later rule carves",
     "an exception out of an earlier one:",
@@ -59,7 +60,7 @@ DEFAULT_POLICY_README: Tuple[str, ...] = (
     "This file is machine-local: it is gitignored, and nojae does not edit it.",
 )
 
-DEFAULT_POLICY_RULES: Tuple[Dict[str, str], ...] = (
+DEFAULT_POLICY_RULES: tuple[dict[str, str], ...] = (
     {"path": ".git", "mode": shared.HIDDEN},
     {"path": ".hg", "mode": shared.HIDDEN},
     {"path": ".svn", "mode": shared.HIDDEN},
@@ -88,7 +89,7 @@ def policy_file_path(root: str) -> str:
 
 def default_policy_text() -> str:
     """The bytes :func:`ensure_policy_file` writes, rendered from the literal."""
-    document: Dict[str, Any] = {
+    document: dict[str, Any] = {
         "version": constants.POLICY_VERSION,
         "readme": list(DEFAULT_POLICY_README),
         "policies": [dict(rule) for rule in DEFAULT_POLICY_RULES],
@@ -96,19 +97,19 @@ def default_policy_text() -> str:
     return json.dumps(document, indent=2) + "\n"
 
 
-def _created(path: str) -> Dict[str, Any]:
+def _created(path: str) -> dict[str, Any]:
     return {"state": "created", "path": path, "error": None}
 
 
-def _existing(path: str) -> Dict[str, Any]:
+def _existing(path: str) -> dict[str, Any]:
     return {"state": "existing", "path": path, "error": None}
 
 
-def _absent(path: str) -> Dict[str, Any]:
+def _absent(path: str) -> dict[str, Any]:
     return {"state": "absent", "path": path, "error": None}
 
 
-def _failed(path: str, reason: str) -> Dict[str, Any]:
+def _failed(path: str, reason: str) -> dict[str, Any]:
     return {"state": "failed", "path": path, "error": reason}
 
 
@@ -126,7 +127,7 @@ def _is_regular_file(path: str) -> bool:
         return False
 
 
-def ensure_policy_file(root: str) -> Dict[str, Any]:
+def ensure_policy_file(root: str) -> dict[str, Any]:
     """Create ``<root>/.nojae/read-write-policy.json`` if absent. Never overwrites.
 
     Returns ``{"state": "created" | "existing" | "failed", "path": …,
@@ -154,7 +155,7 @@ def ensure_policy_file(root: str) -> Dict[str, Any]:
         return _failed(policy_file_path(root), f"{type(exc).__name__}: {exc}")
 
 
-def policy_file_state(root: str) -> Dict[str, Any]:
+def policy_file_state(root: str) -> dict[str, Any]:
     """What a **reader** may say about the policy file, writing nothing.
 
     ``GET /api/workspace`` asks this rather than :func:`ensure_policy_file`: a
@@ -176,7 +177,7 @@ def policy_file_state(root: str) -> Dict[str, Any]:
     return _existing(path)
 
 
-def _ensure(root: str) -> Dict[str, Any]:
+def _ensure(root: str) -> dict[str, Any]:
     path = policy_file_path(root)
     folder = os.path.dirname(path)
     try:
@@ -239,7 +240,5 @@ def _ensure(root: str) -> Dict[str, Any]:
 
 def _discard(path: str) -> None:
     """Best-effort removal of the file this call just created."""
-    try:
+    with contextlib.suppress(OSError):
         os.unlink(path)
-    except OSError:
-        pass

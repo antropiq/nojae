@@ -9,19 +9,17 @@ runner (roadmap §9 rule 2).
 """
 
 from pathlib import Path
-from typing import Tuple
 
 import pytest
 
 from mcp_connectors import path_policy
-
 from src.core import appdb
 
 
 class TestComponentHitFold:
     """§6 behaviour test 7, second half: ``.ssh`` in a ``.SSH`` folder."""
 
-    WINDOWS_PARTS: Tuple[str, ...] = ("C:", "Users", "VGR", ".SSH", "id_rsa")
+    WINDOWS_PARTS: tuple[str, ...] = ("C:", "Users", "VGR", ".SSH", "id_rsa")
 
     def test_it_hits_a_differently_spelled_component_when_folding(self):
         assert (
@@ -82,7 +80,7 @@ class TestListsAreMeaningful:
     module's own default is what gets asked.
     """
 
-    POSIX_ONLY: Tuple[str, ...] = ("/etc", "/usr", "/bin", "/tmp", "/var/tmp")
+    POSIX_ONLY: tuple[str, ...] = ("/etc", "/usr", "/bin", "/tmp", "/var/tmp")
 
     def test_posix_prefixes_speak_nothing_about_a_windows_path(self):
         assert not path_policy.lists_are_meaningful(
@@ -258,7 +256,7 @@ class TestPrefixHitComponentWise:
         monkeypatch.setattr(
             path_policy,
             "DENY_PREFIXES",
-            path_policy.DENY_POSIX_PREFIXES + (windows_entry,),
+            (*path_policy.DENY_POSIX_PREFIXES, windows_entry),
         )
         # The system root is write-denied but readable, folded or not.
         for read_fold in (True, False):
@@ -362,7 +360,7 @@ class TestTheSettingsStoreIsOnTheFloor:
     exists.
     """
 
-    NAMES: Tuple[str, ...] = (
+    NAMES: tuple[str, ...] = (
         appdb.DB_FILENAME,
         *(appdb.DB_FILENAME + suffix for suffix in appdb.WAL_SIDECAR_SUFFIXES),
     )

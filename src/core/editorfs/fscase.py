@@ -11,8 +11,7 @@ wire form of a path — the full contract, the probe mechanics and the cache
 reasoning are the shared module's docstring.
 """
 
-from mcp_connectors import fscase as _shared
-from mcp_connectors.fscase import (  # noqa: F401 — the one cache, both spellings
+from mcp_connectors.fscase import (
     _CACHE,
     _CACHE_MAX_ROOTS,
     _PROBE_PREFIX,
@@ -20,7 +19,8 @@ from mcp_connectors.fscase import (  # noqa: F401 — the one cache, both spelli
     invalidate_case_cache,
 )
 
-__all__ = [
+# The public names, then the shared cache a test forces: two groups, not one list.
+__all__ = [  # noqa: RUF022 — the order is the grouping
     "case_folded",
     "invalidate_case_cache",
     "_CACHE",

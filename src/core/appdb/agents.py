@@ -10,7 +10,8 @@ off the façade at call time.
 """
 
 import importlib
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from collections.abc import Mapping
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -32,10 +33,10 @@ AGENT_MODES_MODULE_NAME = "src.core.agent_modes"
 #: The ids the read model puts last, whatever the table's insertion order says —
 #: the fallback for the case :func:`_reserved_agent_ids` cannot answer. Same
 #: tuple the seeder writes its rows from, named here rather than re-typed.
-RESERVED_AGENT_IDS_FALLBACK: Tuple[str, ...] = ("todoBuilder",)
+RESERVED_AGENT_IDS_FALLBACK: tuple[str, ...] = ("todoBuilder",)
 
 
-def _reserved_agent_ids() -> Tuple[str, ...]:
+def _reserved_agent_ids() -> tuple[str, ...]:
     """The ids nojaé owns, which the read model puts last whatever the table says.
 
     A module that cannot be imported is a broken installation rather than a
@@ -54,7 +55,7 @@ def _reserved_agent_ids() -> Tuple[str, ...]:
 #: The agent columns whose integer declaration is a **preference**, not a guard:
 #: SQLite's type affinity lets a hand-edited file hold the text ``"lots"`` in
 #: them, so the reader checks them instead of trusting the schema.
-_AGENT_INTEGER_COLUMNS: Tuple[str, ...] = (
+_AGENT_INTEGER_COLUMNS: tuple[str, ...] = (
     "max_tool_iteration",
     "mcp_enable",
     "lsp_enable",
@@ -62,7 +63,7 @@ _AGENT_INTEGER_COLUMNS: Tuple[str, ...] = (
 )
 
 
-def _agent_problem(values: Mapping[str, Any]) -> Optional[str]:
+def _agent_problem(values: Mapping[str, Any]) -> str | None:
     """Why one agent row cannot be rendered, or ``None`` when it can.
 
     Takes the **raw** column values, before :func:`_record` turns the flags into
@@ -93,7 +94,7 @@ def _agent_problem(values: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
-def resolve_agents() -> Dict[str, Any]:
+def resolve_agents() -> dict[str, Any]:
     """Every agent, in dropdown order, plus what the read noticed.
 
     ``{"agents": [{id, label, maxToolIteration, mcpEnable, lspEnable,
@@ -119,10 +120,10 @@ def resolve_agents() -> Dict[str, Any]:
     and the dialog creates in — with the app-owned agent moved last whatever the
     table says. That is the modes read's rule, unchanged by the move.
     """
-    findings: List[Dict[str, str]] = []
+    findings: list[dict[str, str]] = []
     try:
         rows = [
-            dict(zip(appdb._AGENT_COLUMNS, found))
+            dict(zip(appdb._AGENT_COLUMNS, found, strict=True))
             for found in appdb._read(
                 appdb._select("agents", appdb._AGENT_COLUMNS, order="rowid")
             )
@@ -142,7 +143,7 @@ def resolve_agents() -> Dict[str, Any]:
             "findings": [appdb._finding(appdb.FINDING_ERROR, str(exc))],
         }
 
-    agents: List[Dict[str, Any]] = []
+    agents: list[dict[str, Any]] = []
     for position, raw in enumerate(rows, start=1):
         problem = _agent_problem(raw)
         if problem is not None:
@@ -180,8 +181,8 @@ def resolve_agents() -> Dict[str, Any]:
 
 
 def resolve_agent(
-    agent_id: Optional[str],
-) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, str]]]:
+    agent_id: str | None,
+) -> tuple[dict[str, Any] | None, list[dict[str, str]]]:
     """One agent by id: an id in, a row or nothing out.
 
     **A missing id resolves to nothing** — there is no server-side default to
@@ -284,7 +285,7 @@ def built_in_refusal(agent_id: str) -> AppStoreError:
     )
 
 
-def built_in_agent_ids() -> Tuple[str, ...]:
+def built_in_agent_ids() -> tuple[str, ...]:
     """The ids nojae seeds, read from the module that defines them.
 
     The one place "built-in" is decided, and it is the *definition* that decides
@@ -297,7 +298,7 @@ def built_in_agent_ids() -> Tuple[str, ...]:
     return tuple(mode.id for mode in modes)
 
 
-def _agent_row(agent_id: Any) -> Optional[Dict[str, Any]]:
+def _agent_row(agent_id: Any) -> dict[str, Any] | None:
     """One agent row as the read answers it, or ``None``.
 
     Goes through :func:`resolve_agents` rather than a bare ``SELECT`` so the row a
@@ -309,7 +310,7 @@ def _agent_row(agent_id: Any) -> Optional[Dict[str, Any]]:
     return found
 
 
-def _agent_rows_by_id() -> Dict[str, Dict[str, Any]]:
+def _agent_rows_by_id() -> dict[str, dict[str, Any]]:
     """Every renderable agent row, keyed by id — the shape a write answers with."""
     return {agent["id"]: agent for agent in appdb.resolve_agents()["agents"]}
 
@@ -322,8 +323,8 @@ def add_agent(
     mcp_enable: bool = True,
     lsp_enable: bool = False,
     system_message: str = "",
-    model_id: Optional[int] = None,
-) -> List[Dict[str, Any]]:
+    model_id: int | None = None,
+) -> list[dict[str, Any]]:
     """Insert one agent and answer the whole list.
 
     ``readonly`` is deliberately **not** a parameter: a user-created agent is
@@ -354,13 +355,13 @@ def add_agent(
 def update_agent(
     agent_id: str,
     *,
-    label: Optional[str] = None,
-    max_tool_iteration: Optional[int] = None,
-    mcp_enable: Optional[bool] = None,
-    lsp_enable: Optional[bool] = None,
-    system_message: Optional[str] = None,
+    label: str | None = None,
+    max_tool_iteration: int | None = None,
+    mcp_enable: bool | None = None,
+    lsp_enable: bool | None = None,
+    system_message: str | None = None,
     model_id: Any = ...,
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Rewrite one agent; answers the whole list, or ``None`` for no such row.
 
     Refuses a **``readonly``** agent outright — with :func:`readonly_refusal` —
@@ -379,7 +380,7 @@ def update_agent(
     if row is None:
         return None
 
-    columns: Dict[str, Any] = {}
+    columns: dict[str, Any] = {}
     if label is not None:
         columns["label"] = label
     if max_tool_iteration is not None:
@@ -409,7 +410,7 @@ def update_agent(
     return list(_agent_rows_by_id().values())
 
 
-def delete_agent(agent_id: str) -> Optional[List[Dict[str, Any]]]:
+def delete_agent(agent_id: str) -> list[dict[str, Any]] | None:
     """Remove one agent, keeping a copy of the store first.
 
     Refuses a **built-in** agent — every agent nojae seeds, not only the

@@ -1,0 +1,89 @@
+# Lint contract for the Python sources. The formatter is a separate decision and
+# is not enabled here.
+#
+# Checked: src/ (the application), tests/ (the suite), tools/ (the maintenance
+# scripts, Python that runs against this repository and is edited rarely) and
+# mcp_connectors/ (the stdio connectors and the policy vocabulary — the code
+# that decides what a path may do, so the last place to leave unchecked).
+# Caches and build output are the tool's own defaults; this file adds no
+# exclusion of its own.
+#
+# The connectors get their own block — the import path below — because they run
+# as stdio children outside the app's process and import each other by bare
+# name. How they run differs, not how they are written, so they are held to the
+# same families as src/.
+
+# The tree is written to a 100 column budget. A narrower default would rewrap
+# hundreds of docstrings and bury the handful that are genuinely too long.
+line-length = 100
+
+# From ``requires-python`` in pyproject; the modernisation fixes stop at the
+# spellings that version can run.
+target-version = "py310"
+
+[lint]
+select = [
+    # Syntax and correctness errors: a bad escape or a broken construct is a bug.
+    "E9", "F63", "F7", "F82",
+    # Pyflakes: unused and undefined names, redefinitions.
+    "F",
+    # One import shape across the tree, which is already its habit.
+    "I",
+    # Modernisation: new files already write this, so the rule keeps new code
+    # from copying the old spellings.
+    "UP",
+    # Bugbear: the real ones — a closure over a loop variable, a mutable
+    # default, a bare raise.
+    "B",
+    # Simplification: cheap, and it catches the shapes that hide a mistake.
+    "SIM",
+    # Ruff's own, which carries the rule that keeps suppressions honest.
+    "RUF",
+    # This app refuses silently very rarely and deliberately; the rule keeps
+    # that true.
+    "BLE",
+    # An empty except is a swallowed failure. Only these two from the S family.
+    "S110", "S112",
+    # The width above is stated, so the honest remainder is small.
+    "E501",
+]
+
+# Families left out, so nobody re-opens the question:
+# ANN — the tree annotates where it matters; the rule would report every
+#   internal helper and turn a design choice into a violation.
+# D — the comments are prose a person wrote and short on purpose; a docstring
+#   linter would police exactly the wrong thing.
+# PLR — a size limit that fires on the files already known to be too big; size
+#   is its own work, not a rule that must then be suppressed.
+# PTH — os.path and pathlib are mixed deliberately and several call sites
+#   depend on the string form.
+# the rest of S — assert in tests and subprocess in the terminal and the
+#   connectors are the design.
+
+[lint.isort]
+# The connectors run as stdio children outside the app's process and their
+# modules import each other by bare name; without this an import from the
+# project root looks unsorted.
+known-first-party = ["mcp_connectors"]
+
+[lint.per-file-ignores]
+# Facades: the import *is* the interface, so an unused one is the design and not
+# a leftover. Everything else in the tree is held to the rule. A name listed in
+# ``__all__`` already counts as a use, so a facade that spells its whole surface
+# there needs no entry; ``termhub`` keeps one because its caps and sizes are
+# re-exported through ``__getattr__`` and imported only for type checkers.
+"src/api/routes/__init__.py" = ["F401"]
+"src/core/appdb/__init__.py" = ["F401"]
+"src/core/editorfs/__init__.py" = ["F401"]
+"src/core/termhub/__init__.py" = ["F401"]
+# Re-exports the connectors' path vocabulary on purpose: the policy modules
+# import ``path_norm``/``policy_glob``/``policy_shared`` from here. Only the
+# ``sys.path`` fallback branch reads as unused, and it exists for the start
+# where the project root is not yet importable.
+"src/core/editorfs/constants.py" = ["F401"]
+
+# tests/ — narrower, because tests differ from the application: long
+# table-driven literals, and unpacking a fixture or a call whose extra values
+# the test does not need. The broad-except rules stay on: a test that hides a
+# mistake in one is a test that cannot fail.
+"tests/**" = ["E501", "RUF059"]

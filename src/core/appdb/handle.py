@@ -7,7 +7,6 @@ One connection per thread, keyed on the path it was opened at, so a moved
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Optional, Tuple
 
 import src.core.appdb as appdb
 
@@ -116,7 +115,7 @@ def connection() -> sqlite3.Connection:
     write seams turn that into the refusal sentence.
     """
     target = appdb.database_path()
-    cached: Optional[Tuple[str, sqlite3.Connection]] = getattr(
+    cached: tuple[str, sqlite3.Connection] | None = getattr(
         _thread_state, "handle", None
     )
     if cached is not None and cached[0] == str(target):
@@ -134,7 +133,7 @@ def close_thread_connection() -> None:
     For the threads the app starts and finishes (a chat worker, a batch lot):
     a handle left open past its thread leaves a reader in the WAL's bookkeeping.
     """
-    cached: Optional[Tuple[str, sqlite3.Connection]] = getattr(
+    cached: tuple[str, sqlite3.Connection] | None = getattr(
         _thread_state, "handle", None
     )
     if cached is not None:

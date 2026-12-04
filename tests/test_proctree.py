@@ -21,21 +21,20 @@ process it inspected; one test below asserts no such call exists in the suite.
 
 import ast
 import asyncio
-import os
 import logging
+import os
 import signal
 import subprocess
 import sys
 import time
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Iterator, List, Optional, Tuple
+from typing import Any
 
 import pytest
 
-from src.core import proctree
-from src.core import proctree_jobs
-
+from src.core import proctree, proctree_jobs
 from tests.conftest import proc_fs_probe, skip_unless
 
 # Long enough that nothing this file kills dies by luck, short enough that a
@@ -47,7 +46,7 @@ LIFETIME_SECONDS = 40
 TEARDOWN_GRACE_SECONDS = 0.5
 
 # A plain long-lived child.
-SLEEP_SRC = "import time; time.sleep(%d)" % LIFETIME_SECONDS
+SLEEP_SRC = f"import time; time.sleep({LIFETIME_SECONDS})"
 
 # A child that spawns a descendant of its own and reports its pid — the ghost
 # AGENTS.md names: *"children a hub spawned of its own never outlive the app
@@ -62,9 +61,9 @@ SLEEP_SRC = "import time; time.sleep(%d)" % LIFETIME_SECONDS
 TREE_SRC = (
     "import subprocess, sys, time\n"
     "sys.stdin.readline()\n"
-    "child = subprocess.Popen([sys.executable, '-c', %r])\n"
+    f"child = subprocess.Popen([sys.executable, '-c', {SLEEP_SRC!r}])\n"
     "print(child.pid, flush=True)\n"
-    "time.sleep(%d)\n" % (SLEEP_SRC, LIFETIME_SECONDS)
+    f"time.sleep({LIFETIME_SECONDS})\n"
 )
 
 
@@ -101,7 +100,7 @@ def _wait_until(predicate: Callable[[], bool], timeout: float = 5.0,
 
 
 @pytest.fixture
-def spawned() -> Iterator[List[subprocess.Popen]]:
+def spawned() -> Iterator[list[subprocess.Popen]]:
     """Every child a test starts, killed and reaped when the test ends.
 
     CPython waits for the ``Popen`` objects a process leaves unfinished at exit,
@@ -110,10 +109,10 @@ def spawned() -> Iterator[List[subprocess.Popen]]:
     this process, so it is tracked and killed by pid too: a test that fails to
     tear a tree down must not leave ghosts for the next one.
     """
-    started: List[subprocess.Popen] = []
+    started: list[subprocess.Popen] = []
     yield started
     for proc in started:
-        for pid in (proc.pid,) + tuple(getattr(proc, "reported_children", ())):
+        for pid in (proc.pid, *tuple(getattr(proc, "reported_children", ()))):
             if proctree_jobs.process_is_gone(pid):
                 continue
             if os.name == "nt":
@@ -128,7 +127,7 @@ def spawned() -> Iterator[List[subprocess.Popen]]:
             proc.wait(timeout=10)
 
 
-def _spawn(spawned: List[subprocess.Popen], src: str,
+def _spawn(spawned: list[subprocess.Popen], src: str,
            new_session: bool = False,
            gated: bool = False) -> subprocess.Popen:
     """Start one throw-away child, remembering it so the fixture can clean up
@@ -149,7 +148,7 @@ def _spawn(spawned: List[subprocess.Popen], src: str,
         text=True,
         start_new_session=new_session,
     )
-    proc.reported_children: Tuple[int, ...] = ()  # type: ignore[attr-defined]
+    proc.reported_children: tuple[int, ...] = ()  # type: ignore[attr-defined]
     spawned.append(proc)
     return proc
 
@@ -190,10 +189,10 @@ class TestDispatch:
         child**, never signalled as a group id: on that platform a ``killpg``
         aimed at it would signal the app's own group.
         """
-        asked: List[int] = []
+        asked: list[int] = []
 
-        async def fake_kill(pid: Optional[int], reap_leader: Any,
-                            grace_seconds: Optional[float]) -> None:
+        async def fake_kill(pid: int | None, reap_leader: Any,
+                            grace_seconds: float | None) -> None:
             asked.append(int(pid or 0))
 
         monkeypatch.setattr(proctree_jobs, "JOBS_SUPPORTED", True)
@@ -222,7 +221,7 @@ class TestDispatch:
         The graceful signal is still the group, still SIGTERM, and the job half
         is never entered.
         """
-        signalled: List[Tuple[int, int]] = []
+        signalled: list[tuple[int, int]] = []
         monkeypatch.setattr(proctree_jobs, "JOBS_SUPPORTED", False)
 
         async def no_job_tree(*args: Any) -> None:
@@ -298,15 +297,15 @@ class _StubJob:
     never drains — and assert the escalation anyway.
     """
 
-    def __init__(self, schedule: List[Optional[Tuple[int, ...]]],
-                 leaders: Tuple[int, ...] = (111,)) -> None:
+    def __init__(self, schedule: list[tuple[int, ...] | None],
+                 leaders: tuple[int, ...] = (111,)) -> None:
         self._schedule = list(schedule)
         self.leaders = list(leaders)
         self.handle = "stub-handle"
         self.probes = 0
         self.closes = 0
 
-    def members(self) -> Optional[Tuple[int, ...]]:
+    def members(self) -> tuple[int, ...] | None:
         self.probes += 1
         return self._schedule[min(self.probes - 1, len(self._schedule) - 1)]
 
@@ -315,13 +314,13 @@ class _StubJob:
 
 
 @pytest.fixture
-def job_kills(monkeypatch: pytest.MonkeyPatch) -> List[str]:
+def job_kills(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """The job half's two kill steps, recorded, with its poll shortened.
 
     Patched through ``proctree_jobs`` — the module that owns them — so the
     escalation is observed as a shape, with no real process to time.
     """
-    events: List[str] = []
+    events: list[str] = []
     monkeypatch.setattr(proctree_jobs, "JOB_POLL_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(
         proctree_jobs, "terminate_process",
@@ -338,7 +337,7 @@ class TestJobEscalation:
     """Graceful first, bounded wait, then force — the POSIX half's shape."""
 
     def test_the_graceful_step_aims_at_the_leader_alone(
-        self, job_kills: List[str]
+        self, job_kills: list[str]
     ):
         """No member is killed by the *graceful* step; the force step reaches them.
 
@@ -359,7 +358,7 @@ class TestJobEscalation:
         assert time.monotonic() - started < 2.0, "the teardown outlived its grace"
 
     def test_a_tree_that_drains_early_is_never_forced(
-        self, job_kills: List[str]
+        self, job_kills: list[str]
     ):
         """The grace is a budget, not a wait.
 
@@ -386,8 +385,8 @@ class TestJobEscalation:
         injected, handed this loop's deadline, called once, and is the first
         await — the member query (the job half's probe) is what follows it.
         """
-        order: List[str] = []
-        handed: List[Tuple[float, float]] = []
+        order: list[str] = []
+        handed: list[tuple[float, float]] = []
         monkeypatch.setattr(proctree_jobs, "JOB_POLL_INTERVAL_SECONDS", 0.01)
         monkeypatch.setattr(proctree_jobs, "terminate_process",
                             lambda pid: (order.append("leader"), True)[1])
@@ -404,7 +403,7 @@ class TestJobEscalation:
         job = _StubJob([()])
         real_members = job.members
 
-        def probed() -> Optional[Tuple[int, ...]]:
+        def probed() -> tuple[int, ...] | None:
             order.append("probe")
             return real_members()
 
@@ -481,7 +480,7 @@ class TestJobEscalation:
         """
         monkeypatch.setattr(proctree_jobs, "JOBS_SUPPORTED", True)
         monkeypatch.setattr(proctree_jobs, "job_for", lambda pid: None)
-        killed: List[int] = []
+        killed: list[int] = []
         monkeypatch.setattr(proctree_jobs, "terminate_process",
                             lambda pid: (killed.append(pid), True)[1])
         monkeypatch.setattr(proctree_jobs, "JOB_POLL_INTERVAL_SECONDS", 0.01)
@@ -503,7 +502,7 @@ class TestJobEscalation:
 
 class TestLivenessProbe:
     def test_it_agrees_with_a_child_this_test_spawned_and_then_lost(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """A live pid is not gone; the same pid, once it exited, is."""
         proc = _spawn(spawned, "import sys; print(1)")
@@ -516,7 +515,7 @@ class TestLivenessProbe:
         )
 
     def test_a_working_child_survives_being_asked(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """The probe is a query, not a side effect.
 
@@ -544,7 +543,7 @@ class TestLivenessProbe:
         file's docstring names the idiom it forbids. (The probe's own POSIX
         fallback is in ``src``, where signal 0 really is a query.)
         """
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in sorted(Path(__file__).parent.glob("test_*.py")):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if not isinstance(node, ast.Call) or len(node.args) != 2:
@@ -583,7 +582,7 @@ class TestPosixHalf:
     """
 
     def test_a_group_member_that_ignores_the_graceful_signal_is_forced(
-        self, spawned: List[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
+        self, spawned: list[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
     ):
         """The wrapper-kill case, on the mechanism that has groups.
 
@@ -608,7 +607,7 @@ class TestPosixHalf:
         "name it: killpg reaches the shell's group and nothing else",
     )
     def test_the_session_scope_reaches_a_job_of_its_own(
-        self, spawned: List[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
+        self, spawned: list[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
     ):
         """The ghost ``proctree``'s docstring was written for.
 
@@ -664,10 +663,10 @@ _IGNORING_TREE_SRC = (
     "child = subprocess.Popen([sys.executable, '-c', "
     "'import signal, time\\n'\n"
     "                          'signal.signal(signal.SIGTERM, signal.SIG_IGN)\\n'\n"
-    "                          'time.sleep(%d)'])\n"
+    f"                          'time.sleep({LIFETIME_SECONDS})'])\n"
     "print(child.pid, flush=True)\n"
     "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
-    "time.sleep(%d)\n" % (LIFETIME_SECONDS, LIFETIME_SECONDS)
+    f"time.sleep({LIFETIME_SECONDS})\n"
 )
 
 # A job running in a process group of its own, inside its parent's *session* —
@@ -683,8 +682,8 @@ _NEW_GROUP_CHILD_SRC = (
     "'import os, time\\n'\n"
     "                          'os.setpgid(0, 0)\\n'\n"
     "                          'print(os.getpid(), flush=True)\\n'\n"
-    "                          'time.sleep(%d)'])\n"
-    "time.sleep(%d)\n" % (LIFETIME_SECONDS, LIFETIME_SECONDS)
+    f"                          'time.sleep({LIFETIME_SECONDS})'])\n"
+    f"time.sleep({LIFETIME_SECONDS})\n"
 )
 
 
@@ -704,7 +703,7 @@ class TestJobHalfAgainstRealProcesses:
     """
 
     def test_terminating_the_job_takes_the_grandchild_too(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """AGENTS.md's case, where ``killpg`` cannot reach it.
 
@@ -741,7 +740,7 @@ class TestJobHalfAgainstRealProcesses:
         job.close()
 
     def test_a_descendant_born_before_the_assignment_is_not_migrated(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """The boundary of the mechanism, recorded because it binds every caller.
 
@@ -773,7 +772,7 @@ class TestJobHalfAgainstRealProcesses:
         job.close()
 
     def test_a_member_that_outlives_the_graceful_step_is_forced_within_it(
-        self, spawned: List[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
+        self, spawned: list[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
     ):
         """The grace deadline is honoured, and the call returns inside it.
 
@@ -801,7 +800,7 @@ class TestJobHalfAgainstRealProcesses:
         assert job.handle is None, "the teardown left the job handle open"
 
     def test_closing_the_last_handle_is_a_kill(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """The *"dies with the app"* half of the mechanism, observed.
 
@@ -820,7 +819,7 @@ class TestJobHalfAgainstRealProcesses:
         )
 
     def test_a_process_the_caller_did_not_spawn_is_assignable_by_pid(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """The answer csl-07 depends on.
 
@@ -841,7 +840,7 @@ class TestJobHalfAgainstRealProcesses:
         job.close()
 
     def test_the_registry_keys_the_job_by_the_caller_child(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """The teardown is handed a pid, so that pid is the lookup key.
 
@@ -869,7 +868,7 @@ class TestJobHalfAgainstRealProcesses:
         job.close()  # idempotent after the release
 
     def test_the_shared_entry_point_reaches_a_real_tree(
-        self, spawned: List[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
+        self, spawned: list[subprocess.Popen], monkeypatch: pytest.MonkeyPatch
     ):
         """The whole path unforced: entry point → registry → job → tree.
 
@@ -890,7 +889,7 @@ class TestJobHalfAgainstRealProcesses:
         assert job.handle is None
 
     def test_a_process_already_in_a_job_is_contained_by_both(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """What the job refuses to contain — measured, and recorded.
 
@@ -921,7 +920,7 @@ class TestJobHalfAgainstRealProcesses:
         second.close()
 
     def test_an_exited_process_assigns_false_and_registers_nothing(
-        self, spawned: List[subprocess.Popen]
+        self, spawned: list[subprocess.Popen]
     ):
         """A failed assignment is not a failed spawn.
 

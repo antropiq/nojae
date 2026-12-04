@@ -18,7 +18,8 @@ Hermetic by construction: the frames are handed to the constructor, so no test
 using this module reaches a network or reads ``.env``.
 """
 
-from typing import Any, Dict, Iterator, List, Optional, Sequence
+from collections.abc import Iterator, Sequence
+from typing import Any
 
 # The wire's end-of-stream frame. ``llmkit.constants.DONE_SENTINEL`` (llmh-02)
 # is the production twin of this value; it is spelled out here because this
@@ -47,27 +48,27 @@ def special_token(name: str) -> str:
 # and ``tests/test_chat.py``, so re-pointing those stubs is textual.
 
 
-def content_chunk(text: str) -> Dict[str, Any]:
+def content_chunk(text: str) -> dict[str, Any]:
     """One answer delta."""
     return {"choices": [{"delta": {"content": text}}]}
 
 
-def reasoning_chunk(text: str) -> Dict[str, Any]:
+def reasoning_chunk(text: str) -> dict[str, Any]:
     """One thinking delta (llama.cpp's ``delta.reasoning_content``)."""
     return {"choices": [{"delta": {"reasoning_content": text}}]}
 
 
 def tool_call_chunk(
     index: int = 0,
-    call_id: Optional[str] = None,
-    name: Optional[str] = None,
-    arguments: Optional[str] = None,
-) -> Dict[str, Any]:
+    call_id: str | None = None,
+    name: str | None = None,
+    arguments: str | None = None,
+) -> dict[str, Any]:
     """One tool-call delta, as streamed in fragments across chunks."""
-    call: Dict[str, Any] = {"index": index}
+    call: dict[str, Any] = {"index": index}
     if call_id:
         call["id"] = call_id
-    function: Dict[str, Any] = {}
+    function: dict[str, Any] = {}
     if name:
         function["name"] = name
     if arguments is not None:
@@ -78,12 +79,12 @@ def tool_call_chunk(
 
 
 def usage_chunk(
-    prompt: Optional[int] = None,
-    completion: Optional[int] = None,
-    total: Optional[int] = None,
-) -> Dict[str, Any]:
+    prompt: int | None = None,
+    completion: int | None = None,
+    total: int | None = None,
+) -> dict[str, Any]:
     """A usage-only frame: no choices, only the token block."""
-    usage: Dict[str, Any] = {}
+    usage: dict[str, Any] = {}
     if prompt is not None:
         usage["prompt_tokens"] = prompt
     if completion is not None:
@@ -94,18 +95,18 @@ def usage_chunk(
 
 
 def finish_chunk(
-    reason: Optional[str] = "stop",
-    content: Optional[str] = None,
-    usage: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    reason: str | None = "stop",
+    content: str | None = None,
+    usage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The frame that carries the finish reason (and, with ``include_usage``,
     usually the usage block too). ``reason=None`` is a frame that names no
     reason -- which is what a cut stream ends on."""
-    choice: Dict[str, Any] = {
+    choice: dict[str, Any] = {
         "delta": {} if content is None else {"content": content},
         "finish_reason": reason,
     }
-    chunk: Dict[str, Any] = {"choices": [choice]}
+    chunk: dict[str, Any] = {"choices": [choice]}
     if usage is not None:
         chunk["usage"] = usage
     return chunk
@@ -129,18 +130,18 @@ class FakeStream:
     def __init__(
         self,
         chunks: Sequence[Any],
-        close_error: Optional[BaseException] = None,
-        error_after: Optional[int] = None,
-        error: Optional[BaseException] = None,
+        close_error: BaseException | None = None,
+        error_after: int | None = None,
+        error: BaseException | None = None,
     ) -> None:
-        self._chunks: List[Any] = list(chunks)
+        self._chunks: list[Any] = list(chunks)
         self._close_error = close_error
         self._error_after = error_after
         self._error = error or ConnectionError("the server cut the stream")
         self._closed = False
-        self._finish_reason: Optional[str] = None
+        self._finish_reason: str | None = None
         self._saw_finish_reason = False
-        self._usage: Optional[Dict[str, Any]] = None
+        self._usage: dict[str, Any] | None = None
         self.close_calls = 0
 
     # --- end state: only what the delivered chunks actually said ------------
@@ -150,20 +151,19 @@ class FakeStream:
         return self._saw_finish_reason
 
     @property
-    def finish_reason(self) -> Optional[str]:
+    def finish_reason(self) -> str | None:
         return self._finish_reason
 
     @property
-    def usage(self) -> Optional[Dict[str, Any]]:
+    def usage(self) -> dict[str, Any] | None:
         return self._usage
 
     @property
     def closed(self) -> bool:
         return self._closed
 
-    def __iter__(self) -> Iterator[Dict[str, Any]]:
-        delivered = 0
-        for chunk in self._chunks:
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        for delivered, chunk in enumerate(self._chunks):
             if self._error_after is not None and delivered >= self._error_after:
                 raise self._error
             if chunk == DONE_FRAME:
@@ -174,7 +174,6 @@ class FakeStream:
             # leave the flag unset).
             self._record(chunk)
             yield chunk
-            delivered += 1
 
     def _record(self, chunk: Any) -> None:
         if not isinstance(chunk, dict):

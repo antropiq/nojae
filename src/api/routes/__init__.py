@@ -4,8 +4,13 @@ This module is the **assembly**: it owns the one parent router — the prefix an
 the one dependency every route runs inside — and includes the domain routers in
 it. It also re-exports the seam, the state, the request models and the turn
 helpers, so ``src.api.routes`` stays the module the tests import.
+
+``agent_modes``, ``appdb`` and ``httpx`` are the ones a patch is read *off*
+(``routes.appdb``, ``routes.agent_modes``, ``routes.httpx``), so they travel with
+the package, not just the names defined in it.
 """
 
+import httpx
 from fastapi import APIRouter, Depends
 
 from src.api.routes.agents import router as agents_router
@@ -15,56 +20,17 @@ from src.api.routes.config import router as config_router
 from src.api.routes.connection import router as connection_router
 from src.api.routes.fs import router as fs_router
 from src.api.routes.hubs import router as hubs_router
-from src.api.routes.prompt_helpers import router as prompt_helpers_router
-from src.api.routes.terminal import router as terminal_router
-from src.api.routes.wizard import router as wizard_router
-from src.api.routes.workspace import router as workspace_router
-
-# -- what this package re-exports -------------------------------------------
-#
-# ``src.api.routes`` stays the seam the tests import: the names below are read
-# through it. The three modules at the end are the ones a patch is read *off*
-# (``routes.appdb``, ``routes.agent_modes``, ``routes.httpx``), so they travel
-# with the package, not just the names defined in it.
-from src.api.routes.seam import (
-    INSTALLATION_SCOPED_PATHS,
-    WORKSPACE_QUERY,
-    _workspace_scope,
-    require_workspace,
-    workspace_refusal,
-)
-from src.api.routes.state import (
-    ChatHandle,
-    _CHAT_HANDLES,
-    _CHAT_TASKS,
-    _arm_chat_handle,
-    _chat_reply_handle,
-    _chat_streaming_on,
-    _clear_chat_handle,
-    _refuse_if_chat_streaming,
-    workspace_is_busy,
-)
-from src.api.routes.turn import (
-    LSP_TOOL_TIMEOUT,
-    MCP_TOOL_NAMES_KWARG,
-    _allowed_server_ids,
-    _active_connector_ids,
-    _active_server_ids,
-    _chat_tool_kwargs,
-    _context_window,
-    _lsp_tool_kwargs,
-    _mcp_tool_kwargs,
-    _model_ids,
-    turn_can_open_a_file,
-)
-from src.api.routes.inputs import (  # noqa: F401 — the request models, re-exported
+from src.api.routes.inputs import (
+    MAX_CHAT_IMAGE_BYTES,
+    REASONING_LEVELS,
+    SAMPLER_RANGES,
     AgentCreateIn,
     AgentDeleteIn,
     AgentFieldsMixin,
     AgentUpdateIn,
     ChatContentPart,
-    ChatIn,
     ChatImageUrl,
+    ChatIn,
     ChatMessage,
     FileCreateIn,
     FileMoveBatchIn,
@@ -72,7 +38,6 @@ from src.api.routes.inputs import (  # noqa: F401 — the request models, re-exp
     FileSaveIn,
     LspIn,
     LspQueryIn,
-    MAX_CHAT_IMAGE_BYTES,
     McpIn,
     ModelCreateIn,
     ModelDeleteIn,
@@ -81,8 +46,6 @@ from src.api.routes.inputs import (  # noqa: F401 — the request models, re-exp
     PromptHelperDeleteIn,
     PromptHelperFields,
     PromptHelperUpdateIn,
-    REASONING_LEVELS,
-    SAMPLER_RANGES,
     SamplerFieldsMixin,
     ServerCreateIn,
     ServerDeleteIn,
@@ -95,11 +58,46 @@ from src.api.routes.inputs import (  # noqa: F401 — the request models, re-exp
     _model_columns,
     _sampler_range_sentence,
 )
+from src.api.routes.prompt_helpers import router as prompt_helpers_router
 
-from src.core import agent_modes  # noqa: F401 — patched through the package
-from src.core import appdb  # noqa: F401 — patched through the package
-
-import httpx  # noqa: F401 — patched through the package
+# -- what this package re-exports -------------------------------------------
+from src.api.routes.seam import (
+    INSTALLATION_SCOPED_PATHS,
+    WORKSPACE_QUERY,
+    _workspace_scope,
+    require_workspace,
+    workspace_refusal,
+)
+from src.api.routes.state import (
+    ChatHandle,
+    _arm_chat_handle,
+    _chat_reply_handle,
+    _chat_streaming_on,
+    _claim_lot,
+    _clear_chat_handle,
+    _drop_chat_task,
+    _hold_chat_task,
+    _refuse_if_chat_streaming,
+    _release_lot,
+    workspace_is_busy,
+)
+from src.api.routes.terminal import router as terminal_router
+from src.api.routes.turn import (
+    LSP_TOOL_TIMEOUT,
+    MCP_TOOL_NAMES_KWARG,
+    _active_connector_ids,
+    _active_server_ids,
+    _allowed_server_ids,
+    _chat_tool_kwargs,
+    _context_window,
+    _lsp_tool_kwargs,
+    _mcp_tool_kwargs,
+    _model_ids,
+    turn_can_open_a_file,
+)
+from src.api.routes.wizard import router as wizard_router
+from src.api.routes.workspace import router as workspace_router
+from src.core import agent_modes, appdb
 
 
 def build_router() -> APIRouter:

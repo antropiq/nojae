@@ -18,14 +18,14 @@ the kind that "gets consolidated" later:
 import ast
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, ClassVar
 
 import pytest
 
 from mcp_connectors import policy_file as parser
 from mcp_connectors import policy_shared as shared
-
 from src.core.editorfs import builtin_policy, constants, policy_file, policy_modes
 from tests.conftest import make_the_install, scoped
 
@@ -35,13 +35,13 @@ def policy_json(
     # malformed-file suite hands this helper entries that are not objects at all,
     # which is exactly what the loader is supposed to notice — the helper builds
     # the JSON, it does not vouch for the rules inside it.
-    rules: List[Any],
+    rules: list[Any],
     *,
-    version: Optional[int] = constants.POLICY_VERSION,
+    version: int | None = constants.POLICY_VERSION,
     readme: Any = None,
-    extra: Optional[Dict[str, Any]] = None,
+    extra: dict[str, Any] | None = None,
 ) -> str:
-    document: Dict[str, Any] = {}
+    document: dict[str, Any] = {}
     if version is not None:
         document["version"] = version
     if readme is not None:
@@ -102,7 +102,7 @@ class TestAbsentFile:
 class TestTheExampleFile:
     """pol-04 §1's file, resolving as written."""
 
-    EXAMPLE = [
+    EXAMPLE: ClassVar[list[dict[str, Any]]] = [
         {"path": ".git", "mode": "hidden"},
         {"path": "**/__pycache__", "mode": "hidden", "reason": "bytecode"},
         {"path": "**/node_modules", "mode": "ro", "reason": "browse docs, edit nothing"},
@@ -639,10 +639,10 @@ class TestCache:
 
     def test_an_unchanged_file_is_read_once_per_workspace(self, workspace: Path):
         write_policy(workspace, policy_json([{"path": "notes.md", "mode": "ro"}]))
-        reads: List[str] = []
+        reads: list[str] = []
         real = parser.load_policy_file
 
-        def counting(path: str, **kwargs: Any) -> Tuple[Any, Any]:
+        def counting(path: str, **kwargs: Any) -> tuple[Any, Any]:
             reads.append(path)
             return real(path, **kwargs)
 
@@ -702,7 +702,7 @@ class TestTheTwoHalvesStayApart:
         # ``from src ...`` is prose and must not fail this, and a real import
         # hidden inside a function must not pass it.
         tree = ast.parse(Path(parser.__file__).read_text(encoding="utf-8"))
-        offenders: List[str] = []
+        offenders: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 module = node.module or ""

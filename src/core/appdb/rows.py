@@ -7,7 +7,7 @@ of ``appdb.PROJECT_ROOT`` or ``appdb.connection`` moves what a row is read from.
 """
 
 import sqlite3
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import src.core.appdb as appdb
 
@@ -30,9 +30,9 @@ from .errors import AppStoreError
 #: The columns of each table, in schema order, and the reason no accessor spells
 #: a ``SELECT *``: a row then holds exactly the columns this module knows about,
 #: whatever a later schema level adds beside them.
-_SERVER_COLUMNS: Tuple[str, ...] = ("id", "name", "url", "api_key")
+_SERVER_COLUMNS: tuple[str, ...] = ("id", "name", "url", "api_key")
 
-_MODEL_COLUMNS: Tuple[str, ...] = (
+_MODEL_COLUMNS: tuple[str, ...] = (
     "id",
     "server_id",
     "name",
@@ -47,7 +47,7 @@ _MODEL_COLUMNS: Tuple[str, ...] = (
     "supports_vision",
 )
 
-_AGENT_COLUMNS: Tuple[str, ...] = (
+_AGENT_COLUMNS: tuple[str, ...] = (
     "id",
     "label",
     "max_tool_iteration",
@@ -58,13 +58,13 @@ _AGENT_COLUMNS: Tuple[str, ...] = (
     "model_id",
 )
 
-_PROMPT_HELPER_COLUMNS: Tuple[str, ...] = ("id", "color_code", "content")
+_PROMPT_HELPER_COLUMNS: tuple[str, ...] = ("id", "color_code", "content")
 
 #: Column → the name the browser knows it by. A column not listed keeps its own
 #: name (``id``, ``name``, ``url``, ``label``, ``content``, ``reasoning``).
-_SERVER_JSON: Dict[str, str] = {"api_key": "apiKey"}
+_SERVER_JSON: dict[str, str] = {"api_key": "apiKey"}
 
-_MODEL_JSON: Dict[str, str] = {
+_MODEL_JSON: dict[str, str] = {
     "server_id": "serverId",
     "sys_prompt": "sysPrompt",
     "top_p": "topP",
@@ -75,7 +75,7 @@ _MODEL_JSON: Dict[str, str] = {
     "supports_vision": "supportsVision",
 }
 
-_AGENT_JSON: Dict[str, str] = {
+_AGENT_JSON: dict[str, str] = {
     "max_tool_iteration": "maxToolIteration",
     "mcp_enable": "mcpEnable",
     "lsp_enable": "lspEnable",
@@ -85,7 +85,7 @@ _AGENT_JSON: Dict[str, str] = {
 
 #: The helpers' one renamed column. ``color`` rather than ``colorCode`` so the
 #: move stays invisible to the bullet row the client already renders.
-_PROMPT_HELPER_JSON: Dict[str, str] = {"color_code": "color"}
+_PROMPT_HELPER_JSON: dict[str, str] = {"color_code": "color"}
 
 #: Columns that carry a JSON boolean rather than a number. SQLite stores them as
 #: integers, so the translation happens here once instead of as a ``v == 1`` in
@@ -113,17 +113,17 @@ def _kind_of(value: Any) -> str:
     return type(value).__name__
 
 
-def _finding(kind: str, message: str) -> Dict[str, str]:
+def _finding(kind: str, message: str) -> dict[str, str]:
     """One thing the read noticed, in the shape a route passes straight through."""
     return {"kind": kind, "message": message}
 
 
 def _record(
-    columns: Tuple[str, ...], values: Tuple[Any, ...], mapping: Dict[str, str]
-) -> Dict[str, Any]:
+    columns: tuple[str, ...], values: tuple[Any, ...], mapping: dict[str, str]
+) -> dict[str, Any]:
     """One row, as the browser's dict: renamed, and the flags made booleans."""
-    record: Dict[str, Any] = {}
-    for column, value in zip(columns, values):
+    record: dict[str, Any] = {}
+    for column, value in zip(columns, values, strict=True):
         record[mapping.get(column, column)] = (
             bool(value) if column in _BOOLEAN_COLUMNS else value
         )
@@ -131,7 +131,7 @@ def _record(
 
 
 def _select(
-    table: str, columns: Tuple[str, ...], where: str = "", order: str = ""
+    table: str, columns: tuple[str, ...], where: str = "", order: str = ""
 ) -> str:
     """The one ``SELECT`` builder in the repo.
 
@@ -144,7 +144,7 @@ def _select(
     return f"SELECT {', '.join(columns)} FROM {table}{clause}{tail}"
 
 
-def _read(sql: str, params: Tuple[Any, ...] = ()) -> List[Tuple[Any, ...]]:
+def _read(sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
     """Run one read statement — the only place a read's failure is decided.
 
     Every accessor here goes through it, so the module answers **one** failure

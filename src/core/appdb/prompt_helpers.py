@@ -9,13 +9,13 @@ which validates the browser's payload and reaches these four by name; no file
 here imports it.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import src.core.appdb as appdb
 
 # -- the prompt-helper rows ------------------------------------------------------
 
-def load_prompt_helpers() -> List[Dict[str, Any]]:
+def load_prompt_helpers() -> list[dict[str, Any]]:
     """Every helper row, in insertion order.
 
     ``[{id, color, content}]``. There is **no count rule**: a row is a bullet and
@@ -41,7 +41,7 @@ def load_prompt_helpers() -> List[Dict[str, Any]]:
     ]
 
 
-def add_prompt_helper(color: str, content: str = "") -> List[Dict[str, Any]]:
+def add_prompt_helper(color: str, content: str = "") -> list[dict[str, Any]]:
     """Append one bullet and answer the whole list as the browser renders it.
 
     An **append**, always: the row count is the user's business, so there is no
@@ -58,7 +58,7 @@ def add_prompt_helper(color: str, content: str = "") -> List[Dict[str, Any]]:
 
 def update_prompt_helper(
     helper_id: int, color: str, content: str
-) -> Optional[List[Dict[str, Any]]]:
+) -> list[dict[str, Any]] | None:
     """Rewrite one bullet's colour and text; answers the whole list.
 
     ``None`` when no row carries that id — the id is the handle the read hands
@@ -72,7 +72,7 @@ def update_prompt_helper(
     return appdb.load_prompt_helpers() if changed else None
 
 
-def delete_prompt_helper(helper_id: int) -> Optional[List[Dict[str, Any]]]:
+def delete_prompt_helper(helper_id: int) -> list[dict[str, Any]] | None:
     """Remove one bullet, keeping a copy of the store first.
 
     Answers the whole list, or ``None`` when no row carried that id. The copy is

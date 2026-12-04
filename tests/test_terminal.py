@@ -27,27 +27,24 @@ import asyncio
 import re
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from src.api.server import create_app
+from src.core import proctree_jobs, termhub
+from src.core import workspace as workspace_seam
+from src.core.termhub import drivers as termhub_drivers
+from src.core.termhub import pty_posix
 from tests.conftest import (
     WorkspaceClient,
     driver_probe,
     proc_fs_probe,
     skip_unless,
-    scoped,
     workspace_params,
 )
-
-from src.api.server import create_app
-from src.core import proctree_jobs
-from src.core import termhub
-from src.core import workspace as workspace_seam
-from src.core.termhub import drivers as termhub_drivers
-from src.core.termhub import pty_posix
 
 WS_URL = "/api/terminal"
 # The probes these markers consult live in tests/conftest.py with the rest of
@@ -145,7 +142,7 @@ def read_until(session, marker: str, frames: int = 60) -> str:
     return seen
 
 
-def cwd_probe(root: Path, label: str) -> Tuple[str, str]:
+def cwd_probe(root: Path, label: str) -> tuple[str, str]:
     """``(command, answer)`` proving a shell sitting in ``root``.
 
     The proof is a **relative** read: a file holding ``label`` is planted in
@@ -175,7 +172,7 @@ def wait_until(predicate, timeout=4.0, step=0.05) -> bool:
     return predicate()
 
 
-def pid_gone(pid: Optional[int]) -> bool:
+def pid_gone(pid: int | None) -> bool:
     """Is that pid no longer a live process? csl-02's shared cross-platform probe.
 
     This used to read ``/proc`` directly, which made every liveness assertion
@@ -193,11 +190,10 @@ class TestGuards:
 
     def test_foreign_origin_is_refused_without_spawning(self, client):
         # The refusal is a close before accept, which surfaces from __enter__.
-        with pytest.raises(WebSocketDisconnect) as caught:
-            with client.websocket_connect(
-                WS_URL, headers={"Origin": "https://evil.example"}
-            ):
-                pass
+        with pytest.raises(WebSocketDisconnect) as caught, client.websocket_connect(
+            WS_URL, headers={"Origin": "https://evil.example"}
+        ):
+            pass
         assert caught.value.code == termhub.CLOSE_CODE_POLICY
         assert client.get(WS_URL).json() == {"sessions": []}
 
@@ -290,7 +286,7 @@ class TestTheShellIsBornInItsTabsFolder:
         first.mkdir()
         second.mkdir()
 
-        def identity_rows(root: Path) -> List[Dict[str, Any]]:
+        def identity_rows(root: Path) -> list[dict[str, Any]]:
             """The session rows in ``root``, minus what a live shell advances.
 
             ``bytesOut`` is a running total, so it legitimately grows between two
@@ -373,7 +369,7 @@ class TestTheShellIsBornInItsTabsFolder:
 
 
 class TestARefusedFolderSpawnsNothing:
-    """Spec §5.2 rules 10–12 on the socket: one sentence, no process, no slot.
+    """Spec §5.2 rules 10-12 on the socket: one sentence, no process, no slot.
 
     The refusal is the seam's own words — the same ones the 422 routes answer —
     so the pane shows what every other surface would have said. It arrives
@@ -649,9 +645,8 @@ class TestRegistry:
         first = open_session(client)
         # The second upgrade is refused before accept: the close surfaces from
         # __enter__, and no shell is spawned for it.
-        with pytest.raises(WebSocketDisconnect) as caught:
-            with client.websocket_connect(WS_URL):
-                pass
+        with pytest.raises(WebSocketDisconnect) as caught, client.websocket_connect(WS_URL):
+            pass
         assert caught.value.code == termhub.CLOSE_CODE_CAPACITY
         # Only the first session is registered — the refused one spawned nothing.
         assert len(client.get(WS_URL).json()["sessions"]) == 1
@@ -668,9 +663,10 @@ class TestRegistry:
         sessions = [open_session(client) for _ in range(cap)]
         try:
             assert len(client.get(WS_URL).json()["sessions"]) == cap
-            with pytest.raises(WebSocketDisconnect) as caught:
-                with client.websocket_connect(WS_URL):
-                    pass
+            with pytest.raises(WebSocketDisconnect) as caught, client.websocket_connect(
+                WS_URL
+            ):
+                pass
             assert caught.value.code == termhub.CLOSE_CODE_CAPACITY
             # The refused socket added no process.
             assert len(client.get(WS_URL).json()["sessions"]) == cap
@@ -876,7 +872,7 @@ class TestSession:
         """
         grace = termhub.constants.STOP_GRACE_SECONDS
 
-        async def scenario() -> Tuple[str, List[Any]]:
+        async def scenario() -> tuple[str, list[Any]]:
             incoming: asyncio.Queue = asyncio.Queue()
 
             async def receive_frame():

@@ -39,7 +39,6 @@ type.
 """
 
 from dataclasses import dataclass
-from typing import Optional
 
 # -- the three outcomes ---------------------------------------------------------
 
@@ -103,7 +102,7 @@ class Rule:
 
     mode: str
     pattern: str
-    reason: Optional[str]
+    reason: str | None
     index: int
     level: str
 
@@ -113,9 +112,9 @@ class Verdict:
     """The policy's answer for one path: its mode, and who said so."""
 
     mode: str                # one of MODES
-    level: Optional[str]     # which level matched; None for the default
-    pattern: Optional[str]   # the rule that matched, verbatim from the file
-    reason: Optional[str]    # optional text from the rule, echoed in the message
+    level: str | None        # which level matched; None for the default
+    pattern: str | None      # the rule that matched, verbatim from the file
+    reason: str | None       # optional text from the rule, echoed in the message
 
 
 # -- the merge: several matching rules, one answer ------------------------------
@@ -156,7 +155,7 @@ def _last_match_per_level(rules: list["Rule"]) -> list["Rule"]:
     Ordered on the index rather than the list order, so a rule source that hands
     back its rules out of order still merges the way the file reads.
     """
-    per_level: dict[str, "Rule"] = {}
+    per_level: dict[str, Rule] = {}
     for rule in rules:
         current = per_level.get(rule.level)
         if current is None or rule.index > current.index:
@@ -259,5 +258,5 @@ class PolicyFinding:
     """
 
     kind: str                  # KIND_ERROR | KIND_NOTE
-    index: Optional[int]       # which rule, when the finding is about one
+    index: int | None          # which rule, when the finding is about one
     message: str

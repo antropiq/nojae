@@ -24,20 +24,17 @@ the same way, so the three names can be planted as real files — and as real
 
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mcp_connectors import policy_shared as shared
-
 from src.api.server import create_app
-from src.core import appdb
-from src.core import editorfs
-from src.core.editorfs import builtin_policy
-from src.core.editorfs import policy_file, policy_seed
-from src.core.editorfs import policy_modes
+from src.core import appdb, editorfs
+from src.core.editorfs import builtin_policy, policy_file, policy_modes, policy_seed
 from tests.conftest import WorkspaceClient, make_the_install, scoped
 
 APP_ROOT = os.path.realpath(str(editorfs.constants.PROJECT_ROOT))
@@ -46,7 +43,7 @@ APP_ROOT = os.path.realpath(str(editorfs.constants.PROJECT_ROOT))
 #: ``appdb``'s own constants so a rename of the store moves every assertion
 #: below with it (the same reasoning ``tests/test_store_hermeticity.py`` gives
 #: for the guard's tuple).
-STORE_NAMES: List[str] = [appdb.DB_FILENAME] + [
+STORE_NAMES: list[str] = [appdb.DB_FILENAME] + [
     f"{appdb.DB_FILENAME}{suffix}" for suffix in appdb.WAL_SIDECAR_SUFFIXES
 ]
 
@@ -72,7 +69,7 @@ def foreign_workspace(tmp_path: Path) -> "Iterator[Path]":
         yield tmp_path
 
 
-def _root_names(client: TestClient) -> List[str]:
+def _root_names(client: TestClient) -> list[str]:
     """The root listing's entry names — the tree half of the D8 pair."""
     return [
         entry["name"] for entry in client.get("/api/fs/tree").json()["entries"]
@@ -119,7 +116,7 @@ class TestIsSelfWorkspace:
         self, which: str, monkeypatch, tmp_path: Path
     ):
         """Exact, not a prefix — and not merely because the path is far away."""
-        candidates: List[Tuple[str, Optional[Path]]] = [
+        candidates: list[tuple[str, Path | None]] = [
             ("parent", Path(APP_ROOT).parent),
             ("copy", copy_of_the_repo(tmp_path / "nojae-copy")),
             # A directory *inside* the app is not the app either: the comparison
@@ -374,7 +371,7 @@ class TestForeignWorkspace:
 class TestReservedFolderIsUnconditional:
     """The one level-A rule that does not care which workspace this is (D5)."""
 
-    PATHS = [
+    PATHS: ClassVar[list[str]] = [
         ".nojae",
         ".nojae/read-write-policy.json",
         "a/.nojae/b",
@@ -477,7 +474,7 @@ class TestTheVerdictIsWhatTheRoutesNowAnswerWith:
     """
 
     # Ordinary files of this checkout: unchanged, and listed, and writable.
-    ORDINARY: List[str] = [
+    ORDINARY: ClassVar[list[str]] = [
         "src/config.py",
         "src/core/editorfs/policy.py",
         "tests/test_api.py",
@@ -653,10 +650,7 @@ def _git(repo: Path, *args: str) -> str:
         "GIT_COMMITTER_NAME": "test",
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
-    proc = subprocess.run(
-        ["git", *args], cwd=repo, env=env,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    proc = subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True)
     assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr.decode()}"
     return proc.stdout.decode()
 

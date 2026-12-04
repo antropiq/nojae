@@ -23,16 +23,16 @@ harness agree on where the fixture lives.
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
 from src.core import appdb
 
 
-def fixture_document(**overrides: Any) -> Dict[str, Any]:
+def fixture_document(**overrides: Any) -> dict[str, Any]:
     """The §4.6 document: one server holding one model, in the **column** names."""
-    document: Dict[str, Any] = {
+    document: dict[str, Any] = {
         "server": {
             "name": "test-local",
             "url": "http://test-host:8080/v1",
@@ -83,7 +83,7 @@ def test_mode_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     appdb.close_thread_connection()
 
 
-def write_fixture(fixture_dir: Path, document: Dict[str, Any]) -> Path:
+def write_fixture(fixture_dir: Path, document: dict[str, Any]) -> Path:
     path = fixture_dir / appdb.TEST_SETTINGS_FILENAME
     path.write_text(json.dumps(document), encoding="utf-8")
     return path
@@ -277,7 +277,7 @@ class TestTheFixtureIsCheckedLikeTheTables:
         ],
     )
     def test_a_bad_fixture_is_refused_by_name(
-        self, test_mode_root: Path, changes: Dict[str, Any], expected: str
+        self, test_mode_root: Path, changes: dict[str, Any], expected: str
     ):
         write_fixture(test_mode_root, fixture_document(**changes))
 

@@ -16,7 +16,6 @@ one is absent from the list but still a real file the tree shows.
 """
 
 from pathlib import Path
-from typing import List
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,7 +54,7 @@ def listing(root: Path) -> dict:
         return quickopen_module.list_workspace_files()
 
 
-def paths(root: Path) -> List[str]:
+def paths(root: Path) -> list[str]:
     return listing(root)["files"]
 
 

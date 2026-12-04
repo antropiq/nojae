@@ -28,14 +28,15 @@ The seeder lives in the hub package because a seeder has to write exactly the
 bytes its loader would read, and this loader is the hub's own.
 """
 
+import contextlib
 import os
 import stat as stat_module
-from typing import Any, Dict
+from typing import Any
 
 from . import constants
 
 
-def _state_dict(state: str, path: Any, error: Any = None) -> Dict[str, Any]:
+def _state_dict(state: str, path: Any, error: Any = None) -> dict[str, Any]:
     """The one payload shape the two state readers and the seeder answer with."""
     return {"state": state, "path": str(path), "error": error}
 
@@ -54,10 +55,8 @@ def _discard_seeded_file(path: str) -> None:
     one would be a finding about a mistake this call made. The failure
     reported is the write error, not this cleanup's.
     """
-    try:
+    with contextlib.suppress(OSError):
         os.remove(path)
-    except OSError:
-        pass
 
 
 def lsp_settings_template_file_path(root: str) -> str:
@@ -87,7 +86,7 @@ def default_lsp_settings_bytes() -> bytes:
     return template.read_bytes()
 
 
-def ensure_lsp_settings_template(root: str) -> Dict[str, Any]:
+def ensure_lsp_settings_template(root: str) -> dict[str, Any]:
     """Create ``<root>/.nojae/lsp-settings.template.json`` from the example if absent.
 
     Never overwrites: a template someone trimmed, annotated or replaced with
@@ -108,7 +107,7 @@ def ensure_lsp_settings_template(root: str) -> Dict[str, Any]:
                            f"{type(exc).__name__}: {exc}")
 
 
-def _ensure_lsp_settings_template(root: str) -> Dict[str, Any]:
+def _ensure_lsp_settings_template(root: str) -> dict[str, Any]:
     # Example first: an example that cannot be read must leave no half-seeded
     # file behind at the workspace.
     try:
@@ -159,7 +158,7 @@ def _ensure_lsp_settings_template(root: str) -> Dict[str, Any]:
     return _state_dict("created", path)
 
 
-def lsp_settings_template_state(root: str) -> Dict[str, Any]:
+def lsp_settings_template_state(root: str) -> dict[str, Any]:
     """What a **reader** may say about the template file, writing nothing.
 
     ``GET /api/workspace`` asks this instead of
@@ -180,7 +179,7 @@ def lsp_settings_template_state(root: str) -> Dict[str, Any]:
     return _state_dict("existing", path)
 
 
-def lsp_settings_file_state(root: str) -> Dict[str, Any]:
+def lsp_settings_file_state(root: str) -> dict[str, Any]:
     """What a **reader** may say about the declaration file, writing nothing.
 
     The declaration is hand-written (the app only ever *toggles* it), so this

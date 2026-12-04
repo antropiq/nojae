@@ -1,28 +1,23 @@
 import json
-import os
 import re
-import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.server import create_app
-from src.core.models import EndpointsConfig
 from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.routes import connection as api_connection
 from src.api.routes import turn
+from src.api.server import create_app
 from src.config import max_tool_iteration
-from src.core import agent_modes
+from src.core import agent_modes, appdb, editorfs
 from src.core import agent_modes_defaults as modes_defaults
-from src.core import appdb
-from src.core import batch as batch_core
-from src.core import editorfs
 from src.core import workspace as workspace_seam
+from src.core.models import EndpointsConfig
 from tests.conftest import workspace_params
 
 
@@ -328,7 +323,7 @@ class TestTheBootFlagsMoveTogether:
         from src import config as config_module
         from src.api import server as server_module
 
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
         monkeypatch.setattr(
             server_module.uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw})
         )
@@ -426,7 +421,7 @@ class TestModelsEndpoint:
             return self.response
 
     def _patch_httpx(self, monkeypatch, response):
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
         fake_cls = self._FakeClient(captured, response)
 
         def factory(*args, **kwargs):
@@ -493,7 +488,7 @@ class _RecordingHub:
     installed = True
 
     def __init__(self) -> None:
-        self.restarts: List[Any] = []
+        self.restarts: list[Any] = []
 
     async def restart(self, *args) -> None:
         self.restarts.append(args)
@@ -501,7 +496,7 @@ class _RecordingHub:
     async def stop_all(self) -> None:
         """No processes behind this double; shutdown must still find the hook."""
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         return []
 
 
@@ -515,8 +510,7 @@ def hub_client(client, monkeypatch, tmp_path):
     double the route cannot reach would make every restart assertion below
     measure nothing.
     """
-    from src.core import lsphub
-    from src.core import mcphub
+    from src.core import lsphub, mcphub
     from tests.conftest import WorkspaceClient, set_workspace_hubs
 
     empty = tmp_path / "mcp-settings.json"
@@ -679,8 +673,8 @@ class TestWorkspaceEndpoint:
         refuses nothing where they are two. The probe consulted is the one for
         the folder *being named*, so both halves run against this target.
         """
-        from src.core.editorfs import fscase
         from src.core import lsphub
+        from src.core.editorfs import fscase
 
         target = tmp_path / "project"
         target.mkdir()
@@ -797,7 +791,7 @@ class TestTheAppHoldsTheHubPool:
         # value decides it any more, so the test moves the one source the seam
         # reads rather than setting the retired variable.
         make_the_install(monkeypatch, boot)
-        stopped: List[Any] = []
+        stopped: list[Any] = []
 
         async def record_stop(self) -> None:
             stopped.append(self.roots())
@@ -868,7 +862,7 @@ class TestHubListingsAreModeBlind:
 # itself belongs to ``tests/test_appdb_seed.py`` and ``tests/test_appdb_store.py``.
 
 
-def _agent_rows(client) -> Dict[str, Dict[str, Any]]:
+def _agent_rows(client) -> dict[str, dict[str, Any]]:
     """Every agent the ``GET /api/agents`` route answers, by id."""
     body = client.get("/api/agents").json()
     return {agent["id"]: agent for agent in body["agents"]}
@@ -1203,9 +1197,9 @@ class _ChatHubDouble:
     installed = True
 
     def __init__(self) -> None:
-        self.requested_ids: List[List[str]] = []
+        self.requested_ids: list[list[str]] = []
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         return []
 
     def active_tool_defs(self, ids):
@@ -1244,8 +1238,8 @@ def chat_stub(client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     set_workspace_hubs(client.app, root=root, mcp=hub, lsp=_ChatHubDouble())
     monkeypatch.setattr(turn, "_active_connector_ids", lambda: ["console"])
     monkeypatch.setattr(turn, "_active_server_ids", lambda: [])
-    seen: Dict[str, Any] = {}
-    asked: List[Optional[str]] = []
+    seen: dict[str, Any] = {}
+    asked: list[str | None] = []
 
     real_resolve = agent_modes.resolve_mode
 
@@ -1314,18 +1308,16 @@ class TestChatAgentModeField:
         assert _chat(client, agentMode="   ").status_code == 422
 
     def test_a_refused_mode_does_not_own_the_pause_handle(self, chat_stub):
-        # The 422 is raised *before* ``_arm_chat_handle``, so a request that
-        # will never stream cannot leave a stale handle for the next one. The
-        # slot is keyed per workspace (clws-04), so "no handle" is now "no
-        # workspace holds one" — the same fact, one level up.
+        # The 422 is raised *before* the pause handle is armed, so a request
+        # that will never stream cannot leave a stale handle for the next one.
         client, _seen, _hub, _asked = chat_stub
-        assert routes._CHAT_HANDLES == {}
+        assert client.post("/api/chat/pause").status_code == 409
         assert _chat(client, agentMode="nope").status_code == 422
-        assert routes._CHAT_HANDLES == {}
+        assert client.post("/api/chat/pause").status_code == 409
         assert _chat(client, agentMode="code").status_code == 200
-        # The reply that *did* stream cleared its own key on the way out, so the
-        # map is empty again rather than holding a stale entry for its folder.
-        assert routes._CHAT_HANDLES == {}
+        # The reply that *did* stream cleared its own folder's slot on the way
+        # out, so nothing is pauseable again rather than a stale entry.
+        assert client.post("/api/chat/pause").status_code == 409
 
     def test_a_mode_id_of_the_wrong_shape_is_422_from_the_model(self, chat_stub):
         # The *shape* check lives in the model (cheap, static); existence lives

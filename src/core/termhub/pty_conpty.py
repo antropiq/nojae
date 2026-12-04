@@ -72,8 +72,9 @@ import logging
 import os
 import subprocess
 import time
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any
 
 from . import constants
 from .pty_posix import FarEndGone
@@ -120,7 +121,7 @@ EXIT_POLL_INTERVAL_SECONDS = 0.05
 # its pid, so :meth:`ConPty.started_pids` finds it by name. Names rather than
 # "anything new": another component that spawns in the same instant must not be
 # claimed as this session's helper.
-CONSOLE_HELPER_NAMES: Tuple[str, ...] = ("openconsole.exe", "winpty-agent.exe")
+CONSOLE_HELPER_NAMES: tuple[str, ...] = ("openconsole.exe", "winpty-agent.exe")
 
 
 class ConPtyError(OSError):
@@ -158,10 +159,10 @@ class ConPty:
     def __init__(self, cols: int, rows: int) -> None:
         self._cols = cols
         self._rows = rows
-        self._pty: Optional["winpty.PTY"] = None
-        self._shell_pid: Optional[int] = None
-        self._helper_pids: List[int] = []
-        self._preexisting_helpers: List[int] = []
+        self._pty: winpty.PTY | None = None
+        self._shell_pid: int | None = None
+        self._helper_pids: list[int] = []
+        self._preexisting_helpers: list[int] = []
         self._pending = b""
         self._closed = False
         self._eof_seen = False
@@ -197,7 +198,7 @@ class ConPty:
                 return  # nothing left to reflow; the pump ends on the far end
             raise ConPtyError(errno.EIO, f"pseudo-console resize failed: {exc}") from exc
 
-    def get_size(self) -> Tuple[int, int]:
+    def get_size(self) -> tuple[int, int]:
         """The size the console was created or last reflowed to, ``(cols, rows)``.
 
         The driver's own record: ``pywinpty`` gives no way to ask a live
@@ -270,7 +271,7 @@ class ConPty:
             logger.warning("terminal: the console helper of this pseudo-console was not identified")
         return ConPTYChild(self, self._shell_pid)
 
-    def started_pids(self) -> Tuple[int, ...]:
+    def started_pids(self) -> tuple[int, ...]:
         """Every process this driver started — the shell, then the console helper.
 
         The session's job contains exactly this list and everything they spawn;
@@ -351,7 +352,7 @@ class ConPty:
         The console has no descriptor to close: releasing it is letting the last
         reference to the native object go, which also unblocks a polling
         :meth:`read` (its next pass sees no console and answers the far-end
-        predicate; measured at 2–17 ms for a read blocked on a silent live
+        predicate; measured at 2-17 ms for a read blocked on a silent live
         console). The release was once observed to take the processes it started
         down with it — helper, shell and a backgrounded child — but that is the
         dependency's and the console's own teardown, **not** a guarantee this
@@ -386,11 +387,11 @@ class ConPty:
             return False
         try:
             return bool(pty.isalive())
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — a broken console counts as gone
             logger.debug("pseudo-console liveness probe failed: %s", exc)
             return False
 
-    def child_exit_status(self) -> Optional[int]:
+    def child_exit_status(self) -> int | None:
         """The shell's exit code, or ``None`` while it has none to give.
 
         The child's status *separately* from the stream's end — which is what
@@ -401,7 +402,7 @@ class ConPty:
             return None
         try:
             status = pty.get_exitstatus()
-        except Exception as exc:  # pragma: no cover - the console is going away
+        except Exception as exc:  # pragma: no cover - the console is going away  # noqa: BLE001
             logger.debug("pseudo-console status probe failed: %s", exc)
             return None
         return None if status is None else int(status)
@@ -441,11 +442,11 @@ class ConPty:
             if self._pty.iseof():
                 self._eof_seen = True
                 return True
-        except Exception:  # pragma: no cover - the agent is unreachable
+        except Exception:  # pragma: no cover - the agent is unreachable  # noqa: BLE001, S110
             pass
         return not self.child_is_alive()
 
-    def _helper_snapshot(self) -> List[int]:
+    def _helper_snapshot(self) -> list[int]:
         """The pids of console-helper-named children of this process, now."""
         return sorted(
             pid
@@ -490,7 +491,7 @@ class ConPTYChild:
     def is_alive(self) -> bool:
         return self._pair.child_is_alive()
 
-    def exit_status(self) -> Optional[int]:
+    def exit_status(self) -> int | None:
         return self._pair.child_exit_status()
 
     def wait(self) -> int:
@@ -529,7 +530,7 @@ def _env_block(env: Mapping[str, str]) -> str:
     return "\0".join(f"{name}={value}" for name, value in env.items()) + "\0"
 
 
-def _child_processes() -> List[Tuple[int, str]]:
+def _child_processes() -> list[tuple[int, str]]:
     """``(pid, exe name lowercased)`` for every child of this process.
 
     The only handle on the console helper: the dependency starts it as a child of
@@ -548,7 +549,7 @@ def _child_processes() -> List[Tuple[int, str]]:
     snapshot = api["create_snapshot"](_TH32CS_SNAPPROCESS, 0)
     if not snapshot or snapshot == _INVALID_SNAPSHOT:
         return []
-    found: List[Tuple[int, str]] = []
+    found: list[tuple[int, str]] = []
     entry = _ProcessEntry32W()
     entry.dwSize = ctypes.sizeof(_ProcessEntry32W)
     me = os.getpid()
@@ -587,10 +588,10 @@ class _ProcessEntry32W(ctypes.Structure):
     ]
 
 
-_snapshot_api: Optional[Dict[str, Any]] = None
+_snapshot_api: dict[str, Any] | None = None
 
 
-def _snapshot_calls() -> Optional[Dict[str, Any]]:
+def _snapshot_calls() -> dict[str, Any] | None:
     """The three snapshot calls, prototyped once, or ``None`` off Windows."""
     global _snapshot_api
     if _snapshot_api is not None:

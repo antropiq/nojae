@@ -21,12 +21,13 @@ import json
 import math
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from collections.abc import Callable
+from typing import Any
 
 from src.core.llm import (
-    Emit,
     TRUNCATION_EVENT_FLAG,
     TRUNCATION_MESSAGE,
+    Emit,
     _extract_reasoning,
     _extract_usage,
     close_llm_stream,
@@ -45,7 +46,7 @@ from src.core.tooltext import TextToolCallFilter
 from src.core.utils import estimate_completion_tokens
 
 # Executor bridge onto the MCP manager: name + args in, tool text out.
-ToolExecutor = Callable[[str, Dict[str, Any]], str]
+ToolExecutor = Callable[[str, dict[str, Any]], str]
 
 # Some tool-capable chat templates make models reluctant to call tools unless
 # the prompt says they are available; appended only while tools are passed.
@@ -93,7 +94,7 @@ def batch_instructions_block(text: str) -> str:
     )
 
 
-def _collect_tool_call_deltas(chunk: Any, acc: Dict[int, Dict[str, Any]]) -> str:
+def _collect_tool_call_deltas(chunk: Any, acc: dict[int, dict[str, Any]]) -> str:
     """Accumulate streamed tool-call deltas (they split across chunks).
 
     Returns the argument text this chunk carried ("" when it carries none):
@@ -142,9 +143,9 @@ BAD_TOOL_CALL_MESSAGE = (
 )
 
 
-def _tool_names(tools: Optional[List[Dict[str, Any]]]) -> Set[str]:
+def _tool_names(tools: list[dict[str, Any]] | None) -> set[str]:
     """The tool names a round offered the model, in the wire's own shape."""
-    names: Set[str] = set()
+    names: set[str] = set()
     for tool in tools or []:
         function = tool.get("function") if isinstance(tool, dict) else None
         name = function.get("name") if isinstance(function, dict) else None
@@ -153,7 +154,7 @@ def _tool_names(tools: Optional[List[Dict[str, Any]]]) -> Set[str]:
     return names
 
 
-def _bad_tool_call_content(name: str, offered: Set[str]) -> str:
+def _bad_tool_call_content(name: str, offered: set[str]) -> str:
     """What one text-shaped call's tool turn answers with.
 
     A name the round *did* offer needs only to be resubmitted; one the model
@@ -175,13 +176,13 @@ def _preview(value: str, limit: int = 200) -> str:
     return value if len(value) <= limit else value[:limit] + "\n... [truncated]"
 
 
-def _content_text(message: Dict[str, Any]) -> str:
+def _content_text(message: dict[str, Any]) -> str:
     """Text of a message's content, "" for multimodal (list) content parts."""
     content = message.get("content", "")
     return content if isinstance(content, str) else ""
 
 
-def _prompt_estimate(messages: List[Dict[str, Any]]) -> int:
+def _prompt_estimate(messages: list[dict[str, Any]]) -> int:
     """Char-based (~4 chars/token) estimate of one round's prompt cost.
 
     Fallback for a round whose server reported no usage: the history at the
@@ -193,7 +194,7 @@ def _prompt_estimate(messages: List[Dict[str, Any]]) -> int:
 
 def _emit_paused(
     emit: Emit,
-    usage: Optional[Dict[str, Any]] = None,
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Terminate a user-interrupted reply: optional usage, then the ack.
 
@@ -218,7 +219,7 @@ WAIT_SLICE_SECONDS = 0.2
 _wait_slice = time.sleep
 
 
-def _budget_pair(source: Optional[Callable[[], Any]]) -> Tuple[int, float]:
+def _budget_pair(source: Callable[[], Any] | None) -> tuple[int, float]:
     """The ``(waits, seconds)`` a round may spend, read **now**.
 
     The source is the caller's own accessor rather than a number handed over at
@@ -255,7 +256,7 @@ def _exhausted_failure_message(exc: BaseException, waits: int, waited: float) ->
     )
 
 
-def _refusal_event(exc: BaseException) -> Dict[str, Any]:
+def _refusal_event(exc: BaseException) -> dict[str, Any]:
     """The terminal ``error`` event for a round the seam refused outright.
 
     The endpoint's sentence verbatim, plus the overflow flag when the refusal
@@ -263,7 +264,7 @@ def _refusal_event(exc: BaseException) -> Dict[str, Any]:
     caller does have something to do about it (a batch lot relaunches the task on
     a fresh context), so it gets the name rather than a sentence to re-parse.
     """
-    event: Dict[str, Any] = {"event": "error", "message": f"LLM call failed: {exc}"}
+    event: dict[str, Any] = {"event": "error", "message": f"LLM call failed: {exc}"}
     if context_overflow(exc):
         event[CONTEXT_OVERFLOW_EVENT_FLAG] = True
     return event
@@ -271,7 +272,7 @@ def _refusal_event(exc: BaseException) -> Dict[str, Any]:
 
 def _wait_for_endpoint(
     wait_seconds: float,
-    cancel_event: Optional[threading.Event],
+    cancel_event: threading.Event | None,
 ) -> bool:
     """Sleep ``wait_seconds``, cutting short when Stop is asked for.
 
@@ -300,25 +301,25 @@ def _wait_for_endpoint(
 
 
 def stream_chat(
-    messages: List[Dict[str, Any]],
+    messages: list[dict[str, Any]],
     model_name: str,
     server_url: str,
     emit: Emit,
-    sampling: Optional[Dict[str, Any]] = None,
-    cancel_event: Optional[threading.Event] = None,
-    pause_event: Optional[threading.Event] = None,
+    sampling: dict[str, Any] | None = None,
+    cancel_event: threading.Event | None = None,
+    pause_event: threading.Event | None = None,
     api_key: str = "none",
-    sysprompt: Optional[str] = None,
-    tools: Optional[List[Dict[str, Any]]] = None,
-    tool_executor: Optional[ToolExecutor] = None,
-    tool_servers: Optional[Dict[str, str]] = None,
+    sysprompt: str | None = None,
+    tools: list[dict[str, Any]] | None = None,
+    tool_executor: ToolExecutor | None = None,
+    tool_servers: dict[str, str] | None = None,
     max_tool_iterations: int = 25,
-    uncapped_tool_names: Optional[Set[str]] = None,
-    agent_instructions: Optional[str] = None,
-    skills_instructions: Optional[str] = None,
-    mode_instructions: Optional[str] = None,
-    batch_instructions: Optional[str] = None,
-    retry_budget: Optional[Callable[[], Tuple[int, float]]] = None,
+    uncapped_tool_names: set[str] | None = None,
+    agent_instructions: str | None = None,
+    skills_instructions: str | None = None,
+    mode_instructions: str | None = None,
+    batch_instructions: str | None = None,
+    retry_budget: Callable[[], tuple[int, float]] | None = None,
 ) -> None:
     """Stream one chat reply, emitting ``token`` / ``reasoning`` / ``done``.
 
@@ -450,7 +451,7 @@ def stream_chat(
             + "\n\n"
             + batch_instructions_block(batch_instructions),
         }
-    sampling_kwargs: Dict[str, Any] = dict(sampling or {})
+    sampling_kwargs: dict[str, Any] = dict(sampling or {})
 
     t0 = time.monotonic()
     answer_buffer = ""
@@ -466,8 +467,8 @@ def stream_chat(
     context_tokens = 0
     context_estimated = False
     reasoning_emitted = False
-    t_first: Optional[float] = None
-    t_last: Optional[float] = None
+    t_first: float | None = None
+    t_last: float | None = None
     decode_seconds = 0.0
     # Seconds this turn spent waiting on a refused endpoint, summed over every
     # round's waits. A wait has no chunk arrival, so it enters no timing
@@ -501,7 +502,7 @@ def stream_chat(
                     tools=tools if use_tools else None,
                 )
                 break
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — the seam judges each failure
                 # The seam owns the verdict: a final status, or an exception it
                 # does not recognise, is the plain error path.
                 if not another_attempt_may_help(exc):
@@ -550,11 +551,11 @@ def stream_chat(
         iteration_content = ""
         iteration_chars = ""
         iteration_completion = 0
-        iteration_usage: Optional[Dict[str, Optional[int]]] = None
+        iteration_usage: dict[str, int | None] | None = None
         iteration_usage_from_completion = False
-        tool_calls: Dict[int, Dict[str, Any]] = {}
-        iter_first: Optional[float] = None
-        iter_last: Optional[float] = None
+        tool_calls: dict[int, dict[str, Any]] = {}
+        iter_first: float | None = None
+        iter_last: float | None = None
         paused = False
         # The display twin of the seam sanitizer: a token-shaped run can straddle
         # chunk borders, so what reaches the panels is filtered stream-by-stream,
@@ -567,7 +568,13 @@ def stream_chat(
         # are what the round is repaired with below.
         tool_text = TextToolCallFilter() if use_tools else None
 
-        def flush_display() -> None:
+        # The three filters are bound as defaults: this round's own objects, so
+        # a call of the closure can never read a later round's.
+        def flush_display(
+            reasoning_display: StreamNeutralizer = reasoning_display,
+            answer_display: StreamNeutralizer = answer_display,
+            tool_text: TextToolCallFilter | None = tool_text,
+        ) -> None:
             # Hand over what the filters held back before any terminal frame of
             # the round: a held benign partial (an unterminated delimiter) is
             # the user's text and must not vanish silently.
@@ -636,7 +643,7 @@ def stream_chat(
                     shown = tool_text.feed(shown)
                 if shown:
                     emit({"event": "token", "text": shown})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — every stream failure is reported
             flush_display()
             emit({"event": "error", "message": f"Stream error: {exc}"})
             return

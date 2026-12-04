@@ -19,8 +19,9 @@ Four rules bound the set, and all four are this module's, not the routes':
 
 * **the ceiling** — at most :data:`MAX_LIVE_WORKSPACES` workspaces are alive at
   once, and the ``N+1``th is refused with :func:`ceiling_sentence`, which names
-  the bound and the folders that hold it. Never a silent eviction of the tab that
-  just asked, and never a live one evicted to make room;
+  the bound and the folders that hold it, calling out the installation folder
+  when it is one of them. Never a silent eviction of the tab that just asked, and
+  never a live one evicted to make room;
 * **the idle rule** — a workspace nobody has asked anything about for
   :data:`IDLE_RELEASE_SECONDS` is stopped and removed, freeing its slot. One
   reaper on the app's own event loop (the LSP hub keeps one on its own thread:
@@ -57,10 +58,12 @@ import asyncio
 import logging
 import os
 import time
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from collections.abc import Callable, Sequence
+from typing import Any, NamedTuple
 
 from src.core import workspace
-from src.core.editorfs import mutate as editorfs_mutate, policy_seed
+from src.core.editorfs import mutate as editorfs_mutate
+from src.core.editorfs import policy_seed
 from src.core.lsphub import LspManager, all_servers, ensure_lsp_settings_template
 from src.core.mcphub import McpManager, ensure_mcp_settings_file, load_externals
 
@@ -95,15 +98,27 @@ def ceiling_sentence(live_roots: Sequence[str], limit: int = MAX_LIVE_WORKSPACES
     """The one sentence the ceiling answers with.
 
     It names the bound, names the workspaces that hold it, and says what to do —
-    point another tab away, or wait for an idle one to be let go. Built here so
-    every surface that hits the ceiling describes it the same way, which is the
-    same rule the seam's workspace refusals follow.
+    point another tab away, or wait for an idle one to be let go. The
+    installation folder is admitted at boot, so when it holds a slot it is called
+    out as the installation: the count then adds up against the tabs the user
+    opened. Built here so every surface that hits the ceiling describes it the
+    same way, which is the same rule the seam's workspace refusals follow.
     """
-    live = ", ".join(live_roots) if live_roots else "none"
+    installation = workspace.installation()
+    named = [
+        f"{root} (the installation folder)" if root == installation else root
+        for root in live_roots
+    ]
+    live = ", ".join(named) if named else "none"
+    counted = (
+        " The count includes the installation folder, which nojae keeps open at boot."
+        if installation in live_roots
+        else ""
+    )
     return (
         f"Too many workspaces are open at once: nojae keeps at most {limit} "
-        f"alive, and these are the live ones — {live}. Point another tab away "
-        "from one of them, or wait for an idle one to be let go."
+        f"alive, and these are the live ones — {live}.{counted} Point another tab "
+        "away from one of them, or wait for an idle one to be let go."
     )
 
 
@@ -162,7 +177,7 @@ class HubSet:
         tripped over it would put a traceback in the one log line reporting a
         workspace whose tools did *not* stop cleanly.
         """
-        failures: List[BaseException] = []
+        failures: list[BaseException] = []
         for manager in (self.lsp, self.mcp):
             if manager is None:
                 continue
@@ -219,11 +234,11 @@ class HubSet:
         or still lazy — and is not the same answer as "this workspace is gone",
         which has no entry here at all.
         """
-        statuses: List[str] = []
+        statuses: list[str] = []
         for manager in (self.mcp, self.lsp):
             try:
                 statuses.extend(str(item.get("status")) for item in manager.status())
-            except Exception:  # noqa: BLE001 — a status read never breaks a read
+            except Exception:  # noqa: BLE001, S112 — a status read never breaks a read
                 continue
         if "starting" in statuses:
             return "starting"
@@ -231,7 +246,7 @@ class HubSet:
             return "running"
         return "idle"
 
-    def status(self, now: Optional[float] = None) -> Dict[str, Any]:
+    def status(self, now: float | None = None) -> dict[str, Any]:
         """This workspace's line of :meth:`HubPool.status`."""
         moment = time.monotonic() if now is None else now
         return {
@@ -254,9 +269,9 @@ class Acquisition(NamedTuple):
     live one.
     """
 
-    hub_set: Optional[HubSet]
+    hub_set: HubSet | None
     built: bool
-    refusal: Optional[str]
+    refusal: str | None
 
 
 class HubPool:
@@ -280,29 +295,29 @@ class HubPool:
     """
 
     def __init__(self) -> None:
-        self._entries: Dict[str, HubSet] = {}
-        self._busy: Optional[Callable[[str], bool]] = None
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._reaper: Optional[asyncio.TimerHandle] = None
+        self._entries: dict[str, HubSet] = {}
+        self._busy: Callable[[str], bool] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._reaper: asyncio.TimerHandle | None = None
         #: one lock per root ever admitted or released, **never dropped**. It is
         #: keyed by folders a human chose in this session, so it costs a few
         #: bytes; the hubs it protects are the expensive thing, and those are
         #: freed by the idle rule. Dropping a lock while another coroutine is
         #: queued on it would let a third build a second set for one folder.
-        self._admit_locks: Dict[str, asyncio.Lock] = {}
+        self._admit_locks: dict[str, asyncio.Lock] = {}
         #: roots whose admission is in flight. They hold a ceiling slot from the
         #: moment they claim one, so concurrent admissions cannot over-commit.
-        self._admitting: List[str] = []
+        self._admitting: list[str] = []
         self._stopped = False
         #: The folder the app admitted at boot — the installation folder in
         #: production, and the suite's own pin under test. No request asks this
         #: any more (each names its own folder); it stays because the boot and the
         #: suite both need to say which folder that was.
-        self.boot_root: Optional[str] = None
+        self.boot_root: str | None = None
 
     # -- the API's questions ---------------------------------------------------
 
-    def live(self, root: str) -> Optional[HubSet]:
+    def live(self, root: str) -> HubSet | None:
         """The live set for ``root``, **without admitting it**.
 
         A read of a workspace must never start processes or write files, so the
@@ -379,7 +394,7 @@ class HubPool:
             lock = self._admit_locks[root] = asyncio.Lock()
         return lock
 
-    def _slot_holders(self) -> List[str]:
+    def _slot_holders(self) -> list[str]:
         """Every root holding a ceiling slot, live or mid-admission."""
         return [*self._entries, *self._admitting]
 
@@ -399,7 +414,7 @@ class HubPool:
 
     # -- the four rules --------------------------------------------------------
 
-    def set_busy_predicate(self, busy: Optional[Callable[[str], bool]]) -> None:
+    def set_busy_predicate(self, busy: Callable[[str], bool] | None) -> None:
         """Register the veto: ``busy(root) -> bool``, asked per workspace.
 
         The API owns the answer (a streaming reply, and a batch's turns are
@@ -415,15 +430,15 @@ class HubPool:
             return False
         try:
             return bool(self._busy(root))
-        except Exception:  # noqa: BLE001 — the veto fails closed
+        except Exception:  # the veto fails closed
             logger.warning("the busy predicate raised for %s", root, exc_info=True)
             return True
 
-    def roots(self) -> List[str]:
+    def roots(self) -> list[str]:
         """The live workspaces, in admission order."""
         return list(self._entries)
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         """One dict per live workspace: its root, its state, when it was last used."""
         now = time.monotonic()
         return [entry.status(now) for entry in self._entries.values()]
@@ -452,7 +467,7 @@ class HubPool:
             raise RuntimeError("HubPool is not running: no event loop to admit on")
         return asyncio.run_coroutine_threadsafe(self.acquire(root), loop).result()
 
-    def admission_refusal(self, root: str) -> Optional[str]:
+    def admission_refusal(self, root: str) -> str | None:
         """The ceiling's sentence if ``root`` could **not** be admitted now.
 
         The question a **read** asks instead of :meth:`acquire`: a folder someone
@@ -471,7 +486,7 @@ class HubPool:
             return ceiling_sentence(self._slot_holders(), limit)
         return None
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         """The pool's own line, for the interface to render.
 
         Which workspaces are live (with the state each one is in), the bound,
@@ -490,7 +505,7 @@ class HubPool:
             "sentence": ceiling_sentence(holders, limit) if at_limit else None,
         }
 
-    async def reap_once(self) -> List[str]:
+    async def reap_once(self) -> list[str]:
         """One pass of the idle rule; returns the workspaces that were let go.
 
         A workspace is let go when its last tab released it or it has been unused
@@ -508,7 +523,7 @@ class HubPool:
         began makes the second ask answer "not releasable".
         """
         limit = IDLE_RELEASE_SECONDS
-        let_go: List[str] = []
+        let_go: list[str] = []
         for root, entry in list(self._entries.items()):
             if not self._releasable(root, entry, limit):
                 continue
@@ -525,7 +540,7 @@ class HubPool:
                     finally:
                         if self._entries.get(root) is entry:
                             del self._entries[root]
-                except Exception:  # noqa: BLE001 — one workspace must not strand
+                except Exception:  # one workspace must not strand the rest
                     logger.warning(
                         "the tools of %s did not stop cleanly", root, exc_info=True
                     )
@@ -551,7 +566,7 @@ class HubPool:
 
     # -- the reaper ------------------------------------------------------------
 
-    def start_reaper(self, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    def start_reaper(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         """Arm the one reaper, on the app's own event loop."""
         self._loop = loop or asyncio.get_running_loop()
         self._schedule_reaper()
@@ -571,7 +586,7 @@ class HubPool:
 
     # -- seeding ---------------------------------------------------------------
 
-    def seed_reserved_folder(self, root: str) -> Dict[str, Any]:
+    def seed_reserved_folder(self, root: str) -> dict[str, Any]:
         """Leave the reserved folder's default files behind. Never raises.
 
         The **same** actions the boot performs, and the boot calls this rather
@@ -589,7 +604,7 @@ class HubPool:
         workspace's own scope, because the trash it sweeps is resolved from the
         seam: correct from any caller, including one outside a request.
         """
-        answers: Dict[str, Any] = {}
+        answers: dict[str, Any] = {}
         with workspace.scope(root):
             for name, action in (
                 ("policy", lambda: policy_seed.ensure_policy_file(root)),
@@ -616,13 +631,13 @@ class HubPool:
         if self._reaper is not None:
             try:
                 self._reaper.cancel()
-            except Exception:  # noqa: BLE001 — shutdown reports, never raises
+            except Exception:  # shutdown reports, never raises
                 logger.warning("could not cancel the workspace reaper", exc_info=True)
             self._reaper = None
         for root, entry in list(self._entries.items()):
             try:
                 await entry.stop_all()
-            except Exception:  # noqa: BLE001 — one workspace must not strand the rest
+            except Exception:  # one workspace must not strand the rest
                 logger.warning("could not stop the tools of %s", root, exc_info=True)
             self._entries.pop(root, None)
 
@@ -642,7 +657,7 @@ class HubPool:
         )
 
 
-def declared_connectors() -> List[Dict[str, Any]]:
+def declared_connectors() -> list[dict[str, Any]]:
     """This workspace's connectors (every entry, ``enable`` flag included).
 
     Reads the declaration of **the workspace in scope**, so the answer a
@@ -654,7 +669,7 @@ def declared_connectors() -> List[Dict[str, Any]]:
     return connectors
 
 
-def declared_servers() -> Tuple[List[Dict[str, Any]], List[str]]:
+def declared_servers() -> tuple[list[dict[str, Any]], list[str]]:
     """This workspace's servers, and the ids whose ``enable`` flag is on.
 
     The one activation gate, stated once so admission and restart cannot disagree
@@ -666,7 +681,7 @@ def declared_servers() -> Tuple[List[Dict[str, Any]], List[str]]:
     return servers, [server["id"] for server in servers if server["enable"]]
 
 
-def _note(what: str, root: str, action: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+def _note(what: str, root: str, action: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     """Run one seeding action, turning a hiccup into a note in the log.
 
     The contract every seed in this app holds, so admission cannot fail a
@@ -682,11 +697,11 @@ def _note(what: str, root: str, action: Callable[[], Dict[str, Any]]) -> Dict[st
     return answer if isinstance(answer, dict) else {"state": "ok"}
 
 
-def _log_reap_failure(task: "asyncio.Future[List[str]]") -> None:
+def _log_reap_failure(task: "asyncio.Future[list[str]]") -> None:
     """The reaper's one error channel: a pass that raised is logged, not lost."""
     try:
         task.result()
     except asyncio.CancelledError:
         return
-    except Exception:  # noqa: BLE001 — the next tick re-arms regardless
+    except Exception:  # the next tick re-arms regardless
         logger.warning("the workspace reaper raised", exc_info=True)

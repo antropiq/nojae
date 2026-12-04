@@ -52,21 +52,21 @@ is level A -- nojae regenerates that file, which is not a fact about an agent's
 edit) unless the workspace policy says otherwise.
 
 Usage:
-    python -m mcp_connectors.console_mcp --root-dir /path/to/root              # default port 9999
-    python -m mcp_connectors.console_mcp --root-dir /path --port 8080          # custom port
-    python -m mcp_connectors.console_mcp --root-dir /path --transport stdio    # stdio (for MCP hubs)
+    python -m mcp_connectors.console_mcp --root-dir /path/to/root           # default port 9999
+    python -m mcp_connectors.console_mcp --root-dir /path --port 8080       # custom port
+    python -m mcp_connectors.console_mcp --root-dir /path --transport stdio # stdio (for MCP hubs)
 """
 
 import argparse
 import ntpath
 import os
 import re
+import shlex
 import shutil
 import subprocess
-import shlex
 import sys
 from pathlib import Path
-from typing import Optional, Tuple
+
 from mcp.server.mcpserver import MCPServer
 
 try:  # imported as part of the package (tests, `python -m mcp_connectors...`)
@@ -83,7 +83,7 @@ except ImportError:  # run as a plain script path, as externals.json does
 # Root directory the console is scoped to; set by main() from --root-dir. When
 # None (a module imported without main()), the full policy applies to every
 # command.
-ROOT_DIR: Optional[Path] = None
+ROOT_DIR: Path | None = None
 
 # The case answer for the volume this connector walks, read only where
 # :func:`path_model_fold` has no drive-rooted root to probe -- the POSIX default
@@ -104,7 +104,7 @@ def root_is_drive_form() -> bool:
     return ROOT_DIR is not None and path_policy.root_form(str(ROOT_DIR)) == "drive"
 
 
-def path_model_backslash(literal_backslash: Optional[bool] = None) -> bool:
+def path_model_backslash(literal_backslash: bool | None = None) -> bool:
     """Whether argv keeps backslashes verbatim: derived from the root's shape unless forced."""
     if literal_backslash is not None:
         return literal_backslash
@@ -354,7 +354,7 @@ GBASH_TOOLSET = Toolset("gbash", GBASH_ALLOWED_COMMANDS, GBASH_BUILTIN_COMMANDS,
 TOOLSET: Toolset = POSIX_TOOLSET
 
 
-def discover_git_install() -> Optional[str]:
+def discover_git_install() -> str | None:
     """The Git for Windows install root, or None.
 
     1. `shutil.which("git")` walked up from `...\\cmd\\git.exe` to the install
@@ -384,7 +384,7 @@ def git_search_paths(git_root: str) -> list[str]:
     return gitbash.git_search_paths(git_root)
 
 
-def resolve_command(name: str) -> Optional[str]:
+def resolve_command(name: str) -> str | None:
     r"""The program ``name`` resolves to, or None -- never a shell lookup.
 
     ``shutil.which`` honours ``PATHEXT`` (``more.com`` and ``.cmd`` shims
@@ -419,7 +419,7 @@ def no_toolset_refusal() -> str:
     )
 
 
-def select_toolset() -> Optional[str]:
+def select_toolset() -> str | None:
     """Install the startup mode; return the refusal sentence when Windows has no toolset.
 
     A POSIX system is not probed, because a Linux box's own ``git`` must not
@@ -479,7 +479,7 @@ _SEPARATOR_CHARS: frozenset[str] = frozenset(";&|\n")
 _TWO_CHAR_OPERATORS: tuple[str, ...] = ("&&", "||")
 
 
-def operator_run(token: str) -> Optional[list[str]]:
+def operator_run(token: str) -> list[str] | None:
     """Split a separator token into its operators, or None if it is not one.
 
     ``'\n\n&&'`` becomes ``['\n', '\n', '&&']``. A token holding anything else
@@ -738,7 +738,7 @@ def parse_shell_statements(
     return statements
 
 
-def resolve_as_path(token: str, base: Optional[Path] = None) -> Path:
+def resolve_as_path(token: str, base: Path | None = None) -> Path:
     """Resolve a command token as a path; relative paths anchor at ``base``.
 
     ``base`` defaults to the server root, which is where the connector starts. It
@@ -762,7 +762,7 @@ def resolve_as_path(token: str, base: Optional[Path] = None) -> Path:
         return Path(os.path.normpath(str(path)))
 
 
-def absolute_as_written(token: str, base: Optional[Path] = None) -> Path:
+def absolute_as_written(token: str, base: Path | None = None) -> Path:
     """The absolute path a token names, as written (nothing collapsed).
 
     ``os.path.abspath`` would fold ``~/.ssh/../../etc`` into an ordinary
@@ -780,7 +780,7 @@ def absolute_as_written(token: str, base: Optional[Path] = None) -> Path:
     return path
 
 
-def is_within_root(token: str, base: Optional[Path] = None) -> bool:
+def is_within_root(token: str, base: Path | None = None) -> bool:
     """True when the token resolves to a path inside (or equal to) ROOT_DIR."""
     if ROOT_DIR is None:
         return False
@@ -817,19 +817,17 @@ def looks_like_path(token: str) -> bool:
         return False
     # Belt and braces: ``parse_shell_statements`` already splits operators off,
     # so an operator can only reach here if a caller hands raw tokens in.
-    if operator_run(token) is not None or is_redirection_token(token):
-        return False
-    return True
+    return operator_run(token) is None and not is_redirection_token(token)
 
 
-def _trusted_prefix_hit(path: Path, *, fold: bool) -> Optional[str]:
+def _trusted_prefix_hit(path: Path, *, fold: bool) -> str | None:
     """The scratch prefix (``/tmp`` …) ``path`` stays inside, or None."""
     return path_policy.prefix_hit(
         path.as_posix(), path_policy.ALLOW_PREFIXES, fold=fold
     )
 
 
-def _workspace_rel(real: Path) -> Optional[str]:
+def _workspace_rel(real: Path) -> str | None:
     """``real`` as a workspace-relative POSIX path, or None when outside the root.
 
     The connector's root *is* the workspace (``externals.json`` passes
@@ -850,7 +848,7 @@ def _workspace_rel(real: Path) -> Optional[str]:
     return "" if text == "." else text
 
 
-def workspace_policy_error(real: Path, *, for_write: bool) -> Optional[str]:
+def workspace_policy_error(real: Path, *, for_write: bool) -> str | None:
     """The workspace policy's refusal for an in-root path token, or None.
 
     The same file the Editor pane reads, matched by the same matcher, and answered
@@ -936,9 +934,9 @@ def write_target_tokens(base_command: str, path_tokens: list[str]) -> frozenset[
 
 def protected_path_error(
     token: str,
-    base: Optional[Path] = None,
-    real: Optional[Path] = None,
-) -> Optional[str]:
+    base: Path | None = None,
+    real: Path | None = None,
+) -> str | None:
     """Refuse a path token that names a credential store.
 
     fedit refused ``~/.ssh``, ``~/.git-credentials`` and ``.env`` through any
@@ -980,7 +978,7 @@ def protected_path_error(
     if _within_root_or_none(real):
         return None
 
-    def refusal_from(ask) -> Optional[str]:
+    def refusal_from(ask) -> str | None:
         for label, candidate in (("the path", as_written), ("its real target", real)):
             reason = ask(candidate)
             if reason:
@@ -1029,7 +1027,7 @@ ESCAPED_BYTE_RE = re.compile(r"\\x[0-9a-f]{2}")
 TIMEOUT_DRAIN_SECONDS: float = 2.0
 
 
-def decode_stream(raw: Optional[bytes]) -> str:
+def decode_stream(raw: bytes | None) -> str:
     """Decode captured output without ever raising.
 
     ``errors="backslashreplace"`` keeps the bytes that decoded and shows the
@@ -1127,7 +1125,7 @@ def drive_relative_spec(token: str) -> bool:
     return rest[:1] not in ("/", "\\")
 
 
-def _resolver_refusal(base_command: str) -> Optional[str]:
+def _resolver_refusal(base_command: str) -> str | None:
     """The unresolved-command refusal, or None when it resolves.
 
     Folded into the verdict at the two points a statement can pass the name
@@ -1141,7 +1139,7 @@ def _resolver_refusal(base_command: str) -> Optional[str]:
         return None
     if resolve_command(base_command) is not None:
         return None
-    searched = ", ".join(GIT_SEARCH_PATHS + ["PATH"])
+    searched = ", ".join([*GIT_SEARCH_PATHS, "PATH"])
     return (
         f"Command '{base_command}' was not found in the searched toolset "
         f"({searched}); it names no program this connector can run"
@@ -1149,8 +1147,8 @@ def _resolver_refusal(base_command: str) -> Optional[str]:
 
 
 def statement_policy_error(
-    statement: ShellStatement, work_dir: Optional[Path] = None
-) -> Optional[str]:
+    statement: ShellStatement, work_dir: Path | None = None
+) -> str | None:
     """Run the list/path policy on ONE statement, or None when it passes.
 
     The verdict is per statement, not per command string: judging ``parts[0]`` of
@@ -1250,7 +1248,7 @@ def statement_policy_error(
     return _resolver_refusal(base_command)
 
 
-def shell_feature_error(statements: list[ShellStatement]) -> Optional[str]:
+def shell_feature_error(statements: list[ShellStatement]) -> str | None:
     """Refuse what this connector cannot execute, naming the offending part.
 
     The command is executed as the parsed argv, without a shell, so a shell
@@ -1289,8 +1287,8 @@ def shell_feature_error(statements: list[ShellStatement]) -> Optional[str]:
 
 
 def resolve_work_dir(
-    cwd: Optional[str],
-) -> Tuple[Optional[Path], Optional[str]]:
+    cwd: str | None,
+) -> tuple[Path | None, str | None]:
     """``(working directory, error)`` for a tool call's ``cwd`` argument.
 
     One copy of the rules, because :func:`check_command_allowed` promises to be
@@ -1321,9 +1319,9 @@ def resolve_work_dir(
 
 def _validated_statements(
     command: str,
-    work_dir: Optional[Path] = None,
-    literal_backslash: Optional[bool] = None,
-) -> Tuple[Optional[list[ShellStatement]], str]:
+    work_dir: Path | None = None,
+    literal_backslash: bool | None = None,
+) -> tuple[list[ShellStatement] | None, str]:
     """``(statements, "")`` when the command may run, ``(None, refusal)`` when not.
 
     One parse, judged and handed back: :func:`execute_command` execs the argv
@@ -1378,8 +1376,8 @@ def _validated_statements(
 
 def validate_command(
     command: str,
-    work_dir: Optional[Path] = None,
-    literal_backslash: Optional[bool] = None,
+    work_dir: Path | None = None,
+    literal_backslash: bool | None = None,
 ) -> tuple[bool, str]:
     """
     Validate if a command is safe to execute.
@@ -1409,7 +1407,7 @@ def validate_command(
 def execute_command(
     command: str,
     timeout: int = 30,
-    cwd: Optional[str] = None
+    cwd: str | None = None
 ) -> str:
     """
     Execute a console command and return the output.
@@ -1475,9 +1473,9 @@ def execute_command(
         if program is None:
             return (
                 f"Error: Command '{argv[0]}' was not found in the searched "
-                f"toolset ({', '.join(GIT_SEARCH_PATHS + ['PATH'])})"
+                f"toolset ({', '.join([*GIT_SEARCH_PATHS, 'PATH'])})"
             )
-        argv = [program] + argv[1:]
+        argv = [program, *argv[1:]]
 
 
     # The pipes are read in binary and decoded by hand: a strict UTF-8 decode
@@ -1512,9 +1510,9 @@ def execute_command(
             raw_out, raw_err = process.communicate(timeout=TIMEOUT_DRAIN_SECONDS)
         except (subprocess.TimeoutExpired, OSError):
             raw_out, raw_err = b"", b""
-    except Exception as exc:  # pragma: no cover - unexpected transport failure
+    except Exception as exc:  # pragma: no cover - transport failure  # noqa: BLE001
         process.kill()
-        return f"Error executing command: {str(exc)}"
+        return f"Error executing command: {exc!s}"
 
     stdout_text = decode_stream(raw_out)
     stderr_text = decode_stream(raw_err)
@@ -1577,14 +1575,15 @@ def list_allowed_commands() -> str:
         f"  the server root ({ROOT_DIR}); inside the root, commands run without a\n"
         f"  list check, so a refusal there has a different reason (a blocked\n"
         f"  command, a shell operator, or the workspace policy below).\n"
-        + policy_note +
-        f"  Privilege/power commands stay blocked everywhere.\n\n"
+        + policy_note
+        + toolset_note
+        + "  Privilege/power commands stay blocked everywhere.\n\n"
         + "\n".join(f"  - {cmd}" for cmd in sorted_commands)
     )
 
 
 @server.tool()
-def check_command_allowed(command: str, cwd: Optional[str] = None) -> str:
+def check_command_allowed(command: str, cwd: str | None = None) -> str:
     """
     Check if a specific command is allowed to be executed.
 
@@ -1678,9 +1677,9 @@ def main():
     if args.debug:
         server.settings.log_level = "DEBUG"
 
-    print(f"🚀 Console MCP Server starting...", file=banner)
+    print("🚀 Console MCP Server starting...", file=banner)
     if args.transport == "stdio":
-        print(f"   Transport: stdio", file=banner)
+        print("   Transport: stdio", file=banner)
     else:
         print(f"   Endpoint: http://{args.host}:{args.port}/mcp", file=banner)
     print(f"   Root directory: {ROOT_DIR}", file=banner)
@@ -1698,7 +1697,7 @@ def main():
             f"unresolved: {', '.join(unresolved) if unresolved else 'none'}",
             file=banner,
         )
-    print(f"\n   Press Ctrl+C to stop\n", file=banner)
+    print("\n   Press Ctrl+C to stop\n", file=banner)
 
     # Run the server with the selected transport
     try:

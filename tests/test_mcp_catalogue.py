@@ -23,7 +23,7 @@ opens the settings store, reaches a hub or talks to an endpoint.
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
 
@@ -81,14 +81,14 @@ SECRET_MARKERS = (
 
 
 @pytest.fixture
-def committed() -> Dict[str, Any]:
+def committed() -> dict[str, Any]:
     """The committed file, decoded — the reviewer's view of it."""
     return json.loads(constants.MCP_CATALOGUE_PATH.read_text(encoding="utf-8"))
 
 
-def member_strings(member: Any) -> List[str]:
+def member_strings(member: Any) -> list[str]:
     """Every string leaf of a member group, in file order."""
-    found: List[str] = []
+    found: list[str] = []
 
     def walk(value: Any) -> None:
         if isinstance(value, str):
@@ -104,13 +104,13 @@ def member_strings(member: Any) -> List[str]:
     return found
 
 
-def entry_ids() -> List[str]:
+def entry_ids() -> list[str]:
     entries, notes = catalogue.load_catalogue()
     assert notes == [], f"the committed catalogue answered notes: {notes}"
     return [entry["id"] for entry in entries]
 
 
-def _group_dicts(value: Any) -> List[Dict[str, Any]]:
+def _group_dicts(value: Any) -> list[dict[str, Any]]:
     """Every JSON object nested inside a group, the group itself included."""
     if not isinstance(value, dict):
         return []
@@ -473,7 +473,7 @@ class TestTheReadNeverRaises:
         assert [entry["id"] for entry in entries] == ["mine"]
 
 
-def _entry() -> Dict[str, Any]:
+def _entry() -> dict[str, Any]:
     """A shape-valid entry, the base every malformed case deforms."""
     return {
         "identity": {

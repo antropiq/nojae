@@ -46,7 +46,6 @@ Three invariants outlive every change to this file:
 import logging
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
 
 from src.core import workspace
 from src.core.editorfs import policy_modes
@@ -112,7 +111,7 @@ SCOPE_USER = "user"
 #: skill shadows a user skill of the same name) and the display order of the
 #: catalogue's groups, so there is one rule and not two. Nothing downstream
 #: re-spells it.
-SCOPES: Tuple[str, ...] = (SCOPE_PROJECT, SCOPE_USER)
+SCOPES: tuple[str, ...] = (SCOPE_PROJECT, SCOPE_USER)
 
 logger = logging.getLogger("nojae.skills")
 
@@ -187,7 +186,7 @@ def user_home() -> str:
     return workspace.canonical(os.path.expanduser("~"))
 
 
-def skills_roots() -> List[Tuple[str, str]]:
+def skills_roots() -> list[tuple[str, str]]:
     """The roots to scan, as ``[(scope, canonical_path)]``, project first.
 
     Answers "which folders *would* be scanned", so neither root is stat'ed here —
@@ -201,8 +200,8 @@ def skills_roots() -> List[Tuple[str, str]]:
     :class:`~src.core.workspace.WorkspaceNotScoped` is let out: this module has no
     folder of its own to guess at.
     """
-    roots: List[Tuple[str, str]] = []
-    seen: Set[str] = set()
+    roots: list[tuple[str, str]] = []
+    seen: set[str] = set()
     for scope in SCOPES:
         base = workspace.current_root() if scope == SCOPE_PROJECT else user_home()
         root = workspace.canonical(os.path.join(base, *SKILLS_ROOT_PARTS))
@@ -276,7 +275,7 @@ def _root_unreadable_finding(root: str, exc: OSError) -> SkillFinding:
     )
 
 
-def discover() -> Tuple[List[SkillPath], List[SkillFinding]]:
+def discover() -> tuple[list[SkillPath], list[SkillFinding]]:
     """Every skill folder the two roots hold, as paths — no header is read.
 
     ``(found, findings)``, ``found`` in discovery order: the project root's
@@ -301,8 +300,8 @@ def discover() -> Tuple[List[SkillPath], List[SkillFinding]]:
     the operator's instruction to the model, not an agent's file access, so the
     agent-facing path rules do not run over it.
     """
-    found: List[SkillPath] = []
-    findings: List[SkillFinding] = []
+    found: list[SkillPath] = []
+    findings: list[SkillFinding] = []
 
     for scope, root in skills_roots():
         if scope == SCOPE_PROJECT and _project_root_verdict().mode == shared.HIDDEN:
@@ -406,7 +405,7 @@ def _unquoted(value: str) -> str:
     return text
 
 
-def read_header(path: str) -> Tuple[Dict[str, str], Optional[SkillFinding]]:
+def read_header(path: str) -> tuple[dict[str, str], SkillFinding | None]:
     """One ``SKILL.md``'s frontmatter, as ``({key: value}, finding)``.
 
     Answers, never raises: every way a file can be undecodable, unreadable or
@@ -438,9 +437,9 @@ def read_header(path: str) -> Tuple[Dict[str, str], Optional[SkillFinding]]:
       nothing about the two keys, and failing the file over one would grow a YAML
       subset by the back door.
     """
-    header: Dict[str, str] = {}
+    header: dict[str, str] = {}
 
-    def dropped(message: str) -> Tuple[Dict[str, str], SkillFinding]:
+    def dropped(message: str) -> tuple[dict[str, str], SkillFinding]:
         """The answer for a file this read could not use: nothing, and why."""
         finding = SkillFinding(KIND_ERROR, message)
         _log_finding(finding)
@@ -450,7 +449,7 @@ def read_header(path: str) -> Tuple[Dict[str, str], Optional[SkillFinding]]:
         # Text mode with an explicit encoding: an undecodable file fails at the
         # first read rather than after it, and the body is never decoded because
         # the loop never reaches it.
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             if handle.readline().rstrip("\r\n") != FRONTMATTER_DELIMITER:
                 return dropped(
                     f"no frontmatter to read: {path} does not open with a "
@@ -501,15 +500,15 @@ def read_header(path: str) -> Tuple[Dict[str, str], Optional[SkillFinding]]:
 # -- the scan: paths in, offered skills out ---------------------------------------
 
 def _skill_from(
-    found: SkillPath, header: Dict[str, str]
-) -> Tuple[Optional[Skill], List[SkillFinding]]:
+    found: SkillPath, header: dict[str, str]
+) -> tuple[Skill | None, list[SkillFinding]]:
     """One discovered path and its header, as the :class:`Skill` to offer (or nothing).
 
     Lenient on cosmetics, strict on the field the offer is made of. Each finding
     is logged as it is made, here, and returned so the scan hands the same list to
     a caller.
     """
-    findings: List[SkillFinding] = []
+    findings: list[SkillFinding] = []
     folder = os.path.basename(os.path.dirname(found.path))
 
     def noticed(kind: str, message: str) -> None:
@@ -555,7 +554,7 @@ def _skill_from(
     return skill, findings
 
 
-def scan() -> Tuple[List[Skill], List[SkillFinding]]:
+def scan() -> tuple[list[Skill], list[SkillFinding]]:
     """Every skill the two roots hold, as ``(skills, findings)``.
 
     The module's public answer, and the one a turn calls: :func:`discover`'s paths,
@@ -573,7 +572,7 @@ def scan() -> Tuple[List[Skill], List[SkillFinding]]:
     :class:`~src.core.workspace.WorkspaceNotScoped` escapes, and it is meant to.
     """
     found, findings = discover()
-    skills: List[Skill] = []
+    skills: list[Skill] = []
 
     for entry in found:
         header, finding = read_header(entry.path)
@@ -639,7 +638,7 @@ def _shadowed_finding(kept: Skill, dropped: Skill) -> SkillFinding:
     )
 
 
-def ranked(items: List[Skill]) -> Tuple[List[Skill], List[SkillFinding]]:
+def ranked(items: list[Skill]) -> tuple[list[Skill], list[SkillFinding]]:
     """The scan's skills, with precedence and shadowing applied.
 
     ``(kept, findings)``. The **first** skill to claim a name keeps it and the list
@@ -655,9 +654,9 @@ def ranked(items: List[Skill]) -> Tuple[List[Skill], List[SkillFinding]]:
     nothing and logs nothing. That is what lets :func:`catalogue_block` apply the
     rule itself without a caller that ranked first paying for it twice.
     """
-    kept: List[Skill] = []
-    findings: List[SkillFinding] = []
-    by_name: Dict[str, Skill] = {}
+    kept: list[Skill] = []
+    findings: list[SkillFinding] = []
+    by_name: dict[str, Skill] = {}
 
     for skill in items:
         winner = by_name.get(skill.name)
@@ -735,7 +734,7 @@ def _cap_finding(dropped: int) -> SkillFinding:
     )
 
 
-def catalogue_block(items: List[Skill]) -> str:
+def catalogue_block(items: list[Skill]) -> str:
     """The rendered catalogue, or ``""`` when there is nothing to inject.
 
     Two rules a later reader will otherwise break:
@@ -773,8 +772,8 @@ def catalogue_block(items: List[Skill]) -> str:
     # function consulting :data:`SCOPES` or the workspace seam. The root is
     # derived from each entry's own path (see :func:`_skills_root_of`) because the
     # renderer takes a list and fetches nothing.
-    groups: List[Tuple[str, str, List[Skill]]] = []
-    index: Dict[str, int] = {}
+    groups: list[tuple[str, str, list[Skill]]] = []
+    index: dict[str, int] = {}
     for skill in kept:
         root = _skills_root_of(skill)
         where = index.get(root)
@@ -784,7 +783,7 @@ def catalogue_block(items: List[Skill]) -> str:
             where = index[root]
         groups[where][2].append(skill)
 
-    blocks: List[str] = [f"{CATALOGUE_HEADING}\n\n{CATALOGUE_PROSE}"]
+    blocks: list[str] = [f"{CATALOGUE_HEADING}\n\n{CATALOGUE_PROSE}"]
     listed = 0
     dropped = 0
     capped = False
@@ -796,7 +795,7 @@ def catalogue_block(items: List[Skill]) -> str:
         # workspace's. The scope word is what makes the two scopes **named**, which
         # matters because a project skill and a user skill can disagree.
         heading = f"From the {scope} skills root ({root}):"
-        lines: List[str] = []
+        lines: list[str] = []
         for skill in entries:
             if capped:
                 dropped += 1
@@ -804,7 +803,7 @@ def catalogue_block(items: List[Skill]) -> str:
             # Measured as the whole block would be, so the cap bounds the text the
             # model is actually sent rather than each piece on its own.
             candidate = "\n\n".join(
-                blocks + ["\n".join([heading] + lines + [_entry_text(skill)])]
+                [*blocks, "\n".join([heading, *lines, _entry_text(skill)])]
             )
             if len(candidate.encode("utf-8")) > MAX_CATALOGUE_BYTES:
                 # The cap is reached: this entry and every one after it go, whole.
@@ -817,7 +816,7 @@ def catalogue_block(items: List[Skill]) -> str:
         # A group whose entries did not fit contributes nothing, heading included:
         # a heading with nothing under it is the answer this must never give.
         if lines:
-            blocks.append("\n".join([heading] + lines))
+            blocks.append("\n".join([heading, *lines]))
 
     if dropped:
         # Logged even when nothing fitted at all: a cap that admits no entry is

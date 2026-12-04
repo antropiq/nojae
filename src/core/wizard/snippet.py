@@ -44,17 +44,18 @@ sentinel surfaces exactly as a wrong value does.
 
 import json
 import re
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
+from typing import Any
 
 from src.core import workspace
+from src.core.lsphub import constants as lsp_constants
+from src.core.lsphub.discovery import denied_roots
+from src.core.lsphub.discovery import entry_from_declaration as lsp_entry
 from src.core.mcphub import constants as mcp_constants
 from src.core.mcphub.discovery import entry_from_declaration as mcp_entry
 from src.core.mcphub.process import child_environment, resolve_command, searched_paths
 from src.core.mcphub.validation import argv_from_command, str_map
-from src.core.lsphub import constants as lsp_constants
-from src.core.lsphub.discovery import denied_roots
-from src.core.lsphub.discovery import entry_from_declaration as lsp_entry
 
 from . import prompts
 
@@ -128,7 +129,7 @@ _REFERENCE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:[/\\].*)?")
 # -- building the member -------------------------------------------------------
 
 
-def build_member(source: Mapping[str, Any]) -> Dict[str, Any]:
+def build_member(source: Mapping[str, Any]) -> dict[str, Any]:
     """The ``member`` group of ``source`` and nothing else — a deep copy.
 
     One rule for both families: an MCP catalogue entry and an LSP prepared
@@ -180,8 +181,8 @@ def loader_verdict(
     family: str,
     declared_id: str,
     member: Mapping[str, Any],
-    declaration_path: Optional[Path] = None,
-) -> Dict[str, Any]:
+    declaration_path: Path | None = None,
+) -> dict[str, Any]:
     """What the app's own loader says about this member — its words, verbatim.
 
     The entry is handed to the same per-entry function each declaration file walk
@@ -214,8 +215,8 @@ def loader_verdict(
 
 
 def readiness(
-    member: Mapping[str, Any], project_root: Optional[Path] = None
-) -> Dict[str, Any]:
+    member: Mapping[str, Any], project_root: Path | None = None
+) -> dict[str, Any]:
     """Whether this member's program is on the path the hub would look it up on.
 
     ``remote`` members carry no command and answer ``None`` — there is nothing to
@@ -246,7 +247,7 @@ def readiness(
 # -- check 3: a declared id is a warning, not a stop ---------------------------
 
 
-def _declared_ids(declaration_path: Optional[Path]) -> Optional[Dict[str, Any]]:
+def _declared_ids(declaration_path: Path | None) -> dict[str, Any] | None:
     """The declaration file's decoded object, or ``None`` when there is none.
 
     Read, never written: no mtime touch, no backup, no created file. A file that
@@ -263,8 +264,8 @@ def _declared_ids(declaration_path: Optional[Path]) -> Optional[Dict[str, Any]]:
 
 
 def duplicate_warning(
-    declared_id: str, declaration_path: Optional[Path]
-) -> Optional[str]:
+    declared_id: str, declaration_path: Path | None
+) -> str | None:
     """The plain warning for an id the declaration file already carries, or ``None``.
 
     Both shapes count: an entry of that id (the pasted member would duplicate it)
@@ -287,8 +288,8 @@ def duplicate_warning(
 
 
 def _leaves(
-    value: Any, key: Optional[str] = None
-) -> Iterator[Tuple[Optional[str], str]]:
+    value: Any, key: str | None = None
+) -> Iterator[tuple[str | None, str]]:
     """Every string leaf of a member, with the member key it sits under."""
     if isinstance(value, str):
         yield key, value
@@ -320,8 +321,8 @@ def _is_inside(workspace: str, value: str) -> bool:
 
 
 def value_findings(
-    member: Mapping[str, Any], workspace_root: Optional[str] = None
-) -> List[str]:
+    member: Mapping[str, Any], workspace_root: str | None = None
+) -> list[str]:
     """What is wrong with the member's values — a literal path, a literal secret.
 
     A **finding** is a refusal to offer the snippet. A path is judged against the
@@ -332,7 +333,7 @@ def value_findings(
     string is neither shown nor trusted, so it is a finding too.
     """
     root = workspace_root if workspace_root is not None else workspace.current_root()
-    findings: List[str] = []
+    findings: list[str] = []
     for key, value in _leaves(member):
         if key is not None and _SECRET_KEY.search(key):
             # A slot that holds a key: the sentinel and a ``${NAME}`` reference
@@ -348,7 +349,7 @@ def value_findings(
     return findings
 
 
-def _slots(member: Mapping[str, Any]) -> List[str]:
+def _slots(member: Mapping[str, Any]) -> list[str]:
     """The values filling a header/env key that names a credential."""
     return [
         value
@@ -375,7 +376,7 @@ def value_form(member: Mapping[str, Any]) -> str:
     return VALUE_FORM_NONE
 
 
-def value_warning(form: str) -> Optional[str]:
+def value_warning(form: str) -> str | None:
     """The line that goes with the form the member shows."""
     if form == VALUE_FORM_SENTINEL:
         return SENTINEL_WARNING
@@ -392,11 +393,11 @@ def assess(
     declared_id: str,
     member: Mapping[str, Any],
     *,
-    declaration_path: Optional[Path] = None,
-    install: Optional[Mapping[str, str]] = None,
-    workspace_root: Optional[str] = None,
-    project_root: Optional[Path] = None,
-) -> Dict[str, Any]:
+    declaration_path: Path | None = None,
+    install: Mapping[str, str] | None = None,
+    workspace_root: str | None = None,
+    project_root: Path | None = None,
+) -> dict[str, Any]:
     """Everything page 3 shows about one member, and nothing that is a number.
 
     The three checks, the values and the file it belongs in, in one answer:

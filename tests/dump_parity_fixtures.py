@@ -34,8 +34,9 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 # The script is run from the *Rust* repo (or from anywhere), so it puts this
 # repo's root on the import path itself instead of relying on `python -m` from
@@ -44,25 +45,25 @@ LEGACY_ROOT = Path(__file__).resolve().parent.parent
 if str(LEGACY_ROOT) not in sys.path:
     sys.path.insert(0, str(LEGACY_ROOT))
 
-from src.core.llmkit import constants  # noqa: E402
-from src.core.llmkit.sanitize import (  # noqa: E402
+from src.core.llmkit import constants
+from src.core.llmkit.sanitize import (
     neutralize,
     sanitize_content,
     sanitize_messages,
 )
-from src.core.llmkit.sse import (  # noqa: E402
+from src.core.llmkit.sse import (
     SSEFrameError,
     iter_chunks,
     parse_frame,
 )
-from tests.llmkit_fakes import (  # noqa: E402
+from tests.llmkit_fakes import (
     DONE_FRAME,
     content_chunk,
     finish_chunk,
     reasoning_chunk,
     usage_chunk,
 )
-from tests.test_llmkit_contract import (  # noqa: E402
+from tests.test_llmkit_contract import (
     EXPECTED_STREAM_BODY,
     MAX_TOKENS,
     MODEL,
@@ -78,7 +79,7 @@ GENERATOR = "/mnt/bigfoot/dev/nojae/tests/dump_parity_fixtures.py"
 OUTPUT_DIR_IN_RUST_REPO = "crates/llmkit/tests/fixtures"
 
 
-def meta(family: str) -> Dict[str, Any]:
+def meta(family: str) -> dict[str, Any]:
     """The provenance header every fixture file carries (§7.4)."""
     return {
         "family": family,
@@ -149,7 +150,7 @@ def done_line() -> str:
     return DATA_PREFIX + " " + DONE_FRAME
 
 
-def final_frame() -> Dict[str, Any]:
+def final_frame() -> dict[str, Any]:
     """The measured final frame: finish reason, usage block and llama timings."""
     chunk = finish_chunk(
         "stop",
@@ -173,7 +174,7 @@ def final_frame() -> Dict[str, Any]:
 # (D-R13): Python indexes characters by construction, so a byte-indexed Rust
 # port would only be caught by vectors where the two disagree.
 
-NEUTRALIZE_INPUTS: List[str] = [
+NEUTRALIZE_INPUTS: list[str] = [
     # Plain prose carries nothing to remove -- and one deliberately awkward
     # line: pipes and lone angle brackets around them, all benign.
     "The capital of France is Paris.\nCode: a|b, x<y, p|q>.",
@@ -218,7 +219,7 @@ NEUTRALIZE_INPUTS: List[str] = [
     special_token(EMOJI * 20),
 ]
 
-SANITIZE_CONTENT_INPUTS: List[Any] = [
+SANITIZE_CONTENT_INPUTS: list[Any] = [
     # A string is sanitized outright.
     "clean content",
     f"a{special_token('evil')}b",
@@ -249,7 +250,7 @@ SANITIZE_CONTENT_INPUTS: List[Any] = [
     ["not a part"],  # a non-dict part
 ]
 
-SANITIZE_MESSAGES_INPUTS: List[List[Any]] = [
+SANITIZE_MESSAGES_INPUTS: list[list[Any]] = [
     # Every string a server template renders is walked, not just ``content``.
     [{"role": "user", "content": f"q: {special_token('evil')} answer"}],
     [
@@ -316,7 +317,7 @@ SANITIZE_MESSAGES_INPUTS: List[List[Any]] = [
 # behaviour and hold the port to something it deliberately does not reproduce.
 
 
-def sanitizer_fixture() -> Dict[str, Any]:
+def sanitizer_fixture() -> dict[str, Any]:
     """The sanitizer family: one record per input, ``expected`` from the code."""
     return {
         "_meta": meta("sanitizer"),
@@ -343,7 +344,7 @@ def sanitizer_fixture() -> Dict[str, Any]:
 
 ERROR_MARKER = SSEFrameError.__name__
 
-PARSE_FRAME_LINES: List[str] = [
+PARSE_FRAME_LINES: list[str] = [
     # The ``data:`` prefix, with and without its optional space.
     frame(content_chunk("hel")),
     DATA_PREFIX + json.dumps(content_chunk("hel"), ensure_ascii=False),
@@ -381,7 +382,7 @@ PARSE_FRAME_LINES: List[str] = [
     DATA_PREFIX + " " + E_ACUTE * 90,
 ]
 
-ITER_CHUNKS_LINES: List[List[str]] = [
+ITER_CHUNKS_LINES: list[list[str]] = [
     # A whole stream parses in order.
     [frame(content_chunk("Hello")), "", frame(content_chunk(" there")), done_line()],
     # ``[DONE]`` ends iteration and is never yielded: the frame after it is not
@@ -417,14 +418,14 @@ ITER_CHUNKS_LINES: List[List[str]] = [
 ]
 
 
-def chunks_before_error(lines: Sequence[str]) -> Tuple[List[Any], Optional[str]]:
+def chunks_before_error(lines: Sequence[str]) -> tuple[list[Any], str | None]:
     """What ``iter_chunks`` yields from ``lines``, and whether it then raised.
 
     The partial list matters: a cut stream's frames are still the caller's, so
     the Rust side compares the chunks it got before the failure as well as the
     failure itself.
     """
-    yielded: List[Any] = []
+    yielded: list[Any] = []
     try:
         for chunk in iter_chunks(lines):
             yielded.append(chunk)
@@ -433,9 +434,9 @@ def chunks_before_error(lines: Sequence[str]) -> Tuple[List[Any], Optional[str]]
     return yielded, None
 
 
-def sse_fixture() -> Dict[str, Any]:
+def sse_fixture() -> dict[str, Any]:
     """The SSE family: ``parse_frame`` cases and ``iter_chunks`` cases."""
-    parse_cases: List[Dict[str, Any]] = []
+    parse_cases: list[dict[str, Any]] = []
     for line in PARSE_FRAME_LINES:
         try:
             chunk = parse_frame(line)
@@ -450,7 +451,7 @@ def sse_fixture() -> Dict[str, Any]:
             parse_cases.append(
                 {"lines": [line], "expected_chunks": [], "expected_error": ERROR_MARKER}
             )
-    iter_cases: List[Dict[str, Any]] = []
+    iter_cases: list[dict[str, Any]] = []
     for lines in ITER_CHUNKS_LINES:
         yielded, error = chunks_before_error(lines)
         iter_cases.append(
@@ -478,7 +479,7 @@ def sse_fixture() -> Dict[str, Any]:
 # legacy contract test uses as well.
 
 
-def request_body_fixture() -> Dict[str, Any]:
+def request_body_fixture() -> dict[str, Any]:
     sampling = dict(SAMPLING)
     sampling["max_tokens"] = MAX_TOKENS
     return {
@@ -518,7 +519,7 @@ def dump_json(payload: Any) -> str:
     return text + "\n"
 
 
-def families() -> Dict[str, Dict[str, Any]]:
+def families() -> dict[str, dict[str, Any]]:
     """The three families, in a fixed order so the output is byte-stable."""
     return {
         "sanitizer": sanitizer_fixture(),

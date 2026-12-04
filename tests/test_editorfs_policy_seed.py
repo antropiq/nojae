@@ -22,14 +22,14 @@ The four promises this task exists to keep, each asserted more than one way:
 import ast
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mcp_connectors import policy_shared as shared
-
 from src.api.server import create_app
 from src.core.editorfs import constants, policy_file, policy_modes, policy_seed
 from tests.conftest import WorkspaceClient, make_the_install, scoped
@@ -270,19 +270,18 @@ class TestTheEndpoints:
         ``mcp-settings.json``/``lsp_servers.json`` of the developer's machine must
         not decide what a restart does here.
         """
-        from src.core import lsphub
-        from src.core import mcphub
+        from src.core import lsphub, mcphub
 
         class _RecordingHub:
             installed = True
 
             def __init__(self) -> None:
-                self.restarts: List[Any] = []
+                self.restarts: list[Any] = []
 
             async def restart(self, *args) -> None:
                 self.restarts.append(args)
 
-            def status(self) -> List[Dict[str, Any]]:
+            def status(self) -> list[dict[str, Any]]:
                 return []
 
         app = create_app()
@@ -479,7 +478,7 @@ class TestTheCallSitesAreTheTwoEntryPoints:
 
     REPO = Path(constants.__file__).resolve().parents[3]
 
-    def sources(self) -> List[Path]:
+    def sources(self) -> list[Path]:
         return sorted(
             path
             for path in (self.REPO / "src").rglob("*.py")
@@ -520,16 +519,17 @@ class TestTheCallSitesAreTheTwoEntryPoints:
         # Parsed, not grepped: a docstring that *points at* the seeder is prose
         # and must not fail this; an import hidden inside a function must not
         # pass it (the same reasoning as pol-04's stdlib-only check).
-        offenders: List[str] = []
+        offenders: list[str] = []
         for name in ("tree.py", "files.py", "mutate.py", "gitstatus.py", "policy.py"):
             path = Path(constants.__file__).parent / name
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if isinstance(node, ast.ImportFrom) and (node.module or "").endswith(
-                    "policy_seed"
-                ):
+                from_import = isinstance(node, ast.ImportFrom) and (
+                    node.module or ""
+                ).endswith("policy_seed")
+                plain_import = isinstance(node, ast.Import) and any(
+                    alias.name.endswith("policy_seed") for alias in node.names
+                )
+                if from_import or plain_import:
                     offenders.append(name)
-                elif isinstance(node, ast.Import):
-                    if any(alias.name.endswith("policy_seed") for alias in node.names):
-                        offenders.append(name)
         assert offenders == []
 

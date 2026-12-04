@@ -1,44 +1,40 @@
-import json
 import logging
-import os
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
 from src import config as config_module
-from src.core.llmkit import client as llmkit_client
-from src.core.llmkit import constants as llmkit_constants
-from src.core import appdb
-from src.core import workspace as workspace_seam
 from src.config import (
     DEFAULT_MAX_TOOL_ITERATION,
     DEFAULT_NETWORK_FAIL_MAX_RETRY,
     DEFAULT_NETWORK_FAIL_WAIT_FOR,
     DEFAULT_PORT,
-    BootFlags,
     PYTHON_ROOT_PLACEHOLDER,
+    BootFlags,
     _DebugStreamHandler,
+    agent_connection_refusal,
     agent_instructions_block,
     apply_llm_debug,
-    agent_connection_refusal,
     boot_flags,
     llm_debug_enabled,
     load_agent_instructions,
-    max_tool_iteration,
     load_endpoints_config,
+    max_tool_iteration,
     network_fail_budget,
     parse_boot_args,
     provided_env_values,
     python_root,
     set_boot_flags,
 )
-from src.core.models import DEFAULT_LLM_SYSPROMPT
+from src.core import appdb
+from src.core.llmkit import client as llmkit_client
+from src.core.llmkit import constants as llmkit_constants
 from tests.conftest import neutralise_store, scoped, write_store_connection
 
 
-def agent_row(agent_id: str = "code") -> Dict[str, Any]:
+def agent_row(agent_id: str = "code") -> dict[str, Any]:
     """The store's row for ``agent_id``, as a turn hands it to the seam.
 
     A turn resolves an agent once, at its start (D7), and the seam takes that

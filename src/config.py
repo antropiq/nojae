@@ -2,11 +2,13 @@
 resolves from the settings store, and the values the app computes for itself."""
 
 import argparse
+import contextlib
 import logging
 import os
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Dict, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 
@@ -156,7 +158,7 @@ def _port_arg(text: str) -> int:
     return port
 
 
-def parse_boot_args(argv: Optional[Sequence[str]] = None) -> BootFlags:
+def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
     """The command line the app was booted with, as :class:`BootFlags`.
 
     ``argv`` defaults to the process's own arguments; it is a parameter because
@@ -240,7 +242,7 @@ def llm_debug_enabled() -> bool:
     return boot_flags().llm_debug
 
 
-def network_fail_budget() -> Tuple[int, int]:
+def network_fail_budget() -> tuple[int, int]:
     """The effective ``(max_retry, wait_seconds)`` of the endpoint-wait guard.
 
     The pair this run booted with — ``--network-max-retry`` and
@@ -374,7 +376,7 @@ PROVIDED_ENV_NAMES = frozenset(
 )
 
 
-def provided_env_values() -> Dict[str, str]:
+def provided_env_values() -> dict[str, str]:
     """The app-computed ``${NAME}`` values for hub declaration expansion.
 
     Read at call time through this module, so a patched ``PROJECT_ROOT`` (a
@@ -400,10 +402,8 @@ def provided_env_values() -> Dict[str, str]:
     # reference stays visible and the entry's note names the placeholder.
     if python_root():
         values[PYTHON_ROOT_PLACEHOLDER] = python_root()
-    try:
+    with contextlib.suppress(workspace.WorkspaceNotScoped):
         values[PATH_PLACEHOLDER] = workspace.provided_path_location()
-    except workspace.WorkspaceNotScoped:
-        pass
     return values
 
 
@@ -436,7 +436,7 @@ def _served_root() -> str:
     return workspace.provided_path_location()
 
 
-def load_agent_instructions(location: Optional[str] = None) -> str:
+def load_agent_instructions(location: str | None = None) -> str:
     """Text of the workspace's ``AGENTS.md``, "" when absent/unreadable.
 
     Resolved against the folder the request names, at call time. Read per chat
@@ -450,7 +450,7 @@ def load_agent_instructions(location: Optional[str] = None) -> str:
         return ""
 
 
-def agent_instructions_block(text: Optional[str] = None) -> str:
+def agent_instructions_block(text: str | None = None) -> str:
     """The instructions rendered as a system-prompt block ("" when no text).
 
     The framing tells the model these are the project's own instructions, and
@@ -462,14 +462,14 @@ def agent_instructions_block(text: Optional[str] = None) -> str:
     if not body:
         return ""
     return (
-        "The current project root is {root}\n\n"
+        f"The current project root is {_served_root()}\n\n"
         "The following are this project's own instructions (AGENTS.md at that "
         "root). Follow them for anything project-specific; they take "
-        "precedence over generic wording.\n\n{body}"
-    ).format(root=_served_root(), body=body)
+        f"precedence over generic wording.\n\n{body}"
+    )
 
 
-def agent_connection_refusal(agent: Optional[Mapping[str, Any]]) -> Optional[str]:
+def agent_connection_refusal(agent: Mapping[str, Any] | None) -> str | None:
     """The one sentence naming why this agent cannot reach a model, else ``None``.
 
     It covers three states and no others — there is no ladder behind it, because
@@ -497,8 +497,8 @@ def agent_connection_refusal(agent: Optional[Mapping[str, Any]]) -> Optional[str
 
 
 def _resolve_agent_rows(
-    agent: Optional[Mapping[str, Any]],
-) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], Optional[str]]:
+    agent: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
     """``(model_row, server_row, sentence)`` — the seam's one read of the store.
 
     Either both rows are there and the sentence is ``None``, or the sentence
@@ -559,8 +559,8 @@ def _resolve_agent_rows(
 
 
 def load_endpoints_config(
-    agent: Optional[Mapping[str, Any]],
-) -> Tuple[Optional[EndpointsConfig], Optional[Union[ValidationError, str]]]:
+    agent: Mapping[str, Any] | None,
+) -> tuple[EndpointsConfig | None, ValidationError | str | None]:
     """The model connection **one agent** runs on, or the sentence why it cannot.
 
     ``(config, None)`` or ``(None, error)``, **per agent** — which connection
@@ -589,7 +589,7 @@ def load_endpoints_config(
         return None, exc
 
 
-def max_tool_iteration(agent: Optional[Mapping[str, Any]] = None) -> int:
+def max_tool_iteration(agent: Mapping[str, Any] | None = None) -> int:
     """The **resolved agent's** tool-iteration cap, or the seeded number.
 
     The cap counts **MCP tool rounds only**: a round that used nothing but

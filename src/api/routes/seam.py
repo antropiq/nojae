@@ -1,11 +1,8 @@
 """The workspace a request is about: the field, the scope, the refusal."""
 
-from typing import Optional, Union
-
 from fastapi import HTTPException, Query, Request, WebSocket
 
 from src.core import workspace as workspace_seam
-
 
 # --- the workspace of a request ------------------------------------------------
 
@@ -44,7 +41,7 @@ async def _workspace_scope(
     # import.
     request: Request = None,  # type: ignore[assignment]
     websocket: WebSocket = None,  # type: ignore[assignment]
-    workspace: Optional[str] = Query(
+    workspace: str | None = Query(
         default=None, alias=WORKSPACE_QUERY, include_in_schema=False
     ),
 ):
@@ -91,7 +88,7 @@ async def _workspace_scope(
         yield resolved
 
 
-def workspace_refusal(connection: Union[Request, WebSocket]) -> Optional[str]:
+def workspace_refusal(connection: Request | WebSocket) -> str | None:
     """The sentence the connection's field drew, or ``None`` when it was accepted.
 
     The one reader of the resolver's refusal, so the routes that answer with a
@@ -101,7 +98,7 @@ def workspace_refusal(connection: Union[Request, WebSocket]) -> Optional[str]:
     return getattr(connection.state, "workspace_refusal", None)
 
 
-def require_workspace(connection: Union[Request, WebSocket]) -> workspace_seam.Workspace:
+def require_workspace(connection: Request | WebSocket) -> workspace_seam.Workspace:
     """The resolved workspace of this request, or the refusal as a 422.
 
     Called by every **workspace-scoped** route and by no installation-scoped one.

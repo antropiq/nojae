@@ -22,14 +22,15 @@ The seeder lives in the hub package (the ``constants``/``discovery``/
 reads, and this loader is the hub's own.
 """
 
+import contextlib
 import os
 import stat as stat_module
-from typing import Any, Dict
+from typing import Any
 
 from . import constants
 
 
-def _state_dict(state: str, path: Any, error: Any = None) -> Dict[str, Any]:
+def _state_dict(state: str, path: Any, error: Any = None) -> dict[str, Any]:
     """The one payload shape the two state readers and the seeder answer with."""
     return {"state": state, "path": str(path), "error": error}
 
@@ -48,10 +49,8 @@ def _discard_seeded_file(path: str) -> None:
     half-written file would be a finding of its own. The failure the caller
     reports is the write error, not this cleanup's.
     """
-    try:
+    with contextlib.suppress(OSError):
         os.remove(path)
-    except OSError:
-        pass
 
 
 def mcp_settings_file_path(root: str) -> str:
@@ -75,7 +74,7 @@ def default_mcp_settings_bytes() -> bytes:
     return template.read_bytes()
 
 
-def ensure_mcp_settings_file(root: str) -> Dict[str, Any]:
+def ensure_mcp_settings_file(root: str) -> dict[str, Any]:
     """Create ``<root>/.nojae/mcp-settings.json`` from the template if absent.
 
     Never overwrites: a hand-edited declaration — connectors added, entries
@@ -94,7 +93,7 @@ def ensure_mcp_settings_file(root: str) -> Dict[str, Any]:
                            f"{type(exc).__name__}: {exc}")
 
 
-def _ensure_mcp_settings(root: str) -> Dict[str, Any]:
+def _ensure_mcp_settings(root: str) -> dict[str, Any]:
     # The template first, the destination second: a template that cannot be
     # read must leave no half-seeded file behind at the workspace.
     try:
@@ -148,7 +147,7 @@ def _ensure_mcp_settings(root: str) -> Dict[str, Any]:
     return _state_dict("created", path)
 
 
-def mcp_settings_file_state(root: str) -> Dict[str, Any]:
+def mcp_settings_file_state(root: str) -> dict[str, Any]:
     """What a **reader** may say about the declaration file, writing nothing.
 
     ``GET /api/workspace`` asks this instead of

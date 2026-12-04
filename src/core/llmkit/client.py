@@ -27,7 +27,8 @@ nothing in here holds a reference across requests.
 
 import json
 import logging
-from typing import Any, Dict, Iterator, List, Optional
+from collections.abc import Iterator
+from typing import Any
 
 import httpx
 
@@ -199,7 +200,7 @@ def _timeout() -> httpx.Timeout:
     )
 
 
-def _headers(api_key: str) -> Dict[str, str]:
+def _headers(api_key: str) -> dict[str, str]:
     """The bearer header, sent even when the key is the placeholder.
 
     That is what the endpoint sees and accepts. The key never reaches a log
@@ -245,7 +246,7 @@ def _request_error(response: httpx.Response, url: str) -> LLMRequestError:
     )
 
 
-def _log_request(url: str, model: str, body: Dict[str, Any]) -> None:
+def _log_request(url: str, model: str, body: dict[str, Any]) -> None:
     """The request line and the JSON payload, when debug logging is on.
 
     The payload is the body as it goes out -- headers are not part of it, so
@@ -277,12 +278,12 @@ class ChatStream:
         self._client = client
         self._response = response
         self._closed = False
-        self._finish_reason: Optional[str] = None
+        self._finish_reason: str | None = None
         self._saw_finish_reason = False
-        self._usage: Optional[Dict[str, Any]] = None
+        self._usage: dict[str, Any] | None = None
 
     @property
-    def finish_reason(self) -> Optional[str]:
+    def finish_reason(self) -> str | None:
         """The first non-null ``finish_reason`` any yielded chunk carried."""
         return self._finish_reason
 
@@ -292,7 +293,7 @@ class ChatStream:
         return self._saw_finish_reason
 
     @property
-    def usage(self) -> Optional[Dict[str, Any]]:
+    def usage(self) -> dict[str, Any] | None:
         """The last usage block any yielded chunk carried, if any."""
         return self._usage
 
@@ -301,7 +302,7 @@ class ChatStream:
         """Whether the response and client have been torn down."""
         return self._closed
 
-    def __iter__(self) -> Iterator[Dict[str, Any]]:
+    def __iter__(self) -> Iterator[dict[str, Any]]:
         try:
             for chunk in iter_chunks(self._response.iter_lines()):
                 self._record(chunk)
@@ -309,7 +310,7 @@ class ChatStream:
         finally:
             self.close()
 
-    def _record(self, chunk: Dict[str, Any]) -> None:
+    def _record(self, chunk: dict[str, Any]) -> None:
         for choice in chunk.get("choices") or []:
             reason = choice.get("finish_reason") if isinstance(choice, dict) else None
             if reason and self._finish_reason is None:
@@ -324,14 +325,16 @@ class ChatStream:
         if self._closed:
             return
         self._closed = True
+        # Both are broad on purpose: teardown must not mask the caller's error,
+        # and ``suppress(Exception)`` would be the same swallow renamed.
         try:
             self._response.close()
-        except Exception:  # noqa: BLE001 — teardown must not mask the caller's error
+        except Exception:  # noqa: BLE001, S110 — an abandoned body is not a failure
             pass
         finally:
-            try:
+            try:  # noqa: SIM105 — closing twice is harmless
                 self._client.close()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
 
 
@@ -339,10 +342,10 @@ def stream_completion(
     *,
     model: str,
     server_url: str,
-    messages: List[Dict],
+    messages: list[dict],
     api_key: str = constants.API_KEY_PLACEHOLDER,
-    sampling: Optional[Dict[str, Any]] = None,
-    tools: Optional[List[Dict[str, Any]]] = None,
+    sampling: dict[str, Any] | None = None,
+    tools: list[dict[str, Any]] | None = None,
 ) -> ChatStream:
     """Start one streamed chat completion and return its :class:`ChatStream`.
 
@@ -355,7 +358,7 @@ def stream_completion(
     any chunk is handed over; the stream object owns the client and closes it.
     """
     url = chat_completions_url(server_url)
-    body: Dict[str, Any] = {
+    body: dict[str, Any] = {
         "messages": sanitize_messages(messages),
         "model": model,
         "stream": True,
@@ -368,7 +371,7 @@ def stream_completion(
     _log_request(url, model, body)
 
     client = httpx.Client(timeout=_timeout())
-    response: Optional[httpx.Response] = None
+    response: httpx.Response | None = None
     try:
         request = client.build_request(
             "POST", url, json=body, headers=_headers(api_key)
@@ -379,9 +382,9 @@ def stream_completion(
             raise _request_error(response, url)
     except Exception:
         if response is not None:
-            try:
+            try:  # noqa: SIM105 — the caller's error wins, so this one is swallowed
                 response.close()
-            except Exception:  # noqa: BLE001 — the caller's error wins
+            except Exception:  # noqa: BLE001, S110
                 pass
         client.close()
         raise
@@ -392,11 +395,11 @@ def chat_completion(
     *,
     model: str,
     server_url: str,
-    messages: List[Dict],
+    messages: list[dict],
     api_key: str = constants.API_KEY_PLACEHOLDER,
-    max_tokens: Optional[int] = None,
-    sampling: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    max_tokens: int | None = None,
+    sampling: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """One non-streaming chat completion; returns the parsed body.
 
     The other shape of the same seam: no ``stream`` keys in the body, and
@@ -405,7 +408,7 @@ def chat_completion(
     :class:`LLMRequestError` naming the status and the upstream message.
     """
     url = chat_completions_url(server_url)
-    body: Dict[str, Any] = {"messages": sanitize_messages(messages), "model": model}
+    body: dict[str, Any] = {"messages": sanitize_messages(messages), "model": model}
     if max_tokens is not None:
         body["max_tokens"] = max_tokens
     if sampling:

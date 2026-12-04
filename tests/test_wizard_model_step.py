@@ -28,7 +28,7 @@ step receives is built in the test.
 
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 import pytest
@@ -61,9 +61,9 @@ class Wire:
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.bodies: List[Dict[str, Any]] = []
-        self.requests: List[httpx.Request] = []
-        self.handler: Optional[Any] = None
+        self.bodies: list[dict[str, Any]] = []
+        self.requests: list[httpx.Request] = []
+        self.handler: Any | None = None
         self._real_client = httpx.Client
         monkeypatch.setattr(httpx, "Client", self._factory)
 
@@ -82,7 +82,7 @@ class Wire:
         return len(self.requests)
 
     @property
-    def body(self) -> Dict[str, Any]:
+    def body(self) -> dict[str, Any]:
         assert len(self.bodies) == 1, f"expected exactly one request: {self.bodies}"
         return self.bodies[0]
 
@@ -133,7 +133,7 @@ def connection() -> modelstep.Connection:
 
 
 @pytest.fixture
-def facts() -> Dict[str, Any]:
+def facts() -> dict[str, Any]:
     """A scan's payload, in the shape ``projectfacts.project_facts`` answers."""
     return {
         "extensions": [
@@ -151,7 +151,7 @@ def facts() -> Dict[str, Any]:
 DECLARATION = "/workspace/.nojae/lsp-settings.json"
 
 
-def a_proposal(proposal_id: str = "python") -> Dict[str, Any]:
+def a_proposal(proposal_id: str = "python") -> dict[str, Any]:
     return {
         "id": proposal_id,
         "command": ["pyright-langserver", "--stdio"],
@@ -161,7 +161,7 @@ def a_proposal(proposal_id: str = "python") -> Dict[str, Any]:
     }
 
 
-def a_prepared() -> Dict[str, Any]:
+def a_prepared() -> dict[str, Any]:
     return {
         "id": "python",
         "member": {
@@ -190,9 +190,9 @@ def assert_no_numbers(value: Any, path: str = "") -> None:
     )
 
 
-def no_sleep(monkeypatch: pytest.MonkeyPatch) -> List[float]:
+def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record every ``time.sleep`` call, so "no waiting" is measured."""
-    slept: List[float] = []
+    slept: list[float] = []
     monkeypatch.setattr(time, "sleep", lambda seconds: slept.append(seconds))
     return slept
 
@@ -201,7 +201,7 @@ class TestTheCallGoesThroughTheOneSeam:
     """One seam, tool-less and non-streaming, with the connection handed in."""
 
     def test_propose_posts_no_tools_and_no_stream_key(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": [a_proposal()]})
         modelstep.propose(connection, facts, DECLARATION)
@@ -219,7 +219,7 @@ class TestTheCallGoesThroughTheOneSeam:
         assert str(wire.requests[0].url) == URL
 
     def test_prepare_posts_no_tools_and_no_stream_key(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(a_prepared())
         modelstep.prepare("lsp", connection, a_proposal(), facts, DECLARATION)
@@ -230,14 +230,14 @@ class TestTheCallGoesThroughTheOneSeam:
         assert "stream_options" not in body
 
     def test_both_steps_send_this_modules_own_messages(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": []})
         modelstep.propose(connection, facts, DECLARATION)
         assert wire.body["messages"] == prompts.propose_messages(facts, DECLARATION)
 
     def test_prepare_sends_the_family_s_own_messages(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(a_prepared())
         modelstep.prepare("mcp", connection, {"type": "remote"}, facts, DECLARATION)
@@ -259,10 +259,10 @@ class TestTheCallGoesThroughTheOneSeam:
         self,
         monkeypatch: pytest.MonkeyPatch,
         connection: modelstep.Connection,
-        facts: Dict[str, Any],
+        facts: dict[str, Any],
     ):
         """The package's own seam, the way the LSP hub's resolution is patched."""
-        seen: List[Dict[str, Any]] = []
+        seen: list[dict[str, Any]] = []
 
         def fake_send(**kwargs):
             seen.append(kwargs)
@@ -303,7 +303,7 @@ class TestOneAttempt:
         wire: Wire,
         monkeypatch: pytest.MonkeyPatch,
         connection: modelstep.Connection,
-        facts: Dict[str, Any],
+        facts: dict[str, Any],
     ):
         slept = no_sleep(monkeypatch)
         wire.refuse(429, "rate limited")
@@ -320,7 +320,7 @@ class TestOneAttempt:
         wire: Wire,
         monkeypatch: pytest.MonkeyPatch,
         connection: modelstep.Connection,
-        facts: Dict[str, Any],
+        facts: dict[str, Any],
     ):
         """The deliberate exception: the chat waits these out, the wizard does not."""
         slept = no_sleep(monkeypatch)
@@ -339,12 +339,12 @@ class TestOneAttempt:
         status: int,
         monkeypatch: pytest.MonkeyPatch,
         connection: modelstep.Connection,
-        facts: Dict[str, Any],
+        facts: dict[str, Any],
     ):
         """Counted at the seam itself, not only at the socket."""
         from src.core.llmkit import LLMRequestError
 
-        calls: List[int] = []
+        calls: list[int] = []
 
         def counting_send(**_kwargs):
             calls.append(status)
@@ -358,7 +358,7 @@ class TestOneAttempt:
         assert str(status) in result["sentence"]
 
     def test_the_refusal_sentence_is_the_endpoints_own(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.refuse(503, "upstream is warming up")
         result = modelstep.propose(connection, facts, DECLARATION)
@@ -371,7 +371,7 @@ class TestTheThreeOutcomes:
     """``ok``, ``empty`` and ``failed`` — and each failure names itself."""
 
     def test_an_empty_answer_is_a_stop_of_its_own(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": []})
         result = modelstep.propose(connection, facts, DECLARATION)
@@ -380,7 +380,7 @@ class TestTheThreeOutcomes:
         assert result["proposals"] == []
 
     def test_a_refusal_a_transport_failure_and_a_garbage_answer_all_differ(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": []})
         empty = modelstep.propose(connection, facts, DECLARATION)["sentence"]
@@ -407,7 +407,7 @@ class TestTheThreeOutcomes:
         assert "JSON object" in unreadable
 
     def test_an_unreadable_answer_is_a_failure_not_an_empty_list(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer("no server fits this folder, sorry")
         result = modelstep.propose(connection, facts, DECLARATION)
@@ -415,7 +415,7 @@ class TestTheThreeOutcomes:
         assert result["sentence"] != modelstep.EMPTY_SENTENCE
 
     def test_a_refusal_and_a_transport_failure_are_failed_at_both_steps(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.blow_up(httpx.ConnectTimeout("no answer head"))
         proposed = modelstep.propose(connection, facts, DECLARATION)
@@ -431,7 +431,7 @@ class TestTheThreeOutcomes:
         assert "HTTP 401" in prepared["sentence"]
 
     def test_a_preparation_without_a_member_is_a_named_failure(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"id": "python", "member": {}})
         result = modelstep.prepare(
@@ -445,7 +445,7 @@ class TestTheProposals:
     """The model's order survives, and a short item is dropped, never guessed."""
 
     def test_the_order_is_the_models_own(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(
             {"servers": [a_proposal("css"), a_proposal("python"), a_proposal("rust")]}
@@ -459,7 +459,7 @@ class TestTheProposals:
         ]
 
     def test_every_item_carries_the_five_facts(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": [a_proposal()]})
         item = modelstep.propose(connection, facts, DECLARATION)["proposals"][0]
@@ -470,7 +470,7 @@ class TestTheProposals:
         assert item["evidence"]
 
     def test_an_item_missing_a_fact_is_dropped_with_a_note(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         short = a_proposal("no-evidence")
         del short["evidence"]
@@ -488,7 +488,7 @@ class TestTheProposals:
         assert any("environment reference" in note for note in result["notes"])
 
     def test_every_item_dropped_is_an_empty_answer_not_a_failure(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": [{"id": "guess"}]})
         result = modelstep.propose(connection, facts, DECLARATION)
@@ -496,7 +496,7 @@ class TestTheProposals:
         assert result["notes"]
 
     def test_a_text_block_around_the_object_is_tolerated(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(
             "Here is what I would declare:\n"
@@ -516,7 +516,7 @@ class TestThePreparedAnswer:
     """The complete member, the install lines and the decision lines."""
 
     def test_the_whole_member_comes_back(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(a_prepared())
         result = modelstep.prepare(
@@ -572,13 +572,13 @@ class TestNoNumberEver:
     """No token, no cost, no timing: the wizard is not part of the session."""
 
     def test_usage_reaches_no_return_value(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": [a_proposal()]})
         assert_no_numbers(modelstep.propose(connection, facts, DECLARATION))
 
     def test_a_prepared_answer_carries_no_token_or_cost_field(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer(a_prepared())
         result = modelstep.prepare(
@@ -596,7 +596,7 @@ class TestNoNumberEver:
             assert "usage" not in name.lower()
 
     def test_the_request_never_asks_the_server_for_usage(
-        self, wire: Wire, connection: modelstep.Connection, facts: Dict[str, Any]
+        self, wire: Wire, connection: modelstep.Connection, facts: dict[str, Any]
     ):
         wire.answer({"servers": []})
         modelstep.propose(connection, facts, DECLARATION)

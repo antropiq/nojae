@@ -63,14 +63,16 @@ What it promises (each rule mirrored by a test in ``tests/test_editorfs_search.p
 import os
 import re
 import stat as stat_module
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Any
 
 from . import constants, gitstatus, tree
+from .constants import path_norm
+from .constants import policy_shared as shared
 from .policy import WorkspacePathError, resolve_in_workspace
 from .policy_modes import mode_for
-from .constants import path_norm, policy_shared as shared
 
 
 @dataclass
@@ -91,7 +93,7 @@ class ScanCounts:
     bytes_cut: bool = False  # MAX_SEARCH_BYTES ended the scan
 
 
-def _ignored_hit(rel: str, names: Set[str]) -> bool:
+def _ignored_hit(rel: str, names: set[str]) -> bool:
     """Whether ``rel`` is ignored — itself, or because a folder above it is.
 
     git answers with whatever names its own rules match, and it *collapses* a
@@ -111,10 +113,10 @@ def _ignored_hit(rel: str, names: Set[str]) -> bool:
     if not names:
         return False
     components = path_norm.path_parts(rel)
-    for depth in range(len(components), 0, -1):
-        if "/".join(components[:depth]) in names:
-            return True
-    return False
+    return any(
+        "/".join(components[:depth]) in names
+        for depth in range(len(components), 0, -1)
+    )
 
 
 class SearchQueryError(Exception):
@@ -133,7 +135,7 @@ class SearchQueryError(Exception):
         self.detail = detail
 
 
-def iter_scope_text(rel: str, *, counts: ScanCounts) -> Iterator[Tuple[str, str]]:
+def iter_scope_text(rel: str, *, counts: ScanCounts) -> Iterator[tuple[str, str]]:
     """Yield ``(child_rel, decoded_text)`` for every searchable file in scope.
 
     ``rel`` is workspace-relative ("" is the whole workspace). Lazy on purpose:
@@ -153,7 +155,7 @@ def iter_scope_text(rel: str, *, counts: ScanCounts) -> Iterator[Tuple[str, str]
 
 def iter_resolved_scope(
     normalised: str, resolved: Path, *, counts: ScanCounts
-) -> Iterator[Tuple[str, str]]:
+) -> Iterator[tuple[str, str]]:
     """The supply for a scope root that is already through the gate.
 
     Split out because a caller that needs the resolved root for an answer of its
@@ -195,7 +197,7 @@ class _Scanner:
     longer — it must not leak between searches.
     """
 
-    def __init__(self, counts: ScanCounts, ignored: Set[str]) -> None:
+    def __init__(self, counts: ScanCounts, ignored: set[str]) -> None:
         self.counts = counts
         self.ignored = ignored
         self.bytes_read = 0
@@ -204,17 +206,17 @@ class _Scanner:
         """True once a cap has ended this scan — checked after every child."""
         return self.counts.files_cut or self.counts.bytes_cut
 
-    def walk(self, rel: str, folder: Path) -> Iterator[Tuple[str, str]]:
+    def walk(self, rel: str, folder: Path) -> Iterator[tuple[str, str]]:
         """Depth-first supply of one directory, in :func:`tree.list_dir`'s order."""
         try:
             with os.scandir(folder) as scan:
-                entries: List[os.DirEntry] = list(scan)
+                entries: list[os.DirEntry] = list(scan)
         except OSError:
             # Unreadable directory: end this branch rather than fail the search.
             return
 
-        dirs: List[os.DirEntry] = []
-        files: List[os.DirEntry] = []
+        dirs: list[os.DirEntry] = []
+        files: list[os.DirEntry] = []
         for scan_entry in entries:
             child_rel = tree._rel_of(rel, scan_entry.name)
             # One verdict, and it is a *prune*: a hidden folder is neither listed
@@ -255,7 +257,7 @@ class _Scanner:
             if self.stopped():
                 return
 
-    def from_entry(self, scan_entry: os.DirEntry) -> Optional[str]:
+    def from_entry(self, scan_entry: os.DirEntry) -> str | None:
         """One candidate the walk found: its text, or None when it is not read."""
         if scan_entry.is_symlink():
             # Its target may be outside the working location and ``open()``
@@ -274,7 +276,7 @@ class _Scanner:
             return None
         return self.read(scan_entry.path, size=info.st_size)
 
-    def from_resolved_path(self, path: Path) -> Optional[str]:
+    def from_resolved_path(self, path: Path) -> str | None:
         """The same rules for the one path of a *file* scope.
 
         The path came from :func:`resolve_in_workspace`, so it is already a
@@ -293,7 +295,7 @@ class _Scanner:
             return None
         return self.read(str(path), size=info.st_size)
 
-    def read(self, path: str, *, size: int) -> Optional[str]:
+    def read(self, path: str, *, size: int) -> str | None:
         """The budget, the read, the sniff and the decode, for one proven file."""
         budget = constants.MAX_SEARCH_BYTES
         if size > budget - self.bytes_read:
@@ -414,7 +416,7 @@ def _footer_note(
     Cap values are read at call time from ``constants``, so a patched cap is the
     one the sentence names.
     """
-    parts: List[str] = []
+    parts: list[str] = []
     if files_cut:
         parts.append(
             "searched the first "
@@ -443,7 +445,7 @@ def _footer_note(
 
 def search_workspace(
     rel: str, *, query: str, case_sensitive: bool = False, regex: bool = False
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Search the scope ``rel`` for ``query``: the whole payload, in one dict.
 
     The route hands it over unchanged, so the keys and their meanings are the
@@ -462,7 +464,7 @@ def search_workspace(
     is_file = resolved.is_file()
 
     counts = ScanCounts()
-    matches: List[Dict[str, Any]] = []
+    matches: list[dict[str, Any]] = []
     match_count = 0
     rows_cut = False
     row_cap = constants.MAX_SEARCH_MATCHES

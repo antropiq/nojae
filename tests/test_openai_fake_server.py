@@ -23,9 +23,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Iterator, Optional
+from typing import Any
 
 import httpx
 import pytest
@@ -33,8 +34,8 @@ import pytest
 from src.core.chat import _extract_usage, safe_get_choice_content
 from src.core.llmkit.client import (
     LLMRequestError,
-    chat_completions_url,
     chat_completion,
+    chat_completions_url,
     models_url,
     stream_completion,
 )
@@ -89,8 +90,8 @@ class RunningStub:
 
     def __init__(self, config: Any) -> None:
         self.config = config
-        self.server: Optional[ThreadingHTTPServer] = None
-        self.thread: Optional[threading.Thread] = None
+        self.server: ThreadingHTTPServer | None = None
+        self.thread: threading.Thread | None = None
         self.base = ""
 
     @property
@@ -98,7 +99,7 @@ class RunningStub:
         """The ``/v1`` URL — the shape a connection's ``server_url`` carries."""
         return f"{self.base}/v1"
 
-    def start(self) -> "RunningStub":
+    def start(self) -> RunningStub:
         # Port 0 and 127.0.0.1: the OS picks a free port, so two of these never
         # collide, and nothing here can be reached from outside the machine.
         self.server = module.FakeModelServer(("127.0.0.1", 0), self.config)
@@ -114,7 +115,7 @@ class RunningStub:
         self.server.server_close()
         self.thread.join(timeout=5)
 
-    def __enter__(self) -> "RunningStub":
+    def __enter__(self) -> RunningStub:
         return self.start()
 
     def __exit__(self, *exc: Any) -> None:
@@ -129,7 +130,7 @@ def stub() -> Iterator[RunningStub]:
 
 
 def stream_reply(
-    url: str, *, model: str = "served-model", messages: Optional[list] = None
+    url: str, *, model: str = "served-model", messages: list | None = None
 ):
     """Drive one streamed completion the way ``core.chat`` does, and gather it."""
     stream = stream_completion(
@@ -138,7 +139,7 @@ def stream_reply(
         messages=messages or [{"role": "user", "content": "say something"}],
     )
     text = ""
-    usage: Optional[Dict[str, Optional[int]]] = None
+    usage: dict[str, int | None] | None = None
     for chunk in stream:
         text += safe_get_choice_content(chunk)
         found = _extract_usage(chunk)
@@ -168,19 +169,18 @@ class TestTheSeamAcceptsIt:
         # needs several of them, not one body.
         words = len(REPLY.split())
         bodies = []
-        with httpx.Client(timeout=10) as client:
-            with client.stream(
-                "POST",
-                chat_completions_url(stub.url),
-                json={
-                    "model": "served-model",
-                    "messages": [{"role": "user", "content": "hi"}],
-                    "stream": True,
-                },
-            ) as response:
-                for line in response.iter_lines():
-                    if line.startswith("data: ") and line != "data: [DONE]":
-                        bodies.append(json.loads(line[len("data: ") :]))
+        with httpx.Client(timeout=10) as client, client.stream(
+            "POST",
+            chat_completions_url(stub.url),
+            json={
+                "model": "served-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        ) as response:
+            for line in response.iter_lines():
+                if line.startswith("data: ") and line != "data: [DONE]":
+                    bodies.append(json.loads(line[len("data: ") :]))
         contents = [
             (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
             for chunk in bodies
@@ -356,20 +356,19 @@ class TestACancelledTurnIsNotAnError:
     """
 
     def test_hanging_up_mid_stream_leaves_the_server_serving(self, stub):
-        with httpx.Client(timeout=10) as client:
-            with client.stream(
-                "POST",
-                chat_completions_url(stub.url),
-                json={
-                    "model": "served-model",
-                    "messages": [{"role": "user", "content": "hi"}],
-                    "stream": True,
-                    "stream_options": {"include_usage": True},
-                },
-            ) as response:
-                next(iter(response.iter_lines()))
-                # Left without reading the rest: the server's write half now
-                # faces a closed socket, which is a cancelled turn, not a fault.
+        with httpx.Client(timeout=10) as client, client.stream(
+            "POST",
+            chat_completions_url(stub.url),
+            json={
+                "model": "served-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+        ) as response:
+            next(iter(response.iter_lines()))
+            # Left without reading the rest: the server's write half now
+            # faces a closed socket, which is a cancelled turn, not a fault.
         text, _, stream = stream_reply(stub.url)
         assert text == REPLY
         assert stream.saw_finish_reason is True

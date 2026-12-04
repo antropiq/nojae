@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -68,8 +68,8 @@ def _uri(relative: str) -> str:
 def _range(
     line: int,
     character: int,
-    end_line: Optional[int] = None,
-    end_character: Optional[int] = None,
+    end_line: int | None = None,
+    end_character: int | None = None,
 ) -> lsp.Range:
     return lsp.Range(
         start=lsp.Position(line=line, character=character),
@@ -428,10 +428,10 @@ class _RecordingClient:
     """A pygls client stand-in that records the sync notifications it is sent."""
 
     def __init__(self) -> None:
-        self.opened: List[Any] = []
-        self.changed: List[Any] = []
+        self.opened: list[Any] = []
+        self.changed: list[Any] = []
         #: The text of the most recent notification, in arrival order.
-        self.last_text: Optional[str] = None
+        self.last_text: str | None = None
 
     def text_document_did_open(self, params: Any) -> None:
         self.opened.append(params)
@@ -451,7 +451,7 @@ def _session() -> SimpleNamespace:
     )
 
 
-def _synced_text(session: SimpleNamespace) -> Optional[str]:
+def _synced_text(session: SimpleNamespace) -> str | None:
     """The text the last didOpen/didChange carried."""
     return session.client.last_text
 
@@ -605,7 +605,7 @@ async def workspace(tmp_path):
     policy_file.invalidate_policy_cache()
 
 
-def _write_policy(root: Path, rules: List[Dict[str, Any]]) -> None:
+def _write_policy(root: Path, rules: list[dict[str, Any]]) -> None:
     """Write this workspace's ``.nojae/read-write-policy.json`` and drop the cache."""
     from src.core.editorfs import constants as editorfs_constants
 
@@ -624,7 +624,7 @@ def _write_policy(root: Path, rules: List[Dict[str, Any]]) -> None:
 
 async def _published_diagnostics(
     hub: LspManager, server_id: str, uri: str, timeout: float = 5.0
-) -> Optional[List[Any]]:
+) -> list[Any] | None:
     """The diagnostics the fake server last published for ``uri``.
 
     The fake publishes one diagnostic per line containing ``BUG``, computed
@@ -642,7 +642,7 @@ async def _published_diagnostics(
     return None
 
 
-def _diagnostic_lines(diagnostics: Optional[List[Any]]) -> List[int]:
+def _diagnostic_lines(diagnostics: list[Any] | None) -> list[int]:
     return [item.range.start.line for item in diagnostics or []]
 
 
@@ -1352,7 +1352,6 @@ def editor_client(monkeypatch, tmp_path):
     a real ``LspManager`` running the fake server, so the route's answer is a
     real answer rather than a stub's.
     """
-    from src.api import routes
     from src.api.routes import config as api_config
     from src.api.server import create_app
     from src.core import mcphub
@@ -1492,23 +1491,24 @@ class TestEditorQueryRoute:
         assert body["server"] is None
 
     def test_the_route_is_not_refused_while_a_chat_reply_streams(
-        self, editor_client, tmp_path, monkeypatch
+        self, editor_client, tmp_path
     ):
         """It is a read, so the chat lock does not apply to it (§4.14)."""
-        from src.api.routes import state
+        from src.api import routes
 
         client, _app, _manager = editor_client
         (tmp_path / "workspace" / "a.py").write_text("x = 1\n", encoding="utf-8")
-        # The in-flight map is keyed **with the workspace** a reply is about
-        # (clws-04); this route asks the question of no folder at all, because
-        # it is a read.
-        monkeypatch.setattr(state, "_CHAT_TASKS",
-                            {"a-streaming-reply": str(tmp_path / "workspace")})
+        # A reply is in flight on the folder; this route asks the question of no
+        # folder at all, because it is a read.
+        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"))
 
-        response = client.post(
-            "/api/lsp/query",
-            json={"action": "definition", "path": "a.py", "line": 0, "character": 0},
-        )
+        try:
+            response = client.post(
+                "/api/lsp/query",
+                json={"action": "definition", "path": "a.py", "line": 0, "character": 0},
+            )
+        finally:
+            routes._drop_chat_task("a-streaming-reply")
 
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
@@ -1612,7 +1612,7 @@ class TestTheTwoGatesThatMustNotApply:
         assert response.json()["status"] == "ok"
         assert response.json()["server"] == "fake"
 
-    def test_a_busy_app_leaves_the_pane_answering(self, editor_client, tmp_path, monkeypatch):
+    def test_a_busy_app_leaves_the_pane_answering(self, editor_client, tmp_path):
         """The route consults no busy flag: reading code is not a write.
 
         The *lot* lock itself is browser state (``useBatch.state.active``), so
@@ -1621,17 +1621,19 @@ class TestTheTwoGatesThatMustNotApply:
         is running" state — the streaming reply every write route refuses on —
         does not reach this route.
         """
-        from src.api.routes import state
+        from src.api import routes
 
         client, _app, _manager = editor_client
         (tmp_path / "workspace" / "a.py").write_text("x = 1\n", encoding="utf-8")
-        monkeypatch.setattr(state, "_CHAT_TASKS",
-                            {"a-streaming-reply": str(tmp_path / "workspace")})
+        routes._hold_chat_task("a-streaming-reply", str(tmp_path / "workspace"))
 
-        response = client.post(
-            "/api/lsp/query",
-            json={"action": "definition", "path": "a.py", "line": 0, "character": 0},
-        )
+        try:
+            response = client.post(
+                "/api/lsp/query",
+                json={"action": "definition", "path": "a.py", "line": 0, "character": 0},
+            )
+        finally:
+            routes._drop_chat_task("a-streaming-reply")
 
         assert response.status_code == 200
         assert response.json()["status"] == "ok"

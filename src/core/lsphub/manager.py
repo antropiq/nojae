@@ -20,7 +20,7 @@ import os
 import threading
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from src.core import proctree, proctree_jobs
 from src.core.editorfs import fscase
@@ -37,8 +37,8 @@ from . import actions, constants, editor
 from .discovery import lsp_installed, lsp_reach_is_refused
 from .features import client_capabilities, register_features
 from .session import ServerSession
-from .tsserver import find_project_config
 from .tools import TOOL_SPECS, action_of_tool_name, tools_for_server
+from .tsserver import find_project_config
 
 logger = logging.getLogger("nojae.lsp")
 
@@ -47,10 +47,10 @@ def _editor_envelope(
     action: str,
     *,
     status: str = "no_server",
-    server: Optional[str] = None,
-    reason: Optional[str] = None,
+    server: str | None = None,
+    reason: str | None = None,
     result: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """The Editor pane's answer envelope — one shape, both sides of the wire.
 
     ``reason`` is present whenever ``status`` is not ``"ok"``; ``result`` is
@@ -74,30 +74,32 @@ class LspManager:
 
     def __init__(
         self,
-        servers: List[Dict[str, Any]],
-        python_exe: Optional[str] = None,
+        servers: list[dict[str, Any]],
+        python_exe: str | None = None,
         project_root: Path = constants.PROJECT_ROOT,
-        logs_dir: Optional[Path] = None,
+        logs_dir: Path | None = None,
     ) -> None:
-        self._servers: Dict[str, Dict[str, Any]] = self._index(servers)
+        self._servers: dict[str, dict[str, Any]] = self._index(servers)
         self._python_exe = python_exe
         self._project_root = project_root
         self._logs_dir = logs_dir or (project_root / "logs" / "lsp")
-        self._sessions: Dict[str, ServerSession] = {}
-        self._defs: Dict[str, List[Dict[str, Any]]] = {}
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._thread: Optional[threading.Thread] = None
+        self._sessions: dict[str, ServerSession] = {}
+        self._defs: dict[str, list[dict[str, Any]]] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
         self._started = False
         self._stopped = False
         self._installed = lsp_installed()
         #: ids whose start attempt is currently running on the hub thread
-        self._starting: Set[str] = set()
+        self._starting: set[str] = set()
         #: stops requested while a start attempt was still in flight
-        self._stop_requested: Set[str] = set()
-        self._reaper: Optional[asyncio.TimerHandle] = None
+        self._stop_requested: set[str] = set()
+        self._reaper: asyncio.TimerHandle | None = None
+        #: fire-and-forget tasks, held so the loop cannot collect one mid-flight
+        self._background: set[asyncio.Future[Any]] = set()
 
     @staticmethod
-    def _index(servers: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    def _index(servers: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """Definition list -> id-keyed live records (also used by :meth:`restart`).
 
         A refused reach is applied *here* rather than only at start time: a
@@ -139,7 +141,7 @@ class LspManager:
         await self._start_all_matching(None)
 
     async def start_enabled(
-        self, server_ids: List[str]
+        self, server_ids: list[str]
     ) -> None:
         """Spawn only the servers whose id is in ``server_ids``. Never raises.
 
@@ -150,7 +152,7 @@ class LspManager:
         """
         await self._start_all_matching(set(server_ids))
 
-    async def _start_all_matching(self, only_ids: Optional[Set[str]]) -> None:
+    async def _start_all_matching(self, only_ids: set[str] | None) -> None:
         if self._started or self._stopped:
             return
         self._started = True
@@ -178,6 +180,16 @@ class LspManager:
         asyncio.set_event_loop(self._loop)
         self._loop.run_forever()
 
+    def _spawn(self, coro: Any) -> asyncio.Future[Any]:
+        """Run ``coro`` in the background, keeping a reference until it is done.
+
+        An unreferenced task can be garbage collected while it is still running.
+        """
+        task = asyncio.ensure_future(coro, loop=self._loop)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+        return task
+
     def _log_tail(self, log_path: Path, chars: int = 600) -> str:
         try:
             text = log_path.read_text(encoding="utf-8", errors="replace").strip()
@@ -199,7 +211,7 @@ class LspManager:
         deadlock; draining it puts tsserver's own words in the log, where
         ``_log_tail`` can surface them on an initialize error.
         """
-        stream = getattr(client._server, "stderr", None)  # noqa: SLF001
+        stream = getattr(client._server, "stderr", None)  # pygls keeps it private
         if stream is None:
             return
         while True:
@@ -244,7 +256,7 @@ class LspManager:
     # -- the declared command, resolved before it is spawned ------------------
 
     @staticmethod
-    def _searched_paths(command: str, env: Dict[str, str]) -> str:
+    def _searched_paths(command: str, env: dict[str, str]) -> str:
         r"""The folders a lookup of ``command`` in ``env`` walks, as one string.
 
         ``mcphub.process.searched_paths`` is the shared rule, so a refusal here
@@ -254,8 +266,8 @@ class LspManager:
         return searched_paths(command, env)
 
     def _resolve_command(
-        self, command: str, env: Dict[str, str]
-    ) -> Optional[str]:
+        self, command: str, env: dict[str, str]
+    ) -> str | None:
         """The program the declaration names, or ``None`` when nothing answers it.
 
         ``mcphub.process.resolve_command`` is the hub's one lookup of a declared
@@ -266,8 +278,8 @@ class LspManager:
         return resolve_command(command, env)
 
     def _resolve_spawn(
-        self, server_id: str, info: Dict[str, Any]
-    ) -> Optional[Tuple[str, Dict[str, str]]]:
+        self, server_id: str, info: dict[str, Any]
+    ) -> tuple[str, dict[str, str]] | None:
         """``(program, child environment)`` for one start attempt, or ``None``.
 
         Only ``argv[0]`` is resolved: the rest of the declaration's argv is
@@ -320,14 +332,14 @@ class LspManager:
             )
         return constants.SPAWN_FAILURE_LEAD + note
 
-    def _environment(self, info: Dict[str, Any]) -> Dict[str, str]:
+    def _environment(self, info: dict[str, Any]) -> dict[str, str]:
         """Spawn environment: ``child_environment`` pins a valid TMPDIR
         (a relative ``TMPDIR``/``TMP``/``TEMP`` would otherwise break Node),
         then the entry's own ``env`` overrides (volta shims need a PATH that
         resolves ``node``) — the same rule the command search asks."""
         return child_environment(self._project_root, info.get("env") or {})
 
-    def _refuse_reach(self, server_id: str, info: Dict[str, Any]) -> None:
+    def _refuse_reach(self, server_id: str, info: dict[str, Any]) -> None:
         """Mark one server refused: its reach cannot be bounded here.
 
         A language server is a stdio child process, so what confines it is
@@ -398,9 +410,9 @@ class LspManager:
     async def _start_session(
         self,
         server_id: str,
-        info: Dict[str, Any],
+        info: dict[str, Any],
         program: str,
-        child_env: Dict[str, str],
+        child_env: dict[str, str],
     ) -> None:
         from lsprotocol import types as lsp
         from pygls import uris as lsp_uris
@@ -473,7 +485,7 @@ class LspManager:
             # handle behind — nothing else owns the job.
             job.close()
             raise
-        process = client._server  # noqa: SLF001 — pygls keeps it private
+        process = client._server  # pygls keeps it private
         if process is None:
             job.close()
             info["status"] = "error"
@@ -550,7 +562,7 @@ class LspManager:
             + ")",
         )
 
-    def _contain_tree(self, job: Any, process: Any, info: Dict[str, Any],
+    def _contain_tree(self, job: Any, process: Any, info: dict[str, Any],
                       log_path: Path) -> None:
         """Register the spawned child as the leader of its job.
 
@@ -624,7 +636,7 @@ class LspManager:
         info["status"] = "stopped"
         info["error"] = None
 
-    def server_status(self, server_id: str) -> Optional[str]:
+    def server_status(self, server_id: str) -> str | None:
         """Live status of one known server, or ``None`` when unknown."""
         info = self._servers.get(server_id)
         return info["status"] if info is not None else None
@@ -638,8 +650,8 @@ class LspManager:
     # -- tool catalogue ------------------------------------------------------
 
     def active_tool_defs(
-        self, server_ids: List[str]
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+        self, server_ids: list[str]
+    ) -> tuple[list[dict[str, Any]], dict[str, str]]:
         """OpenAI-format tools of the given running servers + tool -> server map.
 
         A tool name is attributed to the first server offering it in
@@ -654,8 +666,8 @@ class LspManager:
         is not absent from the very next request. A failed server (``error``)
         is deliberately not published.
         """
-        tools: List[Dict[str, Any]] = []
-        tool_to_server: Dict[str, str] = {}
+        tools: list[dict[str, Any]] = []
+        tool_to_server: dict[str, str] = {}
         for server_id in server_ids:
             info = self._servers.get(server_id)
             if info is None:
@@ -682,7 +694,7 @@ class LspManager:
         self,
         server_id: str,
         tool: str,
-        arguments: Dict[str, Any],
+        arguments: dict[str, Any],
         timeout: float = constants.REQUEST_TIMEOUT
         + constants.DIAGNOSTICS_WAIT_SECONDS
         + 5.0,
@@ -700,12 +712,12 @@ class LspManager:
     def query_editor_sync(
         self,
         action: str,
-        path: Optional[str],
-        position: Optional[Dict[str, Any]] = None,
-        text: Optional[str] = None,
-        allowed_ids: Optional[List[str]] = None,
+        path: str | None,
+        position: dict[str, Any] | None = None,
+        text: str | None = None,
+        allowed_ids: list[str] | None = None,
         timeout: float = constants.REQUEST_TIMEOUT + 5.0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Answer one Editor-pane query from a synchronous thread.
 
         Same shape as :meth:`call_tool_sync`: it bridges onto the hub's own loop
@@ -743,11 +755,11 @@ class LspManager:
     async def _query_editor(
         self,
         action: str,
-        path: Optional[str],
-        position: Optional[Dict[str, Any]],
-        text: Optional[str],
-        allowed_ids: Optional[List[str]],
-    ) -> Dict[str, Any]:
+        path: str | None,
+        position: dict[str, Any] | None,
+        text: str | None,
+        allowed_ids: list[str] | None,
+    ) -> dict[str, Any]:
         """One editor query, on the hub's loop: choose, gate, ask, answer.
 
         The order: the server is chosen by extension and root containment in
@@ -805,7 +817,7 @@ class LspManager:
             # The lazy path, dispatched rather than awaited: a Ctrl+click must
             # not block on a multi-second handshake. The browser retries once,
             # and the second attempt is what lands.
-            asyncio.ensure_future(self._start_one(server_id))
+            self._spawn(self._start_one(server_id))
             return _editor_envelope(
                 action,
                 status="starting",
@@ -867,8 +879,8 @@ class LspManager:
         session: ServerSession,
         action: str,
         uri: str,
-        position: Optional[Dict[str, Any]],
-        sync: Optional[actions.DocumentSync] = None,
+        position: dict[str, Any] | None,
+        sync: actions.DocumentSync | None = None,
     ) -> Any:
         """One editor action against an already synced document.
 
@@ -941,8 +953,8 @@ class LspManager:
         raise RuntimeError(f"unsupported editor action '{action}'")
 
     def _editor_server_for(
-        self, path: Optional[str], allowed_ids: Optional[List[str]]
-    ) -> Tuple[Optional[str], Optional[str]]:
+        self, path: str | None, allowed_ids: list[str] | None
+    ) -> tuple[str | None, str | None]:
         """The first declared server that serves ``path``, or ``(None, reason)``.
 
         Chosen by extension and root containment, **in declaration order** —
@@ -986,7 +998,7 @@ class LspManager:
             + (suffix or "a file with no extension")
         )
 
-    async def _call_tool(self, server_id: str, tool: str, arguments: Dict[str, Any]) -> str:
+    async def _call_tool(self, server_id: str, tool: str, arguments: dict[str, Any]) -> str:
         info = self._servers.get(server_id)
         if info is None:
             return f"Error: language server '{server_id}' is not declared"
@@ -1030,7 +1042,7 @@ class LspManager:
 
     def _resolve_path(
         self, session: ServerSession, raw_path: Any
-    ) -> Tuple[Optional[Path], Optional[str]]:
+    ) -> tuple[Path | None, str | None]:
         """Policy-checked absolute path for a tool argument.
 
         Confines reads to the server's declared workspace root, with the
@@ -1082,7 +1094,7 @@ class LspManager:
             return message
         # Candidates: the literal argument re-rooted at the workspace root,
         # and the same with the root's own name stripped from the front.
-        candidates: List[Path] = []
+        candidates: list[Path] = []
         relative = Path(raw_path)
         candidates.append(root / relative.name if relative.is_absolute() else root / relative)
         parts = list(relative.parts)
@@ -1101,7 +1113,7 @@ class LspManager:
 
     # -- tsserver relay support ---------------------------------------------
 
-    def _project_config_for(self, session: ServerSession, file_name: str) -> Optional[str]:
+    def _project_config_for(self, session: ServerSession, file_name: str) -> str | None:
         """The tsconfig/jsconfig governing one relayed file, if any.
 
         TypeScript resolves a project by walking up from the file until it
@@ -1113,7 +1125,7 @@ class LspManager:
         from .rendering import uri_to_path
 
         root = Path(session.info["workspaceRoot"]).resolve()
-        start: Optional[Path] = None
+        start: Path | None = None
         if file_name:
             if file_name.startswith("file:"):
                 # Volar sends ``uri.fsPath`` (a plain path), but a file URI
@@ -1256,7 +1268,7 @@ class LspManager:
             if now - info.get("last_used", 0.0) < idle:
                 continue
             with suppress(Exception):
-                asyncio.ensure_future(self._reap_one(server_id), loop=self._loop)
+                self._spawn(self._reap_one(server_id))
         self._schedule_reaper()
 
     async def _reap_one(self, server_id: str) -> None:
@@ -1297,8 +1309,8 @@ class LspManager:
 
     async def restart(
         self,
-        servers: List[Dict[str, Any]],
-        enabled_ids: Optional[List[str]] = None,
+        servers: list[dict[str, Any]],
+        enabled_ids: list[str] | None = None,
     ) -> None:
         """Re-read ``.nojae/lsp-settings.json``: shut every server down and respawn.
 
@@ -1337,7 +1349,7 @@ class LspManager:
 
     # -- status ----------------------------------------------------------------
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         """Server definitions merged with live status, in declaration order.
 
         ``env`` values are deliberately excluded — they may hold secrets and

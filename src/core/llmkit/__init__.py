@@ -30,9 +30,9 @@ __all__ = [
     "ChatStream",
     "LLMRequestError",
     "another_attempt_may_help",
-    "context_overflow",
     "chat_completion",
     "chat_completions_url",
+    "context_overflow",
     "models_url",
     "stream_completion",
 ]

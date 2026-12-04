@@ -15,7 +15,6 @@ install-scoped (D11), which is the other thing the last class pins.
 
 import os
 from pathlib import Path
-from typing import List
 
 import pytest
 
@@ -23,7 +22,7 @@ from src.core import appdb, editorfs, prompt_helpers
 from tests.conftest import store_guard_root
 
 
-def ids(rows: List[dict]) -> List[int]:
+def ids(rows: list[dict]) -> list[int]:
     return [row["id"] for row in rows]
 
 

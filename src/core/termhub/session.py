@@ -34,26 +34,23 @@ import logging
 import subprocess
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any
 
 import anyio
 
-from src.core import workspace
-from src.core import proctree
-from src.core import proctree_jobs
+from src.core import proctree, proctree_jobs, workspace
 
-from . import constants
-from . import drivers
-from . import shells
+from . import constants, drivers, shells
 
 logger = logging.getLogger("nojae.terminal")
 
 # A frame publisher: the transport's send, injected by the route. Raises when
 # the client is gone, which the reader loop treats as "stop pumping".
-Emit = Callable[[Dict[str, Any]], Awaitable[None]]
+Emit = Callable[[dict[str, Any]], Awaitable[None]]
 # The next client frame, already parsed to a dict; None means the client left.
-ReceiveFrame = Callable[[], Awaitable[Optional[Dict[str, Any]]]]
+ReceiveFrame = Callable[[], Awaitable[dict[str, Any] | None]]
 
 # Frame types, both directions — the contract between this module and the pane.
 INPUT = "input"
@@ -76,22 +73,22 @@ class SessionCapacity(Exception):
 class TerminalSession:
     """A shell process, its PTY, and the task pumping PTY bytes to ``emit``."""
 
-    def __init__(self, emit: Emit, session_id: Optional[str] = None) -> None:
+    def __init__(self, emit: Emit, session_id: str | None = None) -> None:
         self.id = session_id or uuid.uuid4().hex[:12]
         self._emit = emit
-        self.pty: Optional[drivers.TerminalPty] = None
+        self.pty: drivers.TerminalPty | None = None
         # The shell process. Normally the ``Popen`` this session spawned onto the
         # driver's slave; with a pair that starts its own child (the Windows
         # pseudo-console — see :func:`termhub.drivers.pair_starts_the_child`) the
         # pair spawned it and answers back with what this class uses of a process:
         # ``pid`` and ``wait()``.
-        self.process: Optional[drivers.TerminalChild] = None
+        self.process: drivers.TerminalChild | None = None
         # The session's process-tree boundary on the platform that has no process
         # groups: one Job Object, opened before anything spawns and containing the
         # shell plus the console helper the driver started beside it. Inert on
         # POSIX — no handle, every ``assign`` answers ``None`` — where the shell's
         # own session is the scope, so the Linux path is exactly what it was.
-        self.job: Optional[proctree_jobs.ProcessJob] = None
+        self.job: proctree_jobs.ProcessJob | None = None
         # The folder this session is **born in**, set once by :meth:`spawn` and
         # never moved afterwards: the child's ``cwd``, the ``open`` frame's
         # ``cwd`` and the ``cwd`` ``GET /api/terminal`` lists are all this one
@@ -101,11 +98,11 @@ class TerminalSession:
         self.shell = ""
         self.started_at = time.time()
         self.bytes_out = 0
-        self.exit_code: Optional[int] = None
+        self.exit_code: int | None = None
         self.kill_requested = False
         self._closed = False
         self._transport_gone = False
-        self._reader_task: Optional[asyncio.Task] = None
+        self._reader_task: asyncio.Task | None = None
         # Joined across chunk boundaries, so a multi-byte character split over
         # two os.read() results still reaches xterm whole.
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
@@ -113,7 +110,7 @@ class TerminalSession:
     # -- spawn ----------------------------------------------------------------
 
     @property
-    def pid(self) -> Optional[int]:
+    def pid(self) -> int | None:
         return self.process.pid if self.process is not None else None
 
     def spawn(self, cols: int, rows: int) -> None:
@@ -192,7 +189,7 @@ class TerminalSession:
                         start_new_session=True,
                     )
                 self._contain_spawned(driver)
-            except OSError as exc:
+            except OSError:
                 self.process = None
                 raise
             finally:
@@ -246,7 +243,7 @@ class TerminalSession:
         with suppress(OSError):
             self.pty.set_size(cols, rows)
 
-    def terminal_size(self) -> Optional[tuple]:
+    def terminal_size(self) -> tuple | None:
         """The window size the driver holds for this PTY, as ``(cols, rows)``.
 
         The server-side answer to "what width does the driver think this terminal
@@ -294,7 +291,7 @@ class TerminalSession:
                 await self._emit(
                     {"type": "output", "data": self._decoder.decode(chunk)}
                 )
-            except Exception as exc:  # transport gone mid-pump
+            except Exception as exc:  # noqa: BLE001 — transport gone mid-pump
                 logger.info("terminal %s: output publish failed: %s", self.id, exc)
                 self._transport_gone = True
                 return
@@ -330,8 +327,8 @@ class TerminalSession:
             # session). Cancel the coroutine and leave the fd open: leaking one
             # descriptor beats reading it as if it were the next session's.
             task.cancel()
-        except Exception:
-            pass  # the reader already recorded its own failure
+        except Exception:  # noqa: BLE001, S110 — the reader recorded its own failure
+            pass
 
     # -- the loop -------------------------------------------------------------
 
@@ -353,7 +350,7 @@ class TerminalSession:
                     "shell": self.shell,
                 }
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — the socket is already gone
             logger.info("terminal %s: client gone before open: %s", self.id, exc)
             self._transport_gone = True
             await self.teardown()
@@ -375,7 +372,7 @@ class TerminalSession:
                     break
                 try:
                     frame = recv.result()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 — a dead socket ends the run
                     logger.info("terminal %s: receive failed: %s", self.id, exc)
                     self._transport_gone = True
                     reason = "disconnect"
@@ -407,7 +404,7 @@ class TerminalSession:
             await self.pump()
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — recorded as a transport failure
             logger.warning("terminal %s: reader failed: %s", self.id, exc)
             self._transport_gone = True
 
@@ -485,7 +482,7 @@ class TerminalSession:
 
     # -- status ---------------------------------------------------------------
 
-    def status(self) -> Dict[str, Any]:
+    def status(self) -> dict[str, Any]:
         """What ``GET /api/terminal`` reports — an orphan must be nameable."""
         return {
             "id": self.id,

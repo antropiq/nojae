@@ -2,15 +2,14 @@
 
 import json
 from contextlib import suppress
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 
+from src.api.routes.seam import require_workspace, workspace_refusal
 from src.core import termhub
 from src.core.termhub import drivers as term_drivers
 from src.core.termhub import policy as term_policy
-
-from src.api.routes.seam import require_workspace, workspace_refusal
 
 # -- terminal: one PTY per WebSocket ---------------------------------------
 
@@ -18,7 +17,7 @@ router = APIRouter()
 
 
 @router.get("/terminal")
-def get_terminal(request: Request) -> Dict[str, Any]:
+def get_terminal(request: Request) -> dict[str, Any]:
     """The live terminal sessions (pid, cwd, started, bytes) — for the
     settings panel. An orphan must be nameable, so whatever the registry
     holds is reported here; the shells themselves are driven by the WS,
@@ -110,7 +109,7 @@ async def terminal_ws(websocket: WebSocket) -> None:
 
     # Publish a frame straight to the socket. Raises when the client is
     # gone, which the session's reader treats as "stop pumping".
-    async def emit(event: Dict[str, Any]) -> None:
+    async def emit(event: dict[str, Any]) -> None:
         await websocket.send_json(event)
 
     async def receive_frame():

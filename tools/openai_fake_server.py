@@ -54,6 +54,7 @@ would be the worst possible moment to discover a missing dependency.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import re
@@ -62,7 +63,7 @@ import threading
 import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 #: The answer a request gets when the caller asked for none. Fifty-odd words on
 #: purpose: paced by the chunk gap it streams for a couple of seconds, long enough
@@ -106,7 +107,7 @@ class FakeServerConfig:
     quiet: bool = False
 
     @property
-    def frames(self) -> List[str]:
+    def frames(self) -> list[str]:
         """The reply as the word frames it streams."""
         return WORD_FRAME.findall(self.reply)
 
@@ -137,21 +138,19 @@ class Handler(BaseHTTPRequestHandler):
         """
         if self.config.quiet:
             return
-        try:
+        # A log line that cannot be written is not a reason to fail the request
+        # it describes.
+        with contextlib.suppress(OSError, ValueError):
             print(f"{self.address_string()} {fmt % args}", flush=True)
-        except (OSError, ValueError):
-            # A log line that cannot be written is not a reason to fail the
-            # request it describes.
-            pass
 
     # --- routing -----------------------------------------------------------
-    def do_GET(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
+    def do_GET(self) -> None:  # name fixed by BaseHTTPRequestHandler
         if self._route() == MODELS_ROUTE:
             self._send_json(models_payload(self.config))
             return
         self._send_json(error_payload(f"no GET route for {self._route()}", 404), 404)
 
-    def do_POST(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
+    def do_POST(self) -> None:  # name fixed by BaseHTTPRequestHandler
         if self._route() != COMPLETIONS_ROUTE:
             self._send_json(
                 error_payload(f"no POST route for {self._route()}", 404), 404
@@ -172,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.path.split("?", 1)[0].rstrip("/") or "/"
 
     # --- the completion ----------------------------------------------------
-    def _send_stream(self, body: Dict[str, Any]) -> None:
+    def _send_stream(self, body: dict[str, Any]) -> None:
         """One streamed completion: the frames, the sentinel, a closed socket."""
         config = self.config
         self.send_response(200)
@@ -206,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     # --- writing -----------------------------------------------------------
-    def _send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
+    def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -214,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self._write_raw_bytes(raw)
 
-    def _write_data(self, payload: Dict[str, Any]) -> bool:
+    def _write_data(self, payload: dict[str, Any]) -> bool:
         """One ``data:`` frame. ``False`` when the client is gone."""
         try:
             body = json.dumps(payload, ensure_ascii=False) + "\n\n"
@@ -233,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
         except DISCONNECTED:
             return False
 
-    def _read_json_body(self) -> Dict[str, Any]:
+    def _read_json_body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
         if not raw:
@@ -261,7 +260,7 @@ class FakeModelServer(ThreadingHTTPServer):
     block_on_close = False
     allow_reuse_address = True
 
-    def __init__(self, address: Tuple[str, int], config: FakeServerConfig) -> None:
+    def __init__(self, address: tuple[str, int], config: FakeServerConfig) -> None:
         super().__init__(address, Handler)
         self.config = config
 
@@ -269,7 +268,7 @@ class FakeModelServer(ThreadingHTTPServer):
 # --- the payloads -------------------------------------------------------------
 
 
-def model_name(config: FakeServerConfig, body: Dict[str, Any]) -> str:
+def model_name(config: FakeServerConfig, body: dict[str, Any]) -> str:
     """Whichever model the request asked for.
 
     Serving the name it is *given* lets a fixture name its model anything at all:
@@ -284,11 +283,11 @@ def chunk_payload(
     chunk_id: str,
     model: str,
     *,
-    content: Optional[str] = None,
-    finish_reason: Optional[str] = None,
-) -> Dict[str, Any]:
+    content: str | None = None,
+    finish_reason: str | None = None,
+) -> dict[str, Any]:
     """One streamed chunk: a content delta, a finish reason, or both."""
-    delta: Dict[str, Any] = {}
+    delta: dict[str, Any] = {}
     if content is not None:
         delta["content"] = content
     return {
@@ -300,7 +299,7 @@ def chunk_payload(
     }
 
 
-def wants_usage(body: Dict[str, Any]) -> bool:
+def wants_usage(body: dict[str, Any]) -> bool:
     """Whether the request asked for a usage block on its stream.
 
     The seam always asks (``stream_options.include_usage``); a caller that did not
@@ -314,8 +313,8 @@ def usage_payload(
     chunk_id: str,
     model: str,
     config: FakeServerConfig,
-    body: Dict[str, Any],
-) -> Dict[str, Any]:
+    body: dict[str, Any],
+) -> dict[str, Any]:
     """The final streamed frame: usage and no choices."""
     return {
         "id": chunk_id,
@@ -328,8 +327,8 @@ def usage_payload(
 
 
 def completion_payload(
-    config: FakeServerConfig, body: Dict[str, Any]
-) -> Dict[str, Any]:
+    config: FakeServerConfig, body: dict[str, Any]
+) -> dict[str, Any]:
     """The non-streaming shape of the same answer."""
     return {
         "id": completion_id(),
@@ -347,7 +346,7 @@ def completion_payload(
     }
 
 
-def models_payload(config: FakeServerConfig) -> Dict[str, Any]:
+def models_payload(config: FakeServerConfig) -> dict[str, Any]:
     """One advertised model, with the one extra field the app reads."""
     return {
         "object": "list",
@@ -366,7 +365,7 @@ def models_payload(config: FakeServerConfig) -> Dict[str, Any]:
     }
 
 
-def usage(config: FakeServerConfig, body: Dict[str, Any]) -> Dict[str, int]:
+def usage(config: FakeServerConfig, body: dict[str, Any]) -> dict[str, int]:
     """The token block, counted in words and characters.
 
     There is no tokenizer here, so the prompt side is the app's own ~4-chars-per-
@@ -387,7 +386,7 @@ def usage(config: FakeServerConfig, body: Dict[str, Any]) -> Dict[str, int]:
     }
 
 
-def error_payload(message: str, status: int) -> Dict[str, Any]:
+def error_payload(message: str, status: int) -> dict[str, Any]:
     """An OpenAI-shaped error — the shape ``llmkit._error_message`` reads first.
 
     Any other shape reaches the UI as a truncated blob instead of a sentence.
@@ -411,7 +410,7 @@ def completion_id() -> str:
 # --- running it ---------------------------------------------------------------
 
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="An OpenAI-compatible stub model server, for tests.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -457,7 +456,7 @@ def build_config(args: argparse.Namespace) -> FakeServerConfig:
     )
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     config = build_config(args)
     try:

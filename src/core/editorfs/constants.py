@@ -7,7 +7,6 @@ that exercises a cap patches it here — ``editorfs.constants.MAX_TREE_ENTRIES_P
 
 import sys
 from pathlib import Path
-from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -141,7 +140,7 @@ TRASH_SUBDIR: str = "trash"
 # — or a deployment — that pins one absolute folder sets this instead; it is
 # read at call time, never captured at import, which is what keeps the pin
 # patchable.
-TRASH_DIR: Optional[Path] = None
+TRASH_DIR: Path | None = None
 
 # Where the batches the *old* code wrote still live. Swept by ``sweep_trash``,
 # never written to again.

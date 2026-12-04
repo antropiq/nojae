@@ -4,8 +4,6 @@ They are plain module attributes so a test can move a lookup by patching the
 façade, and the schema text lives here and nowhere else.
 """
 
-from typing import Dict, Tuple
-
 # -- the constants (module attributes, patchable) -------------------------------
 
 #: The database file's name, at the install root. A module attribute so a test can
@@ -29,7 +27,7 @@ TEST_ROOT_PREFIX = "nojae-test-store-"
 #: The WAL sidecars SQLite creates beside it. They hold committed bytes and the
 #: write-ahead index, so they are part of the store: hidden from every file
 #: surface and gitignored with the file itself.
-WAL_SIDECAR_SUFFIXES: Tuple[str, ...] = ("-wal", "-shm")
+WAL_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
 
 #: The schema level this app understands. ``PRAGMA user_version`` holds it.
 #:
@@ -67,7 +65,7 @@ BUSY_TIMEOUT_MS = 5000
 #:   ``DEFAULT 0`` would collapse the two.
 #: * ``prompt_helpers`` has no count constraint — the row count is the user's
 #:   business.
-SCHEMA_STATEMENTS: Tuple[str, ...] = (
+SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE servers (
       id       INTEGER PRIMARY KEY,
@@ -129,12 +127,12 @@ SCHEMA_STATEMENTS: Tuple[str, ...] = (
 #: it, and a level with no entry is **refused**: an upgrade path invented under
 #: time pressure is how rows are lost, so this app never guesses at a schema it
 #: does not know.
-UPGRADES: Dict[int, Tuple[str, ...]] = {0: ()}
+UPGRADES: dict[int, tuple[str, ...]] = {0: ()}
 
 #: The four tables, in schema order — the store's whole vocabulary. The tests
 #: assert the file holds exactly these, and the accessors answer from them. A
 #: fifth table would have to be added here.
-TABLE_NAMES: Tuple[str, ...] = (
+TABLE_NAMES: tuple[str, ...] = (
     "servers",
     "models",
     "agents",

@@ -13,8 +13,8 @@ the promise that no tool can reach any of it (the wider form of which lives in
 
 Since clws-04 the suite also states the **per-workspace** half of the same rules:
 the folder a write answers about is the folder its request named, the
-"a chat reply is streaming" refusal is a fact about **that** folder, and two
-workspaces' trash and backup chains are two answers.
+"has a chat reply streaming in it" refusal is a fact about **that** folder, and
+two workspaces' trash and backup chains are two answers.
 
 What the gate answers with, since pol-06: a **policy verdict**, from two levels.
 So the refusals below are arranged by writing rules (``write_policy``), and every
@@ -25,12 +25,13 @@ answers 404**: absence is the green light for ``O_CREAT | O_EXCL``, so a hidden
 name is a 422 that says so (pol-00 D8).
 """
 
-import os
 import json
+import os
 import threading
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,7 +48,7 @@ from tests.conftest import (
 )
 
 
-def write_policy(root: Path, rules: List[Dict[str, str]]) -> Path:
+def write_policy(root: Path, rules: list[dict[str, str]]) -> Path:
     """Give ``root`` exactly ``rules``, the way its owner would have edited them."""
     folder = root / editorfs.constants.POLICY_DIRNAME
     folder.mkdir(exist_ok=True)
@@ -148,9 +149,9 @@ def client(workspace: Path):
 
 
 def save(client: TestClient, path: str, text: str,
-         if_unmodified_since: Optional[float] = None):
+         if_unmodified_since: float | None = None):
     """``PUT /api/fs/file`` about the folder ``client`` names."""
-    body: Dict[str, object] = {"path": path, "text": text}
+    body: dict[str, object] = {"path": path, "text": text}
     if if_unmodified_since is not None:
         body["ifUnmodifiedSince"] = if_unmodified_since
     return client.put("/api/fs/file", json=body)
@@ -291,7 +292,7 @@ class TestWriteGate:
     # and the write answers 422 (never the 404 a create would treat as a free
     # name). The seeded file already carries the ``.git`` and ``node_modules``
     # rows; the rest are written by the test.
-    LOCKED = [
+    LOCKED: ClassVar[list[tuple[list[dict[str, str]], str, bool, str]]] = [
         # (rules to write, path to try, readable?, fragment of the message)
         ([], ".git/config", False, '".git"'),               # from the seed
         ([], "node_modules/left-pad/index.js", True, '"**/node_modules"'),
@@ -304,7 +305,7 @@ class TestWriteGate:
 
     @pytest.mark.parametrize(("rules", "rel", "readable", "quoted"), LOCKED)
     def test_a_locked_path_is_refused_naming_the_rule_that_matched(
-        self, workspace: Path, client, rules: List[Dict[str, str]], rel: str,
+        self, workspace: Path, client, rules: list[dict[str, str]], rel: str,
         readable: bool, quoted: str,
     ):
         """422 naming the level, the mode and the pattern — disk untouched."""
@@ -820,7 +821,7 @@ class TestCreate:
     # ``(rules, path, pattern quoted in the refusal)`` — the leaf name and every
     # folder above it go through the same verdict the save does; one policy, no
     # second copy of it. ``.git`` needs no rule: the seeded file already hides it.
-    LOCKED_NAMES = [
+    LOCKED_NAMES: ClassVar[list[tuple[list[dict[str, str]], str, str]]] = [
         ([{"path": "**/mcp_connectors", "mode": "ro"}], "mcp_connectors/new.py",
          '"**/mcp_connectors"'),
         ([], ".git/config", '".git"'),
@@ -835,7 +836,7 @@ class TestCreate:
 
     @pytest.mark.parametrize(("rules", "rel", "quoted"), LOCKED_NAMES)
     def test_a_locked_name_is_422_naming_the_rule(
-        self, workspace: Path, client, rules: List[Dict[str, str]], rel: str,
+        self, workspace: Path, client, rules: list[dict[str, str]], rel: str,
         quoted: str,
     ):
         if rules:
@@ -1004,7 +1005,7 @@ class TestRename:
     # folder the policy hides or locks. ``.git`` needs no rule (the seeded file
     # hides it); a ``ro`` target refuses at the *destination*, and the message
     # names the line the user wrote.
-    LOCKED_TARGETS = [
+    LOCKED_TARGETS: ClassVar[list[tuple[list[dict[str, str]], str, str]]] = [
         ([], ".git/hooks/pre-commit", '".git"'),
         ([{"path": "**/mcp_connectors", "mode": "ro"}], "mcp_connectors/policy_patch.py",
          '"**/mcp_connectors"'),
@@ -1016,7 +1017,7 @@ class TestRename:
 
     @pytest.mark.parametrize(("rules", "to", "quoted"), LOCKED_TARGETS)
     def test_a_locked_target_is_422_and_nothing_moved(
-        self, workspace: Path, client, rules: List[Dict[str, str]], to: str,
+        self, workspace: Path, client, rules: list[dict[str, str]], to: str,
         quoted: str,
     ):
         if rules:
@@ -1250,7 +1251,7 @@ class TestRename:
         assert client.post("/api/fs/rename", json={"from": "README.md"}).status_code == 422
 
 
-def move_batch(client: TestClient, paths: List[str], to_parent: str):
+def move_batch(client: TestClient, paths: list[str], to_parent: str):
     return client.post(
         "/api/fs/move-batch", json={"paths": paths, "to_parent": to_parent}
     )
@@ -1397,7 +1398,7 @@ class TestMoveBatch:
     # A locked *source* and a locked *destination* are the rename's both-ends
     # rule per entry. A hidden path answers 422 here and never the 404 a read of
     # it answers: every entry of a batch is a write.
-    LOCKED_SIDES = [
+    LOCKED_SIDES: ClassVar[list[tuple[list[dict[str, str]], str, str]]] = [
         ([], ".git/config", '".git"'),                      # hidden by the seed
         ([], "node_modules/left-pad/index.js", '"**/node_modules"'),
         ([{"path": "keys", "mode": "ro"}], "keys/id_ed25519", '"keys"'),
@@ -1406,7 +1407,7 @@ class TestMoveBatch:
 
     @pytest.mark.parametrize(("rules", "rel", "quoted"), LOCKED_SIDES)
     def test_a_locked_source_is_422_naming_the_rule_and_stays_whole(
-        self, workspace: Path, client, rules: List[Dict[str, str]], rel: str,
+        self, workspace: Path, client, rules: list[dict[str, str]], rel: str,
         quoted: str,
     ):
         if rules:
@@ -1427,7 +1428,7 @@ class TestMoveBatch:
 
     @pytest.mark.parametrize(("rules", "rel", "quoted"), LOCKED_SIDES)
     def test_a_locked_destination_is_422_naming_the_rule_and_nothing_moved(
-        self, workspace: Path, client, rules: List[Dict[str, str]], rel: str,
+        self, workspace: Path, client, rules: list[dict[str, str]], rel: str,
         quoted: str,
     ):
         folder = rel.rpartition("/")[0]
@@ -2131,8 +2132,21 @@ class TestTrashBelongsToTheWorkspace:
         assert [item.name for item in legacy.iterdir()] == [young.name]
 
 
+def busy_folder_sentence(response, root: Path, action: str) -> str:
+    """The 409 whose subject is ``root`` and the reply streaming in it.
+
+    ``action`` is what the route refused, so the sentence stays actionable while
+    its subject stays the folder's state — never the asking tab's.
+    """
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert f"{root.resolve()} has a chat reply streaming" in detail, detail
+    assert action in detail, detail
+    return detail
+
+
 class TestChatStreamGate:
-    """The refusal is a fact about **one workspace** (clws-04, spec §5.3 13–14).
+    """The refusal is a fact about **one workspace** (clws-04, spec §5.3 13-14).
 
     Every row arms a reply on a folder and then asks a write route about it. The
     folder is the one the request names — the same canonical root the route
@@ -2149,13 +2163,10 @@ class TestChatStreamGate:
         routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
         try:
             response = save(client, "src/config.py", "racing edit\n")
-            assert response.status_code == 409
-            detail = response.json()["detail"]
-            assert "while a chat reply is streaming" in detail
-            # Rule 14 with the workspace as its subject: the sentence says
-            # **which** folder is busy, so the answer is not ambiguous when two
-            # tabs are open.
-            assert str(workspace.resolve()) in detail
+            # The workspace is its subject: the sentence says **which** folder
+            # has the reply, so the answer is not ambiguous when two tabs are
+            # open.
+            busy_folder_sentence(response, workspace, "save")
         finally:
             routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
         assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == "x = 1\n"
@@ -2183,8 +2194,7 @@ class TestChatStreamGate:
         try:
             for is_dir in (False, True):
                 response = create(client, "src/new-thing", is_dir=is_dir)
-                assert response.status_code == 409
-                assert "while a chat reply is streaming" in response.json()["detail"]
+                busy_folder_sentence(response, workspace, "create a file or folder")
         finally:
             routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
         assert not (workspace / "src" / "new-thing").exists()
@@ -2198,8 +2208,7 @@ class TestChatStreamGate:
         try:
             for frm, to in (("README.md", "notes.md"), ("src", "source")):
                 response = rename(client, frm, to)
-                assert response.status_code == 409
-                assert "while a chat reply is streaming" in response.json()["detail"]
+                busy_folder_sentence(response, workspace, "rename a file or folder")
         finally:
             routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
         assert (workspace / "README.md").is_file()
@@ -2217,8 +2226,7 @@ class TestChatStreamGate:
         try:
             for path in ("README.md", "src"):
                 response = trash_path(client, path)
-                assert response.status_code == 409
-                assert "while a chat reply is streaming" in response.json()["detail"]
+                busy_folder_sentence(response, workspace, "delete a file or folder")
         finally:
             routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
         assert (workspace / "README.md").is_file()
@@ -2234,14 +2242,35 @@ class TestChatStreamGate:
         routes._arm_chat_handle(str(workspace.resolve()), cancel_event, threading.Event())
         try:
             response = move_batch(client, ["README.md", "src/config.py"], "archive")
-            assert response.status_code == 409
-            assert "while a chat reply is streaming" in response.json()["detail"]
+            busy_folder_sentence(response, workspace, "move files")
         finally:
             routes._clear_chat_handle(str(workspace.resolve()), cancel_event)
         assert (workspace / "README.md").is_file()
         assert (workspace / "src" / "config.py").is_file()
         assert not (workspace / "archive" / "README.md").exists()
         assert not backups.exists()
+
+    def test_the_sentence_is_the_same_whether_the_reply_is_the_askers(
+        self, client, workspace: Path
+    ):
+        """Two tabs on one folder are two requests naming one root.
+
+        The reply belongs to the folder while it streams, so a sibling tab's
+        reply refuses this write in exactly the words this tab's own would.
+        """
+        root = str(workspace.resolve())
+        sentences: list[str] = []
+        for cancel_event in (threading.Event(), threading.Event()):
+            routes._arm_chat_handle(root, cancel_event, threading.Event())
+            try:
+                refused = save(client, "src/config.py", "racing edit\n")
+            finally:
+                routes._clear_chat_handle(root, cancel_event)
+            sentences.append(busy_folder_sentence(refused, workspace, "save"))
+        # Same folder, different reply owner: the sentence cannot differ.
+        assert sentences[0] == sentences[1]
+
+        assert (workspace / "src" / "config.py").read_text(encoding="utf-8") == "x = 1\n"
 
 
 class TestChatStreamGateIsPerWorkspace:
@@ -2533,7 +2562,7 @@ class TestWritesStayBrowserOnly:
             "move_paths_batch",
             "trash_path",
         )
-        callers: List[str] = []
+        callers: list[str] = []
         for path in source_root.rglob("*.py"):
             if path.parent.name == "editorfs":
                 continue
@@ -2612,7 +2641,9 @@ POLICY_FOR_LOCKED = [
 ]
 
 
-def call_write(client: TestClient, which: str, path: str, extra: Dict[str, Any] = None):
+def call_write(
+    client: TestClient, which: str, path: str, extra: dict[str, Any] | None = None
+):
     """One mutation of ``path`` through the route named by ``which``.
 
     The matrix's single point: a property asserted over every route is written
@@ -2856,7 +2887,7 @@ class TestTrashIsNotASideDoor:
             assert editorfs.trash_dir() == (
                 root / editorfs.constants.POLICY_DIRNAME / editorfs.constants.TRASH_SUBDIR
             )
-            assert editorfs.constants.BACKUP_DIR == root / "logs" / "editor_backups"
+            assert root / "logs" / "editor_backups" == editorfs.constants.BACKUP_DIR
 
     def test_a_trashed_copy_of_a_hidden_name_is_still_absent_to_a_read(
         self, repo_client, planted_batch: Path

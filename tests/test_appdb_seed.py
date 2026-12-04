@@ -32,18 +32,19 @@ come from. The real ``<install root>/nojae.db`` is never opened.
 import contextlib
 import os
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from src.core import appdb
 from src.core import agent_modes_defaults as defaults
+from src.core import appdb
 
 #: The four built-in ids, in the order they are seeded — which is also the
 #: dropdown's order (§4.4: insertion order, app-owned agent last).
-BUILT_IN_IDS: Tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
 
 AGENT_COLUMNS = (
     "id",
@@ -91,7 +92,7 @@ def raw(path: Path, read_only: bool = False) -> sqlite3.Connection:
     return conn
 
 
-def agents(path: Path) -> List[Tuple[Any, ...]]:
+def agents(path: Path) -> list[tuple[Any, ...]]:
     """Every agent row, in the columns this suite reasons about."""
     conn = raw(path, read_only=True)
     try:
@@ -102,7 +103,7 @@ def agents(path: Path) -> List[Tuple[Any, ...]]:
         conn.close()
 
 
-def counts(path: Path) -> Dict[str, int]:
+def counts(path: Path) -> dict[str, int]:
     """How many rows each table holds."""
     conn = raw(path, read_only=True)
     try:
@@ -114,7 +115,7 @@ def counts(path: Path) -> Dict[str, int]:
         conn.close()
 
 
-def helper_rows(path: Path) -> List[Tuple[str, str]]:
+def helper_rows(path: Path) -> list[tuple[str, str]]:
     conn = raw(path, read_only=True)
     try:
         return conn.execute(
@@ -532,7 +533,7 @@ class TestABootThatCannotUseTheStore:
         find — including the one a caller cannot produce by hand (a store whose
         schema is there but whose seed cannot land, forced below).
         """
-        cases: List[Path] = []
+        cases: list[Path] = []
 
         directory = tmp_path / "a"
         directory.mkdir()
@@ -560,7 +561,7 @@ class TestABootThatCannotUseTheStore:
         unusable with the path in the sentence, and the app that caught nothing
         would have died here.
         """
-        def broken() -> List[Dict[str, Any]]:
+        def broken() -> list[dict[str, Any]]:
             raise RuntimeError("the built-in definitions are unreachable")
 
         monkeypatch.setattr(appdb, "_agent_definitions", broken)
@@ -728,10 +729,10 @@ class TestTheBootLeavesTheReservedFolderAlone:
         such file at all — and a second checkout configured once is configured
         everywhere.
         """
+        from mcp_connectors import policy_shared
         from src.api.server import create_app
         from src.core import lsphub, mcphub
         from src.core.editorfs import constants as editorfs_constants
-        from mcp_connectors import policy_shared
 
         target = tmp_path / "booted-project"
         target.mkdir()

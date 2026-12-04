@@ -9,8 +9,9 @@ location moves the read and a patched pin redirects it.
 import importlib.util
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
 
 # The path-*text* questions the shared connector policy answers: what root a
 # prefix is spelled with, on either platform, with no ``os.path`` branch.
@@ -37,7 +38,6 @@ except ImportError:  # pragma: no cover - depends on how the app is started
 from src.core.editorfs import fscase
 from src.core.editorfs.policy import _is_within
 from src.core.editorfs.policy import workspace_root as active_workspace_root
-
 from src.core.mcphub.validation import (
     argv_from_command,
     expand_env,
@@ -62,7 +62,7 @@ def lsp_installed() -> bool:
         return False
 
 
-def restricted_lsp_roots(path: Optional[Path] = None) -> List[str]:
+def restricted_lsp_roots(path: Path | None = None) -> list[str]:
     r"""Workspace-root prefixes refused by the hub, from ``restricted-paths.txt``.
 
     One absolute prefix per line, ``#`` starts a comment, and a line may name an
@@ -82,7 +82,7 @@ def restricted_lsp_roots(path: Optional[Path] = None) -> List[str]:
         lines = root.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    entries: List[str] = []
+    entries: list[str] = []
     for line in lines:
         text = line.strip()
         if not text or text.startswith("#"):
@@ -135,7 +135,7 @@ def lsp_reach_is_refused() -> bool:
     return not constants.guardrails_speak_here(restricted_lsp_roots() or None)
 
 
-def denied_roots() -> Tuple[List[str], bool]:
+def denied_roots() -> tuple[list[str], bool]:
     """``(real deny-list, one fold answer)`` — the pair a scan computes once.
 
     Two facts that always travel together and are properties of the running
@@ -156,8 +156,8 @@ def entry_from_declaration(
     *,
     denied: Sequence[str] = (),
     fold: bool = False,
-    refused_reach: Optional[bool] = None,
-) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    refused_reach: bool | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
     """One declared language server, read and validated — the per-entry rule.
 
     The **only** place the shape of a server entry is judged, so the file walk
@@ -176,7 +176,7 @@ def entry_from_declaration(
     here, which is what a caller checking a single entry wants.
     """
     prefix = f"{name}: '{server_id}'"
-    errors: List[str] = []
+    errors: list[str] = []
     if refused_reach is None:
         refused_reach = lsp_reach_is_refused()
     if not isinstance(entry, dict):
@@ -186,7 +186,7 @@ def entry_from_declaration(
     # block, before the checks that consume it — so an unresolved reference is
     # reported by name *and* explains the shape error it causes below (an unset
     # ``${ROOT}`` turns into a relative path, which would read like a typo).
-    missing: List[str] = []
+    missing: list[str] = []
     command = argv_from_command(entry.get("command"), entry.get("args"))
     if command is None:
         errors.append(f"{prefix}: an LSP server needs a command — skipped")
@@ -309,8 +309,8 @@ def entry_from_declaration(
 
 
 def load_lsp_servers(
-    path: Optional[Path] = None, reserved_ids: Optional[Set[str]] = None
-) -> Tuple[List[Dict[str, Any]], List[str]]:
+    path: Path | None = None, reserved_ids: set[str] | None = None
+) -> tuple[list[dict[str, Any]], list[str]]:
     """Read the workspace's ``.nojae/lsp-settings.json`` into server dicts.
 
     A missing file yields ``([], [])``. Unreadable/invalid JSON yields one
@@ -326,8 +326,8 @@ def load_lsp_servers(
     calls — the rule has one home.
     """
     root = path or constants.lsp_settings_path()
-    servers: List[Dict[str, Any]] = []
-    errors: List[str] = []
+    servers: list[dict[str, Any]] = []
+    errors: list[str] = []
     reserved = {str(entry) for entry in reserved_ids or ()}
     if not root.is_file():
         return servers, errors
@@ -364,15 +364,15 @@ def load_lsp_servers(
 
 
 def all_servers(
-    path: Optional[Path] = None,
-) -> Tuple[List[Dict[str, Any]], List[str]]:
+    path: Path | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
     """Every declared language server plus the file's validation errors."""
     return load_lsp_servers(path)
 
 
 def set_lsp_enabled(
-    enabled: Dict[str, bool], path: Optional[Path] = None
-) -> List[str]:
+    enabled: dict[str, bool], path: Path | None = None
+) -> list[str]:
     """Write ``enable`` flags back to ``.nojae/lsp-settings.json``.
 
     Only entries already present in the file are touched; other keys, entry

@@ -6,7 +6,7 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +31,6 @@ from src.core.mcphub import (
 #: ``app.state.mcp`` read-through), so a hub test hands its double to the
 #: workspace's own set through these two.
 from tests.conftest import NO_HUB, WorkspaceClient, scripted_clock, set_workspace_hubs
-
 
 # ---------------------------------------------------------------------------
 # mcp-settings.json loading and write-back
@@ -398,7 +397,7 @@ class TestMcpManager:
         import asyncio
 
         manager = _declared_manager()
-        started: List[str] = []
+        started: list[str] = []
 
         async def fake_start(connector_id: str) -> None:
             started.append(connector_id)
@@ -461,7 +460,7 @@ class TestToolCallSafetyNet:
 
     def test_an_unset_timeout_reads_the_constant(self):
         """``None`` must resolve to the hub constant, not to a literal."""
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
 
         async def answer(connector_id, name, arguments):
             seen["reached"] = name
@@ -732,9 +731,9 @@ class TestLocalReachRefusal:
         import asyncio
 
         _unbounded_guardrails(monkeypatch, mcphub)
-        spawned: List[str] = []
+        spawned: list[str] = []
 
-        async def pretend_connect(connector_id: str, info: Dict[str, Any]) -> None:
+        async def pretend_connect(connector_id: str, info: dict[str, Any]) -> None:
             spawned.append(connector_id)
             info["status"] = "running"
             info["error"] = None
@@ -796,7 +795,7 @@ class TestLocalReachRefusal:
         # A live hub thread, so the synchronous toggle is not a no-op for
         # having no loop; nothing is ever connected on it.
         asyncio.run(manager.start_all())
-        dispatched: List[str] = []
+        dispatched: list[str] = []
 
         async def record_restart(connector_id: str) -> None:
             dispatched.append(connector_id)
@@ -930,7 +929,7 @@ class TestConnectorEnvironment:
 class FakeManager:
     installed = True
 
-    def __init__(self, status: Optional[List[Dict[str, Any]]] = None) -> None:
+    def __init__(self, status: list[dict[str, Any]] | None = None) -> None:
         self._status = status or []
 
     async def stop_all(self) -> None:
@@ -998,11 +997,11 @@ EXTERNALS_DOC = {
 class RecordingManager:
     installed = True
 
-    def __init__(self, statuses: Dict[str, str]) -> None:
+    def __init__(self, statuses: dict[str, str]) -> None:
         self._statuses = dict(statuses)
-        self.started: List[str] = []
-        self.stopped: List[str] = []
-        self.restarts: List[Any] = []
+        self.started: list[str] = []
+        self.stopped: list[str] = []
+        self.restarts: list[Any] = []
 
     async def restart(self, connectors) -> None:
         self.restarts.append(connectors)
@@ -1223,24 +1222,28 @@ class TestMcpEndpoints:
         root = tmp_path / "busy-workspace"
         root.mkdir()
         guard = object()
-        routes._CHAT_TASKS[guard] = str(root)
+        routes._hold_chat_task(guard, str(root))
         try:
             response = client.post("/api/mcp/restart", params={"workspace": str(root)})
         finally:
-            routes._CHAT_TASKS.pop(guard, None)
+            routes._drop_chat_task(guard)
         assert response.status_code == 409
+        detail = response.json()["detail"]
+        # The folder and its state are the subject; "which hub" says what was refused.
+        assert f"{root.resolve()} has a chat reply streaming" in detail
+        assert "restart the MCP hub" in detail
         assert hub.restarts == []
         # The other half of the same rule: a reply streaming on **another**
         # folder does not hold this restart.
         elsewhere = tmp_path / "idle-workspace"
         elsewhere.mkdir()
-        routes._CHAT_TASKS[guard] = str(root)
+        routes._hold_chat_task(guard, str(root))
         try:
             assert client.post(
                 "/api/mcp/restart", params={"workspace": str(elsewhere)}
             ).status_code == 200
         finally:
-            routes._CHAT_TASKS.pop(guard, None)
+            routes._drop_chat_task(guard)
         # And the guard released: the next restart goes through.
         assert client.post("/api/mcp/restart", params={"workspace": str(root)}).status_code == 200
 
@@ -1277,7 +1280,7 @@ def tool_call_chunk(call_id, name, arguments, index=0):
 
 
 def usage_chunk(completion=None, prompt=None, total=None):
-    usage: Dict[str, int] = {}
+    usage: dict[str, int] = {}
     if completion is not None:
         usage["completion_tokens"] = completion
     if prompt is not None:
@@ -1290,10 +1293,10 @@ def usage_chunk(completion=None, prompt=None, total=None):
 class TestChatToolLoop:
     # Declared here so the fake ``stream_completion`` below can record the tool
     # definitions it was handed (also satisfies the type checker).
-    tools_arg: Optional[List[Dict[str, Any]]] = None
+    tools_arg: list[dict[str, Any]] | None = None
 
     def _run(self, monkeypatch, completions, executor=None, **kwargs):
-        calls: List[List[Dict[str, Any]]] = []
+        calls: list[list[dict[str, Any]]] = []
         generators = iter(completions)
 
         def fake_completion(**call_kwargs):
@@ -1302,7 +1305,7 @@ class TestChatToolLoop:
             return iter(next(generators))
 
         monkeypatch.setattr("src.core.chat.stream_completion", fake_completion)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "run it"}],
             "model-a",
@@ -1410,7 +1413,7 @@ class TestChatToolLoop:
         )
         result = next(e for e in events if e["event"] == "tool_result")
         assert result["ok"] is False
-        tool_turn = [m for m in calls[1] if m.get("role") == "tool"][0]
+        tool_turn = next(m for m in calls[1] if m.get("role") == "tool")
         assert "not valid JSON" in tool_turn["content"]
 
     def test_executor_exception_becomes_tool_result_error(self, monkeypatch):
@@ -1457,7 +1460,7 @@ class TestChatToolLoop:
         assert all(e["contextEstimated"] is True for e in usages)  # no totals
         # Each figure covers its OWN round (round 1: 8 generated, round 2:
         # 5 — not the cumulative 13), plus that round's estimated prompt.
-        assert all(c > t for c, t in zip(contexts, [8, 5]))
+        assert all(c > t for c, t in zip(contexts, [8, 5], strict=True))
 
     def test_context_tokens_is_last_round_not_cumulative(self, monkeypatch):
         # Both rounds report full usage: contextTokens is ONLY the final
@@ -1481,7 +1484,7 @@ class TestChatToolLoop:
 
     def test_iteration_cap_stops_with_note(self, monkeypatch):
         # Loose element type: the rounds mix tool-call and content chunk shapes.
-        forever: List[List[Any]] = [
+        forever: list[list[Any]] = [
             [tool_call_chunk(f"c{i}", "execute_command", "{}")] for i in range(5)
         ]
         forever.append([content_chunk("never reached")])
@@ -1505,7 +1508,7 @@ class TestChatToolLoop:
         Mirrors ``_run`` but offers both hubs' tools, so a test can mix the
         two and watch which rounds move the MCP-only iteration gauge.
         """
-        calls: List[List[Dict[str, Any]]] = []
+        calls: list[list[dict[str, Any]]] = []
         generators = iter(completions)
 
         def fake_completion(**call_kwargs):
@@ -1513,7 +1516,7 @@ class TestChatToolLoop:
             return iter(next(generators))
 
         monkeypatch.setattr("src.core.chat.stream_completion", fake_completion)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "run it"}],
             "model-a",
@@ -1538,7 +1541,7 @@ class TestChatToolLoop:
         # Five all-LSP rounds against a cap of 2: none of them counts, so the
         # loop runs all five (and the gauge never moves) instead of stopping at
         # the cap. LSP tool usage is not bounded by the MCP knob.
-        rounds: List[List[Any]] = [
+        rounds: list[list[Any]] = [
             [tool_call_chunk(f"c{i}", "use_lsp", "{}")] for i in range(5)
         ]
         rounds.append([content_chunk("done")])
@@ -1559,7 +1562,7 @@ class TestChatToolLoop:
         # Interleaved LSP and MCP rounds with a cap of 1: only the MCP round
         # counts, so the loop runs the first LSP round for free and stops on
         # the first MCP round — LSP rounds never fill the MCP cap.
-        rounds: List[List[Any]] = [
+        rounds: list[list[Any]] = [
             [tool_call_chunk("c0", "use_lsp", "{}")],
             [tool_call_chunk("c1", "use_console", "{}")],
             [tool_call_chunk("c2", "use_console", "{}")],
@@ -1579,7 +1582,7 @@ class TestChatToolLoop:
     def test_mixed_round_counts_once(self, monkeypatch):
         # A round that calls both an LSP and an MCP tool counts once (it holds
         # an MCP call), advancing the gauge from its previous position.
-        rounds: List[List[Any]] = [
+        rounds: list[list[Any]] = [
             [tool_call_chunk("c0", "use_lsp", "{}", index=0),
              tool_call_chunk("c1", "use_console", "{}", index=1)],
             [content_chunk("done")],
@@ -1779,7 +1782,7 @@ class TestChatToolLoop:
             if not kwargs.get("tools")
             else iter([]),
         )
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi"}], "m", "http://s", events.append
         )
@@ -1823,7 +1826,7 @@ class TestChatMcpWiring:
         hub = Hub()
         set_workspace_hubs(app, root=client.root, mcp=hub)
 
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
 
         def fake_stream(messages, model, server_url, emit, sampling=None,
                         cancel_event=None, pause_event=None, api_key="none", sysprompt=None,

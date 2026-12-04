@@ -49,10 +49,10 @@ the other outcome by forcing the cached value, which keeps both branches
 exercised on any runner.
 """
 
+import contextlib
 import os
 import threading
 import uuid
-from typing import Dict
 
 # How many roots an answer is remembered for — the same bound and argument as
 # ``policy_file._CACHE_MAX_ROOTS``: this guards a long uptime, not a working
@@ -60,7 +60,7 @@ from typing import Dict
 # answer.
 _CACHE_MAX_ROOTS = 32
 
-_CACHE: Dict[str, bool] = {}
+_CACHE: dict[str, bool] = {}
 _LOCK = threading.Lock()
 
 # The probe file's own prefix. It is deliberately *not* the reserved folder name
@@ -130,7 +130,5 @@ def _probe(root: str) -> bool:
         # one the second unlink just fails. Best-effort — a leftover probe file
         # would be a nuisance, not a policy answer.
         for name in (cased, folded):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(name)
-            except OSError:
-                pass

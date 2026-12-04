@@ -29,8 +29,9 @@ rules that keep them honest are stated here once:
 the request, rather than patching ``llmkit`` globally.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any
 
 # ``httpx`` is imported for its **error type** and nothing else: this module names
 # no client and opens no socket. ``TransportError`` is what a failure *before the
@@ -75,10 +76,10 @@ def send(
     *,
     model: str,
     server_url: str,
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     api_key: str,
     sampling: Mapping[str, Any],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """The one seam call this package makes — and the test's one patchable name.
 
     ``chat_completion``'s signature is the guarantee that matters here: no
@@ -96,11 +97,11 @@ def send(
 
 def _result(
     outcome: str,
-    sentence: Optional[str] = None,
-    proposals: Optional[List[Dict[str, Any]]] = None,
-    prepared: Optional[Dict[str, Any]] = None,
-    notes: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    sentence: str | None = None,
+    proposals: list[dict[str, Any]] | None = None,
+    prepared: dict[str, Any] | None = None,
+    notes: list[str] | None = None,
+) -> dict[str, Any]:
     """The step's answer — plain JSON-ready values, and no number among them."""
     return {
         "outcome": outcome,
@@ -111,7 +112,7 @@ def _result(
     }
 
 
-def _failed(sentence: str) -> Dict[str, Any]:
+def _failed(sentence: str) -> dict[str, Any]:
     return _result(FAILED, sentence=sentence)
 
 
@@ -135,8 +136,8 @@ def _answer_text(payload: Any) -> str:
 
 
 def _ask(
-    connection: Connection, messages: List[Dict[str, str]]
-) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+    connection: Connection, messages: list[dict[str, str]]
+) -> tuple[str | None, dict[str, Any] | None]:
     """One attempt at one question: ``(answer text, failure result)``.
 
     Exactly one of the two is ``None``. Every failure shape is named separately
@@ -165,9 +166,9 @@ def _ask(
 
 def propose(
     connection: Connection,
-    facts: Dict[str, Any],
+    facts: dict[str, Any],
     declaration_path: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """The LSP flow's first step: servers this folder lacks, best first.
 
     ``facts`` is the scan's payload from
@@ -196,10 +197,10 @@ def propose(
 def prepare(
     family: str,
     connection: Connection,
-    candidate: Dict[str, Any],
-    facts: Dict[str, Any],
+    candidate: dict[str, Any],
+    facts: dict[str, Any],
     declaration_path: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """The second step of both families: the complete member for one candidate.
 
     ``candidate`` is a catalogue entry's ``member`` group for ``mcp`` and a

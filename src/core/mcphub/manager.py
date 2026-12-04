@@ -17,7 +17,7 @@ import threading
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from contextlib import AsyncExitStack, suppress
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import constants
 from .discovery import mcp_installed, mcp_reach_is_refused
@@ -25,7 +25,7 @@ from .formatting import extract_tool_result_text, tools_to_openai_format
 from .process import connector_environment
 
 
-def _wants_local_run(connector: Dict[str, Any]) -> bool:
+def _wants_local_run(connector: dict[str, Any]) -> bool:
     """Is this entry a ``local`` connector the declaration file wants running?
 
     The refusal is about a capability the user asked for and cannot be had, so an
@@ -43,17 +43,17 @@ class McpManager:
 
     def __init__(
         self,
-        connectors: List[Dict[str, Any]],
+        connectors: list[dict[str, Any]],
         project_root: Path = constants.PROJECT_ROOT,
     ) -> None:
-        self._connectors: Dict[str, Dict[str, Any]] = self._index(connectors)
+        self._connectors: dict[str, dict[str, Any]] = self._index(connectors)
         self._project_root = project_root
-        self._stacks: Dict[str, AsyncExitStack] = {}
-        self._clients: Dict[str, Any] = {}
-        self._http_clients: Dict[str, Any] = {}
-        self._tools: Dict[str, List[Any]] = {}
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._thread: Optional[threading.Thread] = None
+        self._stacks: dict[str, AsyncExitStack] = {}
+        self._clients: dict[str, Any] = {}
+        self._http_clients: dict[str, Any] = {}
+        self._tools: dict[str, list[Any]] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
         self._started = False
         self._stopped = False
         self._installed = mcp_installed()
@@ -63,7 +63,7 @@ class McpManager:
         return self._installed
 
     @staticmethod
-    def _index(connectors: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    def _index(connectors: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """Definition list -> id-keyed live records (also used by :meth:`restart`).
 
         A ``local`` entry that asks to run whose reach cannot be bounded is named
@@ -75,7 +75,7 @@ class McpManager:
         and a disabled entry is the user's own switch, so it stays ``stopped``.
         """
         refused = mcp_reach_is_refused()
-        records: Dict[str, Dict[str, Any]] = {}
+        records: dict[str, dict[str, Any]] = {}
         for connector in connectors:
             refusal = (
                 constants.LOCAL_REACH_REFUSAL
@@ -140,7 +140,7 @@ class McpManager:
             info["status"] = "error"
             info["error"] = str(exc) or exc.__class__.__name__
 
-    def _make_http_client(self, headers: Dict[str, str]) -> Any:
+    def _make_http_client(self, headers: dict[str, str]) -> Any:
         """HTTP client for remote externals, carrying their custom headers."""
         try:
             from mcp.shared._httpx_utils import create_mcp_http_client
@@ -149,14 +149,14 @@ class McpManager:
         except Exception:  # noqa: BLE001 — private helper, fall back to raw httpx
             import httpx2
 
-            kwargs: Dict[str, Any] = {
+            kwargs: dict[str, Any] = {
                 "timeout": httpx2.Timeout(30.0, read=300.0),
             }
             if headers:
                 kwargs["headers"] = headers
             return httpx2.AsyncClient(**kwargs)
 
-    async def _start_connector(self, connector_id: str, info: Dict[str, Any]) -> None:
+    async def _start_connector(self, connector_id: str, info: dict[str, Any]) -> None:
         """Connect one connector: Streamable HTTP (remote) or stdio (local)."""
         info["status"] = "starting"
         from mcp import Client  # lazy: importable only with the [mcp] extra
@@ -166,7 +166,7 @@ class McpManager:
             if info["kind"] == "local"
             else constants.CONNECT_RETRIES
         )
-        last_error: Optional[str] = None
+        last_error: str | None = None
         for _ in range(retries):
             stack = AsyncExitStack()
             http_client = None
@@ -266,21 +266,21 @@ class McpManager:
         info["status"] = "stopped"
         info["error"] = None
 
-    def connector_status(self, connector_id: str) -> Optional[str]:
+    def connector_status(self, connector_id: str) -> str | None:
         """Live status of one known connector, or ``None`` when unknown."""
         info = self._connectors.get(connector_id)
         return info["status"] if info is not None else None
 
     def active_tool_defs(
-        self, connector_ids: List[str]
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+        self, connector_ids: list[str]
+    ) -> tuple[list[dict[str, Any]], dict[str, str]]:
         """OpenAI-format tools of the given running connectors + tool -> connector map.
 
         A tool name offered by several connectors is attributed to the first
         one in ``connector_ids`` order.
         """
-        tools: List[Any] = []
-        tool_to_server: Dict[str, str] = {}
+        tools: list[Any] = []
+        tool_to_server: dict[str, str] = {}
         for connector_id in connector_ids:
             info = self._connectors.get(connector_id)
             if info is None or info["status"] != "running":
@@ -296,8 +296,8 @@ class McpManager:
         self,
         connector_id: str,
         name: str,
-        arguments: Dict[str, Any],
-        timeout: Optional[float] = None,
+        arguments: dict[str, Any],
+        timeout: float | None = None,
     ) -> str:
         """Execute a tool call from a synchronous thread, returning its text result.
 
@@ -329,7 +329,7 @@ class McpManager:
             ) from None
 
     async def _call_tool(
-        self, connector_id: str, name: str, arguments: Dict[str, Any]
+        self, connector_id: str, name: str, arguments: dict[str, Any]
     ) -> str:
         client = self._clients.get(connector_id)
         if client is None:
@@ -337,7 +337,7 @@ class McpManager:
         result = await client.call_tool(name, arguments)
         return extract_tool_result_text(result)
 
-    def status(self) -> List[Dict[str, Any]]:
+    def status(self) -> list[dict[str, Any]]:
         """Connector definitions merged with live status, in discovery order.
 
         ``headers``/``env`` of external connectors are deliberately excluded.
@@ -405,7 +405,7 @@ class McpManager:
         self._loop = None
         self._thread = None
 
-    async def restart(self, connectors: List[Dict[str, Any]]) -> None:
+    async def restart(self, connectors: list[dict[str, Any]]) -> None:
         """Re-read the declaration file: tear everything down and rebuild.
 
         Unlike :meth:`stop_all`, the manager stays usable afterwards: a fresh hub

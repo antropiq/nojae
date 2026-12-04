@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,42 +23,45 @@ from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.server import create_app
-from src.core.lsphub import constants as lsp_constants
+from src.core import mcphub, proctree, proctree_jobs
 from src.core.lsphub import (
+    TOOL_SPECS,
     LspManager,
     action_of_tool_name,
     all_servers,
-    TOOL_SPECS,
     find_project_config,
+    load_lsp_servers,
     lsp_reach_is_refused,
     parse_tsserver_request,
     restricted_lsp_roots,
-    tsserver_project_info,
-    tsserver_response_params,
-    load_lsp_servers,
     set_lsp_enabled,
     tool_name_for,
     tools_for_server,
+    tsserver_project_info,
+    tsserver_response_params,
 )
-
-from src.core import proctree, proctree_jobs
-from src.core import mcphub
+from src.core.lsphub import constants as lsp_constants
 from src.core.mcphub import tools_to_openai_format
 from src.core.mcphub.validation import expand_env_list, expand_env_map
-
-from tests.conftest import skip_unless, proc_fs_probe
 
 #: The pool is the only place a hub lives now (clws-06 deleted the
 #: ``app.state.lsp`` read-through), so a hub test hands its double to the
 #: workspace's own set through these two.
-from tests.conftest import NO_HUB, WorkspaceClient, set_workspace_hubs, scoped
+from tests.conftest import (
+    NO_HUB,
+    WorkspaceClient,
+    proc_fs_probe,
+    scoped,
+    set_workspace_hubs,
+    skip_unless,
+)
 
 FAKE_SERVER = str(Path(__file__).parent / "fake_langserver.py")
 # The loader requires an existing workspaceRoot; the repo itself always does.
 REPO_ROOT = str(Path(FAKE_SERVER).resolve().parents[2])
 
 
-def _entry(command: Any, **overrides: Any) -> Dict[str, Any]:
+def _entry(command: Any, **overrides: Any) -> dict[str, Any]:
     entry = {
         "enable": True,
         "extensions": [".py"],
@@ -375,7 +378,6 @@ class TestLoadLspServers:
         ``path_policy`` derives its connector prefixes (G-D8).
         """
         from mcp_connectors import path_policy
-
         from src.core.lsphub.discovery import restricted_lsp_roots
 
         text = lsp_constants.LSP_RESTRICTED_PATHS.read_text(encoding="utf-8")
@@ -399,8 +401,9 @@ class TestLoadLspServers:
             for entry in entries
         )
         assert "/etc" in entries
-        if os.environ.get("SystemRoot"):
-            assert os.environ["SystemRoot"] in entries
+        # ``path_policy`` reads this exact spelling, so the test pins it too.
+        if os.environ.get("SystemRoot"):  # noqa: SIM112
+            assert os.environ["SystemRoot"] in entries  # noqa: SIM112
         if os.environ.get("USERPROFILE"):
             assert f"{os.environ['USERPROFILE']}/.ssh" in entries
 
@@ -479,7 +482,7 @@ class TestLoadLspServers:
         for name in ("USERPROFILE", "HOME"):
             monkeypatch.setenv(name, str(profile))
 
-        system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT")
+        system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT")  # noqa: SIM112
         candidates = [
             system_root,
             os.path.join(system_root, "System32", "config") if system_root else None,
@@ -516,8 +519,7 @@ class TestLoadLspServers:
         exists. Asserted, not assumed.
         """
         from src.core.editorfs import fscase
-        from src.core.editorfs.policy import _check_workspace_root, _is_within
-        from src.core.editorfs.policy import workspace_root
+        from src.core.editorfs.policy import _check_workspace_root, _is_within, workspace_root
         from src.core.lsphub.discovery import restricted_lsp_roots
 
         assert _check_workspace_root() == workspace_root()
@@ -549,9 +551,8 @@ class TestLoadLspServers:
         monkeypatch.setattr(lsp_constants, "LSP_RESTRICTED_PATHS", deny)
 
         assert restricted_lsp_roots() == [os.path.realpath(tmp_path)]
-        with scoped(workspace):
-            with pytest.raises(WorkspacePathError) as caught:
-                _check_workspace_root()
+        with scoped(workspace), pytest.raises(WorkspacePathError) as caught:
+            _check_workspace_root()
         assert caught.value.status_code == 422
         assert "deny-list" in caught.value.detail
 
@@ -813,7 +814,7 @@ class TestToolSynthesis:
 
 
 def _fake_server_entry(tmp_path: Path, server_id: str = "fake", *flags: str,
-                       lazy: bool = False, enable: bool = True) -> Dict[str, Any]:
+                       lazy: bool = False, enable: bool = True) -> dict[str, Any]:
     root = tmp_path / "workspace"
     root.mkdir(exist_ok=True)
     return {
@@ -850,7 +851,7 @@ async def hub(tmp_path):
         await manager.stop_all()
 
 
-def _declare(hub: LspManager, entry: Dict[str, Any]) -> None:
+def _declare(hub: LspManager, entry: dict[str, Any]) -> None:
     hub._servers[entry["id"]] = {**entry, "status": "stopped", "error": None,
                                  "last_used": 0.0}
 
@@ -864,7 +865,7 @@ async def _run(hub: LspManager, coroutine: Any) -> None:
     )
 
 
-async def _start(hub: LspManager, entry: Dict[str, Any]) -> None:
+async def _start(hub: LspManager, entry: dict[str, Any]) -> None:
     _declare(hub, entry)
     await _run(hub, hub._start_one(entry["id"]))
 
@@ -1032,7 +1033,7 @@ class TestLspLifecycle:
         entry = _fake_server_entry(tmp_path, "fake", "--slow-init", "1.5", lazy=True)
         _declare(hub, entry)
         hub.start_server("fake")
-        first_pid: Optional[int] = None
+        first_pid: int | None = None
         for _ in range(200):
             session = hub._sessions.get("fake")
             if session is not None:
@@ -1179,7 +1180,7 @@ class TestLspLifecycle:
         entry = _fake_server_entry(tmp_path, "fake", "--child", str(pidfile))
         await _start(hub, entry)
 
-        grandchild: Optional[int] = None
+        grandchild: int | None = None
         for _ in range(100):
             if pidfile.exists():
                 grandchild = int(pidfile.read_text(encoding="utf-8").strip())
@@ -1217,12 +1218,12 @@ class TestJobContainmentAtSpawn:
         observed.
         """
 
-        def __init__(self, name: Optional[str] = None) -> None:
+        def __init__(self, name: str | None = None) -> None:
             super().__init__(name)
-            self.assignments: List[Any] = []
+            self.assignments: list[Any] = []
             self.close_calls = 0
 
-        def assign(self, pid: Optional[int], *, leader: bool = False):
+        def assign(self, pid: int | None, *, leader: bool = False):
             answer = super().assign(pid, leader=leader)
             self.assignments.append((pid, leader, answer))
             return answer
@@ -1244,15 +1245,15 @@ class TestJobContainmentAtSpawn:
         """
         from pygls.lsp.client import LanguageClient
 
-        order: List[str] = []
+        order: list[str] = []
 
         class OrderingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 order.append("job")
 
         real_start_io = LanguageClient.start_io
-        spawn_kwargs: Dict[str, Any] = {}
+        spawn_kwargs: dict[str, Any] = {}
 
         async def spy_start_io(client, *args, **kwargs):
             order.append("spawn")
@@ -1290,10 +1291,10 @@ class TestJobContainmentAtSpawn:
         assert probe.assign(os.getpid(), leader=True) is None
         probe.close()
 
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1319,7 +1320,7 @@ class TestJobContainmentAtSpawn:
         the teardown's own warning exists to find.
         """
         class RefusingJob(self.RecordingJob):
-            def assign(self, pid: Optional[int], *, leader: bool = False):
+            def assign(self, pid: int | None, *, leader: bool = False):
                 self.assignments.append((pid, leader, False))
                 return False
 
@@ -1341,16 +1342,16 @@ class TestJobContainmentAtSpawn:
         implementation. The handle is still released by the hub, because the
         entry point only closes a job it *found*.
         """
-        asked: List[Any] = []
+        asked: list[Any] = []
 
         async def fake_kill(pid, reap_leader, grace_seconds):
             asked.append(pid)
 
         monkeypatch.setattr(proctree, "kill_process_tree", fake_kill)
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1391,10 +1392,10 @@ class TestJobContainmentAtSpawn:
                                                         monkeypatch):
         """A restart replaces a child, so it must close the *old* job rather
         than drop the reference."""
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1440,13 +1441,13 @@ class TestJobContainmentAtSpawn:
                     )
                     client.exit(None)
                     await client.stop()
-                except Exception:  # noqa: BLE001 — the premise, not the rule
+                except Exception:  # noqa: BLE001, S110 — the premise, not the rule
                     pass
 
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1470,10 +1471,10 @@ class TestJobContainmentAtSpawn:
         """Every path out of the spawn site releases the handle."""
         from pygls.lsp.client import LanguageClient
 
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1495,10 +1496,10 @@ class TestJobContainmentAtSpawn:
         """The crash path drops a session with no teardown, so it releases the
         handle too — with kill-on-close, that release is what takes whatever the
         dead server left running."""
-        jobs: List[Any] = []
+        jobs: list[Any] = []
 
         class ObservingJob(self.RecordingJob):
-            def __init__(self, name: Optional[str] = None) -> None:
+            def __init__(self, name: str | None = None) -> None:
                 super().__init__(name)
                 jobs.append(self)
 
@@ -1546,7 +1547,7 @@ class TestJobContainmentAtSpawn:
         leader = hub._sessions["fake"].process.pid
         assert leader in job.leaders
 
-        grandchild: Optional[int] = None
+        grandchild: int | None = None
         for _ in range(100):
             if pidfile.exists():
                 grandchild = int(pidfile.read_text(encoding="utf-8").strip())
@@ -1566,7 +1567,7 @@ class TestJobContainmentAtSpawn:
 
         # What the job answers *while* the teardown runs, so the last answer is
         # evidence of a drained tree rather than of a handle already closed.
-        answers: List[Any] = []
+        answers: list[Any] = []
         real_member_pids = proctree_jobs.job_member_pids
 
         def spy(handle):
@@ -1789,7 +1790,7 @@ class TestDeclaredCommandResolution:
         """
         from pygls.lsp.client import LanguageClient
 
-        execed: List[Any] = []
+        execed: list[Any] = []
         real_start_io = LanguageClient.start_io
 
         async def spy_start_io(client, cmd, *args, **kwargs):
@@ -1866,7 +1867,7 @@ class TestDeclaredCommandResolution:
         from pygls.lsp.client import LanguageClient
 
         script = self._shim(tmp_path / "bin")
-        execed: List[str] = []
+        execed: list[str] = []
         real_start_io = LanguageClient.start_io
 
         async def spy_start_io(client, cmd, *args, **kwargs):
@@ -1984,7 +1985,6 @@ class TestLocalReachRefusal:
         two text pairs above, and it runs on either runner.
         """
         from mcp_connectors import path_policy
-
         from src.core import workspace
 
         own_form = path_policy.root_form(workspace.current_root())
@@ -2020,7 +2020,7 @@ class TestLocalReachRefusal:
             lsp_constants, "guardrails_speak_here", lambda prefixes=None: False
         )
 
-        async def no_spawn(server_id: str, info: Dict[str, Any]) -> None:
+        async def no_spawn(server_id: str, info: dict[str, Any]) -> None:
             raise AssertionError(f"spawn attempted for {server_id}")
 
         monkeypatch.setattr(hub, "_start_session", no_spawn)
@@ -2121,7 +2121,6 @@ class TestLocalReachRefusal:
         remove — fails here.
         """
         from src.core import mcphub
-
         from tests.conftest import neutralise_store
 
         marker = tmp_path / "spawned.flag"
@@ -2479,11 +2478,11 @@ class TestTsserverRelayAgainstTheFakeServer:
 class FakeLspManager:
     installed = True
 
-    def __init__(self, status: Optional[List[Dict[str, Any]]] = None) -> None:
+    def __init__(self, status: list[dict[str, Any]] | None = None) -> None:
         self._status = status or []
-        self.started: List[str] = []
-        self.stopped: List[str] = []
-        self.restarts: List[Any] = []
+        self.started: list[str] = []
+        self.stopped: list[str] = []
+        self.restarts: list[Any] = []
 
     async def restart(self, servers, enabled_ids=None) -> None:
         self.restarts.append((servers, enabled_ids))
@@ -2812,19 +2811,22 @@ class TestLspEndpoints:
         idle = tmp_path / "idle-workspace"
         idle.mkdir()
         guard = object()
-        routes._CHAT_TASKS[guard] = str(busy)
+        routes._hold_chat_task(guard, str(busy))
         try:
             response = client.post(
                 "/api/lsp/restart", params={"workspace": str(busy)}
             )
             assert response.status_code == 409
+            detail = response.json()["detail"]
+            assert f"{busy.resolve()} has a chat reply streaming" in detail
+            assert "restart the LSP hub" in detail
             assert hub.restarts == []
             # The same reply, a different folder: nothing to hold.
             assert client.post(
                 "/api/lsp/restart", params={"workspace": str(idle)}
             ).status_code == 200
         finally:
-            routes._CHAT_TASKS.pop(guard, None)
+            routes._drop_chat_task(guard)
 
     def test_log_endpoint_returns_the_tail(self, lsp_client):
         client, app = lsp_client
@@ -2857,7 +2859,7 @@ class TestActiveServerIds:
 # ---------------------------------------------------------------------------
 
 
-def _lsp_def(name: str) -> Dict[str, Any]:
+def _lsp_def(name: str) -> dict[str, Any]:
     return {
         "type": "function",
         "function": {"name": name, "description": f"d {name}", "parameters": {}},
@@ -2871,7 +2873,7 @@ class TestChatLspWiring:
         ``probe`` names are the tools the stub executes through the merged
         router (only tools actually offered by a hub may be probed).
         """
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
 
         def fake_stream(messages, model, server_url, emit, sampling=None,
                         cancel_event=None, pause_event=None, api_key="none", sysprompt=None,

@@ -5,8 +5,9 @@ import json
 import math
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 import httpx
 import pytest
@@ -16,13 +17,12 @@ from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.server import create_app
-from src.core import agent_modes
+from src.core import agent_modes, skills, workspace
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import chat as chat_core
-from src.core import skills
-from src.core import workspace
 from src.core.llmkit import LLMRequestError
 from src.core.models import DEFAULT_LLM_SYSPROMPT, EndpointsConfig
+
 #: ``workspace_params`` builds the field every workspace-scoped request names;
 #: the two hub helpers hand a test's manager double to the **workspace's own**
 #: set, which is the only place a hub lives now (clws-06).
@@ -33,6 +33,7 @@ from tests.conftest import (
     set_workspace_hubs,
     workspace_params,
 )
+
 # The chunk builders and the stream double come from ``tests/llmkit_fakes`` so
 # the stubs and ``llmkit.client.ChatStream`` are held to one interface.
 from tests.llmkit_fakes import (
@@ -486,7 +487,7 @@ class TestStreamChat:
             "src.core.chat.stream_completion",
             lambda **kw: FakeStream([content_chunk("hi"), finish_chunk("stop")]),
         )
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi"}], "m", "http://s/v1", events.append,
             skills_instructions="SKILLS_CATALOGUE",
@@ -641,7 +642,7 @@ class TestARefusedRoundWaits:
     #: The budget a case hands the guard unless it says otherwise: 3 waits of
     #: 10 seconds — the two keys' default values, stated here rather than read
     #: from the environment.
-    BUDGET: Tuple[int, float] = (3, 10)
+    BUDGET: tuple[int, float] = (3, 10)
 
     #: What a **real-clock** lower bound of this class may come up short by.
     #: The two cases that sleep for real measure the wait with
@@ -654,9 +655,9 @@ class TestARefusedRoundWaits:
     CLOCK_SLACK_SECONDS = 0.02
 
     def _run(self, monkeypatch, refusals,
-             *, budget: Tuple[int, float] = BUDGET,
-             budget_source: Optional[Callable[[], Tuple[int, float]]] = None,
-             chunks=None, during_wait: Optional[Callable[[], None]] = None,
+             *, budget: tuple[int, float] = BUDGET,
+             budget_source: Callable[[], tuple[int, float]] | None = None,
+             chunks=None, during_wait: Callable[[], None] | None = None,
              **kwargs):
         """One turn over a seam that refuses ``refusals`` times, then answers.
 
@@ -667,11 +668,11 @@ class TestARefusedRoundWaits:
         it reads it. Returns the events, the captured seam calls, and the wait
         slices the guard slept.
         """
-        calls: List[Dict[str, Any]] = []
-        slept: List[float] = []
+        calls: list[dict[str, Any]] = []
+        slept: list[float] = []
         pending = list(refusals)
         frames = list(chunks or [])
-        source: Callable[[], Tuple[int, float]] = budget_source or (
+        source: Callable[[], tuple[int, float]] = budget_source or (
             lambda: budget
         )
 
@@ -688,7 +689,7 @@ class TestARefusedRoundWaits:
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
         monkeypatch.setattr(chat_core, "_wait_slice", sleep_slice)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}],
             "model-a",
@@ -709,11 +710,11 @@ class TestARefusedRoundWaits:
         )
 
     @staticmethod
-    def _terminal(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _terminal(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [e for e in events if e["event"] in ("done", "error", "pause_ack")]
 
     @staticmethod
-    def _slices(wait_seconds: float, times: int = 1) -> List[float]:
+    def _slices(wait_seconds: float, times: int = 1) -> list[float]:
         """The slices ``times`` waits of ``wait_seconds`` are slept in.
 
         A wait is slept as ``ceil(wait / WAIT_SLICE_SECONDS)`` equal slices, the
@@ -779,7 +780,7 @@ class TestARefusedRoundWaits:
     def test_the_budget_is_read_at_the_decision_not_at_the_turn_start(
         self, monkeypatch
     ):
-        reads: List[int] = []
+        reads: list[int] = []
 
         def accessor():
             reads.append(1)
@@ -879,7 +880,7 @@ class TestARefusedRoundWaits:
             raise self._refused(502)
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1", events.append,
         )
@@ -889,8 +890,8 @@ class TestARefusedRoundWaits:
     # -- a cut stream is not a refused round (spec §5.4) ---------------------
 
     def test_a_stream_that_dies_mid_read_is_not_replayed(self, monkeypatch):
-        calls: List[Dict[str, Any]] = []
-        slept: List[float] = []
+        calls: list[dict[str, Any]] = []
+        slept: list[float] = []
 
         def seam(**kw):
             calls.append(dict(kw))
@@ -902,7 +903,7 @@ class TestARefusedRoundWaits:
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
         monkeypatch.setattr(chat_core, "_wait_slice", lambda s: slept.append(s))
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1", events.append,
             retry_budget=lambda: self.BUDGET,
@@ -915,8 +916,8 @@ class TestARefusedRoundWaits:
         assert events[-1]["message"].startswith("Stream error:")
 
     def test_a_stream_with_no_finish_reason_is_not_replayed(self, monkeypatch):
-        calls: List[Dict[str, Any]] = []
-        slept: List[float] = []
+        calls: list[dict[str, Any]] = []
+        slept: list[float] = []
 
         def seam(**kw):
             calls.append(dict(kw))
@@ -924,7 +925,7 @@ class TestARefusedRoundWaits:
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
         monkeypatch.setattr(chat_core, "_wait_slice", lambda s: slept.append(s))
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1", events.append,
             retry_budget=lambda: self.BUDGET,
@@ -937,7 +938,7 @@ class TestARefusedRoundWaits:
     # -- every round of the loop, the ones after tool calls included ---------
 
     def test_a_replay_after_a_tool_round_keeps_the_earlier_work(self, monkeypatch):
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
         # Round 1 answers with a real tool call; round 2 refuses twice before
         # its third attempt streams the answer.
         plan = [
@@ -959,7 +960,7 @@ class TestARefusedRoundWaits:
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
         monkeypatch.setattr(chat_core, "_wait_slice", lambda s: None)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "read a.txt"}], "m", "http://s/v1",
             events.append,
@@ -1037,7 +1038,7 @@ class TestARefusedRoundWaits:
         on ``pause_ack``, the same shape a pause has when no wait came first.
         """
         pause = threading.Event()
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
 
         def replayed_round():
             yield content_chunk("partial")
@@ -1051,7 +1052,7 @@ class TestARefusedRoundWaits:
             return replayed_round()
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1",
             events.append, pause_event=pause, retry_budget=lambda: (1, 1),
@@ -1156,7 +1157,7 @@ class TestARefusedRoundWaits:
         *does* with it is tasks 05 and 06; here it is enough that a stream which
         waited still looks like one stream that finished.
         """
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
 
         def seam(**kw):
             calls.append(dict(kw))
@@ -1192,7 +1193,7 @@ class TestARefusedRoundWaits:
         a wait produces no arrival. The budget here is in milliseconds, so the
         case costs nothing and sleeps for real.
         """
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
 
         def seam(**kw):
             calls.append(dict(kw))
@@ -1207,7 +1208,7 @@ class TestARefusedRoundWaits:
             ])
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         started = time.monotonic()
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1",
@@ -1260,7 +1261,7 @@ class TestTheDoneFrameCarriesTheWait:
     """
 
     #: The pair a case hands the guard unless it says otherwise.
-    BUDGET: Tuple[int, float] = (3, 9)
+    BUDGET: tuple[int, float] = (3, 9)
 
     @staticmethod
     def _refused(status: int = 502) -> LLMRequestError:
@@ -1271,17 +1272,17 @@ class TestTheDoneFrameCarriesTheWait:
         )
 
     def _run(self, monkeypatch, refusals,
-             *, budget: Tuple[int, float] = BUDGET,
-             chunks=None, clock: Optional[_HandDrivenClock] = None,
-             during_wait: Optional[Callable[[], None]] = None, **kwargs):
+             *, budget: tuple[int, float] = BUDGET,
+             chunks=None, clock: _HandDrivenClock | None = None,
+             during_wait: Callable[[], None] | None = None, **kwargs):
         """One turn over a seam that refuses ``refusals`` times, then answers.
 
         Returns the events, the seam calls, and the wait slices it slept: those
         slices are exactly what ``waited`` must add up to. ``during_wait`` runs
         inside the first slept slice — how a case arms Pause *during* a wait.
         """
-        calls: List[Dict[str, Any]] = []
-        slept: List[float] = []
+        calls: list[dict[str, Any]] = []
+        slept: list[float] = []
         pending = list(refusals)
         frames = list(chunks or [])
 
@@ -1302,7 +1303,7 @@ class TestTheDoneFrameCarriesTheWait:
         monkeypatch.setattr(chat_core, "_wait_slice", sleep_slice)
         if clock is not None:
             monkeypatch.setattr(chat_core.time, "monotonic", clock)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}],
             "model-a",
@@ -1349,7 +1350,7 @@ class TestTheDoneFrameCarriesTheWait:
             "src.core.chat.stream_completion",
             lambda **kw: FakeStream([content_chunk("answer"), finish_chunk("stop")]),
         )
-        plain: List[Dict[str, Any]] = []
+        plain: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi?"}], "m", "http://s/v1", plain.append,
         )
@@ -1358,8 +1359,8 @@ class TestTheDoneFrameCarriesTheWait:
 
     def test_waits_in_two_rounds_are_summed(self, monkeypatch):
         """The figure is the **turn's** total, not the last round's."""
-        calls: List[Dict[str, Any]] = []
-        slept: List[float] = []
+        calls: list[dict[str, Any]] = []
+        slept: list[float] = []
         # Round 1 answers with a tool call after two refusals; round 2 refuses
         # once before streaming the answer. Same turn, three waits.
         plan = [
@@ -1382,7 +1383,7 @@ class TestTheDoneFrameCarriesTheWait:
 
         monkeypatch.setattr("src.core.chat.stream_completion", seam)
         monkeypatch.setattr(chat_core, "_wait_slice", lambda s: slept.append(s))
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "read a.txt"}], "m", "http://s/v1",
             events.append,
@@ -1485,7 +1486,7 @@ class TestTheDoneFrameCarriesTheWait:
             assert key in done
 
 
-def _config(endpoint: Optional[str] = "model-a") -> EndpointsConfig:
+def _config(endpoint: str | None = "model-a") -> EndpointsConfig:
     return EndpointsConfig(
         serverUrl="http://localhost:8080/v1",
         endpoint=endpoint,
@@ -1710,8 +1711,8 @@ class TestChatIncomingSanitization:
     built. Cleaning at the model boundary removes them once, at entry.
     """
 
-    def _capture(self, monkeypatch) -> Dict[str, Any]:
-        seen: Dict[str, Any] = {}
+    def _capture(self, monkeypatch) -> dict[str, Any]:
+        seen: dict[str, Any] = {}
 
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
@@ -1899,7 +1900,7 @@ class TestStreamedDisplayIsSanitized:
         monkeypatch.setattr(
             "src.core.chat.stream_completion", lambda **kw: FakeStream(chunks)
         )
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi"}],
             "m",
@@ -1973,7 +1974,7 @@ class TestStreamedDisplayIsSanitized:
             return streams[len(calls) - 1]
 
         monkeypatch.setattr("src.core.chat.stream_completion", fake)
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi"}],
             "m",
@@ -2088,7 +2089,7 @@ class TestStreamedDisplayIsSanitized:
                 f"# rules of {name}\n\nonly {name} builds with make\n", encoding="utf-8"
             )
 
-        captured: List[Dict[str, Any]] = []
+        captured: list[dict[str, Any]] = []
         monkeypatch.setattr(api_chat, "stream_chat", chat_core.stream_chat)
         monkeypatch.setattr(
             "src.core.chat.stream_completion",
@@ -2177,7 +2178,7 @@ class TestTheTurnResolvesThroughTheStore:
     @pytest.fixture
     def store_client(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         """A real app whose ``stream_chat`` records the connection it was handed."""
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
 
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None,
@@ -2263,7 +2264,7 @@ class TestTheTurnResolvesThroughTheStore:
             serverUrl="http://before-host/v1", endpoint="before-model",
         )
 
-        seen_list: List[Dict[str, Any]] = []
+        seen_list: list[dict[str, Any]] = []
 
         def saving_stream(messages, model, server_url, emit, sampling=None,
                           cancel_event=None, pause_event=None, api_key="none",
@@ -2341,7 +2342,7 @@ class TestTheTurnResolvesThroughTheStore:
 
         started = threading.Event()
         release = threading.Event()
-        handed: List[Dict[str, Any]] = []
+        handed: list[dict[str, Any]] = []
 
         def slow_stream(messages, model, server_url, emit, sampling=None,
                         cancel_event=None, pause_event=None, api_key="none",
@@ -2358,7 +2359,7 @@ class TestTheTurnResolvesThroughTheStore:
         monkeypatch.setattr(api_chat, "stream_chat", slow_stream)
         other_tab = TestClient(client.app)
 
-        answered: Dict[str, Any] = {}
+        answered: dict[str, Any] = {}
 
         def run_turn() -> None:
             # TestClient buffers a whole SSE body before answering, so the turn
@@ -2492,7 +2493,7 @@ def _post_chat(client: Any, root: Path, agent_mode: str):
 
 
 class TestTwoTurnsAtOnce:
-    """Spec §5.3 rules 15–16: two conversations, two workspaces, no queue.
+    """Spec §5.3 rules 15-16: two conversations, two workspaces, no queue.
 
     The in-flight slot became per workspace in clws-04; this class is the
     contract that keeps it that way. Every stream is the existing stubbed
@@ -2509,7 +2510,7 @@ class TestTwoTurnsAtOnce:
             root.mkdir()
 
         both_streaming = threading.Barrier(2, timeout=10)
-        models: List[str] = []
+        models: list[str] = []
 
         def fake(messages, model, server_url, emit, sampling=None,
                  cancel_event=None, pause_event=None, api_key="none",
@@ -2528,8 +2529,8 @@ class TestTwoTurnsAtOnce:
         _model_per_agent(monkeypatch)
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        results: Dict[str, Any] = {}
-        errors: Dict[str, BaseException] = {}
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
 
         def run(label: str, root: Path, mode: str) -> None:
             try:
@@ -2608,8 +2609,8 @@ class TestTwoTurnsAtOnce:
         _model_per_agent(monkeypatch)
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        results: Dict[str, Any] = {}
-        errors: Dict[str, BaseException] = {}
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
 
         def run(label: str, root: Path, mode: str) -> None:
             try:
@@ -2670,7 +2671,7 @@ class TestTwoTurnsAtOnce:
         _model_per_agent(monkeypatch)
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        answered: Dict[str, Any] = {}
+        answered: dict[str, Any] = {}
 
         def run_beta() -> None:
             answered["beta"] = _post_chat(client, beta, "code")
@@ -2695,7 +2696,7 @@ class TestTwoTurnsAtOnce:
     def test_a_write_refused_in_one_workspace_does_not_obstruct_the_other(
         self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        """Rules 13–14 with a live reply: A is locked, B is not."""
+        """Rules 13-14 with a live reply: A is locked, B is not."""
         alpha = tmp_path / "alpha"
         beta = tmp_path / "beta"
         for root in (alpha, beta):
@@ -2716,7 +2717,7 @@ class TestTwoTurnsAtOnce:
         _model_per_agent(monkeypatch)
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
-        answered: Dict[str, Any] = {}
+        answered: dict[str, Any] = {}
 
         def run_alpha() -> None:
             answered["alpha"] = _post_chat(client, alpha, "chat")
@@ -2742,13 +2743,454 @@ class TestTwoTurnsAtOnce:
             json={"path": "a.txt", "dir": False},
         )
         assert refused.status_code == 409, refused.text
-        assert "while a chat reply is streaming" in refused.json()["detail"]
-        assert str(alpha.resolve()) in refused.json()["detail"]
+        detail = refused.json()["detail"]
+        # The folder and its state are the subject; the verb says what was refused.
+        assert f"{alpha.resolve()} has a chat reply streaming" in detail
+        assert "create a file or folder" in detail
         assert not (alpha / "a.txt").exists()
 
         release.set()
         thread.join(timeout=15)
         assert [name for name, _p in _events(answered["alpha"].text)] == ["done"]
+
+    def test_two_overlapping_replies_are_each_pauseable_and_a_third_folder_stays_free(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Two replies in flight at once, each pauseable on its own folder.
+
+        The point is the **overlap**: both workers are inside their turn together
+        and the routes answer about the folder each request named while they are.
+        Nothing here looks at the bookkeeping itself.
+        """
+        alpha = tmp_path / "alpha"
+        beta = tmp_path / "beta"
+        gamma = tmp_path / "gamma"
+        for root in (alpha, beta, gamma):
+            root.mkdir()
+
+        alpha_streaming = threading.Event()
+        beta_streaming = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            assert pause_event is not None
+            if model == "model-chat":
+                alpha_streaming.set()
+                while not pause_event.is_set():
+                    time.sleep(0.01)
+                emit({"event": "token", "text": "alpha-partial"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            beta_streaming.set()
+            while not pause_event.is_set():
+                time.sleep(0.01)
+            emit({"event": "token", "text": "beta-partial"})
+            emit({"event": "pause_ack", "partial": True})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str, root: Path, mode: str) -> None:
+            try:
+                results[label] = _post_chat(client, root, mode)
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        alpha_thread = threading.Thread(target=run, args=("a", alpha, "chat"))
+        beta_thread = threading.Thread(target=run, args=("b", beta, "code"))
+        alpha_thread.start()
+        beta_thread.start()
+
+        assert alpha_streaming.wait(timeout=10), "A's turn never started"
+        assert beta_streaming.wait(timeout=10), "B's turn never started"
+
+        # A third folder has no reply, so its write is nobody's to refuse.
+        written = client.post(
+            "/api/fs/create",
+            params=workspace_params(gamma),
+            json={"path": "g.txt", "dir": False},
+        )
+        assert written.status_code == 200, written.text
+
+        for root in (alpha, beta):
+            paused = client.post("/api/chat/pause", params=workspace_params(root))
+            assert paused.status_code == 200, paused.text
+            assert paused.json() == {"paused": "requested"}
+
+        alpha_thread.join(timeout=15)
+        beta_thread.join(timeout=15)
+
+        assert not errors, errors
+        assert alpha_thread.is_alive() is False
+        assert beta_thread.is_alive() is False
+        assert [name for name, _p in _events(results["a"].text)] == [
+            "token", "pause_ack",
+        ]
+        assert [name for name, _p in _events(results["b"].text)] == [
+            "token", "pause_ack",
+        ]
+
+    def test_a_finished_reply_leaves_the_folder_free_for_the_next_one(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A reply's retirement clears its own slot, so the folder is free again.
+
+        The first turn ends and its ``finally`` retires the handle; the second
+        turn on that same folder is then accepted, and it is the one Pause
+        reaches.
+        """
+        root = tmp_path / "shared"
+        root.mkdir()
+
+        started: list[threading.Event] = []
+        released: list[threading.Event] = []
+        seen_lock = threading.Lock()
+
+        def await_start(index: int) -> None:
+            # The handle is published from the worker, so the caller waits for it.
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                with seen_lock:
+                    if len(started) > index:
+                        return
+                time.sleep(0.01)
+            raise AssertionError("the reply never started")
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            mine = threading.Event()
+            go = threading.Event()
+            with seen_lock:
+                started.append(mine)
+                released.append(go)
+                ordinal = len(started)
+            mine.set()
+            assert go.wait(timeout=10), "the reply was never released"
+            if ordinal == 2:
+                assert pause_event is not None
+                assert pause_event.wait(timeout=10), "Pause never reached the reply"
+                emit({"event": "token", "text": "second-partial"})
+                emit({"event": "pause_ack", "partial": True})
+                return
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        answered: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str) -> None:
+            try:
+                answered[label] = _post_chat(client, root, "chat")
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        first_thread = threading.Thread(target=run, args=("first",))
+        first_thread.start()
+        await_start(0)
+        released[0].set()
+        first_thread.join(timeout=15)
+        assert not errors, errors
+        assert [name for name, _p in _events(answered["first"].text)] == ["done"]
+        # Its slot went with it: nothing is pauseable on this folder now.
+        assert client.post(
+            "/api/chat/pause", params=workspace_params(root)
+        ).status_code == 409
+
+        second_thread = threading.Thread(target=run, args=("second",))
+        second_thread.start()
+        await_start(1)
+
+        paused = client.post("/api/chat/pause", params=workspace_params(root))
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+
+        released[1].set()
+        second_thread.join(timeout=15)
+        assert not errors, errors
+        assert second_thread.is_alive() is False
+        assert [name for name, _p in _events(answered["second"].text)] == [
+            "token", "pause_ack",
+        ]
+
+
+class TestOneReplyPerFolder:
+    """One reply per folder: a second post is refused, naming the folder.
+
+    The same-folder constraint only — a post on another folder is untouched —
+    and the refused request must own nothing: no pause handle, no hub set.
+    """
+
+    @staticmethod
+    def _held_stream(emit, started: threading.Event, release: threading.Event) -> None:
+        started.set()
+        assert release.wait(timeout=10), "the reply was never released"
+        emit({"event": "token", "text": "first-partial"})
+        emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+              "tokensEstimated": False})
+
+    def test_a_second_reply_on_the_folder_is_refused_and_the_first_keeps_its_pause(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        root = tmp_path / "alpha"
+        root.mkdir()
+
+        started = threading.Event()
+        release = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            assert pause_event is not None
+            started.set()
+            # Pause has to reach **this** reply: the second post was refused.
+            assert release.wait(timeout=10), "the first reply was never released"
+            assert pause_event.is_set(), "Pause did not reach the first reply"
+            emit({"event": "token", "text": "first-partial"})
+            emit({"event": "pause_ack", "partial": True})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        answered: dict[str, Any] = {}
+
+        def run_first() -> None:
+            answered["first"] = _post_chat(client, root, "chat")
+
+        thread = threading.Thread(target=run_first)
+        thread.start()
+        assert started.wait(timeout=10), "the first reply never started"
+
+        refused = _post_chat(client, root, "code")
+        assert refused.status_code == 409, refused.text
+        detail = refused.json()["detail"]
+        # The two facts the sentence must carry: which folder, and that the
+        # folder is the busy one.
+        assert str(root.resolve()) in detail
+        assert "streaming" in detail
+
+        paused = client.post("/api/chat/pause", params=workspace_params(root))
+        assert paused.status_code == 200, paused.text
+        assert paused.json() == {"paused": "requested"}
+        release.set()
+        thread.join(timeout=15)
+        assert thread.is_alive() is False
+        assert [name for name, _p in _events(answered["first"].text)] == [
+            "token", "pause_ack",
+        ]
+
+    def test_the_refused_post_arms_no_handle_and_acquires_no_hub(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        root = tmp_path / "alpha"
+        root.mkdir()
+
+        started = threading.Event()
+        release = threading.Event()
+        acquired: list[int] = []
+
+        async def counting_acquire(request: Any):
+            acquired.append(1)
+            return None, False
+
+        def held(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            self._held_stream(emit, started, release)
+
+        monkeypatch.setattr(api_chat, "_acquire_hub_set_async", counting_acquire)
+        monkeypatch.setattr(api_chat, "stream_chat", held)
+        answered: dict[str, Any] = {}
+
+        def run_first() -> None:
+            answered["first"] = _post_chat(client, root, "chat")
+
+        thread = threading.Thread(target=run_first)
+        thread.start()
+        assert started.wait(timeout=10), "the first reply never started"
+        assert acquired == [1], "the accepted post did not acquire the hub set"
+
+        refused = _post_chat(client, root, "code")
+        assert refused.status_code == 409, refused.text
+        # The refused post never reached the admission.
+        assert acquired == [1]
+
+        release.set()
+        thread.join(timeout=15)
+        assert thread.is_alive() is False
+        # It armed nothing either: the folder has no reply once the first ended.
+        paused = client.post("/api/chat/pause", params=workspace_params(root))
+        assert paused.status_code == 409, paused.text
+        assert paused.json()["detail"] == f"No chat reply is streaming on {root.resolve()}"
+
+    def test_a_busy_folder_never_masks_a_refusal_about_the_folder_itself(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The seam's 422 and the mode's 422 come first: neither is hidden."""
+        root = tmp_path / "alpha"
+        root.mkdir()
+        started = threading.Event()
+        release = threading.Event()
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            self._held_stream(emit, started, release)
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+        answered: dict[str, Any] = {}
+
+        def run_first() -> None:
+            answered["first"] = _post_chat(client, root, "chat")
+
+        thread = threading.Thread(target=run_first)
+        thread.start()
+        assert started.wait(timeout=10), "the first reply never started"
+
+        missing = _post_chat(client, tmp_path / "no-such-project", "chat")
+        assert missing.status_code == 422, missing.text
+        unknown = _post_chat(client, root, "nope")
+        assert unknown.status_code == 422, unknown.text
+        assert "'nope'" in unknown.json()["detail"]
+
+        release.set()
+        thread.join(timeout=15)
+        assert thread.is_alive() is False
+        assert [name for name, _p in _events(answered["first"].text)] == [
+            "token", "done",
+        ]
+
+    def test_a_reply_on_another_folder_is_accepted_beside_it(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The constraint is the folder's: A streaming never refuses B."""
+        alpha = tmp_path / "alpha"
+        beta = tmp_path / "beta"
+        for root in (alpha, beta):
+            root.mkdir()
+
+        both_streaming = threading.Barrier(2, timeout=10)
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            both_streaming.wait()
+            emit({"event": "token", "text": model})
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        _model_per_agent(monkeypatch)
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        results: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str, root: Path, mode: str) -> None:
+            try:
+                results[label] = _post_chat(client, root, mode)
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        threads = [
+            threading.Thread(target=run, args=("a", alpha, "chat")),
+            threading.Thread(target=run, args=("b", beta, "code")),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+
+        assert not errors, errors
+        for label in ("a", "b"):
+            assert results[label].status_code == 200, results[label].text
+            assert [name for name, _p in _events(results[label].text)] == [
+                "token", "done",
+            ]
+
+    def test_two_concurrent_posts_on_one_cold_folder_accept_exactly_one(
+        self, client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Both requests reach the folder at the same moment: one wins.
+
+        Real requests, overlapped. The barrier releases both posts together and
+        the winner's own stream is held open until the loser has its answer, so
+        the second post really meets a folder with a reply in flight. One
+        stream, not two: a barrier inside the stub would need both posts to be
+        accepted, which is the very thing this case rules out.
+        """
+        root = tmp_path / "alpha"
+        root.mkdir()
+
+        started = threading.Event()
+        release = threading.Event()
+        issued = threading.Barrier(2, timeout=10)
+
+        def fake(messages, model, server_url, emit, sampling=None,
+                 cancel_event=None, pause_event=None, api_key="none",
+                 sysprompt=None, agent_instructions=None,
+                 mode_instructions=None, **tools):
+            started.set()
+            # Held open until the loser has answered, so the race is real.
+            assert release.wait(timeout=10), "the reply was never released"
+            emit({"event": "token", "text": "won"})
+            emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
+                  "tokensEstimated": False})
+
+        monkeypatch.setattr(api_chat, "stream_chat", fake)
+
+        answers: dict[str, Any] = {}
+        errors: dict[str, BaseException] = {}
+
+        def run(label: str) -> None:
+            try:
+                issued.wait()
+                answers[label] = _post_chat(client, root, "chat")
+            except BaseException as exc:  # noqa: BLE001 - surfaced below
+                errors[label] = exc
+
+        threads = {
+            label: threading.Thread(target=run, args=(label,))
+            for label in ("one", "two")
+        }
+        for thread in threads.values():
+            thread.start()
+
+        assert started.wait(timeout=10), "the accepted reply never streamed"
+        # The winner's reply stays in flight until the loser has its answer, so
+        # the second post really meets a busy folder.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if any(answer.status_code == 409 for answer in answers.values()):
+                break
+            time.sleep(0.01)
+        else:
+            pytest.fail("the second post was not refused while the first streamed")
+        release.set()
+        for thread in threads.values():
+            thread.join(timeout=20)
+            assert thread.is_alive() is False
+        assert not errors, errors
+
+        statuses = sorted(answer.status_code for answer in answers.values())
+        assert statuses == [200, 409], {
+            label: (answer.status_code, answer.text) for label, answer in answers.items()
+        }
+        refused = next(a for a in answers.values() if a.status_code == 409)
+        assert str(root.resolve()) in refused.json()["detail"]
+        accepted = next(a for a in answers.values() if a.status_code == 200)
+        assert [name for name, _p in _events(accepted.text)] == ["token", "done"]
 
 
 class _CancelAwareStream(FakeStream):
@@ -2762,7 +3204,7 @@ class _CancelAwareStream(FakeStream):
     Either way the terminal frame never leaves.
     """
 
-    def __init__(self, holder: Dict[str, Any], more_after_gate: bool) -> None:
+    def __init__(self, holder: dict[str, Any], more_after_gate: bool) -> None:
         super().__init__([])
         self.holder = holder
         self.more_after_gate = more_after_gate
@@ -2818,11 +3260,11 @@ class TestAClosedTabCancelsItsOwnTurnOnly:
         for root in (alpha, beta):
             root.mkdir()
 
-        holders: Dict[str, Dict[str, Any]] = {
+        holders: dict[str, dict[str, Any]] = {
             "model-chat": {},
             "model-code": {},
         }
-        streams: Dict[str, Any] = {}
+        streams: dict[str, Any] = {}
         beta_started = threading.Event()
         release_beta = threading.Event()
 
@@ -2851,7 +3293,7 @@ class TestAClosedTabCancelsItsOwnTurnOnly:
         monkeypatch.setattr(api_chat, "stream_chat", captured)
         monkeypatch.setattr("src.core.chat.stream_completion", completion)
 
-        answered: Dict[str, Any] = {}
+        answered: dict[str, Any] = {}
 
         def run_beta() -> None:
             try:
@@ -3148,7 +3590,7 @@ class TestStreamChatPause:
         monkeypatch.setattr(
             "src.core.chat.stream_completion",
             lambda **kw: FakeStream(
-                chunks_round_one + [finish_chunk("tool_calls")]
+                [*chunks_round_one, finish_chunk("tool_calls")]
             ),
         )
         events = []
@@ -3202,7 +3644,7 @@ def pinned_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
-def add_agent(client, agent_id: str, label: str, **fields: Any) -> Dict[str, Any]:
+def add_agent(client, agent_id: str, label: str, **fields: Any) -> dict[str, Any]:
     """Create one agent through the route the dialog uses, and answer its row.
 
     The model association comes from whatever the store already holds, so a test
@@ -3240,7 +3682,7 @@ class TestAgentModePromptAssembly:
     def mode_client(self, client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         """``client`` on a scratch workspace with AGENTS.md, plus the stub's kwargs."""
         (tmp_path / "AGENTS.md").write_text("# rules\n\nUse pytest.\n", encoding="utf-8")
-        seen: Dict[str, Any] = {}
+        seen: dict[str, Any] = {}
 
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None,
@@ -3377,10 +3819,11 @@ class TestAgentModePromptAssembly:
             out = []
             for name in names:
                 lowered = name.lower()
-                if "agents_md" in lowered or "agentsmd" in lowered:
-                    out.append(name)
-                elif lowered.startswith(("include_", "without_", "skip_",
-                                         "no_", "suppress_")):
+                if (
+                    "agents_md" in lowered
+                    or "agentsmd" in lowered
+                    or lowered.startswith(("include_", "without_", "skip_", "no_", "suppress_"))
+                ):
                     out.append(name)
             return sorted(out)
 
@@ -3453,7 +3896,7 @@ class TestAgentModePromptAssembly:
         # the folder the request is answered about (clws-06).
         set_workspace_hubs(client.app, root, mcp=Hub())
         monkeypatch.setattr(routes.turn, "_active_connector_ids", lambda: ["console"])
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
         monkeypatch.setattr(api_chat, "stream_chat", chat_core.stream_chat)
         monkeypatch.setattr(
             "src.core.chat.stream_completion",
@@ -3606,7 +4049,7 @@ class TestAgentModeToolGate:
         installed = True
 
         def __init__(self):
-            self.requested_ids: List[List[str]] = []
+            self.requested_ids: list[list[str]] = []
 
         def status(self):
             return []
@@ -3642,7 +4085,7 @@ class TestAgentModeToolGate:
         return client, mcp, lsp
 
     @staticmethod
-    def _names(kwargs) -> List[str]:
+    def _names(kwargs) -> list[str]:
         return [d["function"]["name"] for d in kwargs.get("tools", [])]
 
     def test_both_flags_false_leaves_no_tools_key_at_all(self, hubs):
@@ -3792,7 +4235,7 @@ class TestAgentModeToolGate:
         # folder on every request (clws-02), so this is the answered folder.
         set_workspace_hubs(client.app, tmp_path, mcp=hub)
         monkeypatch.setattr(routes.turn, "_active_connector_ids", lambda: ["console"])
-        captured: Dict[str, Any] = {}
+        captured: dict[str, Any] = {}
         monkeypatch.setattr(api_chat, "stream_chat", chat_core.stream_chat)
         monkeypatch.setattr(
             "src.core.chat.stream_completion",
@@ -3900,7 +4343,7 @@ class TestTheSkillsCatalogueRidesTheSystemMessage:
 
         def __init__(self, tools_available: bool = True):
             self.tools_available = tools_available
-            self.requested_ids: List[List[str]] = []
+            self.requested_ids: list[list[str]] = []
 
         def status(self):
             return []
@@ -3922,8 +4365,8 @@ class TestTheSkillsCatalogueRidesTheSystemMessage:
     def turn(self, client, tmp_path: Path, pinned_home: Path, monkeypatch):
         """A scratch workspace, a recording stub, and a spy on the scan."""
         (tmp_path / "AGENTS.md").write_text("# rules\n\nUse pytest.\n", encoding="utf-8")
-        seen: Dict[str, Any] = {}
-        scans: List[int] = []
+        seen: dict[str, Any] = {}
+        scans: list[int] = []
 
         real_scan = skills.scan
 
@@ -4172,15 +4615,15 @@ class TestAToolCallWrittenAsTextIsRepaired:
     )
 
     def _run(self, monkeypatch, streams, tools=None, **kwargs):
-        calls: List[Dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
 
         def fake(**kw):
             calls.append(kw)
             return streams[len(calls) - 1]
 
         monkeypatch.setattr("src.core.chat.stream_completion", fake)
-        events: List[Dict[str, Any]] = []
-        executed: List[str] = []
+        events: list[dict[str, Any]] = []
+        executed: list[str] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "read AGENTS.md"}],
             "m",
@@ -4333,7 +4776,7 @@ class TestAToolCallWrittenAsTextIsRepaired:
                 [content_chunk(self.LEAKED), finish_chunk("stop")]
             ),
         )
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         chat_core.stream_chat(
             [{"role": "user", "content": "hi"}],
             "m",

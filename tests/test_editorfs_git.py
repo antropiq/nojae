@@ -16,11 +16,12 @@ hardcoded ignored-names set): a path whose verdict is ``hidden`` gets no row. An
 with no row (or a row with no marker) would be the disagreement to avoid.
 """
 
-import os
 import json
+import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +32,7 @@ from src.core.editorfs import policy_file, policy_seed
 from tests.conftest import WorkspaceClient, scoped, workspace_params
 
 
-def write_policy(root: Path, rules: List[Dict[str, str]]) -> Path:
+def write_policy(root: Path, rules: list[dict[str, str]]) -> Path:
     """Give ``root`` exactly ``rules`` — the only way to change visibility now."""
     folder = root / editorfs.constants.POLICY_DIRNAME
     folder.mkdir(exist_ok=True)
@@ -58,9 +59,7 @@ def git(repo: Path, *args: str) -> str:
         "GIT_COMMITTER_NAME": "test",
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
-    proc = subprocess.run(
-        ["git", *args], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    )
+    proc = subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True)
     assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr.decode()}"
     return proc.stdout.decode()
 
@@ -92,7 +91,7 @@ def client(ws: Path):
         yield WorkspaceClient(test_client, ws)
 
 
-def status(client: TestClient, about: Any = None) -> Dict:
+def status(client: TestClient, about: Any = None) -> dict:
     """One ``GET /api/fs/status``; ``about`` names another workspace than the client's."""
     params = {} if about is None else workspace_params(about)
     response = client.get("/api/fs/status", params=params)
@@ -102,13 +101,13 @@ def status(client: TestClient, about: Any = None) -> Dict:
 
 def diff(client: TestClient, path: str, about: Any = None):
     """One ``GET /api/fs/diff`` about the named folder."""
-    params: Dict[str, Any] = {"path": path}
+    params: dict[str, Any] = {"path": path}
     if about is not None:
         params.update(workspace_params(about))
     return client.get("/api/fs/diff", params=params)
 
 
-def entries_by_path(payload: Dict) -> Dict[str, Dict]:
+def entries_by_path(payload: dict) -> dict[str, dict]:
     return {entry["path"]: entry for entry in payload["entries"]}
 
 
@@ -601,7 +600,7 @@ class TestGitFailuresAreHonest:
 
     def test_the_query_never_touches_the_index_on_disk(self, ws, monkeypatch):
         """``GIT_OPTIONAL_LOCKS=0`` keeps even ``status`` a pure read."""
-        seen: List[Dict[str, str]] = []
+        seen: list[dict[str, str]] = []
         real_run = subprocess.run
 
         def spy(args, **kwargs):

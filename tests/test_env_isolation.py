@@ -42,12 +42,12 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import List
 
 import pytest
 
 from src import config as config_module
 from src.config import DEFAULT_MAX_TOOL_ITERATION, load_endpoints_config
+from src.core import appdb
 from tests.conftest import (
     clear_test_settings_mode,
     neutralise_store,
@@ -55,7 +55,6 @@ from tests.conftest import (
     store_guard_root,
     workspace_guard_root,
 )
-from src.core import appdb
 
 
 def agent_row(agent_id: str = "code") -> dict:
@@ -179,8 +178,7 @@ class TestThePerAgentCapIsNeutralToo:
         nothing reads that name any more.
         """
         from src.api import routes
-        from src.core import lsphub
-        from src.core import workspace
+        from src.core import lsphub, workspace
         from src.core.lsphub import constants as lsp_constants
 
         monkeypatch.setenv("LSP_ENABLED", "pyright,typescript")
@@ -404,10 +402,10 @@ class TestTheUserSkillsRootGuardPointsOffThisMachine:
         """
         from src.core import skills
 
-        walked: List[str] = []
+        walked: list[str] = []
         real_scandir = os.scandir
 
-        def recording_scandir(path, *args, **kwargs):  # noqa: ANN001, ANN202
+        def recording_scandir(path, *args, **kwargs):
             walked.append(os.path.normcase(os.path.realpath(str(path))))
             return real_scandir(path, *args, **kwargs)
 
@@ -432,7 +430,7 @@ class TestTheUserSkillsRootGuardPointsOffThisMachine:
         """§5.23 / D7, end to end: the log line **is** the diagnosis.
 
         There is no UI for a skill that did not appear, so what it costs the user
-        is one console line naming the path. Tasks 02–04 wrote the logging; this is
+        is one console line naming the path. Tasks 02-04 wrote the logging; this is
         the case that proves the story works from a damaged file on disk to a
         readable line about it — nothing else in the suite asserts that whole rail
         (the skills suite's own ``caplog`` cases check one finding's level or its
