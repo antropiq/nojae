@@ -155,7 +155,9 @@ export function serversQuery(): QueryDeclaration<ConnectionPayload> {
 
 /** `GET /api/models?serverUrl=…` — the live listing of one endpoint. It is asked for
  * by a button, about a URL that may have just been retyped, so the key carries the
- * endpoint rather than the row's id alone. */
+ * endpoint rather than the row's id alone. The API key travels in the
+ * `nojae-model-api-key` header, not in the query string, so it never lands in a
+ * log or the browser's history. */
 export function modelListingQuery(
   serverUrl: string,
   apiKey: string,
@@ -164,8 +166,12 @@ export function modelListingQuery(
     queryKey: queryKeys.models(serverUrl, apiKey),
     queryFn: async () => {
       const params = new URLSearchParams({ serverUrl })
-      if (apiKey) params.set('apiKey', apiKey)
-      return parseResponse(modelListingPayload, await apiGet(`/api/models?${params}`))
+      const headers: Record<string, string> = {}
+      if (apiKey) headers['nojae-model-api-key'] = apiKey
+      return parseResponse(
+        modelListingPayload,
+        await apiGet(`/api/models?${params}`, { headers }),
+      )
     },
   }
 }

@@ -1,11 +1,11 @@
 import json
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-import tomllib
 from fastapi.testclient import TestClient
 
 from src.api import routes
@@ -455,7 +455,8 @@ class TestModelsEndpoint:
         captured = self._patch_httpx(monkeypatch, self._FakeResponse({"data": []}))
         client.get(
             "/api/models",
-            params={"serverUrl": "http://llm:8080/v1", "apiKey": "sk-42"},
+            params={"serverUrl": "http://llm:8080/v1"},
+            headers={"nojae-model-api-key": "sk-42"},
         )
         assert captured["headers"] == {"Authorization": "Bearer sk-42"}
 
@@ -463,7 +464,8 @@ class TestModelsEndpoint:
         captured = self._patch_httpx(monkeypatch, self._FakeResponse({"data": []}))
         client.get(
             "/api/models",
-            params={"serverUrl": "http://llm:8080/v1", "apiKey": "  "},
+            params={"serverUrl": "http://llm:8080/v1"},
+            headers={"nojae-model-api-key": "  "},
         )
         assert captured["headers"] == {}
 

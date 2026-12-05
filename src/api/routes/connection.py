@@ -3,7 +3,7 @@
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 
 from src.api.routes.inputs import (
     REASONING_LEVELS,
@@ -284,9 +284,25 @@ def post_models_delete(body: ModelDeleteIn) -> dict[str, Any]:
     return _connection_write(servers, "deleted", body.id)
 
 
+#: The header the API key travels in, and the one place it is spelled. The key
+#: never lands in a query string: an access log, a proxy log or the browser's
+#: history would hold the credential of a server the app dials.
+MODEL_API_KEY_HEADER = "nojae-model-api-key"
+
+
 @router.get("/models")
-async def get_models(serverUrl: str = "", apiKey: str = "") -> dict[str, Any]:
-    """List models exposed by an OpenAI-compatible server URL."""
+async def get_models(
+    serverUrl: str = "",
+    apiKey: str | None = Header(default=None, alias=MODEL_API_KEY_HEADER),
+) -> dict[str, Any]:
+    """List models exposed by an OpenAI-compatible server URL.
+
+    The key travels in the ``nojae-model-api-key`` header rather than in a
+    query parameter, so it is not recorded in an access log or the browser's
+    history. ``apiKey`` is ``None`` when the header is absent, and the empty
+    string when it is present but blank — the same rule the store's own reader
+    holds.
+    """
     url = serverUrl.strip()
     if not url:
         raise HTTPException(status_code=422, detail="No server URL provided")
@@ -296,8 +312,9 @@ async def get_models(serverUrl: str = "", apiKey: str = "") -> dict[str, Any]:
         )
     url = models_url(url)
     headers = {}
-    if apiKey.strip():
-        headers["Authorization"] = f"Bearer {apiKey.strip()}"
+    key = (apiKey or "").strip()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(url, headers=headers)

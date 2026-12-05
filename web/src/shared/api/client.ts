@@ -229,12 +229,15 @@ export async function readAnswer<T>(
  *
  * `acceptStatuses` is for the reads that treat a status as an answer rather than
  * a failure — a 404 that means "this file is not there", not "the request broke".
+ * `headers` are the caller's own, merged under the options this helper owns.
  */
 export async function apiGet<T>(
   url: string,
-  options: { acceptStatuses?: readonly number[] } = {},
+  options: { acceptStatuses?: readonly number[]; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  return readAnswer<T>(await fetchOnce(url, {}), options.acceptStatuses)
+  const init: RequestInit = {}
+  if (options.headers) init.headers = options.headers
+  return readAnswer<T>(await fetchOnce(url, init), options.acceptStatuses)
 }
 
 /**

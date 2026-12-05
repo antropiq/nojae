@@ -95,7 +95,8 @@ export const connectionPayload = z.object({
   unassigned: connectionUnassigned.nullish(),
 })
 
-/** `GET /api/models?serverUrl=…` — the live listing of one endpoint. */
+/** `GET /api/models?serverUrl=…` — the live listing of one endpoint. The API key
+ * travels in the `nojae-model-api-key` header, never in the query string. */
 export const modelListingPayload = z.object({
   models: z.array(z.string()),
 })
