@@ -28,6 +28,7 @@ import {
   agentMessageFor,
   createAgentDraft,
   deleteConfirmationFor,
+  deleteQuestionFor,
   deleteSlotFor,
   idEditableFor,
   rebaselinedDraft,
@@ -111,7 +112,7 @@ export function useAgentsSection(): AgentsSection {
   const draft = useAgentsStore((state) => state.draft)
   const sectionKey = useAgentsStore((state) => state.sectionKey)
   const creation = useAgentsStore((state) => state.creation)
-  const pendingDeleteId = useAgentsStore((state) => state.pendingDeleteId)
+  const pendingDelete = useAgentsStore((state) => state.pendingDelete)
   const writeRefusal = useAgentsStore((state) => state.writeRefusal)
   const readError = useAgentsStore((state) => state.readError)
   const reading = useAgentsStore((state) => state.reading)
@@ -219,7 +220,9 @@ export function useAgentsSection(): AgentsSection {
   // has this form for the band to speak about, a list that came back empty has
   // none.
   const subject = creation ?? selected
-  const pendingEntry = entries.find((entry) => entry.id === pendingDeleteId) ?? null
+  // The row the question was asked for: found by the id it was asked about, so a
+  // list that moved underneath cannot answer it against another row.
+  const pendingEntry = entries.find((entry) => entry.id === pendingDelete?.id) ?? null
 
   // The one context every slot verdict reads, so the verbs cannot disagree about
   // the state they are rendered in.
@@ -227,11 +230,16 @@ export function useAgentsSection(): AgentsSection {
     loaded: draft !== null,
     creating: creation !== null,
     saving: writes.saving,
-    confirming: pendingDeleteId !== null,
+    confirming: pendingDelete !== null,
   }
   const addSlot = addSlotFor(context)
   const deleteSlot = deleteSlotFor(subject, context)
-  const confirmation = deleteConfirmationFor(pendingEntry, context)
+  // The question is the one **asked** — what the list showed at the click — and
+  // never a fresh reading of the row.
+  const confirmation = {
+    ...deleteConfirmationFor(pendingEntry, context),
+    question: pendingDelete?.question ?? '',
+  }
 
   const message = agentMessageFor({
     draft,
@@ -287,7 +295,7 @@ export function useAgentsSection(): AgentsSection {
         useAgentsStore.setState({
           creation: null,
           sectionKey: entry.id,
-          pendingDeleteId: null,
+          pendingDelete: null,
         })
       },
       // A new agent's id follows its Label field until the user edits it by hand:
@@ -309,13 +317,14 @@ export function useAgentsSection(): AgentsSection {
       },
       editId: (key, id) => useAgentsStore.getState().editEntry(key, { id, idEdited: true }),
       edit: (key, patch) => useAgentsStore.getState().editEntry(key, patch),
-      // Delete: the toolbar's verb, asked by the click and answered by the pair at
-      // that toolbar's right end. The offer and its refusal reason are the rules'
-      // answer for the card's subject, so nothing here reads a flag or names an
-      // agent: `readonly` and `deletable` are the whole vocabulary.
+      // Delete: the toolbar's verb, asked by the click and answered by the pair
+      // **beside it**. The offer and its refusal reason are the rules' answer for the
+      // card's subject, so nothing here reads a flag or names an agent: `readonly`
+      // and `deletable` are the whole vocabulary. The question naming the row is the
+      // rules' too, captured as it is asked.
       askDelete: () => {
         if (deleteSlot.disabled || !subject) return
-        useAgentsStore.getState().askDelete(subject.id)
+        useAgentsStore.getState().askDelete(subject.id, deleteQuestionFor(subject))
         // Focus lands on **Cancel** — the safe answer — so a keyboard user is told
         // what a pointer user reads in the tooltip. The pair is in the DOM by now,
         // because the verdict reads this same state.

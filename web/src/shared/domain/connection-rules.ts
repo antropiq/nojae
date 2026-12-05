@@ -187,19 +187,35 @@ export function unassignedLine(unassigned: ConnectionUnassigned | null | undefin
   return `${agentsWithoutModel} of ${agents} agents have no model`
 }
 
-// The destructive confirmations name what else goes with the row, because that is
-// the part a user cannot retype — and the cascade is the schema's, so the client
-// states its consequence without owning its rule.
-export function serverDeleteSentence(server: ConnectionServer | null): string {
-  const models = server?.models.length ?? 0
-  return models
-    ? `Delete ${server?.name} and the ${models} model${models === 1 ? '' : 's'} under it? ` +
-        'Agents running on them will have no model.'
-    : `Delete ${server?.name}?`
-}
-
-export function modelDeleteSentence(name: string | null | undefined): string {
-  return `Delete ${name ?? 'this model'}? Agents running on it will have no model.`
+// The destructive confirmation, as the two sentences it is asked with. The **question**
+// names the row and sits beside the verbs that answer it; the **consequence** is the
+// part nobody can retype — a server delete loses its models — and it is the band's,
+// because that copy is too long for a toolbar. The cascade is the schema's, so the
+// client states what it takes without owning the rule.
+export function deleteAsks({
+  kind,
+  name,
+  models = 0,
+}: {
+  kind: 'server' | 'model'
+  name: string
+  /** The models a server holds, which is what a server delete takes with it. */
+  models?: number
+}): { question: string; consequence: string | null } {
+  if (kind === 'model') {
+    return {
+      question: `Delete model “${name}”?`,
+      consequence: 'The agents running on it will have no model.',
+    }
+  }
+  return {
+    question: `Delete server “${name}”?`,
+    consequence:
+      models > 0
+        ? `It also deletes the ${models} model${models === 1 ? '' : 's'} under it, and the agents ` +
+          'running on them will have no model.'
+        : null,
+  }
 }
 
 // -- the slots ---------------------------------------------------------------
@@ -241,6 +257,9 @@ export interface SlotContext {
   saving: boolean
   listing: boolean
   confirming: boolean
+  /** The question the pending delete is asked about, held by the store beside the
+   * subject it names. */
+  question: string
   page: ConnectionPage
   serverSaved: boolean
   urlFilled: boolean
@@ -253,6 +272,7 @@ export interface SlotContextInput {
   saving?: boolean
   listing?: boolean
   confirming?: boolean
+  question?: string | null
   page?: ConnectionPage
   serverSaved?: boolean
   urlFilled?: boolean
@@ -267,6 +287,7 @@ export function slotContext(input: SlotContextInput = {}): SlotContext {
     saving: input.saving === true,
     listing: input.listing === true,
     confirming: input.confirming === true,
+    question: input.question ?? '',
     page: page === 'model' || page === 'server' ? page : null,
     serverSaved: input.serverSaved === true,
     urlFilled: input.urlFilled === true,
@@ -315,17 +336,18 @@ export function deleteSlotFor(context: SlotContextInput = {}): Slot {
 }
 
 /** The delete pair, and whether it is in the DOM at all: **absent**, not hidden,
- * until a delete has been asked for. Its two tooltips are the question and its two
- * answers; the sentence naming what the delete takes with it is the band's, not the
- * toolbar's, because a server delete loses its models and that copy is too long for
- * a glyph. */
+ * until a delete has been asked for. It sits **beside the Delete verb that asked**,
+ * never at the far end of the toolbar: an answer at the other side of the window is
+ * not one the eye finds. Its two tooltips are its two answers; the question it
+ * answers travels with it as `question`. */
 export function deleteConfirmationFor(context: SlotContextInput = {}) {
   const ctx = slotContext(context)
   if (!ctx.confirming || ctx.page === null || !ctx.rowSaved) {
-    return { rendered: false, cancel: null, confirm: null }
+    return { rendered: false, question: '', cancel: null, confirm: null }
   }
   return {
     rendered: true,
+    question: ctx.question,
     cancel: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Cancel delete'),
     confirm: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Confirm delete'),
   }
@@ -614,7 +636,9 @@ export interface MessageInput {
   serversError?: string | null
   settingsError?: string | null
   fetchError?: string | null
-  deleteSentence?: string | null
+  /** What a pending delete takes with it, or null when it takes nothing else. The
+   * band's copy, and the half nobody can retype. */
+  deleteConsequence?: string | null
   listingEmpty?: boolean
   refusal?: string | null
   modelCount?: number
@@ -647,7 +671,7 @@ export function messageFor(input: MessageInput = {}): BandMessage {
     serversError = null,
     settingsError = null,
     fetchError = null,
-    deleteSentence = null,
+    deleteConsequence = null,
     listingEmpty = false,
     refusal = null,
     modelCount,
@@ -685,10 +709,12 @@ export function messageFor(input: MessageInput = {}): BandMessage {
   // that answers them is the only route that can fail there.
   if (section === 'boot' && bootError) return { text: bootError, role: 'alert', action: null }
 
-  // A delete awaiting its answer: the sentence is the store's own copy, put in the
-  // band by the verb that asked. It outranks everything the read or a stale failure
-  // could say, because the question on screen is the one that needs answering.
-  if (servers && deleteSentence) return { text: deleteSentence, role: 'alert', action: null }
+  // A delete awaiting its answer: what it takes with it. The question itself sits
+  // beside the verbs that asked it — the band carries the consequence, which is the
+  // half of the news that does not fit a toolbar.
+  if (servers && deleteConsequence) {
+    return { text: deleteConsequence, role: 'alert', action: null }
+  }
 
   // The store's own sentence, verbatim: it already names what is wrong, and the
   // dialog adds nothing and translates nothing.

@@ -18,6 +18,7 @@ import {
   creationFormFor,
   deleteConfirmationFor,
   deleteOfferedFor,
+  deleteQuestionFor,
   deleteSlotFor,
   entryDiffersFromBaseline,
   entryProblems,
@@ -941,14 +942,26 @@ describe('the delete confirmation pair is absent, not hidden', () => {
     const scribe = userEntry('scribe')
     expect(deleteConfirmationFor(scribe, {})).toEqual({
       rendered: false,
+      question: deleteQuestionFor(scribe),
       cancel: null,
       confirm: null,
     })
     expect(deleteConfirmationFor(scribe, { confirming: false }).rendered).toBe(false)
     // Nothing to confirm for a row that cannot be deleted, even if asked.
     expect(
-      deleteConfirmationFor({ ...scribe, deletable: false }, { confirming: true }).rendered,
-    ).toBe(false)
+      deleteConfirmationFor({ ...scribe, deletable: false }, { confirming: true }),
+    ).toEqual({ rendered: false, question: '', cancel: null, confirm: null })
+  })
+
+  it('names the row it asks about, by the caption the list shows', () => {
+    const scribe = userEntry('scribe')
+    const asked = deleteConfirmationFor(scribe, { confirming: true })
+    // The name comes from the row as it stands, so the question and the list cannot
+    // disagree about which row is being deleted.
+    expect(asked.question).toContain(tabCaptionFor(scribe))
+    expect(
+      deleteConfirmationFor({ ...scribe, label: 'Renamed' }, { confirming: true }).question,
+    ).toContain('Renamed')
   })
 })
 

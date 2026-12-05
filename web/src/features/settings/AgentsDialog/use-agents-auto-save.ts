@@ -120,14 +120,14 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     // delete that vanished because of a keystroke nobody confirmed is a question
     // answered by the wrong hand. None of it is lost: the effect below re-schedules
     // once the blocker clears.
-    if (!held.dialogOpen || running.current || live.current.saving || held.pendingDeleteId) {
+    if (!held.dialogOpen || running.current || live.current.saving || held.pendingDelete) {
       return null
     }
     running.current = true
     return (async () => {
       try {
         for (let entry = nextOwed(); entry; entry = nextOwed()) {
-          if (useAgentsStore.getState().pendingDeleteId) break
+          if (useAgentsStore.getState().pendingDelete) break
           await writeEntry(entry)
         }
       } finally {
@@ -166,7 +166,7 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
   // clearing it re-runs the schedule. Without this, a keystroke whose debounce
   // fell inside an earlier write's window would never be written at all.
   const inFlight = writes.saving
-  const confirming = useAgentsStore((state) => state.pendingDeleteId !== null)
+  const confirming = useAgentsStore((state) => state.pendingDelete !== null)
   useEffect(() => {
     if (inFlight || confirming) return
     schedule()

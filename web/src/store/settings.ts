@@ -38,11 +38,10 @@ import {
 } from '../shared/api/schema/config'
 import type { QueryDeclaration } from '../shared/api/queries'
 import {
+  deleteAsks,
   draftKey,
-  modelDeleteSentence,
   modelRowDraft,
   sameField,
-  serverDeleteSentence,
   serverRowDraft,
   type ModelDraft,
   type ServerDraft,
@@ -55,10 +54,14 @@ import {
  * only settings a restart is needed for. */
 export type SettingsSection = 'servers' | 'mcp' | 'lsp' | 'boot'
 
-/** The row a delete question was asked about, captured with its sentence. */
+/** The row a delete question was asked about, and the two sentences it was asked
+ * with: the short question the toolbar holds beside its answers, and the band's —
+ * what the delete takes with it, which is too long for a toolbar. */
 export interface PendingDelete {
   kind: 'server' | 'model'
   id: number
+  question: string
+  consequence: string | null
 }
 
 export interface SettingsState {
@@ -83,7 +86,6 @@ export interface SettingsState {
   listingKey: string | null
 
   pendingDelete: PendingDelete | null
-  pendingDeleteSentence: string | null
   /** A model added from the listing asks for its tree row to take the focus. */
   focusTreeRowId: number | null
   /** The ids the two hub sections' switches hold, seeded from the declaration. */
@@ -235,7 +237,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   listingKey: null,
 
   pendingDelete: null,
-  pendingDeleteSentence: null,
   focusTreeRowId: null,
   writeError: null,
   mcpActivated: [],
@@ -287,7 +288,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       // absent from the DOM when it is closed, so a pending question must not survive
       // to be answered against a state it was not asked in.
       pendingDelete: null,
-      pendingDeleteSentence: null,
       // The **in-memory forms go with the close**, so a re-open reads the store
       // afresh rather than resuming a draft the store has already been told about.
       selectedServerId: null,
@@ -321,7 +321,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const server = selectedServerOf(connectionServers(), id)
     set({
       pendingDelete: null,
-      pendingDeleteSentence: null,
       selectedServerId: id,
       selectedModelId: null,
       modelDraft: null,
@@ -340,7 +339,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const movesServer = parent !== null && parent.id !== get().selectedServerId
     set({
       pendingDelete: null,
-      pendingDeleteSentence: null,
       selectedModelId: id,
       modelDraft: model ? modelRowDraft(model) : null,
       ...(movesServer
@@ -378,30 +376,26 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     if (draft) set({ modelDraft: { ...draft, ...patch } })
   },
 
-  // The inline delete confirmation. Asking puts the store's own sentence in the band
-  // — a server delete takes its models with it, and that is the part nobody can
-  // retype. The subject is captured **now**, with the sentence: a later selection
-  // change must neither re-aim the answer nor leave a stale question on screen.
+  // The inline delete confirmation. Asking captures the subject **now**, with the two
+  // sentences it is asked with: the question beside the verbs, and what the delete
+  // takes with it for the band. A later selection change must neither re-aim the
+  // answer nor leave a stale question on screen.
   askDelete: (kind) => {
     const state = get()
     const parent = selectedServerOf(connectionServers(), state.selectedServerId)
     if (kind === 'server') {
       if (state.serverDraft?.id == null || !parent) return
-      set({
-        pendingDelete: { kind, id: parent.id },
-        pendingDeleteSentence: serverDeleteSentence(parent),
-      })
+      const asks = deleteAsks({ kind, name: parent.name, models: parent.models.length })
+      set({ pendingDelete: { kind, id: parent.id, ...asks } })
       return
     }
     const model = modelsOf(parent).find((entry) => entry.id === state.selectedModelId) ?? null
     if (state.modelDraft?.id == null || !model) return
-    set({
-      pendingDelete: { kind, id: model.id },
-      pendingDeleteSentence: modelDeleteSentence(model.name),
-    })
+    const asks = deleteAsks({ kind, name: model.name })
+    set({ pendingDelete: { kind, id: model.id, ...asks } })
   },
 
-  dismissDelete: () => set({ pendingDelete: null, pendingDeleteSentence: null }),
+  dismissDelete: () => set({ pendingDelete: null }),
 
   // *Fetch models* dials the URL and key in the draft, so a server whose address was
   // just corrected is listed from what is typed. The previous answer is **not**

@@ -152,7 +152,6 @@ export function useServersSection(): ServersSection {
   const fetchedModelsErrors = useSettingsStore((state) => state.fetchedModelsErrors)
   const listingKey = useSettingsStore((state) => state.listingKey)
   const pendingDelete = useSettingsStore((state) => state.pendingDelete)
-  const pendingDeleteSentence = useSettingsStore((state) => state.pendingDeleteSentence)
   const writeError = useSettingsStore((state) => state.writeError)
 
   const hubSections = useHubSections()
@@ -180,6 +179,7 @@ export function useServersSection(): ServersSection {
     saving: writes.saving,
     listing: listingInFlight,
     confirming: pendingDelete !== null,
+    question: pendingDelete?.question ?? '',
     page,
     serverSaved: serverDraft?.id != null,
     urlFilled: !!serverDraft?.url.trim(),
@@ -218,7 +218,7 @@ export function useServersSection(): ServersSection {
     serversError: read.error ? read.error.message : null,
     settingsError: writeError,
     fetchError: page === 'server' ? fetchedErrorFor(serverDraft, fetchedModelsErrors) : null,
-    deleteSentence: pendingDeleteSentence,
+    deleteConsequence: pendingDelete?.consequence ?? null,
     listingEmpty: listingIsEmptyFor({
       serverDraft,
       modelDraft,

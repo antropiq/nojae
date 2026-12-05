@@ -148,6 +148,11 @@ function postCount(route: string): number {
   return calls.filter((call) => call.method === 'POST' && call.url.includes(route)).length
 }
 
+/** What the toolbar's question holds, '' while nothing is being confirmed. */
+function questionText(): string {
+  return node('agents-delete-question').textContent ?? ''
+}
+
 function messageText(): string {
   return node('agents-message').textContent ?? ''
 }
@@ -655,7 +660,7 @@ describe('the one message line', () => {
     expect(node('agents-band').querySelectorAll('[data-testid="agents-slot"]')).toHaveLength(0)
   })
 
-  it('the toolbar holds nothing but fixed slots and the spacer, in every state', async () => {
+  it('the toolbar holds nothing but fixed slots and the question’s reserved row', async () => {
     calls = stubDialog({ agents: withRows(dialogBody(), userRow('scribe', 'Scribe')) })
     mountDialog()
     await flush()
@@ -667,17 +672,17 @@ describe('the one message line', () => {
     expect(idle).toEqual([
       'agents-slot',
       'agents-slot',
-      'agents-toolbar-space',
       'agents-slot',
       'agents-slot',
+      'agents-delete-question',
     ])
 
     fireEvent.click(rowByCaption('Scribe'))
     await flush()
     fireEvent.click(button('agents-delete'))
     await flush()
-    // The same five children: the pair arrived *inside* two of the slots that
-    // were already there.
+    // The same children: the question filled the row that was already there, and
+    // the pair arrived *inside* the two slots that were already there.
     expect(shape()).toEqual(idle)
   })
 
@@ -1007,7 +1012,7 @@ describe('delete, as a toolbar verb', () => {
     })
   })
 
-  it('the pair is **absent from the DOM** until a delete is asked, and adds no sentence', async () => {
+  it('the pair is **absent from the DOM**, and its question is asked beside the verb', async () => {
     calls = stubDialog({
       agents: withRows(agentsBody({ rows: dialogRows() }), userRow('scribe', 'Scribe')),
     })
@@ -1017,13 +1022,12 @@ describe('delete, as a toolbar verb', () => {
     await flush()
 
     // Not merely invisible: the toolbar holds four slots and two of them hold
-    // nothing, so the pair is neither focusable nor announced.
+    // nothing, so the pair is neither focusable nor announced — and the question's
+    // place is already reserved, so nothing is said yet.
     expect(document.querySelectorAll('[data-testid="agents-slot"]')).toHaveLength(4)
     expect(maybeNode('agents-cancel-delete')).toBeNull()
     expect(maybeNode('agents-confirm-delete')).toBeNull()
-    // The toolbar says nothing in words: its slots hold glyphs only, and the
-    // glyphs are decorative.
-    expect(node('agents-toolbar').textContent).toBe('')
+    expect(questionText()).toBe('')
 
     fireEvent.click(button('agents-delete'))
     await flush()
@@ -1036,12 +1040,25 @@ describe('delete, as a toolbar verb', () => {
     expect(slots[1]?.querySelector('[data-testid="agents-delete"]')).not.toBeNull()
     expect(slots[2]?.querySelector('[data-testid="agents-cancel-delete"]')).not.toBeNull()
     expect(slots[3]?.querySelector('[data-testid="agents-confirm-delete"]')).not.toBeNull()
-    // The pair's tooltips are the whole question and its two answers.
+
+    // The question names the row and asks, and it sits **beside the verb that
+    // asked** — the two answers are right after it.
+    expect(questionText()).toBe('Delete agent “Scribe”?')
+    // The two verbs and the pair's two slots, then the question on the row under
+    // them: the answers are right beside the verb that asked, not at a far end.
+    expect(
+      [...node('agents-toolbar').children].map((child) => child.getAttribute('data-testid')),
+    ).toEqual([
+      'agents-slot',
+      'agents-slot',
+      'agents-slot',
+      'agents-slot',
+      'agents-delete-question',
+    ])
     expect(button('agents-cancel-delete').title).toBe('Cancel delete')
     expect(button('agents-confirm-delete').title).toBe('Confirm delete')
-    // No sentence or label appeared anywhere: the toolbar still holds no text, and
-    // the card's one message line is still empty.
-    expect(node('agents-toolbar').textContent).toBe('')
+
+    // The card's one message line stays out of it: the question is the toolbar's.
     expect(messageText()).toBe('')
   })
 

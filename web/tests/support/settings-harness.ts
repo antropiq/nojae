@@ -296,7 +296,6 @@ export function resetSettings(workspace = '/w/demo'): void {
     fetchedModelsErrors: {},
     listingKey: null,
     pendingDelete: null,
-    pendingDeleteSentence: null,
     focusTreeRowId: null,
     writeError: null,
     mcpActivated: [],

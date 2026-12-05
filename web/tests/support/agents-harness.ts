@@ -293,7 +293,7 @@ export function resetAgents(): void {
     draft: null,
     sectionKey: null,
     creation: null,
-    pendingDeleteId: null,
+    pendingDelete: null,
     writeRefusal: null,
     readError: null,
     reading: false,

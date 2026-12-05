@@ -584,20 +584,31 @@ export function deleteSlotFor(entry: AgentEntry | null, context: AgentSlotContex
   return slotLive('Delete agent')
 }
 
+/** The question a delete is asked with, naming the row by the caption the list
+ * already shows. Deleting an agent takes nothing that cannot be retyped, so the
+ * question is the whole of it. */
+export function deleteQuestionFor(entry: AgentEntry | null): string {
+  return `Delete agent “${tabCaptionFor(entry)}”?`
+}
+
 /** The delete pair, and whether it is in the DOM at all: **absent**, not hidden,
- * until a delete is being confirmed for a row that can be deleted. Its two
- * tooltips are the whole question and its two answers — no sentence is added
- * anywhere. A write in flight makes the pair inert rather than queueing it. */
+ * until a delete is being confirmed for a row that can be deleted. The question it
+ * asks travels with it, answered for any row that can be deleted — the caller shows
+ * it beside the verb that asked. A write in flight makes the pair inert rather than
+ * queueing it. */
 export function deleteConfirmationFor(
   entry: AgentEntry | null,
   context: AgentSlotContext = {},
-): { rendered: boolean; cancel: AgentSlot | null; confirm: AgentSlot | null } {
+): { rendered: boolean; question: string; cancel: AgentSlot | null; confirm: AgentSlot | null } {
   const ctx = slotContext(context)
-  if (!ctx.confirming || !deleteOfferedFor(entry)) {
-    return { rendered: false, cancel: null, confirm: null }
+  if (!deleteOfferedFor(entry)) {
+    return { rendered: false, question: '', cancel: null, confirm: null }
   }
+  const question = deleteQuestionFor(entry)
+  if (!ctx.confirming) return { rendered: false, question, cancel: null, confirm: null }
   return {
     rendered: true,
+    question,
     cancel: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Cancel delete'),
     confirm: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Confirm delete'),
   }

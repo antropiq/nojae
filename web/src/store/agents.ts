@@ -77,8 +77,10 @@ interface AgentsState {
   sectionKey: string | null
   /** The form being typed for an agent the store does not hold. */
   creation: AgentEntry | null
-  /** The row whose delete awaits its answer. */
-  pendingDeleteId: string | null
+  /** The delete awaiting its answer: the row it was asked for, and the question
+   * asked about it. The question is held **as it was asked**, beside the name the
+   * list showed then, so typing the label afterwards does not re-aim it. */
+  pendingDelete: { id: string; question: string } | null
   /** The last refused write's sentence, in the store's own words. */
   writeRefusal: string | null
   /** The read's own failure, said by the card rather than inherited. */
@@ -95,7 +97,9 @@ interface AgentsState {
   /** Typing into one form. The id follows the Label only while it has not been
    * corrected by hand, which the caller decides — this only stores what is typed. */
   editEntry: (key: string, patch: Partial<AgentEntry>) => void
-  askDelete: (id: string) => void
+  /** Ask about a stored row. The question is the rules module's answer for the row
+   * as it stands then, and it is held beside the id. */
+  askDelete: (id: string, question: string) => void
   dismissDelete: () => void
   setWriteRefusal: (sentence: string | null) => void
   setReadError: (sentence: string | null) => void
@@ -142,7 +146,7 @@ export const useAgentsStore = create<AgentsState>()((set, get) => ({
   draft: null,
   sectionKey: null,
   creation: null,
-  pendingDeleteId: null,
+  pendingDelete: null,
   writeRefusal: null,
   readError: null,
   reading: false,
@@ -162,7 +166,7 @@ export const useAgentsStore = create<AgentsState>()((set, get) => ({
       // A delete asked but never answered dies with the card: the pair is absent
       // from the DOM when it is closed, so a pending question must not survive to
       // be answered against a state it was not asked in.
-      pendingDeleteId: null,
+      pendingDelete: null,
       // The **forms go with the close**, so a re-open reads the store afresh
       // rather than resuming a draft the store has already been told about.
       draft: null,
@@ -181,7 +185,7 @@ export const useAgentsStore = create<AgentsState>()((set, get) => ({
       // A pending question was asked about a row the card is leaving: moving the
       // selection abandons it rather than letting the answer name one row and
       // delete another.
-      pendingDeleteId: null,
+      pendingDelete: null,
     })
   },
 
@@ -202,8 +206,11 @@ export const useAgentsStore = create<AgentsState>()((set, get) => ({
     set({ draft: { ...held.draft, entries } })
   },
 
-  askDelete: (id) => set({ pendingDeleteId: id }),
-  dismissDelete: () => set({ pendingDeleteId: null }),
+  // Asking captures the subject and the question **now**: the question is the rules
+  // module's answer about the row as it stands, so a label typed afterwards cannot
+  // re-aim the pair already on screen.
+  askDelete: (id, question) => set({ pendingDelete: { id, question } }),
+  dismissDelete: () => set({ pendingDelete: null }),
   setWriteRefusal: (writeRefusal) => set({ writeRefusal }),
   setReadError: (readError) => set({ readError }),
   setReading: (reading) => set({ reading }),

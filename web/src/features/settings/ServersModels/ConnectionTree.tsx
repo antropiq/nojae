@@ -7,12 +7,13 @@
 // while the tree is being replaced, which is a different fact from "there is nothing
 // here".
 //
-// The toolbar carries **two verb slots, a spacer, and two reserved confirmation
-// slots**. There is no `Save`: a form is written as it stops changing, so the only
-// verbs left are the ones that cannot be guessed at. Every slot keeps its size
-// whether or not it holds a button, so the pair's arrival moves nothing and the
-// toolbar never changes height. The verbs are scoped to the page that is visible,
-// which is why no label spells its scope.
+// The toolbar carries **two verbs, the delete confirmation, and a spacer**. There is
+// no `Save`: a form is written as it stops changing, so the only verbs left are the
+// ones that cannot be guessed at. The confirmation sits **beside the Delete verb that
+// asked** — question first, then its two answers — because two glyphs at the far end
+// of a wide dialog are not found at first glance. Its row is the **same height with
+// or without** the confirmation, so asking moves nothing. The verbs are scoped to the
+// page that is visible, which is why no label spells its scope.
 
 import { useEffect, useRef } from 'react'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
@@ -49,11 +50,14 @@ function VerbButton({
   testid,
   icon,
   onClick,
+  destructive,
 }: {
   slot: Slot
   testid: string
   icon: React.ReactNode
   onClick: () => void
+  /** The verb that destroys, told apart by its colour from the verbs beside it. */
+  destructive?: boolean
 }) {
   return (
     <IconButton
@@ -63,13 +67,15 @@ function VerbButton({
       aria-label={slot.label}
       title={slot.label}
       onClick={onClick}
+      color={destructive ? 'error' : undefined}
     >
       {icon}
     </IconButton>
   )
 }
 
-/** The toolbar's two verbs, the spacer, and the two reserved confirmation slots. */
+/** The toolbar's two verbs, the delete confirmation beside them, and the spacer that
+ * keeps everything to the left. */
 export function ConnectionToolbar({
   addSlot,
   deleteSlot,
@@ -81,7 +87,7 @@ export function ConnectionToolbar({
 }: {
   addSlot: Slot
   deleteSlot: Slot
-  confirmation: { rendered: boolean; cancel: Slot | null; confirm: Slot | null }
+  confirmation: { rendered: boolean; question: string; cancel: Slot | null; confirm: Slot | null }
   onAdd: () => void
   onDelete: () => void
   onCancelDelete: () => void
@@ -93,7 +99,7 @@ export function ConnectionToolbar({
       spacing={0.5}
       role="group"
       aria-label="Server and model actions"
-      sx={{ alignItems: 'center', mb: 1 }}
+      sx={{ alignItems: 'center', minHeight: 34, mb: 1 }}
     >
       <VerbButton
         slot={addSlot}
@@ -107,10 +113,21 @@ export function ConnectionToolbar({
         icon={<DeleteOutlinedIcon fontSize="small" />}
         onClick={onDelete}
       />
-      <Box sx={{ flex: 1 }} />
-      {/* The delete pair, **absent from the DOM** until asked. The sentence naming
-          what the delete takes with it is the band's, not the toolbar's: a server
-          delete loses its models, and that copy is too long for a glyph. */}
+      {/* The question, then the two answers, right after the verb that asked. The
+          question's place is **reserved** — the same box whether or not it holds text
+          — so the pair's arrival moves nothing and the toolbar never changes height.
+          What the delete takes with it stays in the band: that copy is too long for a
+          toolbar. */}
+      <Typography
+        data-testid="servers-delete-question"
+        variant="body2"
+        component="span"
+        aria-live="polite"
+        noWrap
+        sx={{ ml: 0.5, mr: 0.5, maxWidth: 260 }}
+      >
+        {confirmation.question}
+      </Typography>
       {confirmation.rendered && confirmation.cancel ? (
         <VerbButton
           slot={confirmation.cancel}
@@ -123,10 +140,12 @@ export function ConnectionToolbar({
         <VerbButton
           slot={confirmation.confirm}
           testid="servers-confirm-delete"
+          destructive
           icon={<CheckOutlinedIcon fontSize="small" />}
           onClick={onConfirmDelete}
         />
       ) : null}
+      <Box sx={{ flex: 1 }} />
     </Stack>
   )
 }
