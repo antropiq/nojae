@@ -105,6 +105,8 @@ export function healthBody(
 ): Record<string, unknown> {
   return {
     status: 'ok',
+    // A run booted without a credential: no sign-in is asked for.
+    requiresAuth: false,
     boot: {
       host: '127.0.0.1',
       llmDebug: false,

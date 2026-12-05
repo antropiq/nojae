@@ -1179,6 +1179,10 @@ class TestTheFieldIsSpelledInOnePlace:
             # which folder it is on, and must still be able to ask once that
             # folder has gone. Nothing about it is read from or written to disk.
             "/api/session",
+            # The sign-in route: it answers for the install's own credential,
+            # which has no folder, and must be reachable before any tab knows
+            # anything at all.
+            "/api/login",
         }
 
 

@@ -33,6 +33,9 @@ INSTALLATION_SCOPED_PATHS = (
     # The tab's session mint: a tab asks at page load, before it may know which
     # folder it is on, and must still be able to ask when that folder has gone.
     "/api/session",
+    # The sign-in route: it answers for the install's own credential, which has
+    # no folder — and it must be reachable before any tab knows anything.
+    "/api/login",
 )
 
 

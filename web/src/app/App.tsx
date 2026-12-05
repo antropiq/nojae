@@ -16,6 +16,8 @@ import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { useSessionStore, type ActiveView } from '../store/session'
 import { loadWorkspace, useWorkspaceStore } from '../store/workspace'
 import { promptHelpersQuery } from '../store/prompt-helpers'
+import { useSignInGate } from '../features/shell/use-sign-in'
+import { SignInScreen } from '../features/shell/SignInScreen'
 import { useTabTitle } from '../shared/hooks/use-tab-title'
 import { mintTabSession } from '../shared/api/tab-session'
 
@@ -42,6 +44,9 @@ export function App({
   batch?: BarBatchState
 } = {}) {
   const activeView = useSessionStore((s) => s.activeView)
+  // The gate, answered first: while a sign-in is required and not yet given, the
+  // whole surface is the login screen and nothing of the app mounts behind it.
+  const gate = useSignInGate()
   const setActiveView = useSessionStore((s) => s.setActiveView)
   const lotActive = useBatchStore((s) => s.active)
   const lotStatus = useBatchStore((s) => s.status)
@@ -94,10 +99,16 @@ export function App({
   // The tab's session is minted here, beside the other installation-scoped
   // boot reads: it names the caller, so it needs no folder and must answer for a
   // tab whose folder has gone. A Send issued before it lands waits for it.
+  // It waits on the gate's answer: a signed-out tab has nothing to mint and no
+  // folder to resolve, and the boot reads above would all answer 401 until the
+  // sign-in. Once the gate says no sign-in is asked, it runs as it always did.
   useEffect(() => {
+    if (gate.required && gate.signedOut) return
     void mintTabSession()
     void loadWorkspace()
-  }, [])
+  }, [gate.required, gate.signedOut])
+
+  if (gate.signedOut) return <SignInScreen onSignedIn={gate.onSignedIn} />
 
   return (
     <Stack sx={{ height: '100dvh' }}>

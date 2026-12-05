@@ -9,9 +9,10 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
+from src.api import auth
 from src.api import boot as boot_certificate
 from src.api import routes as api_routes
 from src.api.routes import build_router
@@ -194,10 +195,19 @@ def create_app() -> FastAPI:
     # folder at birth, so a process-wide name for "the" hub could only ever
     # answer about one workspace. Every hub route asks the pool for its own.
     app.state.hubpool = pool
+    # The sign-in gate, when the run was booted with a credential: its login
+    # route and its middleware, installed before anything else is asked. Both
+    # are installed together or not at all — a login route with no gate would
+    # hand out a cookie nothing reads, and a gate with no login would refuse
+    # the one request that could let a caller through.
+    if auth.gate_enabled():
+        auth.start_gate()
+        app.include_router(auth.router, prefix="/api")
+        app.add_middleware(auth.AuthMiddleware)
     app.include_router(build_router())
 
     @app.get("/api/health")
-    def health() -> dict:
+    def health(request: Request) -> dict:
         """Reachability probe, and what this process was booted with.
 
         The boot flags are process state with no file behind them, so this is
@@ -209,9 +219,22 @@ def create_app() -> FastAPI:
         boot's console is gone by the time a browser has a question about a
         certificate: the expiry warning is answered from the folder itself, so
         the run still serving says what it said once at boot.
+
+        The sign-in credential is the one member that is **not** reported: the
+        payload answers whether a sign-in is asked for, never the pair itself.
+
+        ``requiresAuth`` describes this **caller**: the gate stays on for a tab
+        that has not signed in even though this one holds the cookie, which is
+        what lets a refreshed tab skip the login screen without reading any of
+        the cookie itself.
         """
+        signed_in = auth.cookie_signed_in(request.headers.get("cookie", ""))
         return {
             "status": "ok",
+            # Whether **this caller** must sign in: the shell reads it to decide
+            # between the app and the login screen. A held cookie answers no,
+            # and the credential itself never travels.
+            "requiresAuth": auth.gate_enabled() and not signed_in,
             "boot": {
                 "host": boot_flags().host,
                 "llmDebug": boot_flags().llm_debug,
@@ -277,8 +300,13 @@ def run(argv: Sequence[str] | None = None) -> None:
         tls = boot_certificate.serve_options(flags.host)
     _warn_when_plain_http_reaches_the_network(flags)
     _announce_served_addresses(flags)
+    # The app is built **here**, after the flags are in: the module-level app
+    # was created at import — before any parse — so it never carries what the
+    # command line decides at build time (the sign-in gate's routes and
+    # middleware). Serving that object instead of ``"src.api.server:app"``
+    # keeps uvicorn from re-importing and rebuilding a second, flag-less app.
     uvicorn.run(
-        "src.api.server:app",
+        create_app(),
         host=flags.host,
         port=flags.port,
         **tls,

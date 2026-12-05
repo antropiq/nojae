@@ -313,6 +313,10 @@ class TestTheBootFlagsMoveTogether:
     state, which is read from the folder and so has no command line and no member
     to map to. It is checked by name, which is why the count below is still the
     count of the boot block alone.
+
+    The sign-in credential is the one member deliberately **not** reported: the
+    payload carries ``requiresAuth`` — the fact that a sign-in is asked for — and
+    never the pair itself. It is named in the exclusion below rather than counted.
     """
 
     def test_every_flag_is_parsed_and_reported(self):
@@ -327,12 +331,14 @@ class TestTheBootFlagsMoveTogether:
 
         reported = TestClient(create_app()).get("/api/health").json()
         boot = reported["boot"]
-        assert len(boot) == len(config_module.BootFlags._fields)
+        unreported = {"user", "password"}
+        assert len(boot) == len(config_module.BootFlags._fields) - len(unreported)
         # Every reported key is a flag's own name in camelCase, and no key is an
         # invented one.
         for key in boot:
             snake = re.sub(r"([A-Z])", lambda m: "_" + m.group(1).lower(), key)
             assert snake in config_module.BootFlags._fields, key
+        assert not unreported & set(boot)
         # The key beside the block is the one fact that is no flag, so it is named
         # rather than counted: a run that serves nothing encrypted warns nothing.
         assert reported["certificate"]["warning"] is None

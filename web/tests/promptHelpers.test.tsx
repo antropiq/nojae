@@ -682,6 +682,8 @@ describe('the WorkBench landing first-fills the bullets', () => {
         return jsonResponse({ installed: true, servers: [], serversError: null, built: false })
       return jsonResponse({
         status: 'ok',
+        // A run booted without a credential: no sign-in is asked for.
+        requiresAuth: false,
         boot: { llmDebug: false, networkMaxRetry: 3, networkWaitFor: 5, port: 8001 },
       })
     })

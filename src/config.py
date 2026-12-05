@@ -98,6 +98,10 @@ class BootFlags(NamedTuple):
     port: int = DEFAULT_PORT
     #: ``--https``: serve over TLS with the certificate in ``.certs/``.
     https: bool = False
+    #: ``--user``: the login the app asks for, or ``None`` when it asks for none.
+    user: str | None = None
+    #: ``--password``: the password that user signs in with. Never printed.
+    password: str | None = None
 
 
 # The flags of *this* process: module-level and replaceable rather than a
@@ -261,12 +265,32 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         default=DEFAULT_PORT,
         help=f"port to serve the UI and the API on (default {DEFAULT_PORT}).",
     )
+    parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="the login the app asks for on its sign-in screen. Needs "
+        "--password: the two are one credential. Absent (with --password), "
+        "the app serves without asking anyone to sign in, as before.",
+    )
+    parser.add_argument(
+        "--password",
+        metavar="PASSWORD",
+        default=None,
+        help="the password that --user signs in with. Needs --user: one "
+        "credential, given both at once or not at all.",
+    )
     parsed = parser.parse_args(list(argv) if argv is not None else None)
     # The one combination rule: a certificate names an address, and there is
     # nothing honest to put in one when the operator has not named the address
     # this run serves.
     if parsed.https and parsed.host is None:
         parser.error("--https needs --host: a certificate names an address.")
+    # The sign-in credential is one value with two halves: half of it would
+    # gate the app on a name nobody can answer with.
+    if (parsed.user is None) != (parsed.password is None):
+        missing = "--password" if parsed.user is not None else "--user"
+        parser.error(f"--user and --password go together; --{missing} is missing.")
     return BootFlags(
         host=parsed.host if parsed.host is not None else DEFAULT_HOST,
         llm_debug=parsed.llm_debug,
@@ -274,6 +298,8 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         network_wait_for=parsed.network_wait_for,
         port=parsed.port,
         https=parsed.https,
+        user=parsed.user,
+        password=parsed.password,
     )
 
 

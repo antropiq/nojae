@@ -470,7 +470,28 @@ class TestTheParserOfTheCommandLine:
             "network_max_retry",
             "network_wait_for",
             "port",
+            "user",
+            "password",
         }
+
+    def test_user_without_password_refuses_the_boot(self, capsys: pytest.CaptureFixture):
+        """One credential with two halves: half of it would gate on a name nobody can answer."""
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--user", "admin"])
+        assert "--password" in capsys.readouterr().err
+
+    def test_password_without_user_refuses_the_boot(self, capsys: pytest.CaptureFixture):
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--password", "foo"])
+        assert "--user" in capsys.readouterr().err
+
+    def test_the_pair_parses_into_the_flags(self):
+        flags = parse_boot_args(["--user", "admin", "--password", "foo"])
+        assert (flags.user, flags.password) == ("admin", "foo")
+
+    def test_no_credential_at_all_leaves_the_gate_off(self):
+        flags = parse_boot_args([])
+        assert (flags.user, flags.password) == (None, None)
 
     def test_the_flags_together_are_one_immutable_value(self):
         assert parse_boot_args(

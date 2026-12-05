@@ -32,6 +32,14 @@ export const healthCertificate = z.object({
 export const healthPayload = z.object({
   /** The only field the connection indicator reads. */
   status: z.literal('ok'),
+  /**
+   * Whether this **caller** must sign in: the shell reads it to decide between
+   * the app and the login screen. A caller carrying the month-long cookie reads
+   * `false` and never sees the screen again until it expires; the gate staying
+   * on for that tab is the server's business, not this field's. The credential
+   * itself never travels.
+   */
+  requiresAuth: z.boolean(),
   boot: healthBootFlags,
   certificate: healthCertificate,
 })
