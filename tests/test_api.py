@@ -1,11 +1,18 @@
 import json
+import logging
 import re
+import shutil
+import ssl
+import subprocess
+import sys
 import tomllib
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from src.api import routes
@@ -15,11 +22,11 @@ from src.api.routes import connection as api_connection
 from src.api.routes import turn
 from src.api.server import create_app
 from src.config import PROJECT_ROOT, max_tool_iteration
-from src.core import agent_modes, appdb, editorfs
+from src.core import agent_modes, appdb, editorfs, tls
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import workspace as workspace_seam
 from src.core.models import EndpointsConfig
-from tests.conftest import workspace_params
+from tests.conftest import make_the_install, workspace_params
 
 
 class TestOpenApiVersion:
@@ -301,6 +308,11 @@ class TestTheBootFlagsMoveTogether:
     ``/api/health`` names — and a flag added to one and not the others is the
     same bug the old class existed to catch: a value with no way in, or a read-out
     of a thing nobody can set.
+
+    The route also answers a **fact** beside those flags: the certificate's expiry
+    state, which is read from the folder and so has no command line and no member
+    to map to. It is checked by name, which is why the count below is still the
+    count of the boot block alone.
     """
 
     def test_every_flag_is_parsed_and_reported(self):
@@ -313,23 +325,95 @@ class TestTheBootFlagsMoveTogether:
         """
         from src import config as config_module
 
-        boot = TestClient(create_app()).get("/api/health").json()["boot"]
+        reported = TestClient(create_app()).get("/api/health").json()
+        boot = reported["boot"]
         assert len(boot) == len(config_module.BootFlags._fields)
         # Every reported key is a flag's own name in camelCase, and no key is an
         # invented one.
         for key in boot:
             snake = re.sub(r"([A-Z])", lambda m: "_" + m.group(1).lower(), key)
             assert snake in config_module.BootFlags._fields, key
+        # The key beside the block is the one fact that is no flag, so it is named
+        # rather than counted: a run that serves nothing encrypted warns nothing.
+        assert reported["certificate"]["warning"] is None
 
-    def test_the_run_entry_point_hands_the_port_to_the_server(
+    def test_a_plain_http_run_reads_no_certificate_folder(
         self, monkeypatch: pytest.MonkeyPatch
     ):
-        """``run`` is the console script: the flag must reach the bind.
+        """No TLS run has no certificate to report on, and asks the folder for none."""
+
+        def refused(*_args, **_kwargs):
+            raise AssertionError("a non-TLS run must not ask the certificate folder")
+
+        monkeypatch.setattr(tls, "inspect_certificate", refused)
+        certificate = TestClient(create_app()).get("/api/health").json()["certificate"]
+
+        assert certificate == {"expiresOn": None, "daysLeft": None, "warning": None}
+
+    def test_a_certificate_expiring_inside_the_window_is_reported(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The sentence a browser needs is the boot's own, from the folder itself.
+
+        The boot console is gone by the time a browser asks, so the run still
+        serving answers from the folder — and answers the same words it warned with.
+        """
+        from src import config as config_module
+
+        config_module.set_boot_flags(config_module.BootFlags(https=True))
+        monkeypatch.setattr(
+            tls,
+            "inspect_certificate",
+            lambda folder=None: _expiring_soon(tmp_path),
+        )
+
+        certificate = TestClient(create_app()).get("/api/health").json()["certificate"]
+
+        assert certificate["expiresOn"] == "2026-05-05"
+        assert certificate["daysLeft"] == 12
+        assert certificate["warning"] == tls.expiry_warning(_expiring_soon(tmp_path))
+        assert certificate["warning"]
+
+    def test_a_certificate_not_due_answers_no_warning(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A run whose certificate is not due says nothing, and says it by absence."""
+        from src import config as config_module
+
+        config_module.set_boot_flags(config_module.BootFlags(https=True))
+        monkeypatch.setattr(
+            tls,
+            "inspect_certificate",
+            lambda folder=None: tls.CertificateReport(
+                tls.CertificateState.USABLE,
+                str(tmp_path / tls.CERTS_DIRNAME),
+                "",
+                "2026-05-05",
+                tls.EXPIRY_WARNING_DAYS + 1,
+            ),
+        )
+
+        certificate = TestClient(create_app()).get("/api/health").json()["certificate"]
+
+        assert certificate["warning"] is None
+        assert certificate["daysLeft"] == tls.EXPIRY_WARNING_DAYS + 1
+
+
+def _expiring_soon(folder: Path) -> tls.CertificateReport:
+    """A usable certificate twelve days from its end of validity."""
+    return tls.CertificateReport(
+        tls.CertificateState.USABLE, str(folder / tls.CERTS_DIRNAME), "", "2026-05-05", 12
+    )
+
+    def test_the_run_entry_point_hands_the_bind_to_the_server(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """``run`` is the console script: both flags must reach the bind.
 
         Everything else here tests a *value*; this tests the one function that
         turns a command line into a served app. ``uvicorn.run`` is replaced, so
         nothing binds a port — what is asserted is the call it would have made,
-        which is the whole of ``--port``'s effect.
+        which is the whole of ``--host``'s and ``--port``'s effect.
         """
         from src import config as config_module
         from src.api import server as server_module
@@ -341,10 +425,33 @@ class TestTheBootFlagsMoveTogether:
         server_module.run(["--port", "9137"])
 
         assert len(calls) == 1
-        # The address is never the operator's to choose: loopback, always.
+        # With no ``--host``, the bind is the documented default and nothing else.
         assert calls[0]["port"] == 9137
         assert calls[0]["host"] == config_module.DEFAULT_HOST
         assert config_module.boot_flags().port == 9137
+
+    def test_a_named_address_is_the_only_one_bound(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """One address, one bind: the run serves that address **and nothing else**.
+
+        The consequence is deliberate — the host machine opens the same URL a
+        phone does — so there is no second bind and no interface enumeration to
+        answer for it.
+        """
+        from src import config as config_module
+        from src.api import server as server_module
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            server_module.uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw})
+        )
+        server_module.run(["--host", "192.168.1.9", "--port", "9137"])
+
+        assert len(calls) == 1
+        assert calls[0]["host"] == "192.168.1.9"
+        assert calls[0]["port"] == 9137
+        assert config_module.boot_flags().host == "192.168.1.9"
 
     def test_an_unusable_flag_stops_before_anything_is_served(
         self, monkeypatch: pytest.MonkeyPatch
@@ -387,16 +494,457 @@ class TestTheBootFlagsMoveTogether:
         from src import config as config_module
 
         config_module.set_boot_flags(
-            config_module.BootFlags(llm_debug=True, port=9123, network_max_retry=1)
+            config_module.BootFlags(
+                host="192.168.1.9", https=True, llm_debug=True, port=9123, network_max_retry=1
+            )
         )
         boot = TestClient(create_app()).get("/api/health").json()["boot"]
         assert boot == {
+            "host": "192.168.1.9",
+            "https": True,
             "llmDebug": True,
             "networkMaxRetry": 1,
             "networkWaitFor": config_module.DEFAULT_NETWORK_FAIL_WAIT_FOR,
             "port": 9123,
         }
         assert boot["port"] == config_module.boot_flags().port
+
+
+class TestTheCertificateLifecycleAtBoot:
+    """``run`` settles the certificate before the server starts, or does not start.
+
+    Every case drives the lifecycle on a **moved** installation root, so no case
+    reads, writes or stats this checkout's own ``.certs/``. ``uvicorn.run`` is
+    replaced in every one of them, so nothing binds a port: what is asserted is the
+    call it would have made — which is also how "never serves" is proved.
+
+    The folder is planted with a **real pair** this machine's own ``openssl`` made,
+    because inspection reads the certificate through that program: planted text
+    answers "unreadable" and nothing else. So the day is moved, never the
+    certificate. The cases that need a terminal attach one, so the suite never
+    blocks on an answer that would come from the runner's own keyboard.
+    """
+
+    LAN = "192.168.1.9"
+
+    @pytest.fixture(autouse=True)
+    def install(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+        return make_the_install(monkeypatch, tmp_path)
+
+    @pytest.fixture(autouse=True)
+    def served(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+        """Every serve ``run`` would have made, recorded instead of bound."""
+        from src.api import server as server_module
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            server_module.uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw})
+        )
+        return calls
+
+    @pytest.fixture
+    def in_a_terminal(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A terminal is attached, so the offer may be asked."""
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+
+    def test_a_usable_certificate_is_handed_to_the_server_as_the_pair_to_serve_with(
+        self, served, a_pair
+    ):
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert served[0]["ssl_certfile"] == str(tls.certificate_path())
+        assert served[0]["ssl_keyfile"] == str(tls.key_path())
+
+    def test_the_options_are_enough_for_the_server_to_build_its_tls_context(
+        self, served, a_pair
+    ):
+        """``Config.load`` builds the TLS context from the options alone.
+
+        Driven the way the server builds it, so the boot is answerable for the
+        shape of what it hands over and not only for the two paths: a factory
+        called wrongly is a crash at the bind, after the boot has said it is
+        serving. ``load`` needs a bind address, so the one the run named stands
+        in for it; nothing connects.
+        """
+        self.boot("--https")
+        options = dict(served[0])
+        config = uvicorn.Config(app=options.pop("app"), **options)
+
+        config.load()
+
+        assert isinstance(config.ssl, ssl.SSLContext)
+        assert config.is_ssl
+        assert Path(config.ssl_certfile) == tls.certificate_path()
+        assert Path(config.ssl_keyfile) == tls.key_path()
+        assert config.ssl.get_ca_certs() == []
+
+    def test_answering_yes_generates_a_certificate_for_this_address_and_starts(
+        self, served, in_a_terminal, a_real_pair, monkeypatch
+    ):
+        """The folder is empty, the operator says yes, and the pair that answers is
+        what the server is handed. The generation itself is the certificate module's
+        own; what this drives is the offer, and that a yes ends it."""
+        asked: list[str] = []
+        monkeypatch.setattr(
+            "builtins.input", lambda prompt: asked.append(prompt) or "y"
+        )
+        monkeypatch.setattr(tls, "create_certificate", _answer_with(a_real_pair))
+
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert served[0]["ssl_certfile"] == str(tls.certificate_path())
+        assert f"for {self.LAN} now? [y/N]" in "".join(asked)
+
+    def test_the_offer_names_the_address_this_run_was_given(
+        self, served, in_a_terminal, monkeypatch
+    ):
+        asked: list[str] = []
+        monkeypatch.setattr(
+            "builtins.input", lambda prompt: asked.append(prompt) or "no"
+        )
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert f"self-signed one for {self.LAN} now? [y/N]" in "".join(asked)
+
+    def test_answering_no_ends_the_boot_and_nothing_is_served(
+        self, served, in_a_terminal, monkeypatch, capsys: pytest.CaptureFixture
+    ):
+        monkeypatch.setattr("builtins.input", lambda _prompt: "n")
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert served == []
+        assert "there is no certificate to serve https on" in capsys.readouterr().out
+        assert not tls.certificate_path().exists()
+
+    def test_anything_but_a_yes_is_a_no(self, served, in_a_terminal, monkeypatch):
+        monkeypatch.setattr("builtins.input", lambda _prompt: "")
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert served == []
+
+    def test_with_no_terminal_attached_nothing_is_read_and_the_boot_ends(
+        self, served, monkeypatch, capsys: pytest.CaptureFixture
+    ):
+        """A service manager would block forever on an answer that never comes."""
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+        monkeypatch.setattr("builtins.input", _never_answers)
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert served == []
+        said = capsys.readouterr().out
+        assert "this session cannot ask" in said
+        assert f"nojae --host {self.LAN} --https" in said
+
+    def test_an_expired_certificate_ends_the_boot_naming_the_date_and_is_left_alone(
+        self, served, a_pair, monkeypatch, caplog
+    ):
+        caplog.set_level(logging.ERROR)
+        _day_is(monkeypatch, a_pair[1] + timedelta(days=1))
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert served == []
+        assert a_pair[1].isoformat() in caplog.text
+        # The pair is the operator's to inspect or delete, never the app's to replace.
+        assert _the_folder() == a_pair[0]
+
+    def test_an_unreadable_certificate_ends_the_boot_naming_the_reason_and_is_left_alone(
+        self, served, a_pair, caplog
+    ):
+        caplog.set_level(logging.ERROR)
+        tls.certificate_path().write_bytes(b"planted, not a certificate")
+        before = _the_folder()
+
+        with pytest.raises(SystemExit):
+            self.boot("--https")
+
+        assert served == []
+        assert tls.CERT_FILENAME in caplog.text
+        assert _the_folder() == before
+
+    def test_a_certificate_expiring_inside_the_window_warns_and_the_run_starts(
+        self, served, a_pair, monkeypatch, caplog
+    ):
+        caplog.set_level(logging.WARNING)
+        _day_is(monkeypatch, a_pair[1] - timedelta(days=12))
+
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert f"expires on {a_pair[1].isoformat()} (in 12 days)" in caplog.text
+
+    def test_a_certificate_one_day_outside_the_window_warns_nothing(
+        self, served, a_pair, monkeypatch, caplog
+    ):
+        caplog.set_level(logging.WARNING)
+        _day_is(monkeypatch, a_pair[1] - timedelta(days=tls.EXPIRY_WARNING_DAYS + 1))
+
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert "expires on" not in caplog.text
+
+    def test_a_certificate_naming_another_address_still_starts(
+        self, served, a_pair, caplog
+    ):
+        """A stale address is not detected: the certificate exists, reads and is
+        unexpired, and nothing in the boot says so. The one thing that may name
+        the address is the boot log's own line about where the app is served."""
+        caplog.set_level(logging.WARNING)
+
+        self.boot("--https", host="10.0.0.7")
+
+        assert len(served) == 1
+        assert "10.0.0.7" not in caplog.text
+        assert served[0]["host"] == "10.0.0.7"
+
+    def test_a_run_without_the_flag_never_reads_the_certificate_folder(self, served, monkeypatch):
+        """The e2e harness and the dev workflow boot with no flag at all, and may
+        run on a machine holding no certificate."""
+
+        def no_asking(*_args: Any, **_kwargs: Any) -> None:
+            raise AssertionError("the certificate folder was consulted without --https")
+
+        monkeypatch.setattr("builtins.input", no_asking)
+        monkeypatch.setattr(tls, "inspect_certificate", no_asking)
+
+        self.boot("--port", "9137")
+
+        assert len(served) == 1
+        assert "ssl_certfile" not in served[0]
+
+    def boot(self, *flags: str, host: str | None = None) -> None:
+        """One ``run``, on the command line this class is about."""
+        from src.api import server as server_module
+
+        server_module.run(["--host", host or self.LAN, *flags])
+
+
+class TestTheAddressesTheBootPrints:
+    """The boot log is the operator's answer to "what do I open".
+
+    ``uvicorn.run`` is replaced in every case, so nothing binds a port and no
+    server is started: the address the app answers on is read off the printed
+    lines and off the call the serve was replaced with. The installation root is
+    moved in every case, so no case reads, writes or stats this checkout's own
+    ``.certs/``.
+    """
+
+    LAN = "192.168.1.9"
+    LOOPBACK = "127.0.0.1"
+    PORT = "9137"
+
+    @pytest.fixture(autouse=True)
+    def install(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+        return make_the_install(monkeypatch, tmp_path)
+
+    @pytest.fixture(autouse=True)
+    def served(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+        """Every serve ``run`` would have made, recorded instead of bound."""
+        from src.api import server as server_module
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            server_module.uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw})
+        )
+        return calls
+
+    @pytest.fixture
+    def holding_a_certificate(self, a_pair) -> None:
+        """A usable certificate in the moved install's folder — the run starts on it."""
+
+    def test_a_run_with_no_flag_prints_the_loopback_url_it_serves(
+        self, served, capsys: pytest.CaptureFixture
+    ):
+        """Unchanged in every respect: the loopback URL, ``http://``, nothing else."""
+        self.boot(host=self.LOOPBACK)
+
+        assert len(served) == 1
+        assert served[0]["host"] == self.LOOPBACK
+        said = capsys.readouterr().err
+        assert "nojae is serving on:" in said
+        assert f"http://{self.LOOPBACK}:{self.PORT}" in said
+        assert "plain HTTP" not in said
+
+    @pytest.mark.parametrize("flags", [[], ["--https"]])
+    def test_a_run_on_loopback_warns_nothing(
+        self, served, holding_a_certificate, caplog, flags
+    ):
+        """The warning is about the network, and loopback is not one."""
+        caplog.set_level(logging.WARNING)
+
+        self.boot(*flags, host=self.LOOPBACK)
+
+        assert len(served) == 1
+        assert "plain HTTP" not in caplog.text
+
+    @pytest.mark.parametrize("flags", [[], ["--https"]])
+    def test_every_boot_prints_the_address_with_the_scheme_it_serves_on(
+        self, served, holding_a_certificate, capsys: pytest.CaptureFixture, flags
+    ):
+        """``https://`` is what ``--https`` bought, and the run says so."""
+        served_on = "https" if flags else "http"
+
+        self.boot(*flags)
+
+        assert len(served) == 1
+        said = capsys.readouterr().err
+        assert "nojae is serving on:" in said
+        assert f"{served_on}://{self.LAN}:{self.PORT}" in said
+
+    def test_a_lan_address_over_plain_http_starts_and_warns(self, served, caplog):
+        """Allowed, started, and warned in words that name what crosses the wire."""
+        caplog.set_level(logging.WARNING)
+
+        self.boot()
+
+        assert len(served) == 1
+        assert f"serving on {self.LAN} over plain HTTP" in caplog.text
+        assert "Boot with --https to encrypt it." in caplog.text
+
+    def test_a_hostname_is_not_an_address_the_machine_alone_can_reach(
+        self, served, caplog
+    ):
+        """A name is never resolved, so it is not loopback: it warns as the network's."""
+        caplog.set_level(logging.WARNING)
+
+        self.boot(host="my-laptop")
+
+        assert len(served) == 1
+        assert "serving on my-laptop over plain HTTP" in caplog.text
+
+    def test_the_same_address_over_tls_warns_nothing(
+        self, served, holding_a_certificate, caplog
+    ):
+        """Same address, same port: the flag is what made it a decision taken."""
+        caplog.set_level(logging.WARNING)
+
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert "plain HTTP" not in caplog.text
+
+    def test_what_is_wrong_with_the_run_is_printed_before_what_to_open(
+        self, served, a_pair, monkeypatch, caplog, capsys: pytest.CaptureFixture
+    ):
+        """One console, one order: the certificate's warning, then the address."""
+        caplog.set_level(logging.WARNING)
+        _day_is(monkeypatch, a_pair[1] - timedelta(days=12))
+
+        self.boot("--https")
+
+        assert len(served) == 1
+        assert "expires on" in caplog.text
+        assert "nojae is serving on:" in capsys.readouterr().err
+
+    def boot(self, *flags: str, host: str | None = None) -> None:
+        """One ``run``, on this class's own address and port."""
+        from src.api import server as server_module
+
+        server_module.run(["--host", host or self.LAN, "--port", self.PORT, *flags])
+
+
+@pytest.fixture(scope="session")
+def a_real_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[bytes, bytes]:
+    """One real pair for the whole run, made by this machine's own ``openssl``.
+
+    Asked for once, because an RSA key is not instant, and skipped with a sentence
+    naming it where the program refuses one.
+    """
+    if shutil.which("openssl") is None:
+        pytest.skip("this machine has no openssl, so no real pair can be made")
+    made = _pair_in(tmp_path_factory.mktemp("boot-pair"))
+    if made is None:
+        pytest.skip("this machine's openssl refused to make a pair")
+    return made[0].read_bytes(), made[1].read_bytes()
+
+
+@pytest.fixture
+def a_pair(install: Path, a_real_pair) -> tuple[dict[str, tuple[bytes, int]], date]:
+    """The installation's folder holding a usable pair, and the day it expires on."""
+    _plant(*a_real_pair)
+    return _the_folder(), _expiry_of(tls.certificate_path())
+
+
+def _never_answers(_prompt: str = "") -> str:
+    raise AssertionError("the boot read from a session that has nobody to answer")
+
+
+def _answer_with(pair: tuple[bytes, bytes]):
+    """A generation that answers with a pair already at hand, and writes it."""
+
+    def create(_host: str):
+        directory = tls.certs_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / tls.CERT_FILENAME).write_bytes(pair[0])
+        (directory / tls.KEY_FILENAME).write_bytes(pair[1])
+        return tls.certificate_path(), ""
+
+    return create
+
+
+def _the_folder() -> dict[str, tuple[bytes, int]]:
+    """The certificate folder as it is: every file's bytes and mtime."""
+    return {
+        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in tls.certs_dir().iterdir()
+    }
+
+
+def _day_is(monkeypatch: pytest.MonkeyPatch, day: date) -> None:
+    """Freeze the one question the expiry answer asks — "what day is it"."""
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.combine(day, datetime.min.time(), tzinfo=tz)
+
+    monkeypatch.setattr(tls, "datetime", Frozen)
+
+
+def _pair_in(directory: Path) -> tuple[Path, Path] | None:
+    """A real pair in ``directory``, or None when the program refuses one."""
+    directory.mkdir(parents=True, exist_ok=True)
+    certificate, key = directory / tls.CERT_FILENAME, directory / tls.KEY_FILENAME
+    done = subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+         "-keyout", str(key), "-out", str(certificate), "-days",
+         str(tls.VALIDITY_DAYS), "-subj", "/CN=nojae"],
+        capture_output=True,
+    )
+    if done.returncode != 0:
+        return None
+    return certificate, key
+
+
+def _expiry_of(certificate: Path) -> date:
+    """The day the program itself answers this certificate expires on."""
+    asked = subprocess.run(
+        ["openssl", "x509", "-in", str(certificate), "-noout", "-enddate"],
+        capture_output=True,
+        text=True,
+    ).stdout
+    marked = asked.partition("=")[2].strip()
+    return datetime.strptime(marked, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC).date()
+
+
+def _plant(certificate: bytes, key: bytes) -> None:
+    """Put a real pair into the installation's own certificate folder."""
+    directory = tls.certs_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / tls.CERT_FILENAME).write_bytes(certificate)
+    (directory / tls.KEY_FILENAME).write_bytes(key)
 
 
 class TestModelsEndpoint:

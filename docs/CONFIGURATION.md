@@ -17,7 +17,7 @@ down (see [The install's technical settings](#the-installs-technical-settings--t
 | | Holds | Written by |
 |---|---|---|
 | `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agents dialogs — and nothing else |
-| the flags on the command line | The install-scoped technical settings: `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait), `--port`. Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
+| the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
 | `.nojae/mcp-settings.json` (seeded from `mcp_connectors/mcp-settings.default.json`) | The MCP connectors the agent may call. | by hand; the dialog's toggles write each entry's `enable` flag |
 | `.nojae/lsp-settings.json` (written from the seeded `.nojae/lsp-settings.template.json`) | The language servers. | by hand; same |
 
@@ -412,18 +412,33 @@ the command line that booted the app** or something the app **works out for
 itself**:
 
 ```bash
+nojae --host 127.0.0.1                 # the address this run binds and prints
+nojae --port 8001                      # the port the UI and the API are served on
+nojae --https                          # serve over TLS; needs --host
 nojae --llm-debug                      # log every request payload to the console
 nojae --network-max-retry 3            # how often a refused round is asked again
 nojae --network-wait-for 10            # seconds between two attempts at it
-nojae --port 8001                      # the port the UI and the API are served on
 ```
 
 Every flag is optional and every one is **this run's**: none is written to a file,
 so booting again without it clears it, and two checkouts of one install can be
-booted differently without either editing anything the other reads. The model
-connection — servers, their models, keys, prompts, sampling and the vision flag —
-is in the settings store and edited from the Settings dialog; the tool-loop cap is
-a number on each agent. Nothing the boot flags decide is editable from the dialog.
+booted differently without either editing anything the other reads. `--https` is the
+one flag that drags another along: it needs `--host`, because a certificate names an
+address. The model connection — servers, their models, keys, prompts, sampling and
+the vision flag — is in the settings store and edited from the Settings dialog; the
+tool-loop cap is a number on each agent. Nothing the boot flags decide is editable
+from the dialog.
+
+`--host` and `--https` are the two that serve the app somewhere other than this
+machine. `--host` takes **one** concrete address or hostname — `0.0.0.0` and every
+other "every interface" spelling are refused at boot — and the app binds that
+address **only**, so a LAN address is reached from the host machine by the same URL
+a phone uses. `--https` serves TLS with the **self-signed certificate** the app
+keeps in `.certs/` at the install root: it offers to create the pair on the first
+TLS boot and never replaces one it finds, so an expired or unreadable certificate
+ends the boot by naming why, and renewing is deleting the folder and running again.
+The lifecycle, the browser's one-time warning and the boot's own lines:
+[Serving nojae over HTTPS](HTTPS.md).
 
 `--llm-debug` makes the LLM client log the payload of every request to the server
 console — very verbose, and switched back off by booting without the flag. The
@@ -454,7 +469,9 @@ it at once. A blank, non-numeric or negative value is never silently coerced
 into a default either: the boot **refuses** and names the option, because the app
 has not started yet and the person who typed it is standing there.
 `GET /api/config` answers the effective pair, and `GET /api/health` the whole set
-of flags this run was given, so a run can be read off the screen.
+of flags this run was given, so a run can be read off the screen — which is what the
+Settings dialog's **boot flags** section shows, expiry warning and all, so the
+answer to "why does my browser complain" does not need the server console.
 
 ### Run
 

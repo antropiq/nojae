@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 
 from mcp_connectors import policy_shared as shared
 from src.api.server import create_app
-from src.core import appdb, editorfs
+from src.core import appdb, editorfs, tls
 from src.core.editorfs import builtin_policy, policy_file, policy_modes, policy_seed
 from tests.conftest import WorkspaceClient, make_the_install, scoped
 
@@ -49,6 +49,17 @@ STORE_NAMES: list[str] = [appdb.DB_FILENAME] + [
 
 #: The level-A pattern that hides them, spelled the way the rule spells it.
 STORE_RULE_PATTERN = f"**/{appdb.DB_FILENAME}*"
+
+#: The app's certificate folder and the two files in it, as workspace-relative
+#: names -- built from ``tls``' own constants, so a rename of the folder moves
+#: every assertion below with it.
+CERTS_NAMES: list[str] = [
+    f"{tls.CERTS_DIRNAME}/{tls.CERT_FILENAME}",
+    f"{tls.CERTS_DIRNAME}/{tls.KEY_FILENAME}",
+]
+
+#: The level-A pattern that hides the folder, spelled the way the rule spells it.
+CERTS_RULE_PATTERN = f"**/{tls.CERTS_DIRNAME}"
 
 
 @pytest.fixture
@@ -157,6 +168,8 @@ class TestSelfWorkspaceRules:
              STORE_RULE_PATTERN),
             (f"{appdb.DB_FILENAME}{appdb.WAL_SIDECAR_SUFFIXES[1]}",
              STORE_RULE_PATTERN),
+            (tls.CERTS_DIRNAME, CERTS_RULE_PATTERN),
+            ("src/deep/" + tls.CERTS_DIRNAME, CERTS_RULE_PATTERN),
         ],
     )
     def test_an_app_owned_path_carries_its_rule_verbatim(
@@ -177,6 +190,9 @@ class TestSelfWorkspaceRules:
             (appdb.DB_FILENAME, shared.HIDDEN),
             (f"{appdb.DB_FILENAME}{appdb.WAL_SIDECAR_SUFFIXES[0]}", shared.HIDDEN),
             (f"{appdb.DB_FILENAME}{appdb.WAL_SIDECAR_SUFFIXES[1]}", shared.HIDDEN),
+            (tls.CERTS_DIRNAME, shared.HIDDEN),
+            (CERTS_NAMES[0], shared.HIDDEN),
+            (CERTS_NAMES[1], shared.HIDDEN),
         ],
     )
     def test_the_mode_each_rule_gives(self, app_workspace, rel: str, mode: str):
@@ -224,6 +240,32 @@ class TestSelfWorkspaceRules:
         # name that *starts* with the store's name is one of them, so a stray
         # ``nojae.db.journal`` cannot be read while the real file cannot.
         assert policy_modes.mode_for("nojae.db.bak").mode == shared.HIDDEN
+
+    def test_the_certificate_rule_says_what_the_folder_holds(self, app_workspace):
+        """The reason the pane quotes, in the voice the store's rule speaks in.
+
+        A refusal that only said "hidden" would send the reader to a file they
+        cannot edit for an answer they cannot use: the folder holds the
+        certificate the app serves https with, and the key in it is a secret.
+        """
+        verdict = policy_modes.mode_for(CERTS_NAMES[1])
+        assert verdict.reason is not None
+        assert "certificate folder" in verdict.reason
+        message = policy_modes.refusal_message(verdict, for_write=True)
+        assert "nojae's own rules" in message
+        assert verdict.reason in message
+
+    def test_the_certificate_folder_is_a_name_not_a_prefix(self, app_workspace):
+        """The folder, and only the folder: a name that merely starts with the
+        letters ``.certs`` is not one of it.
+
+        The rule's leading ``**`` reaches the folder at any depth without being
+        a prefix test: a ``**/.certs**`` would also catch an unrelated file
+        whose name merely starts with those letters.
+        """
+        assert policy_modes.mode_for(tls.CERTS_DIRNAME).mode == shared.HIDDEN
+        for rel in ("certs", "certificates", ".cert", "notes/certificate.txt"):
+            assert policy_modes.mode_for(rel).mode == shared.READ_WRITE, rel
 
     @pytest.mark.parametrize("rel", ["notes.env", "src/environment.py", "a/env/x"])
     def test_a_name_only_shaped_like_env_is_not_app_owned(self, app_workspace, rel: str):
@@ -324,6 +366,21 @@ class TestForeignWorkspace:
         pane to hide it, so the verdict is the ordinary one and level A
         contributes no rule at all. This is the row that fails the moment the
         rule is made unconditional or moved into the seeded policy.
+        """
+        verdict = policy_modes.mode_for(rel)
+        assert verdict == shared.Verdict(shared.READ_WRITE, None, None, None), rel
+        assert builtin_policy.builtin_rules(rel) == [], rel
+
+    @pytest.mark.parametrize("rel", [tls.CERTS_DIRNAME, *CERTS_NAMES])
+    def test_a_foreign_certificate_folder_is_an_ordinary_folder(
+        self, foreign_workspace, rel: str
+    ):
+        """The negative half, and the failing test if the rule ever stops being
+        conditional: level A is about *whose* file it is.
+
+        Another project keeping its own ``.certs`` has no reason for this app's
+        pane to hide it, so the verdict is the ordinary one and level A
+        contributes no rule at all.
         """
         verdict = policy_modes.mode_for(rel)
         assert verdict == shared.Verdict(shared.READ_WRITE, None, None, None), rel
@@ -819,3 +876,147 @@ class TestTheStoreIsInvisibleToEveryFileSurface:
             # ``keep.py`` is committed and clean, so its absence from the rows
             # says nothing; the three names being *present* is the assertion.
             assert rows == sorted(STORE_NAMES)
+
+
+class TestTheCertificateFolderIsNotOffered:
+    """The same treatment the store gets, for the folder the app serves TLS with.
+
+    The workspace is a scratch folder made "the app" by moving both sides of
+    :func:`builtin_policy.is_self_workspace`, so ``.certs`` can be planted as a
+    real folder — with a real ``git status`` row — without this checkout ever
+    holding one.
+    """
+
+    @pytest.fixture
+    def app_like(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A scratch *repository* that is also "the install", with the folder."""
+        root = tmp_path / "app"
+        root.mkdir()
+        (root / tls.CERTS_DIRNAME).mkdir()
+        for name in CERTS_NAMES:
+            (root / name).write_text("certificate material\n", encoding="utf-8")
+        (root / "keep.py").write_text("needle here\n", encoding="utf-8")
+        make_the_install(monkeypatch, root)
+        policy_file.invalidate_policy_cache()
+        with scoped(root):
+            assert builtin_policy.is_self_workspace() is True
+            yield root
+
+    @pytest.fixture
+    def repo(self, app_like: Path) -> Path:
+        """The same folder as a committed repository, so status has rows to hide."""
+        _git(app_like, "init", "-q")
+        _git(app_like, "add", "keep.py")
+        _git(app_like, "commit", "-qm", "seed")
+        return app_like
+
+    @pytest.fixture
+    def client(self, repo: Path):
+        with TestClient(create_app()) as test_client:
+            yield WorkspaceClient(test_client, repo)
+
+    def test_the_tree_does_not_list_the_folder(self, repo: Path, client):
+        assert tls.CERTS_DIRNAME not in _root_names(client)
+
+    @pytest.mark.parametrize("name", CERTS_NAMES)
+    def test_a_read_answers_absence_without_naming_the_rule(
+        self, repo: Path, client, name: str
+    ):
+        """The D8 asymmetry: a look is absence, and the rule is not in it."""
+        response = client.get("/api/fs/file", params={"path": name})
+        assert response.status_code == 404, name
+        assert CERTS_RULE_PATTERN not in response.text, name
+        assert "does not exist" in response.json()["detail"], name
+
+    @pytest.mark.parametrize("name", CERTS_NAMES)
+    def test_a_write_is_refused_and_names_the_rule(self, repo: Path, client, name: str):
+        response = client.put(
+            "/api/fs/file", json={"path": name, "text": "overwritten\n"}
+        )
+        assert response.status_code == 422, name
+        detail = response.json()["detail"]
+        assert f'"{CERTS_RULE_PATTERN}"' in detail, name
+        assert "nojae's own rules" in detail, name
+        assert "certificate folder" in detail, name
+
+    def test_the_search_never_opens_it_and_never_names_it(
+        self, repo: Path, client
+    ):
+        """The key's bytes are not a match row, and the folder is not a scope.
+
+        The planted contents carry a needle the same scan finds in ``keep.py``,
+        so an empty row list is the policy and not a broken scan.
+        """
+        found = client.get("/api/fs/search", params={"q": "certificate material"})
+        assert found.status_code == 200
+        assert [row["path"] for row in found.json()["matches"]] == []
+        scanned = client.get("/api/fs/search", params={"q": "needle"})
+        assert [row["path"] for row in scanned.json()["matches"]] == ["keep.py"]
+        scope = client.get(
+            "/api/fs/search", params={"path": tls.CERTS_DIRNAME, "q": "needle"}
+        )
+        assert scope.status_code == 404
+        assert CERTS_RULE_PATTERN not in scope.json()["detail"]
+
+    def test_git_status_lists_no_row_for_it(self, repo: Path, client):
+        """The status list may never name a file the tree refuses to show.
+
+        The folder is *untracked* here, which is exactly the shape a
+        ``.gitignore`` miss would leave in the real checkout — so the row's
+        absence is the policy filter doing its job, and ``keep.py``'s presence
+        (modified, unstaged) proves the query itself is alive.
+        """
+        (repo / "keep.py").write_text("needle here\nchanged\n", encoding="utf-8")
+        paths = [entry["path"] for entry in client.get("/api/fs/status").json()["entries"]]
+        assert paths == ["keep.py"]
+
+    def test_the_install_ignores_the_certificate_folder(self):
+        """The other half, in the real checkout: asserted as text rather than by
+        running git, so the answer does not depend on that checkout's state."""
+        lines = [
+            line.strip()
+            for line in (
+                Path(editorfs.constants.PROJECT_ROOT) / ".gitignore"
+            ).read_text(encoding="utf-8").splitlines()
+        ]
+        assert f"{tls.CERTS_DIRNAME}/" in lines
+
+    def test_a_foreign_certificate_folder_is_an_ordinary_triple(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The negative case, at the same surfaces.
+
+        One tree, one set of files, one difference: the installation stays where
+        it is, so this workspace is *not* the app and the folder is listed,
+        readable, searchable and gets its ``git status`` rows — the failing test
+        if the rule ever becomes unconditional.
+        """
+        foreign = tmp_path / "someone-elses-project"
+        (foreign / tls.CERTS_DIRNAME).mkdir(parents=True)
+        for name in CERTS_NAMES:
+            (foreign / name).write_text("certificate material\n", encoding="utf-8")
+        (foreign / "keep.py").write_text("needle here\n", encoding="utf-8")
+        policy_file.invalidate_policy_cache()
+        with scoped(foreign):
+            assert builtin_policy.is_self_workspace() is False
+        _git(foreign, "init", "-q")
+        _git(foreign, "add", "keep.py")
+        _git(foreign, "commit", "-qm", "seed")
+
+        with TestClient(create_app()) as http:
+            client = WorkspaceClient(http, foreign)
+            assert tls.CERTS_DIRNAME in _root_names(client)
+            for name in CERTS_NAMES:
+                assert client.get(
+                    "/api/fs/file", params={"path": name}
+                ).status_code == 200, name
+            assert [
+                row["path"]
+                for row in client.get(
+                    "/api/fs/search", params={"q": "certificate material"}
+                ).json()["matches"]
+            ] == sorted(CERTS_NAMES)
+            rows = sorted(
+                entry["path"] for entry in client.get("/api/fs/status").json()["entries"]
+            )
+            assert rows == sorted(CERTS_NAMES)

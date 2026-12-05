@@ -63,7 +63,16 @@ function healthyBackend() {
     } else {
       body = {
         status: 'ok',
-        boot: { llmDebug: false, networkMaxRetry: 3, networkWaitFor: 5, port: 8001 },
+        boot: {
+          host: '127.0.0.1',
+          llmDebug: false,
+          networkMaxRetry: 3,
+          networkWaitFor: 5,
+          port: 8001,
+          https: false,
+        },
+        // A run that is not serving TLS has no certificate to report on.
+        certificate: { expiresOn: null, daysLeft: null, warning: null },
       }
     }
     return {

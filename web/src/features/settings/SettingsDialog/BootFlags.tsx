@@ -1,7 +1,7 @@
 // The fourth section: the flags this **run** was started with.
 //
 // Everything else the Settings dialog edits is live the moment it saves, because
-// the store is read afresh at the start of every turn. These four are the
+// the store is read afresh at the start of every turn. These lines are the
 // exception, and the whole reason the section exists is to say so: they are
 // command-line flags of the process, none is written to a file, and booting again
 // without one clears it. There is no control here — a flag the dialog could edit
@@ -12,10 +12,15 @@
 // is the only place they are readable at all. The endpoint-wait pair also arrives
 // on `GET /api/config` as `retryBudget`; that is the **effective** pair the wait
 // guard spends, and it is the same two numbers. The health read is the one asked
-// here because it carries all four.
+// here because it carries all of them.
 //
 // The section is deliberately not a form: it answers *what is this run*, and the
 // only verb it offers is the sentence that says how to change it.
+//
+// The certificate's expiry warning is the one sentence that is not about a flag, and
+// it is here because it is a fact of this run: the boot says it once on the console
+// that is long gone by the time a browser complains, and the read is polled, so the
+// section answers the question without the server console.
 
 import { Box, Stack, Typography } from '@mui/material'
 
@@ -48,7 +53,7 @@ function FlagLine({ option, value }: { option: string; value: string }) {
   )
 }
 
-/** `--llm-debug` is a switch: it is either on for this run or absent. */
+/** A switch is either on for this run or absent. */
 function flagText(on: boolean): string {
   return on ? 'on' : 'off'
 }
@@ -56,9 +61,10 @@ function flagText(on: boolean): string {
 export function BootFlags() {
   const read = useQuery(healthQuery())
   const boot: HealthPayload['boot'] | undefined = read.data?.boot
+  const warning: string | null = read.data?.certificate.warning ?? null
 
   return (
-    // The section fills the dialog frame's body row. Its content is four lines and a
+    // The section fills the dialog frame's body row. Its content is the flags and a
     // sentence, so it never needs to scroll; the note is what wraps, and the frame
     // stays the height the other sections gave it.
     <Box
@@ -83,12 +89,25 @@ export function BootFlags() {
             p: 1,
           }}
         >
+          <FlagLine option="--host" value={boot.host} />
           <FlagLine option="--llm-debug" value={flagText(boot.llmDebug)} />
           <FlagLine option="--network-max-retry" value={String(boot.networkMaxRetry)} />
           <FlagLine option="--network-wait-for" value={String(boot.networkWaitFor)} />
           <FlagLine option="--port" value={String(boot.port)} />
+          <FlagLine option="--https" value={flagText(boot.https)} />
         </Box>
       ) : null}
+
+      {/* The row is **reserved**, warning or not: the read is polled, so a run whose
+          certificate comes due while the dialog is open must not resize the frame.
+          A run with no certificate warning says nothing here. */}
+      <Box data-testid="cert-expiry-warning" sx={{ minHeight: 44 }}>
+        {warning ? (
+          <Typography variant="body2" color="warning.main">
+            {warning}
+          </Typography>
+        ) : null}
+      </Box>
     </Box>
   )
 }

@@ -7,6 +7,7 @@ import pytest
 
 from src import config as config_module
 from src.config import (
+    DEFAULT_HOST,
     DEFAULT_MAX_TOOL_ITERATION,
     DEFAULT_NETWORK_FAIL_MAX_RETRY,
     DEFAULT_NETWORK_FAIL_WAIT_FOR,
@@ -319,7 +320,7 @@ def _switch_handlers(logger: logging.Logger) -> list:
 
 
 class TestTheParserOfTheCommandLine:
-    """``parse_boot_args``: what the four flags answer, and what they refuse.
+    """``parse_boot_args``: what the flags answer, and what they refuse.
 
     The parser is a pure function of its ``argv`` argument, so no case here needs
     this process's real ``sys.argv`` — and none may use it: the arguments that
@@ -330,10 +331,12 @@ class TestTheParserOfTheCommandLine:
         """``uvicorn src.api.server:app`` carries none of these names, so a
         process that never parsed anything must answer the same numbers."""
         assert parse_boot_args([]) == BootFlags(
+            host=DEFAULT_HOST,
             llm_debug=False,
             network_max_retry=DEFAULT_NETWORK_FAIL_MAX_RETRY,
             network_wait_for=DEFAULT_NETWORK_FAIL_WAIT_FOR,
             port=DEFAULT_PORT,
+            https=False,
         )
 
     def test_llm_debug_is_presence_itself_not_a_value(self):
@@ -406,9 +409,75 @@ class TestTheParserOfTheCommandLine:
         with pytest.raises(SystemExit):
             parse_boot_args(["--port", raw])
 
+    @pytest.mark.parametrize("raw", ["127.0.0.1", "192.168.1.9", "localhost", "::1"])
+    def test_a_concrete_address_or_hostname_is_taken_verbatim(self, raw: str):
+        """No DNS lookup and no normalisation: the value is the run's own."""
+        assert parse_boot_args(["--host", raw]).host == raw
+
+    @pytest.mark.parametrize("raw", ["0.0.0.0", "::"])
+    def test_an_every_interface_spelling_refuses_the_boot(
+        self, capsys: pytest.CaptureFixture, raw: str
+    ):
+        """Not a place, so not a value: the refusal names it and says why.
+
+        The app does not enumerate network interfaces to answer one for the
+        operator — that lookup is the thing this design avoids.
+        """
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--host", raw])
+        assert raw in capsys.readouterr().err
+
+    def test_https_without_host_refuses_the_boot_and_names_the_flag(
+        self, capsys: pytest.CaptureFixture
+    ):
+        """A certificate names an address, and nothing has said which one.
+
+        The default address answering is not the operator naming one, so it does
+        not satisfy the rule.
+        """
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--https"])
+        err = capsys.readouterr().err
+        assert "--https" in err
+        assert "--host" in err
+
+    def test_https_with_a_named_address_parses(self):
+        """The intended shape, and TLS on loopback — coherent if uninteresting."""
+        assert parse_boot_args(["--host", "192.168.1.9", "--https"]) == BootFlags(
+            host="192.168.1.9", https=True
+        )
+        assert parse_boot_args(["--host", "127.0.0.1", "--https"]) == BootFlags(
+            host="127.0.0.1", https=True
+        )
+
+    def test_https_is_presence_itself_not_a_value(self):
+        """A store-true flag: ``--https off`` is a parse error, never an off value."""
+        assert parse_boot_args(["--host", "192.168.1.9", "--https"]).https is True
+        assert parse_boot_args([]).https is False
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--host", "192.168.1.9", "--https", "off"])
+
+    def test_every_flag_the_parser_names_is_a_member_of_the_value(self):
+        """The parity the route's answer is checked against elsewhere.
+
+        A member with no option is a value nothing can set, and an option with no
+        member is a value nobody can read.
+        """
+        assert set(BootFlags._fields) == {
+            "host",
+            "https",
+            "llm_debug",
+            "network_max_retry",
+            "network_wait_for",
+            "port",
+        }
+
     def test_the_flags_together_are_one_immutable_value(self):
         assert parse_boot_args(
             [
+                "--host",
+                "192.168.1.9",
+                "--https",
                 "--llm-debug",
                 "--network-max-retry",
                 "1",
@@ -418,7 +487,12 @@ class TestTheParserOfTheCommandLine:
                 "9000",
             ]
         ) == BootFlags(
-            llm_debug=True, network_max_retry=1, network_wait_for=30, port=9000
+            host="192.168.1.9",
+            https=True,
+            llm_debug=True,
+            network_max_retry=1,
+            network_wait_for=30,
+            port=9000,
         )
 
 

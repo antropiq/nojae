@@ -3,6 +3,7 @@ resolves from the settings store, and the values the app computes for itself."""
 
 import argparse
 import contextlib
+import ipaddress
 import logging
 import os
 import sys
@@ -67,8 +68,10 @@ def python_root() -> str:
 
 DEFAULT_PORT = 8001
 
-# **Loopback**, and no flag loosens it: the terminal pane is a human surface with
-# the folder's own rights, so serving it to a network is not a choice to offer.
+# The default is **loopback**, and ``--host`` names the one address this run
+# binds: one value the app serves and one value the boot log prints. Serving
+# anywhere else is the operator's choice to make, and ``--https`` is what
+# encrypts it.
 DEFAULT_HOST = "127.0.0.1"
 
 
@@ -83,6 +86,8 @@ class BootFlags(NamedTuple):
     an error, and must answer something honest.
     """
 
+    #: ``--host``: the one address this run binds and the one it is printed on.
+    host: str = DEFAULT_HOST
     #: ``--llm-debug``: log every model request's payload to the console.
     llm_debug: bool = False
     #: ``--network-max-retry``: waits one refused round may spend before failing.
@@ -91,6 +96,8 @@ class BootFlags(NamedTuple):
     network_wait_for: int = DEFAULT_NETWORK_FAIL_WAIT_FOR
     #: ``--port``: the port the console script serves on.
     port: int = DEFAULT_PORT
+    #: ``--https``: serve over TLS with the certificate in ``.certs/``.
+    https: bool = False
 
 
 # The flags of *this* process: module-level and replaceable rather than a
@@ -158,6 +165,30 @@ def _port_arg(text: str) -> int:
     return port
 
 
+def _host_arg(text: str) -> str:
+    """``argparse`` type: the one address this run binds.
+
+    A concrete IP address or a hostname, taken verbatim — never resolved against
+    DNS, so a machine with no network still boots. An "every interface" spelling
+    is not a place and ends the boot naming the value, the same way an unusable
+    port does: an address that cannot be named cannot go in a certificate either,
+    and the app does not enumerate network interfaces to answer one for the
+    operator.
+    """
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        pass
+    else:
+        if not address.is_loopback and address.is_unspecified:
+            raise argparse.ArgumentTypeError(
+                f"--host {text!r} is not a place: it means every interface "
+                "instead of one address. Name the address to serve, as "
+                "--host 192.168.1.9."
+            )
+    return text
+
+
 def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
     """The command line the app was booted with, as :class:`BootFlags`.
 
@@ -174,6 +205,26 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
     parser = argparse.ArgumentParser(
         prog="nojae",
         description="nojae — the workspace where a coding agent works in front of you.",
+    )
+    # ``None`` rather than the address, so "the operator named one" is a fact the
+    # parse can answer below instead of a comparison against the default value.
+    parser.add_argument(
+        "--host",
+        type=_host_arg,
+        metavar="HOST",
+        default=None,
+        help="the address this run binds and the address the boot log prints "
+        f"(default {DEFAULT_HOST}). One concrete IP address or hostname: the "
+        "app serves that address only, so a LAN address is reached from the "
+        "machine itself by the same URL a phone uses.",
+    )
+    parser.add_argument(
+        "--https",
+        action="store_true",
+        help="serve over TLS with the self-signed certificate in .certs/, so "
+        "another device on the operator's network can reach the app. Needs "
+        "--host: the certificate names an address. Absent, the app serves "
+        "plain HTTP as before.",
     )
     parser.add_argument(
         "--llm-debug",
@@ -208,15 +259,21 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         type=_port_arg,
         metavar="PORT",
         default=DEFAULT_PORT,
-        help=f"port to serve the UI and the API on (default {DEFAULT_PORT}). "
-        "The address stays this machine's own, always.",
+        help=f"port to serve the UI and the API on (default {DEFAULT_PORT}).",
     )
     parsed = parser.parse_args(list(argv) if argv is not None else None)
+    # The one combination rule: a certificate names an address, and there is
+    # nothing honest to put in one when the operator has not named the address
+    # this run serves.
+    if parsed.https and parsed.host is None:
+        parser.error("--https needs --host: a certificate names an address.")
     return BootFlags(
+        host=parsed.host if parsed.host is not None else DEFAULT_HOST,
         llm_debug=parsed.llm_debug,
         network_max_retry=parsed.network_max_retry,
         network_wait_for=parsed.network_wait_for,
         port=parsed.port,
+        https=parsed.https,
     )
 
 

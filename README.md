@@ -85,7 +85,24 @@ The extras are optional and none is mandatory:
 nojae
 ```
 
-Open <http://127.0.0.1:8001>.
+Open <http://127.0.0.1:8001>. That is the default: the app serves this machine and
+nothing else.
+
+To serve **another device** on your own network, boot with the address and the
+switch:
+
+```bash
+nojae --host 192.168.1.9 --https
+```
+
+`--host` is the one address this run binds — and the one it prints — and `--https`
+serves over TLS instead of plain HTTP, so the wire a phone carries is encrypted.
+What it costs you is a **self-signed certificate**: the app offers to create one in
+`.certs/` and then starts, but no certificate authority is behind it, so **every
+device accepts the warning once** before it can open the app. Plain HTTP on a LAN
+address is allowed too — the boot warns what that leaves open — and TLS on loopback
+works, it is just not interesting. The rest:
+[Serving nojae over HTTPS](docs/HTTPS.md).
 
 ### Then: one setting
 
@@ -140,10 +157,11 @@ messages into one turn.
 and one terminal per connection. Nothing is destroyed: every save keeps the
 bytes it replaced, and a delete goes to a dated trash.
 
-**Local by construction** — your code and your endpoint stay on your machine.
-The agent's reach is bounded by a per-workspace read/write policy, and the
-connectors answer through it, so a folder you mark read-only is not editable by
-an agent either.
+**Built for a private, on-premise network** — your code and your endpoint stay on
+your machine. The app serves that machine by default, and a network of your own
+when you boot it with `--host` and `--https`. The agent's reach is bounded by a
+per-workspace read/write policy, and the connectors answer through it, so a folder
+you mark read-only is not editable by an agent either.
 
 Full detail: **[What the app does](docs/FEATURES.md)**.
 
@@ -156,10 +174,12 @@ Full detail: **[What the app does](docs/FEATURES.md)**.
 | **[Setup](docs/SETUP.md)** | Both platforms in full, Volta and pyenv, dev mode, the e2e suite's own model connection. |
 | **[Configuring the app](docs/CONFIGURATION.md)** | The settings store, the MCP and LSP declaration files, the working location, the boot flags. |
 | **[What the app does](docs/FEATURES.md)** | Both tabs in detail, skills, the streaming layer and the endpoint wait. |
+| **[Serving over HTTPS](docs/HTTPS.md)** | The two boot flags, the self-signed certificate the app offers to create, and what a browser asks you to accept. |
 
 Configuration is edited from the UI and takes effect hot — except the install's
-technical settings (`--llm-debug`, the two network flags, `--port`), which are
-flags on the command line that starts the app and so wait for a restart.
+technical settings (`--host`, `--https`, `--llm-debug`, the two network flags,
+`--port`), which are flags on the command line that starts the app and so wait for
+a restart.
 
 ---
 

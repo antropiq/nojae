@@ -80,6 +80,18 @@ BUILTIN_RULES: tuple[tuple[str, str, str], ...] = (
     # browse the app's own pre-save copies. The trash is not in here — it lives
     # in each workspace's reserved ``.nojae/trash``.
     ("logs/**", shared.HIDDEN, "the app's own backups"),
+    # The app's certificate folder, which holds the pair it serves https with:
+    # it creates the folder, reads the pair back and is the only writer, and the
+    # key in it is a secret. ``hidden`` rather than ``ro`` — like the rules
+    # above, a pane has nothing to do with it. One rule, because a pattern naming
+    # a folder covers its subtree on its own (the matcher's own contract); the
+    # leading ``**`` is what catches it at any depth rather than at the root
+    # alone, the way the ``.env`` rule does.
+    (
+        "**/.certs",
+        shared.HIDDEN,
+        "nojae's own certificate folder, and the key in it",
+    ),
     # Build output: worth looking at, never worth hand-editing, and
     # ``npm run build`` overwrites whatever is there.
     ("web/dist/**", shared.READ_ONLY, "vite build output"),

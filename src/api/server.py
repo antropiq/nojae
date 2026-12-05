@@ -1,6 +1,8 @@
 """FastAPI application entry point."""
 
+import ipaddress
 import logging
+import sys
 import tomllib
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -10,17 +12,19 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from src.api import boot as boot_certificate
 from src.api import routes as api_routes
 from src.api.routes import build_router
 from src.config import (
-    DEFAULT_HOST,
     PROJECT_ROOT,
+    BootFlags,
     apply_llm_debug,
     boot_flags,
     parse_boot_args,
     set_boot_flags,
 )
 from src.core import appdb
+from src.core import tls as certificate
 from src.core import workspace as workspace_seam
 from src.core.hubpool import HubPool
 from src.core.termhub import TerminalHub
@@ -197,18 +201,42 @@ def create_app() -> FastAPI:
         """Reachability probe, and what this process was booted with.
 
         The boot flags are process state with no file behind them, so this is
-        the only place a run's debug switch, endpoint-wait pair and port —
-        everything about the run that is not in the settings store — are
-        readable.
+        the only place a run's address, debug switch, endpoint-wait pair, port
+        and TLS switch — everything about the run that is not in the settings
+        store — are readable.
+
+        The certificate's own state rides along on a TLS run, because the
+        boot's console is gone by the time a browser has a question about a
+        certificate: the expiry warning is answered from the folder itself, so
+        the run still serving says what it said once at boot.
         """
         return {
             "status": "ok",
             "boot": {
+                "host": boot_flags().host,
                 "llmDebug": boot_flags().llm_debug,
                 "networkMaxRetry": boot_flags().network_max_retry,
                 "networkWaitFor": boot_flags().network_wait_for,
                 "port": boot_flags().port,
+                "https": boot_flags().https,
             },
+            "certificate": _certificate_state(),
+        }
+
+    def _certificate_state() -> dict:
+        """The certificate's expiry, when there is one to warn about.
+
+        ``null`` is the honest answer for a run that is not serving TLS and for
+        one whose certificate is not due: no folder is read, no sentence is
+        invented.
+        """
+        if not boot_flags().https:
+            return {"expiresOn": None, "daysLeft": None, "warning": None}
+        report = certificate.inspect_certificate()
+        return {
+            "expiresOn": report.expires_on,
+            "daysLeft": report.days_left,
+            "warning": certificate.expiry_warning(report) or None,
         }
 
     if WEB_DIST.is_dir():
@@ -221,7 +249,14 @@ def run(argv: Sequence[str] | None = None) -> None:
     """Console-script entry: parse this run's flags, then serve the API and UI.
 
     The one place the command line becomes process state, and an unusable value
-    exits *before* anything is served — no app nobody asked for boots.
+    exits *before* anything is served — no app nobody asked for boots. A run
+    asked for over TLS is checked the same way: the certificate is settled
+    before the server is started, and a run without a usable one never serves.
+
+    The boot log ends on **what to open**: what is wrong with the run first, then
+    the address this run answers on, with its scheme. One address is bound, so
+    that is one line. The addresses are said **before** the server starts,
+    because from there on this call does not return until the run is stopped.
 
     ``argv`` exists so ``run`` is testable about a *given* command line instead
     of about whatever arguments reached the process. It defaults to the
@@ -234,9 +269,65 @@ def run(argv: Sequence[str] | None = None) -> None:
     # this is the call that makes ``--llm-debug`` mean anything on the console
     # script's own path.
     apply_llm_debug()
+    # The certificate is settled **before** the server starts: a run asked for
+    # over TLS serves TLS or does not serve at all. Its expiry warning is part of
+    # what this run says about itself, and so comes before the addresses.
+    tls = {}
+    if flags.https:
+        tls = boot_certificate.serve_options(flags.host)
+    _warn_when_plain_http_reaches_the_network(flags)
+    _announce_served_addresses(flags)
     uvicorn.run(
-        "src.api.server:app", host=DEFAULT_HOST, port=flags.port
+        "src.api.server:app",
+        host=flags.host,
+        port=flags.port,
+        **tls,
     )
+
+
+def _announce_served_addresses(flags: BootFlags) -> None:
+    """The URL, or URLs, this run answers on — **with their scheme**.
+
+    The scheme is the point: a browser handed ``http://…`` by a TLS server shows
+    an error that reads like a broken app rather than a wrong URL.
+
+    Written to the console, not to a logger: the lines are printed while the
+    server is being started, and a ``logging`` record raised then has no handler
+    yet — uvicorn configures its own loggers, and never this one's — so a logger
+    would drop what the operator is waiting to read.
+    """
+    scheme = "https" if flags.https else "http"
+    print("nojae is serving on:", file=sys.stderr, flush=True)
+    print(f"  {scheme}://{flags.host}:{flags.port}", file=sys.stderr, flush=True)
+
+
+def _warn_when_plain_http_reaches_the_network(flags: BootFlags) -> None:
+    """A run on a LAN address over plain HTTP is allowed, and says what it costs.
+
+    Loopback is not the network, so a run there warns nothing however it is
+    booted — the e2e harness and the dev workflow are among them.
+    """
+    if flags.https or _is_loopback(flags.host):
+        return
+    _log.warning(
+        "serving on %s over plain HTTP. The terminal pane and the model API keys "
+        "cross the network unencrypted, and every device that can reach this "
+        "address can drive the app. Boot with --https to encrypt it.",
+        flags.host,
+    )
+
+
+def _is_loopback(host: str) -> bool:
+    """True for an address that only this machine can reach.
+
+    A hostname is not one: ``localhost`` answers this machine, but a name is the
+    operator's claim about a place and nothing here resolves it, so it is treated
+    as the network's.
+    """
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 app = create_app()

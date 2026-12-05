@@ -99,16 +99,23 @@ function configBody(servers: readonly ConnectionServer[]) {
 /** The boot block `GET /api/health` answers with — this run's flags, which are the
  * only settings a restart is needed for. The numbers are the app's own defaults; a
  * case that wants a flag on says so. */
-export function healthBody(boot: Record<string, unknown> = {}): Record<string, unknown> {
+export function healthBody(
+  boot: Record<string, unknown> = {},
+  certificate: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     status: 'ok',
     boot: {
+      host: '127.0.0.1',
       llmDebug: false,
       networkMaxRetry: 3,
       networkWaitFor: 10,
       port: 8001,
+      https: false,
       ...boot,
     },
+    // A run that is not serving TLS has no certificate to report on.
+    certificate: { expiresOn: null, daysLeft: null, warning: null, ...certificate },
   }
 }
 

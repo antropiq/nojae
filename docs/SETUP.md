@@ -4,8 +4,9 @@
 # Setup
 
 The full installation reference for both platforms: what each optional
-extra is for, Node and Python under Volta and pyenv, development mode,
-tests, and the end-to-end suite's own model connection.
+extra is for, Node and Python under Volta and pyenv, serving over
+HTTPS, development mode, tests, and the end-to-end suite's own model
+connection.
 
 The short path is the README's
 [Getting started](../README.md#getting-started). This is every detail.
@@ -77,9 +78,14 @@ folders, they come back when you declare a language server.
 nojae
 ```
 
-Then open <http://127.0.0.1:8001>. The Editor's terminal needs Git Bash to be
-installed (and the `windows` extra); without either, it shows you what is missing
-instead of an empty pane.
+Then open <http://127.0.0.1:8001>, which is what this run binds unless you name
+another address. The Editor's terminal needs Git Bash to be installed (and the
+`windows` extra); without either, it shows you what is missing instead of an empty
+pane.
+
+To serve another device instead, boot `nojae --host 192.168.1.9 --https` and open
+the `https` URL the boot prints — the certificate is `openssl`'s, which comes with
+the Git for Windows install above. [Serving over HTTPS](HTTPS.md) is the detail.
 
 ### Setup on Linux
 
@@ -140,8 +146,35 @@ source .venv/bin/activate     # or: pyenv activate nojae
 nojae
 ```
 
-Then open <http://127.0.0.1:8001>. The terminal pane runs `$SHELL` (falling back
-to `/bin/sh`) over a kernel PTY.
+Then open <http://127.0.0.1:8001>, which is what this run binds unless you name
+another address. The terminal pane runs `$SHELL` (falling back to `/bin/sh`) over a
+kernel PTY.
+
+To serve another device instead, boot `nojae --host 192.168.1.9 --https` and open
+the `https` URL the boot prints. [Serving over HTTPS](HTTPS.md) is the detail.
+
+### Serve over HTTPS
+
+By default nojae serves **this machine, on loopback, over plain HTTP** — nothing to
+set up, and nothing to configure.
+
+To put it on a network of your own, two flags are the whole feature:
+
+```bash
+nojae --host 192.168.1.9 --https
+```
+
+`--host` is the one address the run binds, and `--https` serves TLS with the
+**self-signed certificate** the app offers to create in `.certs/` at the install
+root. Answer yes and it starts; decline, or have no terminal to ask, and it does not
+start at all — there is no plain-HTTP fallback. `openssl` makes the pair, so on
+Linux it is `openssl` on `PATH`. Every device then accepts the browser's warning
+once, because no certificate authority is behind it.
+
+Plain HTTP on a LAN address is allowed and warns what that leaves open; TLS on
+loopback works and is not interesting. The lifecycle — the offer, the expiry
+warning, and why the app never replaces a certificate on its own — is
+[Serving nojae over HTTPS](HTTPS.md).
 
 ### Development (hot reload)
 

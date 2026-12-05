@@ -68,6 +68,39 @@ def client(workspace: Path):
 
 
 @pytest.fixture
+def served_client(workspace: Path, monkeypatch: pytest.MonkeyPatch):
+    """A client for a run booted ``--host 192.168.1.9 --https``.
+
+    The whole :class:`~src.config.BootFlags` is replaced at once — the same
+    "replace the whole thing" rule :func:`src.config.set_boot_flags` holds — and
+    the patch hands the process state back however the test ends.
+    """
+    from src import config as config_module
+
+    monkeypatch.setattr(
+        config_module,
+        "_boot_flags",
+        config_module.BootFlags(host="192.168.1.9", port=8001, https=True),
+    )
+    with TestClient(create_app()) as test_client:
+        yield WorkspaceClient(test_client, workspace)
+
+
+@pytest.fixture
+def plain_lan_client(workspace: Path, monkeypatch: pytest.MonkeyPatch):
+    """A client for that same address, served over plain HTTP."""
+    from src import config as config_module
+
+    monkeypatch.setattr(
+        config_module,
+        "_boot_flags",
+        config_module.BootFlags(host="192.168.1.9", port=8001),
+    )
+    with TestClient(create_app()) as test_client:
+        yield WorkspaceClient(test_client, workspace)
+
+
+@pytest.fixture
 def fast_grace(monkeypatch: pytest.MonkeyPatch) -> None:
     """Shorten the SIGTERM→SIGKILL grace so teardown tests stay quick."""
     monkeypatch.setattr(termhub.constants, "STOP_GRACE_SECONDS", 1.0)
@@ -220,6 +253,83 @@ class TestGuards:
         # session must be closed, or its portal thread outlives the test and
         # hangs the suite.
         session = open_session(client)
+        try:
+            assert session is not None
+        finally:
+            session.__exit__(None, None, None)
+
+
+class TestTheServedOriginIsGrantedUnderHttps:
+    """The rule widens by one case: a run booted with ``--https`` also accepts
+    the origin of the address it is itself served on.
+
+    The grant belongs to the run and is not configurable per origin, and it is
+    tied to the flag: a run on a plain-HTTP LAN address keeps a loopback-only
+    terminal, so a remote tab there is refused like any other. The widening is
+    additive — the local rule and the absent-Origin case keep working beside
+    it.
+    """
+
+    @pytest.mark.needs_shell
+    @pytest.mark.needs_driver
+    @pytest.mark.parametrize("origin", ["https://192.168.1.9:8001", "https://192.168.1.9:9000"])
+    def test_a_tab_on_the_runs_own_address_is_granted_whatever_the_port(
+        self, served_client, origin, fast_grace
+    ):
+        """The widening: the run's own address, port and all."""
+        session = open_session(served_client, headers={"Origin": origin})
+        try:
+            assert session is not None
+        finally:
+            session.__exit__(None, None, None)
+        assert wait_until(lambda: served_client.get(WS_URL).json() == {"sessions": []})
+
+    def test_a_tab_on_another_address_is_refused(self, served_client):
+        """The grant is the run's address, not the subnet it sits on.
+
+        A refusal closes before accept, so nothing spawns.
+        """
+        origin = "https://192.168.1.10:8001"
+        with pytest.raises(WebSocketDisconnect) as caught, served_client.websocket_connect(
+            WS_URL, headers={"Origin": origin}
+        ):
+            pass
+        assert caught.value.code == termhub.CLOSE_CODE_POLICY
+        assert caught.value.reason == f"Origin refused: {origin}"
+        assert served_client.get(WS_URL).json() == {"sessions": []}
+
+    def test_a_foreign_origin_is_still_refused_under_https(self, served_client):
+        """The widening never means "any origin"."""
+        origin = "https://evil.example"
+        with pytest.raises(WebSocketDisconnect) as caught, served_client.websocket_connect(
+            WS_URL, headers={"Origin": origin}
+        ):
+            pass
+        assert caught.value.code == termhub.CLOSE_CODE_POLICY
+        assert caught.value.reason == f"Origin refused: {origin}"
+        assert served_client.get(WS_URL).json() == {"sessions": []}
+
+    def test_a_remote_tab_is_refused_on_a_plain_http_lan_address(self, plain_lan_client):
+        """The widening belongs to the flag, not to the address.
+
+        A run bound to a LAN address without ``--https`` keeps a loopback-only
+        terminal, so a remote tab there is refused like any other origin, and
+        spawns nothing.
+        """
+        origin = "https://192.168.1.9:8001"
+        with pytest.raises(WebSocketDisconnect) as caught, plain_lan_client.websocket_connect(
+            WS_URL, headers={"Origin": origin}
+        ):
+            pass
+        assert caught.value.code == termhub.CLOSE_CODE_POLICY
+        assert caught.value.reason == f"Origin refused: {origin}"
+        assert plain_lan_client.get(WS_URL).json() == {"sessions": []}
+
+    @pytest.mark.needs_shell
+    @pytest.mark.needs_driver
+    def test_the_dev_proxies_origin_stays_accepted(self, served_client, fast_grace):
+        """The additive case: a local origin is allowed whether or not ``--https``."""
+        session = open_session(served_client, headers={"Origin": "http://127.0.0.1:5173"})
         try:
             assert session is not None
         finally:
