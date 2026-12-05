@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 import pytest
+import tomllib
 from fastapi.testclient import TestClient
 
 from src.api import routes
@@ -13,12 +14,22 @@ from src.api.routes import config as api_config
 from src.api.routes import connection as api_connection
 from src.api.routes import turn
 from src.api.server import create_app
-from src.config import max_tool_iteration
+from src.config import PROJECT_ROOT, max_tool_iteration
 from src.core import agent_modes, appdb, editorfs
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import workspace as workspace_seam
 from src.core.models import EndpointsConfig
 from tests.conftest import workspace_params
+
+
+class TestOpenApiVersion:
+    """The OpenAPI doc answers the version pyproject.toml declares."""
+
+    def test_the_openapi_version_is_the_declared_one(self, client: TestClient):
+        with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+            declared = str(tomllib.load(handle)["project"]["version"])
+        spec = client.get("/openapi.json").json()
+        assert spec["info"]["version"] == declared
 
 
 def _config() -> EndpointsConfig:

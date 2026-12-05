@@ -74,8 +74,10 @@ from tests.test_llmkit_contract import (
 #
 # Named in every fixture header so the next person finds the command without
 # having to search for it, and so a reader of the JSON knows its provenance.
+# Computed from this file's own location, so the provenance is true wherever
+# the repo is checked out.
 
-GENERATOR = "/mnt/bigfoot/dev/nojae/tests/dump_parity_fixtures.py"
+GENERATOR = str(Path(__file__).resolve())
 OUTPUT_DIR_IN_RUST_REPO = "crates/llmkit/tests/fixtures"
 
 

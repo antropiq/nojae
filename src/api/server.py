@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
+import tomllib
 import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -25,6 +26,18 @@ from src.core.hubpool import HubPool
 from src.core.termhub import TerminalHub
 
 WEB_DIST = PROJECT_ROOT / "web" / "dist"
+
+
+def app_version() -> str:
+    """The version pyproject.toml declares — the single source, read at boot."""
+    try:
+        with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+            return str(tomllib.load(handle)["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        # A checkout without a readable pyproject still boots; the version is
+        # only documentation, never a gate.
+        return "unknown"
+
 
 _log = logging.getLogger("nojae")
 
@@ -172,7 +185,7 @@ def create_app() -> FastAPI:
             # own ``stop_all`` — the shared process-tree teardown.
             await pool.stop_all()
 
-    app = FastAPI(title="nojae", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="nojae", version=app_version(), lifespan=lifespan)
     # The pool is the only hub the app's state carries: a hub is bound to a
     # folder at birth, so a process-wide name for "the" hub could only ever
     # answer about one workspace. Every hub route asks the pool for its own.
