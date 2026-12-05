@@ -322,7 +322,7 @@ class TerminalSession:
             return
         try:
             await asyncio.wait_for(task, timeout=constants.STOP_GRACE_SECONDS + 1.0)
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
             # A slave holder survived the kill (a setsid'd daemon escapes the
             # session). Cancel the coroutine and leave the fd open: leaking one
             # descriptor beats reading it as if it were the next session's.

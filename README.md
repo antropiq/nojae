@@ -34,7 +34,7 @@ served by the project's language servers, and a real terminal below it.*
 
 ## Getting started
 
-You need **Python ≥ 3.10** and **Node.js**. Desktop browsers only.
+You need **Python 3.13** and **Node.js**. Desktop browsers only.
 
 ### Install
 
@@ -58,7 +58,7 @@ cd web && npm install && npm run build && cd ..
 connector their command vocabulary. See [Setup](docs/SETUP.md).
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[mcp,lsp,windows]"
 

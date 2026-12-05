@@ -10,7 +10,7 @@ tests, and the end-to-end suite's own model connection.
 The short path is the README's
 [Getting started](../README.md#getting-started). This is every detail.
 
-You need **Python ≥ 3.10** for the backend and **Node.js** for the frontend. The
+You need **Python 3.13** for the backend and **Node.js** for the frontend. The
 app is desktop-browser only.
 
 ### Git Bash on Windows 🪟
@@ -38,7 +38,7 @@ searched — they never half-work.
 
 ```powershell
 # 1. Backend — from the project root
-py -3.12 -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[mcp,lsp,windows]"
 ```
@@ -97,7 +97,7 @@ pip install -e ".[mcp,lsp]"
 **pyenv:** this repo does **not** ship a `.python-version` — that file only
 exists if you use pyenv, and you create it yourself. Name it after a `nojae`
 virtualenv so it activates when you `cd` into the project; create that
-environment first (`pyenv virtualenv 3.12 nojae`, or let `pyenv install` do
+environment first (`pyenv virtualenv 3.13 nojae`, or let `pyenv install` do
 it), then:
 
 ```bash

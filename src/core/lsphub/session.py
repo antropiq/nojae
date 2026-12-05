@@ -61,7 +61,7 @@ class DiagnosticsInbox:
         self._events[uri] = event
         try:
             await asyncio.wait_for(event.wait(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
         entry = self._latest.get(uri)
         return entry[1] if entry else None

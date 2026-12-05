@@ -61,13 +61,12 @@ from . import constants, tree
 from .constants import policy_shared as shared
 from .policy_modes import mode_for
 
-try:  # the stdlib TOML reader, from 3.11 on
+try:
     import tomllib
-except ImportError:  # pragma: no cover - depends on the interpreter
-    # This project still declares 3.10. There a ``pyproject.toml`` (or a
-    # ``Cargo.toml``) is a manifest whose dependency names are not parsed rather
-    # than one that fails — a module attribute so a test can prove that answer
-    # instead of depending on which interpreter runs the suite.
+except ImportError:  # pragma: no cover - unreachable on the pinned interpreter
+    # Unreachable while pinned to 3.13. A module attribute so a test can prove
+    # that a TOML manifest is reported present with no dependency names rather
+    # than skipped — about the scanned manifest, not about this project.
     tomllib = None  # type: ignore[assignment]
 
 

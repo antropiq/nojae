@@ -895,7 +895,7 @@ class TestSession:
             await incoming.put(None)  # the socket drops
             try:
                 reason = await asyncio.wait_for(run, timeout=grace + 2.0)
-            except (asyncio.TimeoutError, TimeoutError):
+            except TimeoutError:
                 run.cancel()
                 pytest.fail(
                     f"the session did not end inside {grace + 2.0}s — the "

@@ -386,7 +386,7 @@ class TestOneSetOfToolsPerWorkspace:
 
         try:
             slow, quick = run(both())
-        except asyncio.TimeoutError:  # pragma: no cover — the failure this pins
+        except TimeoutError:  # pragma: no cover — the failure this pins
             pytest.fail("a second workspace queued behind the first's cold start")
 
         assert slow.hub_set is not None and quick.hub_set is not None

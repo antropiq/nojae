@@ -242,7 +242,7 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
                     return
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=0.25)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 if item is None:
                     return

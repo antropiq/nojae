@@ -1,11 +1,11 @@
 """FastAPI application entry point."""
 
 import logging
+import tomllib
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
-import tomllib
 import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles

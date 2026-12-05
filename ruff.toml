@@ -19,7 +19,7 @@ line-length = 100
 
 # From ``requires-python`` in pyproject; the modernisation fixes stop at the
 # spellings that version can run.
-target-version = "py310"
+target-version = "py313"
 
 [lint]
 select = [

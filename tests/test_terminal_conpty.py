@@ -967,7 +967,7 @@ class TestRealPseudoConsole:
                 session.pty.close_master()
                 try:
                     await asyncio.wait_for(pump, timeout=grace)
-                except (asyncio.TimeoutError, TimeoutError):
+                except TimeoutError:
                     pytest.fail(
                         f"the pump outlived the {grace}s grace on a released console"
                     )

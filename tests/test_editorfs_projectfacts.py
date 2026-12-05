@@ -247,8 +247,8 @@ class TestManifests:
     @pytest.mark.skipif(
         projectfacts_module.tomllib is None,
         reason="no stdlib TOML reader on this interpreter: a TOML manifest is "
-        "reported as present with no dependency names, which is the documented "
-        "3.10 answer and is asserted below",
+        "reported as present with no dependency names, which is the answer "
+        "asserted below",
     )
     def test_cargo_and_poetry_dependency_tables(self, workspace: Path):
         write(

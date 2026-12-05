@@ -524,7 +524,7 @@ class LspManager:
                 ),
                 timeout=constants.INIT_TIMEOUT,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             info["status"] = "error"
             info["error"] = (
                 f"{server_id} did not answer initialize within {constants.INIT_TIMEOUT:.0f}s"
@@ -862,7 +862,7 @@ class LspManager:
             result = await self._editor_request(
                 session, action, sync.uri, position, sync
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return _editor_envelope(
                 action,
                 reason=f"{server_id} did not answer {action} within "
@@ -1030,7 +1030,7 @@ class LspManager:
             if error is not None or path is None:
                 return f"Error: {error}"
             return await actions.run_action(session, action, arguments or {}, path)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return (
                 f"Error: {server_id} did not answer {action} within "
                 f"{constants.REQUEST_TIMEOUT:.0f}s"

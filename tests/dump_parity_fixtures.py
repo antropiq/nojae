@@ -208,7 +208,7 @@ NEUTRALIZE_INPUTS: list[str] = [
     # Multi-byte (D-R13): every character here is wider than one byte, so a
     # byte-indexed walk would slice a character in half or land on the wrong
     # bound. (Concatenated rather than f-stringed: a backslash inside an
-    # f-string expression needs Python 3.12, and this repo still supports 3.10.)
+    # f-string expression needs Python 3.12, which this fixture predates.)
     "no\u00ebl " + special_token(E_ACUTE) + " " + UMLAUTED,
     JAPANESE + special_token(KANJI_NAME) + KATAKANA,
     special_token(E_ACUTE) + special_token(U_UMLAUT),
