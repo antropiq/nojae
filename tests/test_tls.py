@@ -23,7 +23,6 @@ the facts, never its bytes.
 """
 
 import os
-import shutil
 import stat
 import subprocess
 from datetime import UTC, date, datetime, timedelta
@@ -297,9 +296,9 @@ class TestAgainstARealOpenssl:
 
     @pytest.fixture(autouse=True)
     def needs_openssl(self):
-        if shutil.which("openssl") is None:
+        if tls.openssl_path() is None:
             pytest.skip(
-                "this machine has no openssl on PATH, so no real pair can be "
+                "this machine has no openssl to find, so no real pair can be "
                 "generated: the planted folders above are the coverage instead"
             )
 
@@ -327,12 +326,18 @@ def _refuse(*_args, **_kwargs):
 
 
 def _asked(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """One ``openssl`` question, run for real."""
-    return subprocess.run(["openssl", *args], capture_output=True, text=True)
+    """One ``openssl`` question, run for real.
+
+    The program comes from the module's own discovery, so this asks the same
+    ``openssl`` the app would rather than one this machine happens to have on PATH.
+    """
+    return subprocess.run(
+        [tls.openssl_path(), *args], capture_output=True, text=True
+    )
 
 
 def _asked_for_bytes(args: list[str]) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["openssl", *args], capture_output=True)
+    return subprocess.run([tls.openssl_path(), *args], capture_output=True)
 
 
 def _the_folder() -> dict[str, tuple[bytes, int]]:
