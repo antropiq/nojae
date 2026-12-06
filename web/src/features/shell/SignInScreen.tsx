@@ -1,19 +1,31 @@
-// The sign-in screen: the whole surface while the gate is unanswered.
+// The sign-in screen: the whole visible surface while the tab is refused.
 //
-// No app bar and no panels — the login is the only thing on screen, and a form
-// that shares the surface with the app it gates would be two things to look at.
-// The refusal is the server's sentence, verbatim, in one reserved error line:
-// the server answers a wrong pair and a locked-out client with the same one,
-// so this screen never counts and never diagnoses.
+// The shell behind it stays mounted — the transcript, the layout and the open
+// buffers are untouched by a sign-out — so the screen covers the surface it is
+// shown over; the shell it covers is never unmounted by it.
+// The session gets exactly one statement here: the connection indicator, the
+// same component the bar hosts, in the bar's own right-hand slot — a reserved
+// region, so the label changing between states resizes nothing. About the
+// session the screen paints nothing else. The form is untouched: its own error
+// line concerns the pair just typed — the server answers a wrong pair and a
+// locked-out client with the same sentence, so the screen never counts and
+// never diagnoses.
 
 import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Box, Button, Stack, TextField, Typography } from '@mui/material'
 
+import { ConnectionIndicator } from './ConnectionIndicator'
 import { postLogin } from './use-sign-in'
 
-export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignInScreen({
+  shown,
+  onSignedIn,
+}: {
+  shown: boolean
+  onSignedIn: () => void
+}) {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const login = useMutation({
@@ -26,11 +38,30 @@ export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
     login.mutate()
   }
 
+  if (!shown) return null
+
   return (
     <Stack
       data-testid="sign-in-screen"
-      sx={{ height: '100dvh', alignItems: 'center', justifyContent: 'center' }}
+      sx={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: (theme) => theme.zIndex.modal,
+        bgcolor: 'background.default',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
+      {/* The bar's right-hand slot, mirrored: the reserved region the bar hosts
+          the indicator in. The same component, one label set — while the tab is
+          refused its label is the screen's only statement about the session. */}
+      <Stack
+        data-testid="sign-in-slot"
+        direction="row"
+        sx={{ position: 'absolute', top: 12, right: 16 }}
+      >
+        <ConnectionIndicator />
+      </Stack>
       <Box
         component="form"
         onSubmit={submit}

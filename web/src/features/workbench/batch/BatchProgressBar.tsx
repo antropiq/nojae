@@ -30,6 +30,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   stopped: 'stopped',
   'not-started': 'turn never started',
   error: 'turn failed',
+  'signed-out': 'stopped — sign-in lost',
 }
 
 // One entry per turn, so a relaunched task reads as several lines with the same
@@ -46,7 +47,13 @@ function titleFor(total: number, status: string, outcomes: readonly TurnRecord[]
   if (status === 'failed') {
     notes.push('batch aborted — a turn failed, or a task stayed unmoved after the retries')
   }
-  if (status === 'stopped') notes.push('batch stopped by you')
+  if (status === 'stopped') {
+    notes.push(
+      outcomes.some((record) => record.outcome === 'signed-out')
+        ? 'batch stopped — the sign-in was lost'
+        : 'batch stopped by you',
+    )
+  }
   const head =
     `Batch progress — turns of ${total} numbered task(s); a task whose file ` +
     'is still in the lot folder is relaunched.'

@@ -45,6 +45,7 @@ import {
   withWorkspace,
 } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
+import { useSessionStore } from '../shared/api/session-seam'
 import {
   batchPrefixesPayload,
   batchTaskListing,
@@ -59,6 +60,7 @@ import {
   TURN_COMPLETED,
   canLaunchOf,
   lotAbortSentence,
+  lotSignOutSentence,
   nextBatchAction,
   relaunchDelayMs,
   retryReasonFor,
@@ -74,7 +76,7 @@ import { queryClient } from '../app/query-client'
 import { useAgentsStore } from './agents'
 import { useChatStore } from './chat'
 import { useHubStore } from './hubs'
-import { useSessionStore } from './session'
+import { useSessionStore as useSessionChromeStore } from './session'
 import { useWorkspaceStore } from './workspace'
 
 // The lot's rules — the instruction, the retry budget and its delays, the
@@ -155,6 +157,10 @@ export interface BatchSnapshot {
    * on one folder would read each other's progress as their own, so the launch
    * takes the slot and every ending gives it back. */
   lotClaimHeld: string | null
+  /** The folder whose slot release has not been answered yet, or null. A
+   * release the sign-in cut stays owed here until the one re-ask after a
+   * sign-in posts it again. */
+  owedLotRelease: string | null
 }
 
 export interface BatchStore extends BatchSnapshot {
@@ -473,16 +479,45 @@ async function claimLotSlot(): Promise<boolean> {
   }
 }
 
-// Give the slot back, once: the first caller clears the held folder and posts the
-// release for it, and the others find nothing to release. A failed release is not
-// reported — the server's own idle window frees a claim nothing is behind.
+// Give the slot back, once: the first caller clears the held folder and posts
+// the release for it, and the others find nothing to release.
 function releaseLotSlot(): void {
   const held = useBatchStore.getState().lotClaimHeld
   if (!held) return
   useBatchStore.setState({ lotClaimHeld: null })
-  void fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' }).catch(
-    () => undefined,
-  )
+  postLotRelease(held)
+}
+
+// Post one release, holding the folder **owed** until the server answers. The
+// record is what survives a refusal: a release the sign-in cut could not reach
+// the server, so the one re-ask after a sign-in posts it again — a stopped lot
+// never leaves its folder refusing the next launch, and a tab that never signs
+// back in still owes the folder to the server that will verify its next cookie.
+// A failed release is otherwise not reported — the server's own idle window
+// frees a claim nothing is behind.
+function postLotRelease(held: string): void {
+  useBatchStore.setState({ owedLotRelease: held })
+  void fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' })
+    .then(() => clearOwedRelease(held))
+    .catch(() => undefined)
+}
+
+// Drop the owed record when the release it waits for has answered.
+function clearOwedRelease(held: string): void {
+  if (useBatchStore.getState().owedLotRelease === held) {
+    useBatchStore.setState({ owedLotRelease: null })
+  }
+}
+
+// The owed release, posted once after a sign-in. Not a retry loop: the re-ask
+// runs on the sign-in itself (see `completeSignIn` in the gate), and it owns
+// its own failure — an unobserved rejection is not a sentence for anyone.
+export function retryOwedLotRelease(): Promise<void> {
+  const held = useBatchStore.getState().owedLotRelease
+  if (!held) return Promise.resolve()
+  return fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' })
+    .catch(() => undefined)
+    .then(() => clearOwedRelease(held))
 }
 
 // -- the waits ----------------------------------------------------------------
@@ -585,6 +620,10 @@ async function runOneTurn(
   // Stop wins over everything else: the partial turn went the way an interactive
   // Stop takes it, and the reason we are back at idle is the user.
   if (!useBatchStore.getState().active) return 'stopped'
+  // The tab was refused during the turn: the sign-in was lost, which is not a
+  // failure of the task. The seam holds the fact and drops the sentence, so the
+  // conversation's error line stays clean and the lot owns this outcome.
+  if (useSessionStore.getState().refused) return 'signed-out'
   const messages = useChatStore.getState().messages
   const message = messages[messages.length - 1]
   // A server-cut stream counts as done and the lot moves on — but it has to be
@@ -645,6 +684,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   pinnedWorkspace: null,
   agentNote: null,
   lotClaimHeld: null,
+  owedLotRelease: null,
 
   fetchPrefixes: async () => {
     set({ error: null, prefixesLoading: true })
@@ -815,6 +855,12 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
             // ran out, which is what the last attempt was.
             fail(lotAbortSentence(task.taskLocation, retryReasonFor(outcome)))
           }
+          if (outcome === 'signed-out') {
+            // The lot's own place, its own sentence: the sign-in was lost, so the
+            // lot stopped. The task file was never judged (the completion check
+            // could not run), so no re-listing was asked of the refused server.
+            fail(lotSignOutSentence(task.taskLocation))
+          }
           set({ status: action === 'stopped' ? 'stopped' : 'failed' })
           return
         }
@@ -864,7 +910,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     // one that refuses a second lot on a folder: two lots on one folder read each
     // other's progress, so the sentence belongs on this dialog while it is open.
     if (!(await claimLotSlot())) return
-    useSessionStore.getState().setActiveView('workbench')
+    useSessionChromeStore.getState().setActiveView('workbench')
     set({ open: false })
     await get().launch({ poolChecked: true, claimed: true })
     // A refusal still owed by the launch's own gates stops the lot before it

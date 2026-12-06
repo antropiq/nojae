@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import {
   EndpointRefusal,
+  IdentityRefusal,
   ResponseShapeError,
   TRANSPORT_BASE_DELAY_MS,
   TRANSPORT_RETRIES,
@@ -22,6 +23,7 @@ import {
   withWorkspace,
 } from '../src/shared/api/client'
 import { createQueryClient } from '../src/app/query-client'
+import { useSessionStore } from '../src/shared/api/session-seam'
 import { queryKeys } from '../src/shared/api/keys'
 
 // A Response with only what the client reads: a body can be consumed once, and
@@ -87,7 +89,7 @@ describe('the transport-only retry', () => {
     const fetchMock = vi.fn(async () => answer(422, { detail: 'no such folder' }))
     vi.stubGlobal('fetch', fetchMock)
     const refusal = await fetchWithRetry('/api/fs/tree')
-      .then((res) => readAnswer(res))
+      .then((res) => readAnswer(res, '/api/fs/tree'))
       .catch((exc: unknown) => exc)
     expect(refusal).toBeInstanceOf(EndpointRefusal)
     expect((refusal as EndpointRefusal).message).toBe('no such folder')
@@ -231,6 +233,78 @@ describe('the QueryClient defaults', () => {
         ...noWait,
       }),
     ).rejects.toBeInstanceOf(EndpointRefusal)
+  })
+})
+
+describe('the identity refusal', () => {
+  // A 401 is not an endpoint refusal: it says *this tab* may not talk to the
+  // server, so it is routed to the session seam and never reaches the caller as
+  // a sentence to paint. Every other status keeps today's behaviour exactly.
+  afterEach(() => {
+    useSessionStore.getState().reset()
+  })
+
+  // A drop is not a value: it answers with no body at all, so it **throws** rather
+  // than handing back `undefined` for the caller to check a schema against and
+  // mistake for a server answer of its own.
+  it('routes a 401 on a gated request to the seam, and drops it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+
+    const refusal = await apiGet('/api/config').catch((exc: unknown) => exc)
+
+    expect(refusal).toBeInstanceOf(IdentityRefusal)
+    // No body travelled, so no surface can paint the server's sentence from it.
+    expect((refusal as IdentityRefusal).message).not.toContain('Invalid credentials')
+    expect(useSessionStore.getState().refused).toBe(true)
+    expect(useSessionStore.getState().signedIn).toBe(false)
+  })
+
+  it('routes a refused write the same way', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+
+    const refusal = await apiSend('/api/batch/lot/release', { prefix: 'p' }).catch(
+      (exc: unknown) => exc,
+    )
+
+    expect(refusal).toBeInstanceOf(IdentityRefusal)
+    expect(useSessionStore.getState().refused).toBe(true)
+  })
+
+  // The seam's one sign-out is one event, but every 401 after it is still dropped:
+  // handing back a sentence for the *second* one is how the bar's line ended up
+  // carrying the refusal the tab had already acted on.
+  it('drops the refusals that follow the sign-out it already acted on', async () => {
+    useSessionStore.getState().noteIdentityRefusal('/api/chat')
+    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+
+    const refusal = await apiGet('/api/config').catch((exc: unknown) => exc)
+
+    expect(refusal).toBeInstanceOf(IdentityRefusal)
+    expect(useSessionStore.getState().refused).toBe(true)
+  })
+
+  it('never routes the login\u2019s own 401 \u2014 that is the form\u2019s line', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+
+    const refusal = await apiSend('/api/login', { user: 'admin', password: 'nope' }).catch(
+      (exc: unknown) => exc,
+    )
+
+    expect(refusal).toBeInstanceOf(EndpointRefusal)
+    expect((refusal as EndpointRefusal).message).toBe('Invalid credentials')
+    expect(useSessionStore.getState().refused).toBe(false)
+  })
+
+  it('leaves a non-session refusal exactly as it was', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(422, { detail: 'no such folder' })))
+
+    const refusal = await apiGet('/api/fs/tree').catch((exc: unknown) => exc)
+
+    expect(refusal).toBeInstanceOf(EndpointRefusal)
+    expect((refusal as EndpointRefusal).status).toBe(422)
+    expect((refusal as EndpointRefusal).message).toBe('no such folder')
+    // A validation refusal is not a session event.
+    expect(useSessionStore.getState().refused).toBe(false)
   })
 })
 

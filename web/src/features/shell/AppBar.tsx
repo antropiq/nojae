@@ -93,7 +93,12 @@ export function AppBar({
           spacing={1}
           sx={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}
         >
-          <ConnectionIndicator />
+          {/* The reserved slot the indicator sits in: the row never wraps and the
+              longest label cannot resize the bar — the sign-in screen mirrors
+              this same region. */}
+          <Box sx={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
+            <ConnectionIndicator />
+          </Box>
           {/* The settings control sits with the other controls, and is inert for the
               whole time the model is busy — the dialog's hub sections read this
               folder's declaration, and a turn decides its tools before it runs. */}

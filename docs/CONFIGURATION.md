@@ -17,7 +17,7 @@ down (see [The install's technical settings](#the-installs-technical-settings--t
 | | Holds | Written by |
 |---|---|---|
 | `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agents dialogs — and nothing else |
-| the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
+| the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--user` and `--password` (the sign-in credential), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
 | `.nojae/mcp-settings.json` (seeded from `mcp_connectors/mcp-settings.default.json`) | The MCP connectors the agent may call. | by hand; the dialog's toggles write each entry's `enable` flag |
 | `.nojae/lsp-settings.json` (written from the seeded `.nojae/lsp-settings.template.json`) | The language servers. | by hand; same |
 
@@ -422,6 +422,7 @@ itself**:
 nojae --host 127.0.0.1                 # the address this run binds and prints
 nojae --port 8001                      # the port the UI and the API are served on
 nojae --https                          # serve over TLS; needs --host
+nojae --user NAME --password PASSWORD  # ask every browser to sign in
 nojae --llm-debug                      # log every request payload to the console
 nojae --network-max-retry 3            # how often a refused round is asked again
 nojae --network-wait-for 10            # seconds between two attempts at it
@@ -435,6 +436,20 @@ address. The model connection — servers, their models, keys, prompts, sampling
 the vision flag — is in the settings store and edited from the Settings dialog; the
 tool-loop cap is a number on each agent. Nothing the boot flags decide is editable
 from the dialog.
+
+`--user` and `--password` are **one credential with two halves**: both or neither,
+and the boot refuses the pair with one missing. Given both, the run asks every
+browser to sign in before it may use the API, and a successful sign-in hands the
+browser a cookie — one month, unreadable by scripts, `Secure` on a `--https` run
+and plain otherwise — that is the only thing the browser ever holds of the pair.
+The credential is never written to a file, never reported by the health probe and
+never printed. Two things about the gate are **fixed, not flags**: a signed-in
+browser is remembered for **one month** (the cookie's whole life), and **three
+wrong pairs from one address** lock that address out for **15 minutes** — silently,
+since a locked-out address is answered with the same sentence as a wrong pair and
+no other address is affected. What the two flags gate, and what the app shows
+about a lost sign-in:
+[Signing in](FEATURES.md#signing-in--the-gate-a-boot-can-ask-for).
 
 `--host` and `--https` are the two that serve the app somewhere other than this
 machine. `--host` takes **one** concrete address or hostname — `0.0.0.0` and every

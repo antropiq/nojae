@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { SIGN_OUT_CLOSE_CODE, useSessionStore } from '../src/shared/api/session-seam'
 import {
   CLOSE_CODE_CAPACITY,
   CLOSE_CODE_POLICY,
@@ -68,5 +69,22 @@ describe('the connection state', () => {
     store().noteClose(1006, '')
     expect(store().status).toBe('closed')
     expect(store().message).toBe('Connection closed.')
+  })
+
+  it('routes the sign-out close to the session seam and paints no line', () => {
+    useSessionStore.getState().reset()
+    useSessionStore.getState().noteSignedIn()
+    reset()
+    store().beginConnect()
+    store().noteOpen({ pid: 1, cwd: '/w', shell: '/bin/sh' })
+
+    store().noteClose(SIGN_OUT_CLOSE_CODE, 'sign in first')
+
+    // An identity refusal: the seam learns it, the pane keeps its status and
+    // paints no sentence — never the raw reason, never the refusal spelled out.
+    expect(useSessionStore.getState().refused).toBe(true)
+    expect(useSessionStore.getState().signedIn).toBe(false)
+    expect(store().message).toBe('')
+    expect(store().status).toBe('open')
   })
 })

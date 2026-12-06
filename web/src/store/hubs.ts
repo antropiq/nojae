@@ -30,7 +30,13 @@
 import { create } from 'zustand'
 
 import { queryClient } from '../app/query-client'
-import { apiSend, EndpointRefusal, parseResponse, withWorkspace } from '../shared/api/client'
+import {
+  apiSend,
+  EndpointRefusal,
+  isIdentityRefusal,
+  parseResponse,
+  withWorkspace,
+} from '../shared/api/client'
 import { activateHubRows, lspQuery, mcpQuery } from '../shared/api/hubs'
 import { queryKeys } from '../shared/api/keys'
 import {
@@ -211,6 +217,11 @@ async function loadHub(kind: HubKind, set: Setter, get: Getter): Promise<void> {
       },
     }))
   } catch (exc) {
+    // An identity refusal is the seam's to act on, not the panel's to paint.
+    if (isIdentityRefusal(exc)) {
+      set((state) => ({ [kind]: { ...state[kind], error: null, loaded: false } }))
+      return
+    }
     if (exc instanceof EndpointRefusal) {
       // The route's own sentence, verbatim. A 429 is the pool refusing this
       // workspace, so the app bar says the same thing; a 422 is the folder itself,

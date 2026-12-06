@@ -14,6 +14,7 @@ import { useChatStore } from '../store/chat'
 import { useSessionStore, type ActiveView } from '../store/session'
 import { loadWorkspace, useWorkspaceStore } from '../store/workspace'
 import { promptHelpersQuery } from '../store/prompt-helpers'
+import { useSessionStore as useSignInSeam } from '../shared/api/session-seam'
 import { useSignInGate } from '../features/shell/use-sign-in'
 import { SignInScreen } from '../features/shell/SignInScreen'
 import { useTabTitle } from '../shared/hooks/use-tab-title'
@@ -99,63 +100,71 @@ export function App({
   // tab whose folder has gone. A Send issued before it lands waits for it.
   // It waits on the gate's answer: a signed-out tab has nothing to mint and no
   // folder to resolve, and the boot reads above would all answer 401 until the
-  // sign-in. Once the gate says no sign-in is asked, it runs as it always did.
+  // sign-in. A sign-in that recovers a refused tab re-asks both — the mint is
+  // fresh, so the folder boot read goes out with the new id and the folder the
+  // tab was refused on comes back whole.
+  const seamSignedIn = useSignInSeam((s) => s.signedIn)
   useEffect(() => {
     if (gate.required && gate.signedOut) return
     void mintTabSession()
     void loadWorkspace()
-  }, [gate.required, gate.signedOut])
-
-  if (gate.signedOut) return <SignInScreen onSignedIn={gate.onSignedIn} />
+  }, [gate.required, gate.signedOut, seamSignedIn])
 
   return (
-    <Stack sx={{ height: '100dvh' }}>
-      <AppBar activeView={activeView} onSelectView={openView} chat={turnState} batch={lot} />
+    // The shell stays mounted behind the sign-in screen: the conversation, the
+    // transcript, the layout, the open Editor buffers and the terminal are
+    // untouched by a sign-out — they simply sit behind the screen until the
+    // tab is answered again.
+    <>
+      <SignInScreen shown={gate.signedOut} onSignedIn={gate.onSignedIn} />
+      <Stack sx={{ height: '100dvh' }}>
+        <AppBar activeView={activeView} onSelectView={openView} chat={turnState} batch={lot} />
 
-      <Box
-        component="main"
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: activeView === 'workbench' ? 'block' : 'none',
-        }}
-      >
-        <WorkBenchView />
-      </Box>
-
-      {/* The lot form is a modal of the app, not of the WorkBench: a tab switch
-          never closes it, and no panel owns it. Its state is the batch slice's. */}
-      <BatchDialog />
-
-      {/* The Settings dialog is mounted at the shell for the same reason: a tab
-          switch must not close it, and the form half-typed in it must survive one.
-          Its open flag is the settings slice's. */}
-      <SettingsDialog />
-
-      {/* The Agents card is the pencil's dialog, and it is a modal of the app for
-          the same reason: it edits rows the composer's dropdown reads, and a tab
-          switch must not throw away the agent half-typed in it. Its open flag is
-          the agents slice's. */}
-      <AgentsDialog />
-
-      {/* The connector wizard is one dialog for both tool panels, mounted at the
-          shell for the same reason: a tab switch must not close a walk that is
-          half-done, and neither panel owns it. Its state is the wizard slice's. */}
-      <ConnectorWizardDialog />
-
-      {editorMounted && (
         <Box
+          component="main"
           sx={{
             flex: 1,
             minHeight: 0,
-            display: activeView === 'editor' ? 'block' : 'none',
+            display: activeView === 'workbench' ? 'block' : 'none',
           }}
         >
-          <Suspense fallback={<p>Loading Editor…</p>}>
-            <EditorView />
-          </Suspense>
+          <WorkBenchView />
         </Box>
-      )}
-    </Stack>
+
+        {/* The lot form is a modal of the app, not of the WorkBench: a tab switch
+            never closes it, and no panel owns it. Its state is the batch slice's. */}
+        <BatchDialog />
+
+        {/* The Settings dialog is mounted at the shell for the same reason: a tab
+            switch must not close it, and the form half-typed in it must survive one.
+            Its open flag is the settings slice's. */}
+        <SettingsDialog />
+
+        {/* The Agents card is the pencil's dialog, and it is a modal of the app for
+            the same reason: it edits rows the composer's dropdown reads, and a tab
+            switch must not throw away the agent half-typed in it. Its open flag is
+            the agents slice's. */}
+        <AgentsDialog />
+
+        {/* The connector wizard is one dialog for both tool panels, mounted at the
+            shell for the same reason: a tab switch must not close a walk that is
+            half-done, and neither panel owns it. Its state is the wizard slice's. */}
+        <ConnectorWizardDialog />
+
+        {editorMounted && (
+          <Box
+            sx={{
+              flex: 1,
+              minHeight: 0,
+              display: activeView === 'editor' ? 'block' : 'none',
+            }}
+          >
+            <Suspense fallback={<p>Loading Editor…</p>}>
+              <EditorView />
+            </Suspense>
+          </Box>
+        )}
+      </Stack>
+    </>
   )
 }

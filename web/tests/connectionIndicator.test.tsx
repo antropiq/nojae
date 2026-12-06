@@ -6,10 +6,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ConnectionIndicator } from '../src/features/shell/ConnectionIndicator'
 import { shouldRetryFailure } from '../src/shared/api/client'
 import { queryKeys } from '../src/shared/api/keys'
+import { useSessionStore } from '../src/shared/api/session-seam'
 
 // This suite runs without vitest globals, so Testing Library does not register
 // its automatic cleanup: take the rendered tree back down here.
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  useSessionStore.getState().reset()
+})
 
 // The real retry predicate, with the wait removed: sitting through a backoff a
 // test is not testing buys a slow test, not a better one.
@@ -135,6 +139,61 @@ describe('the connection indicator', () => {
     // The bar re-asks on its own timer; invalidating is the same read that timer
     // fires, so the test does not sit through the interval.
     await client.invalidateQueries({ queryKey: queryKeys.health() })
+
+    await waitFor(() => expect(indicator()).toHaveTextContent('Connected'))
+  })
+})
+
+// The fourth state: the server is reachable but this caller is refused. The
+// refused answer comes from the session seam — the probe alone cannot tell the
+// two apart, since it answers 200 by design.
+describe('the indicator while the caller is refused', () => {
+  it('reads Authentication error while the probe answers, and never Connected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answers(200, { ...HEALTHY, requiresAuth: true })),
+    )
+    // The gate asked of a tab with no sign-in: refused, whatever the probe says.
+    useSessionStore.getState().noteRequiresAuth(true)
+
+    renderIndicator(testClient())
+
+    await waitFor(() => expect(indicator()).toHaveTextContent('Authentication error'))
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+    // The state is the accessible name, like every other state.
+    expect(screen.getByRole('status', { name: 'Authentication error' })).toBe(indicator())
+    // The tooltip carries the situation, and never names the credential.
+    expect(indicator().getAttribute('title')).toContain('not signed in')
+    expect(indicator().getAttribute('title')).not.toContain('Invalid credentials')
+  })
+
+  it('reads Authentication error after a mid-flight refusal the probe still answers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answers(200, HEALTHY)),
+    )
+
+    renderIndicator(testClient())
+    await waitFor(() => expect(indicator()).toHaveTextContent('Connected'))
+
+    // The sign-out under a running tab: the seam's refusal, the probe untroubled.
+    useSessionStore.getState().noteIdentityRefusal('/api/chat')
+
+    await waitFor(() => expect(indicator()).toHaveTextContent('Authentication error'))
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('returns to Connected once the sign-in is given', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answers(200, HEALTHY)),
+    )
+    useSessionStore.getState().noteRequiresAuth(true)
+
+    renderIndicator(testClient())
+    await waitFor(() => expect(indicator()).toHaveTextContent('Authentication error'))
+
+    useSessionStore.getState().noteSignedIn()
 
     await waitFor(() => expect(indicator()).toHaveTextContent('Connected'))
   })

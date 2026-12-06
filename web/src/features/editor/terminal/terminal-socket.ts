@@ -26,6 +26,7 @@
 // a `TIOCSWINSZ` plus a `SIGWINCH`, and a splitter drag fires many frames a second.
 
 import { withWorkspace } from '../../../shared/api/client'
+import { SIGN_OUT_CLOSE_CODE, routeSignOutClose } from '../../../shared/api/session-seam'
 import { useTerminalStore } from '../../../store/terminal'
 import { useWorkspaceStore } from '../../../store/workspace'
 
@@ -200,6 +201,12 @@ export function connect(): void {
     sendQueue = []
     clearResizeTimer()
     if (disposed) return
+    // The sign-out close is the session seam's business, not the pane's: the
+    // tab learns it is signed out, and the pane keeps its last status.
+    if (event.code === SIGN_OUT_CLOSE_CODE) {
+      routeSignOutClose()
+      return
+    }
     state().noteClose(event.code, event.reason)
   }
 }

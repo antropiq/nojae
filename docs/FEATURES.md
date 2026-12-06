@@ -185,6 +185,56 @@ the buffer is marked instead — most often the cause is the agent's own edit of
 the file in front of you. That the writes are reachable from the browser and from
 nothing else is asserted by a test rather than trusted.
 
+### Signing in — the gate a boot can ask for 🔐
+
+A run booted with a **credential** (`--user` and `--password`, given together
+or not at all) asks every browser to sign in before it may use the app; a run
+without them serves as it always did, and no sign-in screen exists. Signing in
+trades the pair for a cookie the browser carries from then on — one month, read
+by no script, and the only thing the browser ever holds of the credential.
+`/api/health` is the one route an unauthenticated caller may read, and its
+answer of *must this caller sign in?* is computed **per caller** — a refreshed
+tab still holding a valid cookie never sees the sign-in screen.
+
+Whether a tab is signed in is **shared state, re-askable while the tab runs**:
+every screen reads the same answer, and a tab that is already up can discover
+it is signed out — a refusal on any gated request, or a terminal socket closed
+for sign-in, reaches one shared seam that the whole app consults. The sign-in
+screen then covers the surface, but nothing is torn down: the transcript, the
+layout, the open Editor buffers and the terminal stay mounted behind it.
+
+About a lost sign-in the app makes exactly **one statement**: the app bar's
+connection indicator gains a fourth state — **"Authentication error"**, beside
+its `Checking…`, `Connected` and `Disconnected` — and a refused tab never reads
+"Connected", whatever the open health probe answered. The label sits in the
+indicator's reserved slot, so it resizes nothing and carries the detail only in
+its tooltip; the same indicator is hosted on the sign-in screen in the bar's
+own right-hand slot, where its label is the screen's only statement about the
+session. The server's refusal sentence is **never painted by the app surface** —
+no bar line and no error line repeats it — and a failure that is *not* about
+sign-in keeps surfacing exactly as before, in the place that owns it. The one
+place the refusal sentence still appears is the sign-in form's own error line:
+it concerns the pair just typed, and a locked-out address is answered with the
+same sentence as a wrong one, so the form never counts attempts and never
+diagnoses.
+
+A **batch lot that loses its sign-in is stopped**, not suspended: the task in
+flight is abandoned, the lot ends there — never advanced, never reported as
+finished — with an outcome of its own saying it stopped because the sign-in was
+lost. The transcript and the lot's position stay on screen as they were, and
+**nothing resumes by itself** after signing in: the lot is started again by
+hand. The folder's lot slot is nonetheless released — locally when the ending
+could not reach the server, and re-asked once after the next sign-in if it was
+— so a stopped lot never leaves its folder refusing the next launch.
+
+A successful sign-in **returns the tab whole**: every read the sign-out had
+refused is asked again — the gate, the install's rows, this tab's folder — the
+tab's session id is re-minted so the next turn carries a usable one, and no
+stale refusal is left on screen; no reload is needed. The cookie is the only
+"remember me", and it dies with the process that signed it: any restart of the
+server asks every open tab to sign in once again. See the known limitation
+under [Serving nojae over HTTPS](HTTPS.md#known-limitations).
+
 ### Skills — packaged know-how the agent reads on demand 📚
 
 A **skill** is a folder holding a `SKILL.md` file: one procedure, one file

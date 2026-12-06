@@ -60,7 +60,11 @@ export async function tabSessionId(): Promise<string | null> {
   return id
 }
 
-/** A page load's worth of state: no id, no attempt. */
+/** Drop the held id and its mint: the next caller mints a fresh one.
+ *
+ * A sign-in is the moment this happens for a running tab — the id was minted
+ * while the tab could not use it, so a turn sent after the sign-in must carry a
+ * usable one. */
 export function resetTabSession(): void {
   id = null
   minting = null

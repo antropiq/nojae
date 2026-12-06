@@ -36,6 +36,7 @@ import {
   apiGet,
   describeTransportError,
   EndpointRefusal,
+  isIdentityRefusal,
   parseResponse,
   withWorkspace,
 } from '../shared/api/client'
@@ -206,6 +207,9 @@ export async function loadWorkspace(): Promise<void> {
     // server's own boot folder, which is not necessarily the `default` it names.
     adopt(body)
   } catch (exc) {
+    // An identity refusal is the seam's to act on, not this line's to paint:
+    // the sign-in is the surface, and the sentence is dropped, not queued.
+    if (isIdentityRefusal(exc)) return
     if (exc instanceof EndpointRefusal) {
       if (stored) {
         // Left in place, not substituted: the tab stays on the folder it

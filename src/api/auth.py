@@ -7,6 +7,7 @@ process's life, so a restart asks every browser to sign in once again.
 """
 
 import hmac
+import logging
 import secrets
 import time
 from urllib.parse import parse_qs
@@ -31,9 +32,14 @@ LOCKOUT_SECONDS = 15 * 60
 #: password was wrong is information the caller gets none of.
 _REFUSAL = "Invalid credentials"
 
+_log = logging.getLogger("nojae")
+
 # The secret and the failed-attempt budget are per boot, in memory only.
 _secret: bytes = b""
 _attempts: dict[str, list[float]] = {}
+#: Wall clock when this process minted its secret. The cookie carries only
+#: whole seconds, so the comparison against it is done in whole seconds too.
+_boot_wall: float = 0.0
 
 router = APIRouter()
 
@@ -55,8 +61,9 @@ def gate_enabled() -> bool:
 
 def start_gate() -> None:
     """Mint this boot's secret. Called once per app creation."""
-    global _secret
+    global _secret, _boot_wall
     _secret = secrets.token_bytes(32)
+    _boot_wall = time.time()
 
 
 def _issue_cookie(response: Response, https: bool) -> None:
@@ -164,8 +171,44 @@ def _gated(scope: Scope, path: str) -> bool:
     return True
 
 
+def _cookie_token(scope: Scope) -> str | None:
+    """The auth cookie's value from the connection's headers, if one is carried."""
+    for key, value in scope.get("headers", []):
+        if key == b"cookie":
+            return (parse_qs(value.decode("latin-1")).get(AUTH_COOKIE) or [None])[0]
+    return None
+
+
+def _refusal_facts(scope: Scope) -> str:
+    """What the refusal can say about its trigger — presence only, never values."""
+    token = _cookie_token(scope)
+    if not token:
+        return "cookie: absent; restart since issue: unknown"
+    try:
+        issued_at = int(token.split(".", 1)[0])
+    except ValueError:
+        return "cookie: carried; restart since issue: unknown, issue time unreadable"
+    if issued_at + 1 <= _boot_wall:
+        return "cookie: carried; restart since issue: yes, cookie predates this process"
+    if issued_at > _boot_wall:
+        return "cookie: carried; restart since issue: no, cookie postdates this boot"
+    # The cookie names the very second this process booted: either story fits.
+    return "cookie: carried; restart since issue: unknown, issued in the boot second"
+
+
+def _log_refusal(scope: Scope) -> None:
+    """Record what a refused request carried, so the trigger is observed, not inferred."""
+    what = scope.get("path", "?")
+    if scope["type"] == "websocket":
+        what = f"websocket {what}"
+    else:
+        what = f"{scope.get('method', '?')} {what}"
+    _log.info("refused %s: %s", what, _refusal_facts(scope))
+
+
 async def _refuse(scope: Scope, receive: Receive, send: Send) -> None:
     """Answer the refusal in the connection's own kind."""
+    _log_refusal(scope)
     if scope["type"] == "websocket":
         # A socket is refused before it opens: no upgrade, no session.
         await send({"type": "websocket.close", "code": 4401, "reason": "sign in first"})

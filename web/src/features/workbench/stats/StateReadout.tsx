@@ -35,6 +35,7 @@ import { Box, Typography } from '@mui/material'
 
 import { phaseInFlight, type ChatPhase } from '../../../shared/domain/inference-state'
 import type { BarBatchState, BarBatchStatus, BarChatState } from '../../../shared/domain/bar-state'
+import { useBatchStore } from '../../../store/batch'
 
 /** How long the readout keeps a lot's outcome after the lot ends. */
 export const BATCH_OUTCOME_HOLD_MS = 2000
@@ -50,7 +51,7 @@ const LABEL: Partial<Record<ChatPhase, string>> = {
 
 // Colour by role only: `primary` is the running indicator, `info` the
 // endpoint-wait line, `success` / `error` a lot's outcome. A stopped lot is a
-// fact, not a fault, so it stays neutral.
+// fact, not a fault, so it stays neutral — including a stop the sign-in caused.
 const PHASE_TONE: Partial<Record<ChatPhase, Tone>> = {
   waiting: 'primary',
   reasoning: 'primary',
@@ -88,23 +89,40 @@ function lotOutcome(batch: BarBatchState): BarBatchStatus | null {
   return batch.status
 }
 
+/** A stop caused by the lost sign-in, not by the user. */
+function signOutStop(): boolean {
+  return useBatchStore.getState().outcomes.some((record) => record.outcome === 'signed-out')
+}
+
 export function StateReadout({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
   const outcome = lotOutcome(batch)
+  // The honest label for a stop the sign-in caused, not the user's Stop.
+  const lostSignOut = outcome === 'stopped' && signOutStop()
 
   // Keyed by the outcome: a lot that ends mounts a fresh holder, which starts its
   // own hold, and the next lot (which passes back through `running`) remounts it.
   // So the hold needs no state written from an effect body.
-  return <Readout key={outcome ?? 'none'} chat={chat} batch={batch} outcome={outcome} />
+  return (
+    <Readout
+      key={outcome ?? 'none'}
+      chat={chat}
+      batch={batch}
+      outcome={outcome}
+      lostSignOut={lostSignOut}
+    />
+  )
 }
 
 function Readout({
   chat,
   batch,
   outcome,
+  lostSignOut,
 }: {
   chat: BarChatState
   batch: BarBatchState
   outcome: BarBatchStatus | null
+  lostSignOut: boolean
 }) {
   const [expired, setExpired] = useState(false)
 
@@ -120,7 +138,9 @@ function Readout({
   const label = batch.active
     ? 'Batch'
     : held
-      ? (OUTCOME_LABEL[outcome] ?? 'batch')
+      ? lostSignOut
+        ? 'batch stopped — sign-in lost'
+        : (OUTCOME_LABEL[outcome] ?? 'batch')
       : busy
         ? (LABEL[chat.phase] ?? 'thinking')
         : 'idle'

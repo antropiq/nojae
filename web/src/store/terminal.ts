@@ -20,7 +20,11 @@
 
 import { create } from 'zustand'
 
-/** The three refusals the server names with a close code, each with its own line. */
+import { SIGN_OUT_CLOSE_CODE, routeSignOutClose } from '../shared/api/session-seam'
+
+/** The three refusals the server names with a close code, each with its own line.
+ * The sign-out close (4401) is not here: it is an identity refusal, routed to the
+ * session seam, and never a line the pane paints. */
 export const CLOSE_CODE_POLICY = 4403
 export const CLOSE_CODE_CAPACITY = 4429
 export const CLOSE_CODE_UNSUPPORTED = 4501
@@ -86,6 +90,13 @@ export const useTerminalStore = create<TerminalStore>()((set, get) => ({
 
   noteClose: (code, reason) => {
     const state = get()
+    // The sign-out close is an identity refusal, not the pane's: it goes through
+    // the session seam like an HTTP 401, and the pane paints no sentence — the
+    // tab is signed out and the sign-in screen is the surface.
+    if (code === SIGN_OUT_CLOSE_CODE) {
+      routeSignOutClose()
+      return
+    }
     // A refused upgrade names itself with a close code; that line beats a generic
     // "connection closed".
     //

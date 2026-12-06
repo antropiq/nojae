@@ -24,6 +24,7 @@
 import type { ZodError } from 'zod'
 
 import { describeRefusal } from '../api/client'
+import { routeIdentityRefusal } from '../api/session-seam'
 import { sessionHeaders, tabSessionId } from '../api/tab-session'
 import { isTerminalFrame, serverFrame, type ServerFrame } from './frames'
 
@@ -68,6 +69,9 @@ export type StreamOutcome =
   | { kind: 'aborted' }
   /** The server refused the request before any frame: an answer, not a break. */
   | { kind: 'refusal'; status: number; sentence: string }
+  /** The request was refused for identity: routed to the session seam and
+   * dropped — no sentence for any line to paint. */
+  | { kind: 'identity-refused' }
   /** The browser's link to the server broke. */
   | { kind: 'transport'; error: unknown }
 
@@ -262,6 +266,9 @@ export async function readChatStream(
   }
 
   if (!response.ok) {
+    // A 401 is an identity refusal: the seam's route, dropped like every other
+    // one — the composer line is not where a sign-out is said.
+    if (response.status === 401 && routeIdentityRefusal(url)) return { kind: 'identity-refused' }
     // A refusal whose body is not JSON still answers with its status.
     const payload = await response.json().catch(() => null)
     return {

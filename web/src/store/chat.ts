@@ -416,6 +416,11 @@ async function runTurn(options: SendOptions): Promise<void> {
         useChatStore.setState({ error: outcome.sentence })
         if (writer && !writer.assistant.raw) dropLiveTurn()
         break
+      case 'identity-refused':
+        // An identity refusal is the seam's, and it was dropped there: the empty
+        // bubble goes back and no line carries the sentence.
+        if (writer && !writer.assistant.raw) dropLiveTurn()
+        break
       case 'transport':
         // The browser's own link broke. Nothing is retried here.
         useChatStore.setState({ error: `Could not reach the API: ${String(outcome.error)}` })

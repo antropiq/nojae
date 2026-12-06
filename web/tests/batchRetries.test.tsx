@@ -9,6 +9,7 @@ import {
   RETRY_NOTE_TEMPLATE,
   TASK_INSTRUCTION_TEMPLATE,
   lotAbortSentence,
+  lotSignOutSentence,
   nextBatchAction,
   relaunchDelayMs,
   retryReasonFor,
@@ -152,10 +153,29 @@ describe('taskCountedForProgress', () => {
     expect(taskCountedForProgress({ outcome: 'done', moved: null })).toBe(true)
   })
 
+  it('a sign-out stop never counts as progress', () => {
+    for (const moved of [true, false, null] as const) {
+      expect(taskCountedForProgress({ outcome: 'signed-out', moved })).toBe(false)
+    }
+  })
+
   it('a stopped, failed or never-started turn never counts', () => {
     for (const outcome of ['stopped', 'error', 'not-started'] as TurnOutcome[]) {
       expect(taskCountedForProgress({ outcome, moved: true })).toBe(false)
     }
+  })
+})
+
+describe('lotSignOutSentence', () => {
+  it('is the lot’s own stop sentence, never the server’s refusal and never a failure', () => {
+    const sentence = lotSignOutSentence('todos/ed-01-a.md')
+    expect(sentence).toContain('stopped')
+    expect(sentence).toContain('sign-in')
+    expect(sentence).toContain('todos/ed-01-a.md')
+    // The server's sentence is dropped by the session seam, and a model failure
+    // still reads as a failure — this is neither.
+    expect(sentence).not.toContain('Invalid credentials')
+    expect(sentence).not.toContain('failed')
   })
 })
 
@@ -193,6 +213,17 @@ describe('nextBatchAction', () => {
     for (const outcome of ['error', 'not-started'] as TurnOutcome[]) {
       expect(nextBatchAction({ outcome, moved: false, attempt: 0, active: true })).toBe('failed')
     }
+  })
+
+  it('a lost sign-in ends the lot as a stop, never a failure or a retry', () => {
+    // Not `failed` (the task did not fail), not `retry` (there is no talking to
+    // a refused server), and the completion check never runs on it.
+    expect(
+      nextBatchAction({ outcome: 'signed-out', moved: null, attempt: 0, active: true }),
+    ).toBe('stopped')
+    expect(nextBatchAction({ outcome: 'signed-out', moved: false, attempt: 2, active: true })).toBe(
+      'stopped',
+    )
   })
 })
 

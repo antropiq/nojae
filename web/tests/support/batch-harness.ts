@@ -16,6 +16,7 @@ import { queryClient } from '../../src/app/query-client'
 import { useAgentsStore } from '../../src/store/agents'
 import { useChatStore } from '../../src/store/chat'
 import { useHubStore } from '../../src/store/hubs'
+import { useSessionStore as useSignInSeam } from '../../src/shared/api/session-seam'
 import { useSessionStore } from '../../src/store/session'
 import { useWorkspaceStore } from '../../src/store/workspace'
 import { SESSION_HEADER } from '../../src/shared/api/tab-session'
@@ -214,6 +215,10 @@ export interface StubOptions {
   onListing?: (() => void) | undefined
   /** The server's refusal sentence for every task turn, as a 409 before any frame. */
   refuseTurns?: string | null | undefined
+  /** The on-demand sign-out: from this call on, every gated route refuses its
+   * request with the identity refusal (401), like a cookie the server can no
+   * longer verify. The tab's own session seam records the refusal. */
+  refuseLotRoutes?: boolean | undefined
   /** The server's refusal sentence for the launch's lot claim, as a 409 with no
    * body otherwise. `null` admits the folder. */
   lotTaken?: string | null | undefined
@@ -254,6 +259,7 @@ export function stubRoutes(options: StubOptions): void {
     onFrameApplied = null,
     onListing = null,
     refuseTurns = null,
+    refuseLotRoutes = false,
     lotTaken = null,
     lotCalls = null,
     chatSessions = null,
@@ -261,14 +267,31 @@ export function stubRoutes(options: StubOptions): void {
   } = options
   const stillInLot = tasks.slice()
   const turnsOf = new Map<number, number>()
+  // The on-demand sign-out: flipped from a hook mid-run (a case signs the tab
+  // out while a task turn is in flight).
+  let refused = refuseLotRoutes
 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: unknown, init?: RequestInit) => {
       const key = String(url)
-      // Every suite that opens a turn asks for the tab's session first.
+      // The stub's own on-demand sign-out switch.
+      if (key === '__sign_out__') {
+        refused = true
+        return { ok: true, status: 200, json: async () => ({}) }
+      }
+      // A refused launch gate answers the same identity refusal before any
+      // turn: nothing is claimed, and the launch refuses on the spot. The
+      // session mint is answered like any gated route, so a refused tab holds
+      // no id — the tab-session rule, fail closed.
+      if (refused && !key.startsWith('/api/chat')) {
+        useSignInSeam.getState().noteIdentityRefusal(key)
+        return { ok: false, status: 401, json: async () => ({ detail: 'Invalid credentials' }) }
+      }
       if (key.startsWith('/api/session')) {
-        return { ok: true, status: 200, json: async () => ({ id: nextSessionId() }) }
+        return refused
+          ? { ok: false, status: 401, json: async () => ({ detail: 'Invalid credentials' }) }
+          : { ok: true, status: 200, json: async () => ({ id: nextSessionId() }) }
       }
       if (key.startsWith('/api/workspace')) {
         // The launch's pool gate: a read, so it names the lot's folder and
@@ -313,12 +336,22 @@ export function stubRoutes(options: StubOptions): void {
         duringTurn?.()
         const turns = item ? (turnsOf.get(item.number) ?? 1) : 1
         const frames = framesFor ? framesFor(item, turns) : null
+        // The stream is delivered one read at a time, so a sign-out that lands
+        // under a turn cuts it: the read after the refusal answers the identity
+        // refusal on the spot, exactly like the request's own 401.
+        let framesSeen = 0
         return {
           ok: true,
           status: 200,
-          body: sseChunks(frames ?? [DONE], (delivered) =>
-            onFrameApplied?.(delivered, frames ?? [DONE]),
-          ),
+          body: sseChunks(frames ?? [DONE], async (delivered) => {
+            framesSeen = delivered
+            await onFrameApplied?.(delivered, frames ?? [DONE])
+            // A sign-out under the turn: the refusal is recorded now, so the
+            // loop's next read classifies the cut turn as the sign-out it is.
+            if (refused && framesSeen > 0) {
+              useSignInSeam.getState().noteIdentityRefusal('/api/chat')
+            }
+          }),
         }
       }
       if (key.startsWith('/api/batch/lot/')) {
@@ -360,12 +393,16 @@ export function stubRoutes(options: StubOptions): void {
 // the readable list its stub answers *and* a selection that has tools and a
 // model. A case that wants another selection sets it after this call; a case that
 // wants the unreadable list loads `modes: null` itself.
+//
+// A refused tab answers the identity refusal here too, so the seed read tolerates
+// one: this is the case's setup, and the refused reads the launch gate meets are
+// its subject, not its premise.
 export async function seedLot(
   items: BatchTaskEntry[],
   { agent = 'code' }: { agent?: string } = {},
 ): Promise<void> {
   useBatchStore.setState({ listing: listingOf(items) })
-  await queryClient.fetchQuery(agentsQuery())
+  await queryClient.fetchQuery(agentsQuery()).catch(() => undefined)
   useAgentsStore.setState({ current: agent })
 }
 
@@ -379,12 +416,26 @@ export function relaunchWaits(): number[] {
   return waitedMs.slice()
 }
 
+/** The on-demand sign-out of the stub above: every gated route now refuses,
+ * exactly like a cookie the server can no longer verify. Call it from any of
+ * the stub's hooks (`duringTurn`, `onListing`, …) mid-run. */
+export async function signOutStub(): Promise<void> {
+  await fetch('__sign_out__', { method: 'POST' })
+}
+
+/** The sign-in half of the stub: the tab may talk again. The re-ask on sign-in
+ * is the gate's own (`completeSignIn`); this says only that the refusal ended. */
+export function signInStub(): void {
+  useSignInSeam.getState().noteSignedIn()
+}
+
 let waitedMs: number[] = []
 
 const realSetTimeout = globalThis.setTimeout
 
 export function resetBatch(): void {
   waitedMs = []
+  useSignInSeam.getState().reset()
   // The loop tests exercise the retry *path*, not wall-clock seconds, so the
   // three relaunch waits fire on the next microtask. Every other timer is left to
   // the real clock: Query schedules its cache garbage collection with
@@ -437,6 +488,7 @@ export function resetBatch(): void {
     pinnedWorkspace: null,
     agentNote: null,
     lotClaimHeld: null,
+    owedLotRelease: null,
   })
   // The remembered agent is the tab's: its storage is `sessionStorage`, so that
   // is what a fresh case clears (`resetChat` above already did).

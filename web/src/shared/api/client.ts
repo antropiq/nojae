@@ -14,6 +14,8 @@
 
 import { z } from 'zod'
 
+import { routeIdentityRefusal } from './session-seam'
+
 /** Attempts after the first one. */
 export const TRANSPORT_RETRIES = 2
 /** Base of the exponential backoff between attempts. */
@@ -56,6 +58,17 @@ export class TransportFailure extends Error {
  */
 export function isTransportFailure(error: unknown): boolean {
   return error instanceof TransportFailure
+}
+
+/**
+ * Was this failure one the session dropped — a 401 on a gated request?
+ *
+ * The kind every surface checks *before* it paints anything, because a drop is
+ * not a failure to report: the tab is signed out, the sign-in screen is the
+ * surface, and there is no sentence here to paint either way.
+ */
+export function isIdentityRefusal(error: unknown): boolean {
+  return error instanceof IdentityRefusal
 }
 
 /**
@@ -187,6 +200,26 @@ export class EndpointRefusal extends Error {
   }
 }
 
+/**
+ * A request the server refused on identity, and this tab dropped.
+ *
+ * The refusal itself is deliberately not in here: `session-seam` holds the fact
+ * ("this tab is refused") and not the server's sentence, so nothing handed
+ * onwards can paint one. There is **no body** either — a dropped answer was never
+ * an answer — which is why the schema check and the transport-sentence helpers
+ * both stop at this, instead of inventing a second sentence out of the absence.
+ */
+export class IdentityRefusal extends Error {
+  /** The request that was refused, for whoever logs this. */
+  readonly url: string
+
+  constructor(url: string) {
+    super('This tab is not signed in; the request was dropped.')
+    this.name = 'IdentityRefusal'
+    this.url = url
+  }
+}
+
 // A body that is not JSON, or an error answer whose body was empty, is read as
 // null: the caller decides which of the two it is holding.
 async function readJson(res: Response): Promise<unknown> {
@@ -198,18 +231,27 @@ async function readJson(res: Response): Promise<unknown> {
 }
 
 /**
- * The body of an answer, or the server's refusal of it.
+ * The body of an answer, or the refusal of it.
  *
  * Exported because a read that owns its own retry still needs this half: the
  * body is what carries the sentence, and a response body can only be read once.
  * `acceptStatuses` are the statuses that are an answer, not a failure.
+ *
+ * A 401 is an **identity** refusal, not an endpoint one. It is routed to the
+ * session seam, and unless it is the login's own answer it **throws** an
+ * `IdentityRefusal` rather than returning `undefined`: a drop is a request that
+ * never got an answer, so returning a body would let the caller go on to check a
+ * schema against nothing and invent a second sentence of its own. Every other
+ * refusal is untouched and keeps surfacing its server sentence.
  */
 export async function readAnswer<T>(
   res: Response,
+  url: string,
   acceptStatuses: readonly number[] = [],
 ): Promise<T> {
   const payload = await readJson(res)
   if (!res.ok && !acceptStatuses.includes(res.status)) {
+    if (res.status === 401 && routeIdentityRefusal(url)) throw new IdentityRefusal(url)
     throw new EndpointRefusal(
       res.status,
       payload,
@@ -237,7 +279,7 @@ export async function apiGet<T>(
 ): Promise<T> {
   const init: RequestInit = {}
   if (options.headers) init.headers = options.headers
-  return readAnswer<T>(await fetchOnce(url, init), options.acceptStatuses)
+  return readAnswer<T>(await fetchOnce(url, init), url, options.acceptStatuses)
 }
 
 /**
@@ -260,7 +302,7 @@ export async function apiSend<T>(
   const all = body !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers
   if (Object.keys(all).length) options.headers = all
   const res = await fetchOnce(url, options)
-  return readAnswer<T>(res)
+  return readAnswer<T>(res, url)
 }
 
 // -- the contract, checked at the boundary -----------------------------------

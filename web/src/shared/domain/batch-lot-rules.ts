@@ -102,6 +102,7 @@ export type TurnOutcome =
   | 'stopped'
   | 'not-started'
   | 'error'
+  | 'signed-out'
 
 /**
  * What the completion check decided about that turn: `true` (the file left the
@@ -174,6 +175,8 @@ export function nextBatchAction({
   attempt: number
   active: boolean
 }): 'failed' | 'stopped' | 'abort' | 'retry' | 'next' {
+  // A lost sign-in is not a failed task: the lot ends here, honestly.
+  if (outcome === 'signed-out') return 'stopped'
   if (outcome === 'error' || outcome === 'not-started') return 'failed'
   if (!active || outcome === 'stopped') return 'stopped'
   if (outcome === 'context-overflow') return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
@@ -211,5 +214,17 @@ export function lotAbortSentence(taskLocation: string, reason: RetryReason): str
     `Batch aborted: ${taskLocation} was still in the lot folder after ` +
     `${MAX_TASK_RETRIES} retries — its file never reached the done folder, so the ` +
     'remaining tasks were not started.'
+  )
+}
+
+// The lot's own outcome sentence when the tab lost its sign-in mid-lot: not the
+// server's refusal (the session seam drops it) and never "failed" — the lot
+// stopped, and the user starts it again by hand. `taskLocation` says how far the
+// lot got, which the transcript keeps as-is.
+export function lotSignOutSentence(taskLocation: string): string {
+  return (
+    `Batch stopped: the sign-in was lost during ${taskLocation}, so the lot ` +
+    'stopped and its remaining tasks were not started. Sign in and launch the ' +
+    'lot again to continue.'
   )
 }

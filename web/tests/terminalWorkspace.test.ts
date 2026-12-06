@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { connect, newSession } from '../src/features/editor/terminal/terminal-socket'
+import { SIGN_OUT_CLOSE_CODE, useSessionStore } from '../src/shared/api/session-seam'
 import { terminalActionsOf, terminalBannerOf, useTerminalStore } from '../src/store/terminal'
 import { pointTabAt, workspaceOf } from './helpers/workspace-url'
 import { createFakeSocket, SOCKET_CLOSED, SOCKET_OPEN } from './support/terminal-harness'
@@ -36,6 +37,7 @@ beforeEach(() => {
     shell: '',
     pid: null,
   })
+  useSessionStore.getState().reset()
 })
 
 describe('the socket names the tab’s folder', () => {
@@ -148,5 +150,24 @@ describe('a refused folder is shown in the pane', () => {
 
     expect(state().status).toBe('error')
     expect(state().message).toBe('Connection refused: Origin refused: https://evil.example')
+  })
+})
+
+describe('a refused sign-in closes through the session seam', () => {
+  it('flips the seam to refused and reports the sign-out, not a generic close', () => {
+    pointTabAt('/w/a')
+    connect()
+    sockets.last().announceOpen('/w/a')
+    useSessionStore.getState().noteSignedIn()
+
+    sockets.last().onclose?.({ code: SIGN_OUT_CLOSE_CODE, reason: 'sign in first' })
+
+    // The seam learns the tab is signed out — the tab moves to the sign-in
+    // state — and the pane paints no sentence: no raw reason, no generic
+    // close line, no refusal spelled out.
+    expect(useSessionStore.getState().refused).toBe(true)
+    expect(useSessionStore.getState().signedIn).toBe(false)
+    expect(terminalBannerOf(state())).toBe('')
+    expect(state().message).not.toContain('sign in first')
   })
 })
