@@ -27,6 +27,7 @@ e2e-ws-root/
 e2e-two-tabs-a/
 e2e-two-tabs-b/
 e2e-wizard-next/
+e2e-editor-next/
 
 # Logs
 logs/

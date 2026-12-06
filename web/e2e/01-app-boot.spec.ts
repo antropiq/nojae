@@ -166,8 +166,11 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     await openWorkBench(page)
 
     await expect(page.getByTestId('session-clock')).toHaveText('00:00:00')
-    await expect(page.getByTestId('session-rate')).toHaveText('— t/s')
-    await expect(page.getByTestId('session-context')).toHaveText('— ctx')
+    // The two counters draw their own short label next to the figure, so the
+    // value is the figure the accessible name carries (`StatBadges`), while the
+    // clock's text is the whole reading.
+    await expect(page.getByTestId('session-rate')).toHaveAccessibleName('— t/s')
+    await expect(page.getByTestId('session-context')).toHaveAccessibleName('— ctx')
 
     // They are the status bar's meters, not the composer's and not the app bar's:
     // they sit in the screen's own strip, and the composer holds none of them.

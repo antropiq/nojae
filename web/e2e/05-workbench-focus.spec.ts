@@ -94,15 +94,23 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
   test('normal: both columns in the flow, the gutter between them', async ({ page }) => {
     await openWorkBench(page)
 
-    // The shell's three children in document order — a flex item, not an overlay,
-    // read from the DOM the browser built: the left column, the caret column, the
-    // right one.
-    const children = await page
-      .getByTestId('workbench-view')
-      .evaluate((el) =>
-        Array.from(el.children).map((child) => child.getAttribute('data-testid') ?? ''),
-      )
-    expect(children).toEqual(['workbench-left-column', 'workbench-caret', 'workbench-right-column'])
+    // The shell: the status strip first, then the row holding the three flex items
+    // in document order — the left column, the caret column, the right one — read
+    // from the DOM the browser built, not an overlay.
+    const shell = await page.getByTestId('workbench-view').evaluate((el, rowSelector) => {
+      const testid = (child: Element) => child.getAttribute('data-testid') ?? ''
+      const row = el.querySelector(rowSelector)?.parentElement
+      return {
+        first: el.firstElementChild ? testid(el.firstElementChild) : '',
+        row: row ? Array.from(row.children).map(testid) : [],
+      }
+    }, LEFT_COLUMN)
+    expect(shell.first, 'the status strip spans the columns').toBe('workbench-status-bar')
+    expect(shell.row, 'the three columns are flex items of one row').toEqual([
+      'workbench-left-column',
+      'workbench-caret',
+      'workbench-right-column',
+    ])
 
     // Every control is labelled, and their names come from the app — the spec only
     // checks they exist, are unique and reach a visible element. The strip is the
