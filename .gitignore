@@ -51,3 +51,5 @@ htmlcov/
 
 # Others
 .playwright-mcp
+
+web/tsconfig.tsbuildinfo
