@@ -159,9 +159,10 @@ function Readout({
         variant="caption"
         sx={{
           // The state changes several times a turn and the words are not one
-          // length: the room is held at the widest of them so the figures beside
-          // it do not walk across the strip.
-          minWidth: '11ch',
+          // length: the room is held wide enough for the widest label (an
+          // uppercase batch outcome, or `Reconnecting` at the widest lettering)
+          // so the figures beside it do not walk across the strip.
+          minWidth: '16ch',
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
         }}

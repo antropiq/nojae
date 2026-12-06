@@ -259,6 +259,23 @@ describe('the working location', () => {
     return screen.getByTestId('appbar-location-set')
   }
 
+  // The picker sits with the brand on the left of the bar, before the two tabs.
+  it('sits beside the brand, ahead of the screen tabs', async () => {
+    renderShell()
+    await waitFor(() => expect(field().textContent).toBe('/srv/app'))
+
+    const brand = screen.getByText('Nojaé')
+    const tabs = screen.getByRole('tablist', { name: 'Screens' })
+
+    // DOM order, not pixels: the picker comes after the brand name and before the tabs.
+    expect(
+      brand.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      field().compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('shows the tab’s resolved folder, and is not editable', async () => {
     renderShell()
     await waitFor(() => expect(field().textContent).toBe('/srv/app'))
@@ -422,6 +439,37 @@ describe('the state readout', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // The state changes several times a turn and the words are not one length: the
+  // room is reserved wide enough for the longest label, so the figures beside
+  // the readout never move when the state changes.
+  it('reserves room wide enough for its longest label', async () => {
+    renderBar()
+    await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
+
+    const text = pill().querySelector('.MuiTypography-root') as HTMLElement
+    // The reservation is an emotion stylesheet rule; jsdom does not lay the
+    // class out, so the declared value is read from the injected style rules.
+    const rules = [...document.styleSheets].flatMap((sheet) => {
+      try {
+        return [...sheet.cssRules]
+      } catch {
+        return []
+      }
+    })
+    const cls = text.className.split(' ').find((name) => name.startsWith('css-'))
+    const reserved = cls
+      ? rules.find(
+          (rule) =>
+            rule instanceof CSSStyleRule && rule.selectorText.includes(`.${cls}`) && rule.style.minWidth,
+        )
+      : undefined
+
+    const longest = Math.max(...Object.values(LABELS).map((label) => label.length))
+    expect(reserved).toBeDefined()
+    expect((reserved as CSSStyleRule).style.minWidth).toMatch(/^([\d.]+)ch$/)
+    expect(parseFloat((reserved as CSSStyleRule).style.minWidth)).toBeGreaterThanOrEqual(longest)
   })
 })
 

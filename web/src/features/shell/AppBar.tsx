@@ -65,9 +65,10 @@ export function AppBar({
     // takes the raised tone of whichever scheme is live.
     <MaterialAppBar data-testid="appbar" position="static" color="default">
       <Toolbar variant="dense" sx={{ gap: 1.5 }}>
-        {/* The bar is three sections: the identity, the group, the controls. The two
-            outer ones share the free space equally, which is what keeps the group
-            centred in the bar instead of being pushed by whichever side is wider. */}
+        {/* The bar is three sections: the identity with the workspace picker, the
+            group, the controls. The two outer ones share the free space equally,
+            which is what keeps the group centred in the bar instead of being
+            pushed by whichever side is wider. */}
         <Stack direction="row" spacing={1.5} sx={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
             <ShowChartOutlinedIcon fontSize="small" aria-hidden="true" />
@@ -78,13 +79,13 @@ export function AppBar({
               <BrandLine storeLine={storeLineOf(config)} />
             </Box>
           </Stack>
-        </Stack>
-
-        {/* One group, kept centred: the two screens and the folder they work on. */}
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-          <ViewTabs activeView={activeView} onSelect={onSelectView} batchActive={batch.active} />
 
           <LocationField locked={running} />
+        </Stack>
+
+        {/* The two screens, kept centred on their own. */}
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <ViewTabs activeView={activeView} onSelect={onSelectView} batchActive={batch.active} />
         </Stack>
 
         <Stack
