@@ -6,7 +6,10 @@ Entry points for the Editor tab's navigator:
   (``GET /api/fs/status``), so a tree row can say "this file changed outside
   the app";
 * :func:`file_diff` — the committed side and the on-disk side of one file
-  (``GET /api/fs/diff``), for a diff tab.
+  (``GET /api/fs/diff``), for a diff tab;
+
+* :func:`session_files` — the same changed set sorted new-then-modified
+  (``GET /api/fs/session-files``), for the session's own file list.
 
 A third read-only query answers a different surface: :func:`ignored_paths` — the
 paths the workspace's ignore rules exclude, which the workspace search refuses to
@@ -333,6 +336,37 @@ def git_status() -> dict[str, Any]:
         "atToplevel": repo["prefix"] == "",
         "entries": entries,
         "truncated": truncated,
+    }
+
+
+#: The two git kinds that answer "this file has no committed side": what the
+#: session list calls *new*.
+NEW_KINDS = frozenset({"untracked", "added"})
+
+
+def session_files() -> dict[str, Any]:
+    """The same unstaged set, sorted **new first**: the running session's files.
+
+    ``git_status`` answers for the tree's markers, whose order is git's and whose
+    kinds include a deletion and a conflict; this surface draws one line per file
+    with two bullets, so it asks the same question and sorts by what the bullet
+    says — a new file first, then a modified one, each group alphabetical.
+
+    Both lists are built from **one** :func:`git_status` call, so the count on the
+    control and the rows behind it cannot come from two answers, and the policy
+    gate, the workspace-relative names and the repository rules are the ones the
+    tree already depends on.
+    """
+    status = git_status()
+    entries = status["entries"]
+    new = [entry for entry in entries if entry["kind"] in NEW_KINDS]
+    modified = [entry for entry in entries if entry["kind"] not in NEW_KINDS]
+    return {
+        "repo": status["repo"],
+        "atToplevel": status["atToplevel"],
+        "truncated": status["truncated"],
+        "new": sorted(new, key=lambda entry: entry["path"]),
+        "modified": sorted(modified, key=lambda entry: entry["path"]),
     }
 
 

@@ -99,6 +99,20 @@ export const fsStatusPayload = z.object({
   truncated: z.boolean(),
 })
 
+/** `GET /api/fs/session-files` — the same changed set, split by the bullet it draws.
+ *
+ * The two groups arrive ready-sorted from the server (new first, each alphabetical),
+ * so the control's count and the rows behind it are one answer and the browser
+ * never re-orders git's list. `root` is not here: the session list names no
+ * repository, it only asks what changed. */
+export const fsSessionFilesPayload = z.object({
+  repo: z.boolean(),
+  atToplevel: z.boolean(),
+  truncated: z.boolean(),
+  new: z.array(fsStatusEntry),
+  modified: z.array(fsStatusEntry),
+})
+
 /** One row of `GET /api/fs/tree` — one level per call, folders first. */
 export const fsTreeEntry = z.object({
   name: z.string(),
@@ -255,6 +269,7 @@ export type FsStatPayload = z.infer<typeof fsStatPayload>
 export type FsDiffPayload = z.infer<typeof fsDiffPayload>
 export type FsStatusEntry = z.infer<typeof fsStatusEntry>
 export type FsStatusPayload = z.infer<typeof fsStatusPayload>
+export type FsSessionFilesPayload = z.infer<typeof fsSessionFilesPayload>
 export type FsTreeEntry = z.infer<typeof fsTreeEntry>
 export type FsTreePayload = z.infer<typeof fsTreePayload>
 export type FsSearchMatch = z.infer<typeof fsSearchMatch>

@@ -50,7 +50,7 @@ from .files import (
     stat_paths,
     write_file,
 )
-from .gitstatus import file_diff, git_status
+from .gitstatus import file_diff, git_status, session_files
 from .mutate import (
     WorkspacePathExists,
     create_path,

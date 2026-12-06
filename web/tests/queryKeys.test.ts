@@ -18,6 +18,7 @@ const workspaceScoped: readonly (readonly unknown[])[] = [
   queryKeys.fsFiles(ROOT),
   queryKeys.fsStat(ROOT, ['a.ts']),
   queryKeys.fsStatus(ROOT),
+  queryKeys.fsSessionFiles(ROOT),
   queryKeys.batchTasks(ROOT, 'FE'),
   queryKeys.batchPrefixes(ROOT),
   queryKeys.mcp(ROOT),
@@ -69,6 +70,9 @@ describe('query keys', () => {
     expect(queryKeys.fsTree('/one', 'src')).not.toEqual(queryKeys.fsTree('/one', 'docs'))
     expect(queryKeys.fsStatus('/one')).not.toEqual(queryKeys.fsFiles('/one'))
     expect(queryKeys.batchTasks('/one', 'FE')).not.toEqual(queryKeys.batchTasks('/one', 'BE'))
+    // The tree's marks and the session's list answer each other's staleness if they
+    // share a key, so they are told apart here.
+    expect(queryKeys.fsSessionFiles('/one')).not.toEqual(queryKeys.fsStatus('/one'))
     // The flags of a search are part of its answer.
     expect(queryKeys.fsSearch('/one', '', 'q', true)).not.toEqual(
       queryKeys.fsSearch('/one', '', 'q', false),

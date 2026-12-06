@@ -35,6 +35,7 @@ import {
   fsMoveBatchPayload,
   fsRenamePayload,
   fsSearchPayload,
+  fsSessionFilesPayload,
   fsStatPayload,
   fsStatusPayload,
   fsTrashPayload,
@@ -46,6 +47,7 @@ import {
   type FsMoveBatchPayload,
   type FsRenamePayload,
   type FsSearchPayload,
+  type FsSessionFilesPayload,
   type FsStatEntry,
   type FsStatusPayload,
   type FsTrashPayload,
@@ -182,6 +184,18 @@ export function fsStatusQuery(root: string): QueryDeclaration<FsStatusPayload> {
     queryKey: queryKeys.fsStatus(root),
     queryFn: async () =>
       parseResponse(fsStatusPayload, await apiGet(withWorkspace('/api/fs/status', root))),
+  }
+}
+
+/** `GET /api/fs/session-files` — the changed set, split new/modified, one call. */
+export function fsSessionFilesQuery(root: string): QueryDeclaration<FsSessionFilesPayload> {
+  return {
+    queryKey: queryKeys.fsSessionFiles(root),
+    queryFn: async () =>
+      parseResponse(
+        fsSessionFilesPayload,
+        await apiGet(withWorkspace('/api/fs/session-files', root)),
+      ),
   }
 }
 

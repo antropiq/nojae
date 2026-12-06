@@ -37,9 +37,12 @@ import { queryKeys } from '../../shared/api/keys'
 import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useAgentsStore } from '../../store/agents'
 import { promptHelperCaps, promptHelperRows, promptHelpersQuery } from '../../store/prompt-helpers'
+import { inferenceRunning } from '../../shared/domain/inference-state'
 import { focusOf, useSessionStore } from '../../store/session'
 import { useChatStore } from '../../store/chat'
 import { useBatchStore } from '../../store/batch'
+import { useWorkspaceStore } from '../../store/workspace'
+import { useSessionFiles } from '../../store/session-files'
 import { Composer } from './composer/Composer'
 import { CaretColumn } from './caret/CaretColumn'
 import { ReasoningPanel } from './reasoning/ReasoningPanel'
@@ -110,6 +113,14 @@ export function WorkBenchView() {
   const lotActive = useBatchStore((state) => state.active)
   const lotStatus = useBatchStore((state) => state.status)
   const turnPhase = useChatStore((state) => state.phase)
+
+  // The session's file list, armed **here** and nowhere else: the strip is the one
+  // surface that shows it, and a timer read belongs to one owner rather than to
+  // whichever component happens to render. The run flag is the app's one busy rule,
+  // so the poll starts and stops with the turn exactly as the tab glyph does.
+  const running = inferenceRunning({ chat: { phase: turnPhase }, batch: { active: lotActive } })
+  const workspace = useWorkspaceStore((state) => state.workspace)
+  const sessionFiles = useSessionFiles(workspace, running)
 
   const leftColRef = useRef<HTMLDivElement>(null)
   const rightColRef = useRef<HTMLDivElement>(null)
@@ -190,7 +201,11 @@ export function WorkBenchView() {
           borderColor: 'divider',
         }}
       >
-        <StatusBar chat={{ phase: turnPhase }} batch={{ active: lotActive, status: lotStatus }} />
+        <StatusBar
+          chat={{ phase: turnPhase }}
+          batch={{ active: lotActive, status: lotStatus }}
+          sessionFiles={sessionFiles}
+        />
       </Box>
 
       <Box

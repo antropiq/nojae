@@ -142,6 +142,16 @@ export const queryKeys = {
   fsStatus: (root: WorkspaceKey) => ['fs', 'status', root] as const,
 
   /**
+   * `GET /api/fs/session-files` — the same changed set, split new/modified.
+   *
+   * Its own key rather than a read of `fsStatus`: the tree's marks are a cache
+   * invalidated by the app's own writes, and this one is asked on a timer while
+   * a session runs — sharing a key would make the two decide each other's
+   * staleness.
+   */
+  fsSessionFiles: (root: WorkspaceKey) => ['fs', 'session-files', root] as const,
+
+  /**
    * `GET /api/batch/tasks` — one task lot.
    *
    * A lot's folder is part of its pin: every re-listing names the folder the run
