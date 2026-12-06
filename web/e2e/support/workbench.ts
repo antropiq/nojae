@@ -54,6 +54,9 @@ export const STAGED_ROW = '[data-testid^="staged-message-"]'
 export const STAGED_THUMB = '[data-testid^="staged-message-"] img[alt]'
 
 export const FOCUS_GUTTER = '[data-testid="workbench-focus-gutter"]'
+/** The screen's status strip: the session's four readouts, above the columns. */
+export const WORKBENCH_STATUS_BAR = '[data-testid="workbench-status-bar"]'
+export const STATE_READOUT = '[data-testid="workbench-state-readout"]'
 /** The thin column the gutter sits in: the box the marks are measured against. */
 export const CARET_COLUMN = '[data-testid="workbench-caret"]'
 export const GUTTER_FOCUS = '[data-testid="workbench-gutter-focus"]'

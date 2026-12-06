@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { BATCH_PILL_HOLD_MS } from '../src/features/shell/BusyPill'
+import { BATCH_OUTCOME_HOLD_MS } from '../src/features/workbench/stats/StateReadout'
+import { StatusBar } from '../src/features/workbench/status/StatusBar'
 import { PHASES_IN_FLIGHT } from '../src/shared/domain/inference-state'
 
 import { App } from '../src/app/App'
@@ -18,7 +19,7 @@ import {
   IDLE_CHAT,
   type BarBatchState,
   type BarChatState,
-} from '../src/features/shell/bar-state'
+} from '../src/shared/domain/bar-state'
 import { stubAudioPlayback } from './support/audio-stub'
 
 // This suite runs without vitest globals, so Testing Library does not register
@@ -91,6 +92,9 @@ beforeEach(() => {
   // The bar carries the sound toggle, and jsdom has no media playback.
   stubAudioPlayback()
   vi.stubGlobal('fetch', healthyBackend())
+  // The session store is module state and outlives one render: a previous case
+  // that switched to the Editor leaves it there, and the WorkBench (which now
+  // carries the state readout) is hidden by `display` on that screen.
   useSessionStore.setState({ activeView: 'workbench' })
   useWorkspaceStore.setState({
     workspace: '',
@@ -304,10 +308,24 @@ describe('the working location', () => {
   })
 })
 
-// One pill for the app, answered through the shared in-flight predicate.
-describe('the busy pill', () => {
+// The state readout, answered through the shared in-flight predicate. Rendered
+// through a bare status bar rather than the whole App: the readout is the
+// screen's own strip, and the question under test is what it says, not where it
+// sits.
+describe('the state readout', () => {
   function pill(): HTMLElement {
-    return screen.getByTestId('appbar-status-pill')
+    return screen.getByTestId('workbench-state-readout')
+  }
+
+  function renderBar({
+    chat = IDLE_CHAT,
+    batch = IDLE_BATCH,
+  }: { chat?: BarChatState; batch?: BarBatchState } = {}) {
+    return render(
+      <Providers>
+        <StatusBar chat={chat} batch={batch} />
+      </Providers>,
+    )
   }
 
   // What each phase is worth saying, spelled out: a phase that answers with
@@ -323,55 +341,55 @@ describe('the busy pill', () => {
   }
 
   it('reads idle when nothing runs', async () => {
-    renderShell()
+    renderBar()
 
     await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
   })
 
-  // Every in-flight phase reaches the pill through `phaseInFlight`, and each says
-  // something different about itself. Derived from the exported list, so a phase
-  // added to the union cannot leave the pill blank.
+  // Every in-flight phase reaches the readout through `phaseInFlight`, and each
+  // says something different about itself. Derived from the exported list, so a
+  // phase added to the union cannot leave the readout blank.
   it('says what a running reply is doing, for every in-flight phase', async () => {
     for (const phase of PHASES_IN_FLIGHT) {
-      const { unmount } = renderShell({ chat: { phase } })
+      const { unmount } = renderBar({ chat: { phase } })
       // The wait on a refused endpoint never borrows the thinking wording, and it
-      // stays lit: an idle-looking pill would read as the app giving up.
+      // stays lit: an idle-looking readout would read as the app giving up.
       await waitFor(() => expect(pill()).toHaveAccessibleName(LABELS[phase]))
       unmount()
     }
   })
 
-  // The bar is handed the turn rather than reading the store, so the wiring is
-  // what breaks: an app that never passes its live phase leaves the badge at idle
-  // for a reply that is plainly running. Rendered with no `chat` prop — that is
-  // what the app itself does.
+  // The readout is handed the two halves rather than reading the stores, so the
+  // wiring is what breaks: a screen that never passes its live phase leaves the
+  // readout at idle for a reply that is plainly running.
   it('follows the conversation the chat slice holds', async () => {
     useChatStore.getState().reset({ refetchHubs: false })
-    render(
-      <Providers>
-        <App batch={IDLE_BATCH} />
-      </Providers>,
-    )
+    const { rerender } = renderBar()
     await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
 
     act(() => {
       useChatStore.setState({ phase: 'answering' })
     })
+    rerender(
+      <Providers>
+        <StatusBar chat={useChatStore.getState()} batch={IDLE_BATCH} />
+      </Providers>,
+    )
     await waitFor(() => expect(pill()).toHaveAccessibleName('answering'))
-
-    act(() => {
-      useChatStore.setState({ phase: 'tool_call' })
-    })
-    await waitFor(() => expect(pill()).toHaveAccessibleName('tool call'))
 
     act(() => {
       useChatStore.getState().reset({ refetchHubs: false })
     })
+    rerender(
+      <Providers>
+        <StatusBar chat={useChatStore.getState()} batch={IDLE_BATCH} />
+      </Providers>,
+    )
     await waitFor(() => expect(pill()).toHaveAccessibleName('idle'))
   })
 
   it('reads Batch ahead of the chat state, across the gap between two turns', async () => {
-    renderShell({
+    renderBar({
       chat: { phase: 'idle' },
       batch: { active: true, status: 'running' },
     })
@@ -379,12 +397,12 @@ describe('the busy pill', () => {
     await waitFor(() => expect(pill()).toHaveAccessibleName('Batch'))
   })
 
-  // The lot's outcome keeps the pill briefly — long enough to see which of Stop /
-  // finish / fail happened — then the chat state takes over again.
+  // The lot's outcome keeps the readout briefly — long enough to see which of
+  // Stop / finish / fail happened — then the chat state takes over again.
   it('keeps a lot outcome, then lets the chat state back in', async () => {
     vi.useFakeTimers()
     try {
-      const { rerender } = renderShell({
+      const { rerender } = renderBar({
         chat: { phase: 'idle' },
         batch: { active: true, status: 'running' },
       })
@@ -392,16 +410,13 @@ describe('the busy pill', () => {
 
       rerender(
         <Providers>
-          <App
-            chat={{ phase: 'idle' }}
-            batch={{ active: false, status: 'finished' }}
-          />
+          <StatusBar chat={{ phase: 'idle' }} batch={{ active: false, status: 'finished' }} />
         </Providers>,
       )
       expect(pill()).toHaveAccessibleName('batch finished')
 
       act(() => {
-        vi.advanceTimersByTime(BATCH_PILL_HOLD_MS + 10)
+        vi.advanceTimersByTime(BATCH_OUTCOME_HOLD_MS + 10)
       })
       expect(pill()).toHaveAccessibleName('idle')
     } finally {

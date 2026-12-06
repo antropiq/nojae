@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { AppBar } from '../src/features/shell/AppBar'
 import { Providers } from '../src/app/providers'
-import { IDLE_CHAT, type BarChatState } from '../src/features/shell/bar-state'
+import { IDLE_CHAT, type BarChatState } from '../src/shared/domain/bar-state'
 import { queryClient } from '../src/app/query-client'
 import { setWorkspace, useWorkspaceStore } from '../src/store/workspace'
 import { withWorkspace } from '../src/shared/api/client'
@@ -147,7 +147,9 @@ describe('the brand connection line is the store-level answer', () => {
     stubApi()
     renderBar({ phase: 'answering' })
 
-    await waitFor(() => expect(screen.getByTestId('appbar-status-pill')).toBeInTheDocument())
+    // The brand line is the store-level answer: a streaming turn changes none of
+    // it, so the line stays absent.
+    await waitFor(() => expect(queryClient.getQueryData(['config'])).toBeTruthy())
     expect(brandLine()).toBeNull()
   })
 

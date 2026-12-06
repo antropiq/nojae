@@ -1,17 +1,17 @@
-// One pill for the app: is anything running, and what is it doing?
+// The state readout of the status bar: is anything running, and what is it doing?
 //
 // The busy half is answered through `phaseInFlight` — the app's only copy of the
-// in-flight phase list — and never by restating that list here. The bar, the tab
-// glyph and the end-of-session chime must not disagree about whether a reply is
-// still running, or the app goes quiet mid-turn while the composer stays locked.
+// in-flight phase list — and never by restating that list here. The tab glyph and
+// the end-of-session chime must not disagree about whether a reply is still
+// running, or the app goes quiet mid-turn while the composer stays locked.
 //
 // A running batch reads `Batch` **ahead of** the chat branch: the lot owns the
 // conversation across the gap between two task turns, where the phase is back to
 // 'idle' and a task is still owed. Once the lot is over, its own outcome keeps the
-// pill for a couple of seconds — long enough to see which of Stop / finish / fail
-// happened — then the chat state takes over again. That hold is transient, so it
-// lives here rather than in the batch store: the lot's `status` stays on screen
-// (the progress bar reads it), but the pill must not stay coloured.
+// readout for a couple of seconds — long enough to see which of Stop / finish /
+// fail happened — then the chat state takes over again. That hold is transient, so
+// it lives here rather than in the batch store: the lot's `status` stays on screen
+// (the progress bar reads it), but the readout must not stay coloured.
 //
 // What each phase says about itself, and which tone it wears:
 //
@@ -23,9 +23,9 @@
 //     phase means "the endpoint refused", the other "it is thinking", and the two
 //     must not be confusable on screen. It gets its own short label; the
 //     endpoint's own sentence belongs to the composer's detail line, not here.
-//   * it stays **lit**: the turn is still in flight, so the tone is the one the
-//     bar uses for "a reply is running" — an idle-looking pill during a wait would
-//     tell the user the app had given up.
+//   * it stays **lit**: the turn is still in flight, so the tone is the running
+//     indicator's — an idle-looking readout during a wait would tell the user the
+//     app had given up.
 //
 // The tables are partial on purpose: a phase that joins the union later reads as
 // busy through the fallbacks rather than as blank.
@@ -33,13 +33,13 @@
 import { useEffect, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 
-import { phaseInFlight, type ChatPhase } from '../../shared/domain/inference-state'
-import type { BarBatchState, BarBatchStatus, BarChatState } from './bar-state'
+import { phaseInFlight, type ChatPhase } from '../../../shared/domain/inference-state'
+import type { BarBatchState, BarBatchStatus, BarChatState } from '../../../shared/domain/bar-state'
 
-/** How long the pill keeps a lot's outcome after the lot ends. */
-export const BATCH_PILL_HOLD_MS = 2000
+/** How long the readout keeps a lot's outcome after the lot ends. */
+export const BATCH_OUTCOME_HOLD_MS = 2000
 
-const PILL_LABEL: Partial<Record<ChatPhase, string>> = {
+const LABEL: Partial<Record<ChatPhase, string>> = {
   waiting: 'thinking',
   reasoning: 'reasoning...',
   tool_call: 'tool call',
@@ -51,7 +51,7 @@ const PILL_LABEL: Partial<Record<ChatPhase, string>> = {
 // Colour by role only: `primary` is the running indicator, `info` the
 // endpoint-wait line, `success` / `error` a lot's outcome. A stopped lot is a
 // fact, not a fault, so it stays neutral.
-const PILL_TONE: Partial<Record<ChatPhase, Tone>> = {
+const PHASE_TONE: Partial<Record<ChatPhase, Tone>> = {
   waiting: 'primary',
   reasoning: 'primary',
   tool_call: 'primary',
@@ -88,16 +88,16 @@ function lotOutcome(batch: BarBatchState): BarBatchStatus | null {
   return batch.status
 }
 
-export function BusyPill({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
+export function StateReadout({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
   const outcome = lotOutcome(batch)
 
   // Keyed by the outcome: a lot that ends mounts a fresh holder, which starts its
   // own hold, and the next lot (which passes back through `running`) remounts it.
   // So the hold needs no state written from an effect body.
-  return <Pill key={outcome ?? 'none'} chat={chat} batch={batch} outcome={outcome} />
+  return <Readout key={outcome ?? 'none'} chat={chat} batch={batch} outcome={outcome} />
 }
 
-function Pill({
+function Readout({
   chat,
   batch,
   outcome,
@@ -110,7 +110,7 @@ function Pill({
 
   useEffect(() => {
     if (!outcome) return
-    const timer = setTimeout(() => setExpired(true), BATCH_PILL_HOLD_MS)
+    const timer = setTimeout(() => setExpired(true), BATCH_OUTCOME_HOLD_MS)
     return () => clearTimeout(timer)
   }, [outcome])
 
@@ -122,7 +122,7 @@ function Pill({
     : held
       ? (OUTCOME_LABEL[outcome] ?? 'batch')
       : busy
-        ? (PILL_LABEL[chat.phase] ?? 'thinking')
+        ? (LABEL[chat.phase] ?? 'thinking')
         : 'idle'
 
   const tone: Tone = batch.active
@@ -130,25 +130,22 @@ function Pill({
     : held
       ? (OUTCOME_TONE[outcome] ?? 'neutral')
       : busy
-        ? (PILL_TONE[chat.phase] ?? 'primary')
+        ? (PHASE_TONE[chat.phase] ?? 'primary')
         : 'neutral'
 
   return (
     <Box
-      data-testid="appbar-status-pill"
+      component="span"
+      data-testid="workbench-state-readout"
       role="status"
       // A `status` region takes no name from its content, so the state it shows is
       // spelled as its name — that is what a spec asserts, and the dot is
       // decoration.
       aria-label={label}
       sx={{
-        display: 'flex',
+        display: 'inline-flex',
         alignItems: 'center',
-        gap: 0.5,
-        px: 1,
-        border: '1px solid',
-        borderColor: 'divider',
-        borderRadius: 1,
+        gap: 0.75,
         color: TONE_COLOR[tone],
       }}
     >
@@ -159,11 +156,15 @@ function Pill({
       />
       <Typography
         component="span"
-        variant="body2"
-        // The state changes several times a turn and the words are not one length:
-        // the room is held at the widest of them so the controls beside the badge
-        // do not walk across the bar.
-        sx={{ minWidth: '10ch' }}
+        variant="caption"
+        sx={{
+          // The state changes several times a turn and the words are not one
+          // length: the room is held at the widest of them so the figures beside
+          // it do not walk across the strip.
+          minWidth: '11ch',
+          textTransform: 'uppercase',
+          letterSpacing: '0.08em',
+        }}
       >
         {label}
       </Typography>

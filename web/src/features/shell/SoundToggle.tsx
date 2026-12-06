@@ -11,7 +11,7 @@ import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined'
 
 import { useSessionSound } from '../../shared/hooks/use-session-sound'
-import type { BarBatchState, BarChatState } from './bar-state'
+import type { BarBatchState, BarChatState } from '../../shared/domain/bar-state'
 
 export function SoundToggle({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
   const { enabled, toggle } = useSessionSound({ chat, batch })

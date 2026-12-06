@@ -1,20 +1,20 @@
-// The elapsed clock: the whole app has one session at a time (a WorkBench reply
-// or a batch turn), so this single readout follows whichever one is live — and
-// keeps ticking while the user watches the Editor, which is what makes a
-// background session readable at all. Between two replies it holds the total the
-// conversation has spent, because asking again continues the same session; only
-// Restart puts it back to 00:00:00.
+// The elapsed clock of the status bar: the whole app has one session at a time
+// (a WorkBench reply or a batch turn), so this single readout follows whichever
+// one is live. Between two replies it holds the total the conversation has spent,
+// because asking again continues the same session; only Restart puts it back to
+// 00:00:00.
 //
 // **The total excludes the seconds a turn spent waiting on a refused endpoint** —
 // a 40-minute provider outage is not a 40-minute session. The turn's own span is
-// still the derivation's answer (`turnSpanText`), but it is not drawn here: the
-// caption under the digits made the actions row taller than the bar.
+// still the derivation's answer (`turnSpanText`), but it is not drawn here.
 //
 // The digits are never blanked when an answer lands, and `running` only ever
-// moves the emphasis and the label.
+// moves the emphasis.
 
 import { useEffect, useState } from 'react'
 import { Box, Tooltip, Typography } from '@mui/material'
+
+import ScheduleIcon from '@mui/icons-material/Schedule'
 
 import {
   clockLabel,
@@ -47,9 +47,9 @@ export function SessionClock() {
 
   return (
     <Tooltip title={clockTitle(running)}>
-      {/* One row: the digits alone, on the single line the actions row is sized
-          for. `min-width` is the width of `00:00:00` in tabular digits, so the
-          row never shifts as the clock passes a minute or an hour. */}
+      {/* One figure: the digits alone, no chrome. The mark is decoration and the
+          `min-width` is the width of `00:00:00` in tabular digits, so the strip
+          never shifts as the clock passes a minute or an hour. */}
       <Box
         component="span"
         data-testid="session-clock"
@@ -58,20 +58,21 @@ export function SessionClock() {
         sx={{
           display: 'inline-flex',
           alignItems: 'center',
-          justifyContent: 'center',
-          minWidth: '8ch',
-          px: 1,
-          py: 0.25,
-          border: '1px solid',
-          borderColor: running ? 'primary.main' : 'divider',
-          borderRadius: 999,
+          gap: 0.5,
           color: running ? 'primary.main' : 'text.secondary',
-          fontFamily: 'mono.fontFamily',
-          fontVariantNumeric: 'tabular-nums',
           whiteSpace: 'nowrap',
         }}
       >
-        <Typography component="span" variant="body2">
+        <ScheduleIcon sx={{ fontSize: 14, opacity: 0.7 }} aria-hidden="true" />
+        <Typography
+          component="span"
+          variant="caption"
+          sx={{
+            minWidth: '8ch',
+            fontFamily: 'mono.fontFamily',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
           {digits}
         </Typography>
       </Box>

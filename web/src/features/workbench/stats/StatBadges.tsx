@@ -1,4 +1,5 @@
-// The two session counters — generation speed and context-window occupancy.
+// The two session counters — generation speed and context-window occupancy —
+// drawn as one figure each: a short label and the value, no chrome.
 //
 // They read whichever session is live and **hold their figures once it ends**,
 // because the conversation they measured is still on screen; only Restart clears
@@ -7,12 +8,11 @@
 // the agent in play — never off the catalogue's first entry.
 //
 // The last turn's own span (`turnSpanText`) is the third figure these meters
-// answer with, and it is deliberately not drawn here or under the clock: the
-// caption made the bar's actions row taller than the bar. The pair is still the
+// answer with, and it is deliberately not drawn here: the pair is still the
 // derivation's answer, and the clock's tooltip says which of the two readings
 // excludes the endpoint wait.
 
-import { Box, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Tooltip, Typography } from '@mui/material'
 
 import { useSessionMeters } from './session-reads'
 import { METER_TONE } from './meter-tone'
@@ -21,34 +21,38 @@ export function StatBadges() {
   const meters = useSessionMeters()
 
   return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-      <MeterBadge
+    <>
+      <MeterFigure
         testId="session-rate"
+        label="rate"
         text={meters.rateText}
         title={meters.rateTitle}
         tone={METER_TONE[meters.rateBand]}
-        width={110}
+        width={9}
       />
-      <MeterBadge
+      <MeterFigure
         testId="session-context"
+        label="ctx"
         text={meters.context.text}
         title={meters.context.title}
         tone={METER_TONE[meters.context.band]}
-        width={140}
+        width={15}
       />
-    </Stack>
+    </>
   )
 }
 
-/** One counter: the figure, its tone, and the sentence that explains it. */
-function MeterBadge({
+/** One counter: the label, the figure, its tone, and the sentence that explains it. */
+function MeterFigure({
   testId,
+  label,
   text,
   title,
   tone,
   width,
 }: {
   testId: string
+  label: string
   text: string
   title: string
   tone: string
@@ -65,18 +69,34 @@ function MeterBadge({
         aria-label={text}
         sx={{
           display: 'inline-flex',
-          alignItems: 'center',
-          px: 1,
-          py: 0.25,
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 999,
-          color: tone,
+          alignItems: 'baseline',
+          gap: 0.5,
           whiteSpace: 'nowrap',
-          width: width,
         }}
       >
-        <Typography component="span" variant="body2">
+        <Typography
+          component="span"
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+          }}
+        >
+          {label}
+        </Typography>
+        <Typography
+          component="span"
+          variant="caption"
+          sx={{
+            color: tone,
+            // The figures change as the stream runs: the room is held at the
+            // widest they read, so the strip beside them never walks.
+            minWidth: `${width}ch`,
+            fontFamily: 'mono.fontFamily',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
           {text}
         </Typography>
       </Box>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
 import { agentsQuery, configQuery } from '../shared/api/queries'
-import { type BarBatchState, type BarChatState } from '../features/shell/bar-state'
+import { type BarBatchState, type BarChatState } from '../shared/domain/bar-state'
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
 import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
 import { AgentsDialog } from '../features/settings/AgentsDialog/AgentsDialog'
@@ -11,8 +11,6 @@ import { ConnectorWizardDialog } from '../features/settings/ConnectorWizard/Conn
 import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { useChatStore } from '../store/chat'
-import { SessionClock } from '../features/workbench/stats/SessionClock'
-import { StatBadges } from '../features/workbench/stats/StatBadges'
 import { useSessionStore, type ActiveView } from '../store/session'
 import { loadWorkspace, useWorkspaceStore } from '../store/workspace'
 import { promptHelpersQuery } from '../store/prompt-helpers'
@@ -112,18 +110,7 @@ export function App({
 
   return (
     <Stack sx={{ height: '100dvh' }}>
-      {/* The meters are the WorkBench's readings and the bar is where they are
-          shown, so they are handed in as children: the bar owns the placement,
-          the stats own the figures, and neither feature imports the other. They
-          are mounted here rather than inside the WorkBench because they describe
-          the conversation and must keep advancing while the Editor is on screen. */}
-      <AppBar
-        activeView={activeView}
-        onSelectView={openView}
-        chat={turnState}
-        batch={lot}
-        meters={{ counters: <StatBadges />, clock: <SessionClock /> }}
-      />
+      <AppBar activeView={activeView} onSelectView={openView} chat={turnState} batch={lot} />
 
       <Box
         component="main"

@@ -38,11 +38,13 @@ import { useSplitter } from '../../shared/hooks/use-splitter'
 import { useAgentsStore } from '../../store/agents'
 import { promptHelperCaps, promptHelperRows, promptHelpersQuery } from '../../store/prompt-helpers'
 import { focusOf, useSessionStore } from '../../store/session'
+import { useChatStore } from '../../store/chat'
 import { useBatchStore } from '../../store/batch'
 import { Composer } from './composer/Composer'
 import { CaretColumn } from './caret/CaretColumn'
 import { ReasoningPanel } from './reasoning/ReasoningPanel'
 import { MessageList } from './conversation/MessageList'
+import { StatusBar } from './status/StatusBar'
 import { TOOL_PANEL_WIDTH, ToolsDock } from './tools/ToolsDock'
 
 // The dock keeps its bar plus two switches and their hub titles. 200 px is what
@@ -106,6 +108,8 @@ export function WorkBenchView() {
   // panels and the dropdown all lock on the same flag, and a prop would be a
   // second copy of it.
   const lotActive = useBatchStore((state) => state.active)
+  const lotStatus = useBatchStore((state) => state.status)
+  const turnPhase = useChatStore((state) => state.phase)
 
   const leftColRef = useRef<HTMLDivElement>(null)
   const rightColRef = useRef<HTMLDivElement>(null)
@@ -166,112 +170,139 @@ export function WorkBenchView() {
       aria-label="WorkBench"
       sx={{
         display: 'flex',
-        flexDirection: 'row',
-        gap: 1,
+        flexDirection: 'column',
         height: '100%',
         minHeight: 0,
         boxSizing: 'border-box',
-        p: 1,
       }}
     >
+      {/* The screen's status strip: the session's four readouts, above the two
+          columns and spanning them both. It survives the focalisations — the
+          state readout belongs to the timeline's most of all — and is never
+          hidden by a state: the whole screen is already hidden when the Editor
+          shows, and that hides it with it. */}
       <Box
-        ref={leftColRef}
-        data-testid="workbench-left-column"
+        data-testid="workbench-status-bar"
         sx={{
-          // Hidden, never unmounted: the panel's row caches, its measured width
-          // and its scroll position survive every focalisation.
-          display: leftHidden ? 'none' : 'flex',
-          flexDirection: 'column',
-          gap: 0,
-          minHeight: 0,
-          minWidth: 0,
-          flex: reasoning ? '1 1 auto' : `0 0 ${LEFT_COLUMN_WIDTH}px`,
+          px: 1,
+          pb: 0.5,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
         }}
       >
-        <ReasoningPanel />
-        {/* The bar belongs to the dock's body: folding takes both out of the flow,
+        <StatusBar chat={{ phase: turnPhase }} batch={{ active: lotActive, status: lotStatus }} />
+      </Box>
+
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'row',
+          gap: 1,
+          flex: 1,
+          minHeight: 0,
+          boxSizing: 'border-box',
+          p: 1,
+        }}
+      >
+        <Box
+          ref={leftColRef}
+          data-testid="workbench-left-column"
+          sx={{
+            // Hidden, never unmounted: the panel's row caches, its measured width
+            // and its scroll position survive every focalisation.
+            display: leftHidden ? 'none' : 'flex',
+            flexDirection: 'column',
+            gap: 0,
+            minHeight: 0,
+            minWidth: 0,
+            flex: reasoning ? '1 1 auto' : `0 0 ${LEFT_COLUMN_WIDTH}px`,
+          }}
+        >
+          <ReasoningPanel />
+          {/* The bar belongs to the dock's body: folding takes both out of the flow,
             and the dock then sizes itself by its head strip. The reasoning state
             hides it rather than removing it — a state moves elements out of the
             flow, it does not rebuild them. The column's width is not the dock's to
             decide: it is the two panels' width whatever the hub files hold. */}
-        {!dockCollapsed ? (
-          <Box
-            data-testid="workbench-dock-resizer"
-            {...dockSplit.handleProps}
-            sx={{
-              ...barStyle,
-              ...(dockSplit.dragging ? draggingStyle : {}),
-              display: dockInFlow ? 'flex' : 'none',
-            }}
-          />
-        ) : null}
-        {/* The dock's panels and its fold control are the tools' own; the geometry
+          {!dockCollapsed ? (
+            <Box
+              data-testid="workbench-dock-resizer"
+              {...dockSplit.handleProps}
+              sx={{
+                ...barStyle,
+                ...(dockSplit.dragging ? draggingStyle : {}),
+                display: dockInFlow ? 'flex' : 'none',
+              }}
+            />
+          ) : null}
+          {/* The dock's panels and its fold control are the tools' own; the geometry
             they sit in — this pane, its bar, and the height the bar drags — is the
             layout's, and is wired here. */}
-        <Box
-          ref={dockRef}
-          component="section"
-          data-testid="workbench-tools-dock"
-          aria-label="Conversation tools"
-          sx={{
-            display: dockInFlow ? 'block' : 'none',
-            // A folded dock takes its own height from its content, so the dragged
-            // basis goes with the fold and comes back with it: the fold is a flag,
-            // never a size.
-            ...(dockCollapsed ? {} : { ...dockSplit.sizedPaneStyle, minHeight: DOCK_MIN_HEIGHT }),
-          }}
-        >
-          <ToolsDock />
+          <Box
+            ref={dockRef}
+            component="section"
+            data-testid="workbench-tools-dock"
+            aria-label="Conversation tools"
+            sx={{
+              display: dockInFlow ? 'block' : 'none',
+              // A folded dock takes its own height from its content, so the dragged
+              // basis goes with the fold and comes back with it: the fold is a flag,
+              // never a size.
+              ...(dockCollapsed ? {} : { ...dockSplit.sizedPaneStyle, minHeight: DOCK_MIN_HEIGHT }),
+            }}
+          >
+            <ToolsDock />
+          </Box>
         </Box>
-      </Box>
 
-      <CaretColumn />
+        <CaretColumn />
 
-      <Box
-        ref={rightColRef}
-        data-testid="workbench-right-column"
-        sx={{
-          display: reasoning ? 'none' : 'flex',
-          flexDirection: 'column',
-          gap: 0,
-          minHeight: 0,
-          minWidth: 0,
-          flex: '1 1 auto',
-        }}
-      >
         <Box
+          ref={rightColRef}
+          data-testid="workbench-right-column"
           sx={{
-            ...(composerSplit.otherPaneStyle ?? { flex: '4 1 0' }),
-            minHeight: 0,
-            display: 'flex',
+            display: reasoning ? 'none' : 'flex',
             flexDirection: 'column',
+            gap: 0,
+            minHeight: 0,
+            minWidth: 0,
+            flex: '1 1 auto',
           }}
         >
-          <MessageList />
-        </Box>
-        <Box
-          data-testid="workbench-composer-resizer"
-          {...composerSplit.handleProps}
-          sx={composerSplit.dragging ? { ...barStyle, ...draggingStyle } : barStyle}
-        />
-        <Box
-          ref={composerRef}
-          data-testid="workbench-composer-pane"
-          sx={{
-            ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }),
-            minHeight: COMPOSER_MIN_HEIGHT,
-          }}
-        >
-          <Composer
-            agents={agents.data}
-            config={config.data}
-            batch={{ active: lotActive }}
-            bullets={promptHelperRows(bullets)}
-            caps={promptHelperCaps(bullets)}
-            // The pencil's card: the Agents dialog is mounted at the shell and its
-            // open flag is the agents slice's, so a tab switch cannot close it.
-            onEditAgents={() => useAgentsStore.getState().openDialog()}
+          <Box
+            sx={{
+              ...(composerSplit.otherPaneStyle ?? { flex: '4 1 0' }),
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <MessageList />
+          </Box>
+          <Box
+            data-testid="workbench-composer-resizer"
+            {...composerSplit.handleProps}
+            sx={composerSplit.dragging ? { ...barStyle, ...draggingStyle } : barStyle}
           />
+          <Box
+            ref={composerRef}
+            data-testid="workbench-composer-pane"
+            sx={{
+              ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }),
+              minHeight: COMPOSER_MIN_HEIGHT,
+            }}
+          >
+            <Composer
+              agents={agents.data}
+              config={config.data}
+              batch={{ active: lotActive }}
+              bullets={promptHelperRows(bullets)}
+              caps={promptHelperCaps(bullets)}
+              // The pencil's card: the Agents dialog is mounted at the shell and its
+              // open flag is the agents slice's, so a tab switch cannot close it.
+              onEditAgents={() => useAgentsStore.getState().openDialog()}
+            />
+          </Box>
         </Box>
       </Box>
     </Box>

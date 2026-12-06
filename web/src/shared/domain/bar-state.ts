@@ -1,14 +1,14 @@
-// The two state halves the bar reads, and the idle pair it reads until a caller
-// hands them over.
+// The two state halves the session indicators read, and the idle pair they read
+// until a caller hands them over.
 //
-// The bar owns no inference state of its own: the chat slice owns the turn, the
+// No indicator owns inference state of its own: the chat slice owns the turn, the
 // batch slice owns the lot, and the shell reads both and hands them down here as
-// the narrow types the bar actually reads. So the bar can never reach past them
-// into a store it does not own — and so the busy question stays
+// the narrow types the indicators actually read. So an indicator can never reach
+// past them into a store it does not own — and the busy question stays
 // `phaseInFlight` / `inferenceRunning`, never a phase list spelled out in a
 // component.
 
-import type { BatchActivityState, ChatPhaseState } from '../../shared/domain/inference-state'
+import type { BatchActivityState, ChatPhaseState } from './inference-state'
 
 /** The chat half: its phase. */
 export type BarChatState = ChatPhaseState

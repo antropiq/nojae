@@ -86,11 +86,14 @@ function focusValue(): string {
 }
 
 describe('the caret column', () => {
-  it('is the third item of the row, between the two columns', () => {
+  it('sits between the two columns of the row under the status bar', () => {
     renderShell()
 
     const shell = screen.getByTestId('workbench-view')
-    const order = Array.from(shell.children).map((child) => child.getAttribute('data-testid'))
+    // The screen is a column: the status strip on top, the two-column row below.
+    expect(shell.children[0]).toHaveAttribute('data-testid', 'workbench-status-bar')
+    const row = shell.children[1] as HTMLElement
+    const order = Array.from(row.children).map((child) => child.getAttribute('data-testid'))
     expect(order).toEqual(['workbench-left-column', 'workbench-caret', 'workbench-right-column'])
   })
 

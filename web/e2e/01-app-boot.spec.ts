@@ -5,6 +5,7 @@ import {
   COMPOSER,
   LOCATION_FIELD,
   SESSION_INPUT,
+  WORKBENCH_STATUS_BAR,
   openWorkBench,
 } from './support/workbench'
 
@@ -156,30 +157,26 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     expect(address.hash).toBe('')
   })
 
-  // The clock and the two counters belong to the whole app, which has one session
-  // at a time (a WorkBench reply or a batch turn). A fresh tab has no conversation
-  // yet, so they read blank; they keep their figures once a turn has been measured,
-  // and only Restart clears them (`tests/sessionStats.test.tsx`).
-  test('the app bar carries the shared session meters', async ({ page }) => {
+  // The clock and the two counters belong to the WorkBench's session, which has
+  // one at a time (a reply or a batch turn). A fresh tab has no conversation yet,
+  // so they read blank; they keep their figures once a turn has been measured, and
+  // only Restart clears them (`tests/sessionStats.test.tsx`).
+  test('the WorkBench status bar carries the session meters', async ({ page }) => {
     await bootShell(page)
+    await openWorkBench(page)
 
     await expect(page.getByTestId('session-clock')).toHaveText('00:00:00')
     await expect(page.getByTestId('session-rate')).toHaveText('— t/s')
     await expect(page.getByTestId('session-context')).toHaveText('— ctx')
 
-    // They are the **bar's** meters, not the composer's: the old app drew them in a
-    // column beside the textarea and asserted that removing that column made the
-    // input row full-width. This tree stacks the composer, so the equivalent fact is
-    // structural — the readings sit in the bar, they survive a switch to the Editor,
-    // and the composer holds none of them.
-    const bar = page.locator(APP_BAR)
+    // They are the status bar's meters, not the composer's and not the app bar's:
+    // they sit in the screen's own strip, and the composer holds none of them.
+    const strip = page.locator(WORKBENCH_STATUS_BAR)
     for (const meter of ['session-clock', 'session-rate', 'session-context']) {
-      await expect(bar.getByTestId(meter)).toHaveCount(1)
+      await expect(strip.getByTestId(meter)).toHaveCount(1)
     }
-    await openWorkBench(page)
     await expect(page.locator(COMPOSER).getByTestId('session-clock')).toHaveCount(0)
-    await page.getByTestId('tab-editor').click()
-    await expect(bar.getByTestId('session-clock')).toHaveText('00:00:00')
+    await expect(page.locator(APP_BAR).getByTestId('session-clock')).toHaveCount(0)
   })
 
   // Light and dark, without a reload: the toggle writes the same stored choice

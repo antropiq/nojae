@@ -25,7 +25,7 @@ import {
   IDLE_CHAT,
   type BarBatchState,
   type BarChatState,
-} from '../src/features/shell/bar-state'
+} from '../src/shared/domain/bar-state'
 import { stubAudioPlayback } from './support/audio-stub'
 import {
   answers,

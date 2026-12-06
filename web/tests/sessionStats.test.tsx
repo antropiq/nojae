@@ -721,12 +721,11 @@ describe('the gauge', () => {
   })
 })
 
-// The meters are mounted by the shell, not by the screen they describe: a
-// conversation keeps running while the Editor is what the user is looking at, and
-// the clock has to stay readable there. That is only true because the readings
-// come from the chat store and never from a visible view (invariant 8), and
-// because the bar that carries them is always in the DOM.
-describe('the meters live in the bar, not in the screen they describe', () => {
+// The meters live in the WorkBench's own status bar: they describe the
+// conversation, so they leave with the screen when the Editor shows. What is
+// still true is that the readings come from the chat store and never from a
+// visible view (invariant 8) — the figures keep being measured either way.
+describe('the meters live in the WorkBench status bar', () => {
   beforeEach(() => {
     resetChat()
     queryClient.clear()
@@ -760,7 +759,7 @@ describe('the meters live in the bar, not in the screen they describe', () => {
     resetChat()
   })
 
-  it('is in the bar, and keeps counting while the Editor is the visible screen', async () => {
+  it('counts in the status bar, and leaves with the screen when the Editor shows', async () => {
     vi.useFakeTimers()
     render(
       <Providers>
@@ -768,6 +767,7 @@ describe('the meters live in the bar, not in the screen they describe', () => {
       </Providers>,
     )
 
+    expect(screen.getByTestId('workbench-status-bar')).toBeVisible()
     expect(screen.getByTestId('session-clock')).toHaveTextContent('00:00:05')
     expect(screen.getByTestId('session-rate')).toHaveTextContent('— t/s')
     expect(screen.getByTestId('session-context')).toHaveTextContent('— ctx')
@@ -781,10 +781,9 @@ describe('the meters live in the bar, not in the screen they describe', () => {
       useSessionStore.getState().setActiveView('editor')
     })
 
-    // Hidden screen, live meters: the WorkBench is out of sight and the
-    // conversation it holds is still being measured.
+    // The whole screen leaves: the meters go with it.
     expect(screen.getByTestId('workbench-view')).not.toBeVisible()
-    expect(screen.getByTestId('session-clock')).toBeVisible()
+    expect(screen.getByTestId('session-clock')).not.toBeVisible()
     await act(async () => {
       vi.advanceTimersByTime(1000)
     })
