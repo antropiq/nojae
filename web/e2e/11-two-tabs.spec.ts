@@ -628,7 +628,14 @@ test('a lot in one tab runs while the sibling talks, and a second launch is refu
   await expect(pageB.getByTestId('batch-dialog')).toBeVisible()
   await chooseLot(pageB, 'ed-')
   await pageB.getByTestId('batch-launch').click()
-  await expect(pageB.getByTestId('batch-error')).toContainText(foldPath(ROOT_A))
+  // The server names the folder in its own spelling, which on Windows carries
+  // backslashes, so the sentence is folded too — a path comparison folds both
+  // sides, as every one in this suite does.
+  const refusal = pageB.getByTestId('batch-error')
+  await expect(refusal).toBeVisible()
+  await expect
+    .poll(async () => foldPath((await refusal.innerText()).trim()))
+    .toContain(foldPath(ROOT_A))
   // …and no lot started in this tab.
   await expect(pageB.getByTestId('batch-progress')).toHaveCount(0)
   await pageB.getByTestId('batch-cancel').click()
@@ -639,7 +646,10 @@ test('a lot in one tab runs while the sibling talks, and a second launch is refu
     params: { workspace: ROOT_A },
   })
   expect(claimed.status()).toBe(409)
-  expect(await claimed.text()).toContain(foldPath(ROOT_A))
+  // The body is JSON, so its own separators are escaped: the folder is read from
+  // the detail, then folded, so the comparison survives both spellings.
+  const detail = String(((await claimed.json()) as { detail?: unknown }).detail ?? '')
+  expect(foldPath(detail)).toContain(foldPath(ROOT_A))
 
   // Stop ends tab A's lot, so nothing is left running behind the teardown.
   await pageA.locator(STOP).click()

@@ -69,7 +69,16 @@ export function SessionFilesControl({
           <Box
             component="span"
             data-testid="session-files-count"
-            sx={{ fontFamily: 'mono.fontFamily', fontVariantNumeric: 'tabular-nums' }}
+            // The count and the label share one line box: the span would otherwise
+            // inherit the button's own font size, whose line box is taller than the
+            // caption's, and the strip would grow the moment the first answer lands
+            // and shift every column under it.
+            sx={{
+              fontFamily: 'mono.fontFamily',
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: (theme) => theme.typography.caption.fontSize,
+              lineHeight: (theme) => theme.typography.caption.lineHeight,
+            }}
           >
             ({count})
           </Box>
