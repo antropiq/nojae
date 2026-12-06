@@ -11,8 +11,8 @@ connection.
 The short path is the README's
 [Getting started](../README.md#getting-started). This is every detail.
 
-You need **Python 3.13** for the backend and **Node.js** for the frontend. The
-app is desktop-browser only.
+You need **Python 3.13 or newer** for the backend and **Node.js** for the
+frontend. The app is desktop-browser only.
 
 ### Git Bash on Windows 🪟
 

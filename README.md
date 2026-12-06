@@ -34,7 +34,7 @@ served by the project's language servers, and a real terminal below it.*
 
 ## Getting started
 
-You need **Python 3.13** and **Node.js**. Desktop browsers only.
+You need **Python 3.13 or newer** and **Node.js**. Desktop browsers only.
 
 ### Install
 

@@ -1156,6 +1156,7 @@ class TestSurfaceShape:
             "/api/fs/search": ["get"],
             "/api/fs/stat": ["get"],
             "/api/fs/status": ["get"],
+            "/api/fs/session-files": ["get"],
             "/api/fs/diff": ["get"],
             "/api/fs/rename": ["post"],
             "/api/fs/move-batch": ["post"],

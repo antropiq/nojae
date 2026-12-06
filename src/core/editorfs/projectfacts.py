@@ -63,10 +63,10 @@ from .policy_modes import mode_for
 
 try:
     import tomllib
-except ImportError:  # pragma: no cover - unreachable on the pinned interpreter
-    # Unreachable while pinned to 3.13. A module attribute so a test can prove
-    # that a TOML manifest is reported present with no dependency names rather
-    # than skipped — about the scanned manifest, not about this project.
+except ImportError:  # pragma: no cover - unreachable on every supported version
+    # Unreachable on the versions this app supports. A module attribute so a
+    # test can prove that a TOML manifest is reported present with no dependency
+    # names rather than skipped — about the scanned manifest, not this project.
     tomllib = None  # type: ignore[assignment]
 
 
