@@ -185,11 +185,13 @@ describe('the four chords reach the flow that owns the answer', () => {
 
     press('Delete')
     await waitFor(() =>
-      expect(useEditorStore.getState().deletePrompt).toMatchObject({
-        path: 'src/core/job.py',
-        name: 'job.py',
-        dir: false,
-      }),
+      expect(useEditorStore.getState().deletePrompt?.paths).toMatchObject([
+        {
+          path: 'src/core/job.py',
+          name: 'job.py',
+          dir: false,
+        },
+      ]),
     )
     expect(routeCalls(calls, '/api/fs/file')).toHaveLength(0)
     expect(useEditorStore.getState().open).toHaveLength(0)

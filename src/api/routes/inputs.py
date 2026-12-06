@@ -458,6 +458,20 @@ class FileCreateIn(BaseModel):
     dir: bool = False
 
 
+class WorkspaceMkdirIn(BaseModel):
+    """One new sub-folder inside a browsed folder (``POST /api/workspace/mkdir``).
+
+    ``folder`` is the browsed **absolute** folder and ``name`` one plain name —
+    never a joined path: the picker creates one level, and the core refuses a
+    name carrying a separator instead of guessing where it was meant to go.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    folder: str
+    name: str
+
+
 # -- the agents routes' bodies --------------------------------------------------
 
 def _agent_field_sentence(problem: str | None, field: str) -> str:

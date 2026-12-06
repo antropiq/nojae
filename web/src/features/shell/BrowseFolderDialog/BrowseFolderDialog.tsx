@@ -8,11 +8,16 @@
 // offered, entered or selected — the browse step enforces it, not just Apply.
 //
 // The dialog is one fixed frame: the list keeps its height whatever a level
-// holds, and the band — chosen path, the refusal line, the two verbs — has its
+// holds, and the band — chosen path, the refusal line, the verbs — has its
 // height reserved, so neither a refusal nor a longer answer ever resizes the box.
 //
 // Escape and the backdrop count as **Dismiss**: the dialog holds nothing worth
 // asking on the way out.
+//
+// **Create folder** adds one nameable row to the level being shown; Enter on it
+// asks the server to make the folder (a name another entry already holds is
+// refused before the disk is touched), and the new folder becomes the chosen
+// one. The row is per opening and dies with it — Dismiss never creates.
 //
 // The parent mounts it and owns the entry button's lock (the bar's busy rule);
 // Apply is additionally inert while a move is in flight (`saving`), so it cannot
@@ -22,7 +27,7 @@
 // gesture, so the walk and the choice are per-opening state and need no reset.
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Box,
   Button,
@@ -34,13 +39,17 @@ import {
   ListItemButton,
   ListItemText,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import FolderIcon from '@mui/icons-material/Folder'
 import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 
-import { folderBrowseQuery } from '../../../shared/api/fs'
+import { createFolder, folderBrowseQuery } from '../../../shared/api/fs'
+import { queryKeys } from '../../../shared/api/keys'
+import { EndpointRefusal, describeTransportError } from '../../../shared/api/client'
 import { setWorkspace, useWorkspaceStore } from '../../../store/workspace'
 
 /** The server's own sentence, verbatim — the same words the bar already shows. */
@@ -61,6 +70,10 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
   // The walk is per opening: one session per mount, the tab's folder to start.
   const [folder, setFolder] = useState(() => workspace || installation)
   const [chosen, setChosen] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [createSentence, setCreateSentence] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const listing = useQuery({ ...folderBrowseQuery(folder), enabled: open && folder !== '' })
   const answer = listing.data
@@ -80,6 +93,40 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
     useWorkspaceStore.setState({ lastMove: null })
     const body = await setWorkspace(chosen)
     if (body) onClose()
+  }
+
+  /** One nameable row joins the level; the button and the Create verb stay put. */
+  function startCreate() {
+    setCreating(true)
+    setNewName('')
+    setCreateSentence(null)
+  }
+
+  /** Enter on the row: create in the level being shown, and choose what landed.
+   *
+   * A name another entry of the level already holds is refused here, before the
+   * request; the server refuses again (409) what it knows better. The new folder
+   * becomes the chosen one, in the server's resolved spelling.
+   */
+  async function commitCreate() {
+    const name = newName.trim()
+    const taken = (answer?.folders ?? []).some(
+      (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+    )
+    if (!name || taken) {
+      setCreateSentence(taken ? `Folder already exists: ${name}` : 'Folder name must not be empty')
+      return
+    }
+    try {
+      const body = await createFolder(folder, name)
+      setChosen(body.folder)
+      setCreating(false)
+      setNewName('')
+      setCreateSentence(null)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.folderBrowse(folder) })
+    } catch (exc) {
+      setCreateSentence(exc instanceof EndpointRefusal ? exc.message : describeTransportError(exc))
+    }
   }
 
   return (
@@ -149,15 +196,12 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
               Reading folder…
             </Typography>
-          ) : answer && answer.folders.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
-              No folders here.
-            </Typography>
           ) : (
-            <List dense disablePadding>
-              {(answer?.folders ?? []).map((entry) => {
-                const selected = entry.path === chosen
-                return (
+            <>
+              <List dense disablePadding>
+                {(answer?.folders ?? []).map((entry) => {
+                  const selected = entry.path === chosen
+                  return (
                   // One gesture, one effect: a row press chooses the folder, and a
                   // press on the chosen one walks into it. Standing somewhere is
                   // never a choice of its own.
@@ -182,7 +226,48 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
                   </ListItemButton>
                 )
               })}
-            </List>
+                {/* The ready-to-modify row: one name, created at Enter. It sits in
+                    the list wherever the level stands, and only while creating. */}
+                {creating && (
+                  <ListItemButton
+                    component="div"
+                    selected
+                    data-testid="browse-folder-new-entry"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        void commitCreate()
+                      } else if (event.key === 'Escape') {
+                        event.preventDefault()
+                        setCreating(false)
+                        setCreateSentence(null)
+                      }
+                    }}
+                  >
+                    <CreateNewFolderIcon fontSize="small" sx={{ mr: 1 }} />
+                    <TextField
+                      autoFocus
+                      size="small"
+                      fullWidth
+                      placeholder="New folder name"
+                      slotProps={{
+                        input: {
+                          'aria-label': 'New folder name',
+                          'data-testid': 'browse-folder-new-name',
+                        },
+                      }}
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                    />
+                  </ListItemButton>
+                )}
+              </List>
+              {(answer?.folders ?? []).length === 0 && !creating && (
+                <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
+                  No folders here.
+                </Typography>
+              )}
+            </>
           )}
         </Box>
 
@@ -207,7 +292,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             role="alert"
             variant="body2"
             color="error"
-            title={applySentence ?? undefined}
+            title={applySentence ?? createSentence ?? undefined}
             sx={{
               minHeight: '1.4em',
               whiteSpace: 'nowrap',
@@ -215,11 +300,19 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
               textOverflow: 'ellipsis',
             }}
           >
-            {applySentence ?? ''}
+            {applySentence ?? createSentence ?? ''}
           </Typography>
         </Stack>
 
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+          <Button
+            data-testid="browse-folder-create"
+            color="inherit"
+            disabled={!answer || creating}
+            onClick={startCreate}
+          >
+            Create folder
+          </Button>
           <Button data-testid="browse-folder-dismiss" color="inherit" onClick={onClose}>
             Dismiss
           </Button>

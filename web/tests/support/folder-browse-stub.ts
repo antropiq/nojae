@@ -55,18 +55,24 @@ export interface BrowseStubOptions {
 export interface BrowseStub {
   /** Every URL the surface fetched, in order. */
   readonly urls: string[]
+  /** Every `POST /api/workspace/mkdir` body, in order. */
+  readonly mkdirs: { folder: string; name: string }[]
 }
 
 /**
  * Answer `/api/workspace/browse` from `levels`, and hand the caller the record of
- * what was read. Every other route falls through to `other`, and to an empty
- * answer when the suite named none.
+ * what was read. `POST /api/workspace/mkdir` lands the new folder in `levels`
+ * unless `other` answers the route first, and every creation is recorded. Every
+ * other route falls through to `other`, and to an empty answer when the suite
+ * named none.
  */
 export function stubFolderBrowse(options: BrowseStubOptions = {}): BrowseStub {
   const urls: string[] = []
+  const mkdirs: { folder: string; name: string }[] = []
+  const levels = { ...(options.levels ?? {}) }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: unknown) => {
+    vi.fn(async (url: unknown, init?: RequestInit) => {
       const key = String(url)
       urls.push(key)
       const route = key.split('?')[0] ?? ''
@@ -74,12 +80,26 @@ export function stubFolderBrowse(options: BrowseStubOptions = {}): BrowseStub {
         const folder = new URL(key, 'http://localhost').searchParams.get('folder') ?? ''
         const sentence = options.refused?.[folder]
         if (sentence) return answers({ detail: sentence }, 422)
-        const answer = options.levels?.[folder]
+        const answer = levels[folder]
         if (answer) return answers(answer)
         return answers({ detail: `Directory does not exist: ${folder}` }, 404)
+      }
+      if (route === '/api/workspace/mkdir') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { folder: string; name: string }
+        mkdirs.push(body)
+        const custom = await options.other?.(route, key)
+        if (custom) return custom
+        const level = levels[body.folder]
+        if (!level) return answers({ detail: `Directory does not exist: ${body.folder}` }, 404)
+        if (level.folders.some((entry) => entry.name === body.name)) {
+          return answers({ detail: `Folder already exists: ${body.name}` }, 409)
+        }
+        const created = browseLevel(body.folder, [...level.folders, browseFolder(`${body.folder.replace(/\/+$/, '')}/${body.name}`)])
+        levels[body.folder] = created
+        return answers({ folder: `${body.folder.replace(/\/+$/, '')}/${body.name}` })
       }
       return options.other?.(route, key) ?? answers({})
     }),
   )
-  return { urls }
+  return { urls, mkdirs }
 }

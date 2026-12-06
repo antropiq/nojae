@@ -1180,6 +1180,9 @@ class TestTheFieldIsSpelledInOnePlace:
             # it is named — a picker outlives the tab's folder, so a tab whose
             # folder drew a refusal can still browse to a valid one.
             "/api/workspace/browse",
+            # The picker's Create gesture, scoped the same way: the folder it
+            # makes a sub-folder of is named in the body, not by the field.
+            "/api/workspace/mkdir",
             # The tab's session mint: a tab asks at page load, before it may know
             # which folder it is on, and must still be able to ask once that
             # folder has gone. Nothing about it is read from or written to disk.

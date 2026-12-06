@@ -33,6 +33,7 @@ import {
   browseLevel,
   stubFolderBrowse,
   workspaceAnswer,
+  type BrowseStub,
   type BrowseStubOptions,
 } from './support/folder-browse-stub'
 
@@ -105,8 +106,8 @@ function rowFor(folder: string): HTMLElement {
   return screen.getByTestId(`browse-folder-entry-${name}`)
 }
 
-/** The walk's record: which URLs were read, in order. */
-let reads: { urls: string[] } = { urls: [] }
+/** The walk's record: which URLs were read, and what was created. */
+let reads: BrowseStub = { urls: [], mkdirs: [] }
 
 /** Wait for the picker to have read one level more. */
 async function waitForLevel(count: number) {
@@ -360,6 +361,76 @@ describe('the listing is the server’s answer', () => {
 
     await waitFor(() => expect(useWorkspaceStore.getState().workspace).toBe(RESOLVED_LINK))
     expect(readFolders(stub)).toEqual([ROOT])
+  })
+})
+
+// [Create folder — a nameable row, created at Enter, and chosen]
+describe('creating a folder from the picker', () => {
+  it('adds a nameable row, and Enter creates the folder and chooses it', async () => {
+    const stub = await openDialog()
+
+    await click(screen.getByTestId('browse-folder-create'))
+    const field = await screen.findByTestId('browse-folder-new-name')
+    await userEvent.type(field, 'delta')
+    await userEvent.keyboard('{Enter}')
+
+    // One creation, in the level being shown, with the typed name.
+    await waitFor(() => expect(stub.mkdirs).toEqual([{ folder: ROOT, name: 'delta' }]))
+    // The new folder becomes the chosen one; the row is done with.
+    await waitFor(() =>
+      expect(screen.getByTestId('browse-folder-chosen').textContent).toBe(`${ROOT}/delta`),
+    )
+    expect(screen.queryByTestId('browse-folder-new-entry')).toBeNull()
+  })
+
+  it('refuses a name another entry already holds, and asks the server for nothing', async () => {
+    const stub = await openDialog()
+
+    await click(screen.getByTestId('browse-folder-create'))
+    const field = await screen.findByTestId('browse-folder-new-name')
+    await userEvent.type(field, 'app')
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent('Folder already exists: app'),
+    )
+    expect(stub.mkdirs).toEqual([])
+    // The refusal chose nothing.
+    expect(screen.getByTestId('browse-folder-chosen')).toHaveTextContent('No folder chosen yet')
+  })
+
+  // The stub's own fake filesystem says the name is free; the server on disk
+  // knows better, and its 409 must land in the dialog's reserved line.
+  it('shows the server’s refusal when the name is taken on disk', async () => {
+    await openDialog({
+      other: (route) =>
+        route === '/api/workspace/mkdir'
+          ? answers({ detail: 'Folder already exists: delta' }, 409)
+          : undefined,
+    })
+
+    await click(screen.getByTestId('browse-folder-create'))
+    const field = await screen.findByTestId('browse-folder-new-name')
+    await userEvent.type(field, 'delta')
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent('Folder already exists: delta'),
+    )
+    // A refusal leaves the row ready to modify, and chooses nothing.
+    expect(screen.getByTestId('browse-folder-new-entry')).toBeInTheDocument()
+    expect(screen.getByTestId('browse-folder-chosen')).toHaveTextContent('No folder chosen yet')
+  })
+
+  it('Dismiss after starting a creation creates nothing', async () => {
+    const stub = await openDialog()
+
+    await click(screen.getByTestId('browse-folder-create'))
+    await screen.findByTestId('browse-folder-new-name')
+    await click(screen.getByTestId('browse-folder-dismiss'))
+
+    await waitFor(() => expect(screen.queryByTestId('browse-folder-dialog')).toBeNull())
+    expect(stub.mkdirs).toEqual([])
   })
 })
 

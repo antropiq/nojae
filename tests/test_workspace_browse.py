@@ -232,6 +232,74 @@ class TestTheRouteIsInstallationScoped:
         assert [row["name"] for row in response.json()["folders"]] == ["alpha", "beta"]
 
 
+class TestTheCreateFolderHalf:
+    """The picker's Create gesture: one new sub-folder, never an overwrite."""
+
+    def create(self, client: TestClient, folder: Path, name: str) -> Any:
+        return client.post("/api/workspace/mkdir", json={"folder": str(folder), "name": name})
+
+    def test_a_new_folder_lands_and_is_answered(self, picker_client: TestClient,
+                                                tmp_path: Path):
+        root = planted(tmp_path)
+        response = self.create(picker_client, root, "gamma")
+        assert response.status_code == 200, response.text
+        assert response.json()["folder"] == str(root / "gamma")
+        assert (root / "gamma").is_dir()
+        # The new folder shows in the level's own listing afterwards.
+        payload = listing_of(picker_client, root)
+        assert [row["name"] for row in payload["folders"]] == ["alpha", "beta", "gamma"]
+
+    def test_an_existing_folder_name_is_refused_and_nothing_moves(
+        self, picker_client: TestClient, tmp_path: Path
+    ):
+        root = planted(tmp_path)
+        response = self.create(picker_client, root, "alpha")
+        assert response.status_code == 409
+        assert "already exists" in response.json()["detail"]
+        assert (root / "alpha").is_dir()
+
+    def test_an_existing_file_name_is_refused(self, picker_client: TestClient,
+                                              tmp_path: Path):
+        root = planted(tmp_path)
+        response = self.create(picker_client, root, "notes.txt")
+        assert response.status_code == 409
+
+    def test_a_name_carrying_a_separator_is_refused(self, picker_client: TestClient,
+                                                    tmp_path: Path):
+        root = planted(tmp_path)
+        response = self.create(picker_client, root, "a/b")
+        assert response.status_code == 422
+        assert "single name" in response.json()["detail"]
+        assert not (root / "a").exists()
+
+    def test_a_hidden_name_is_refused(self, picker_client: TestClient,
+                                      tmp_path: Path):
+        root = planted(tmp_path)
+        response = self.create(picker_client, root, ".cache")
+        assert response.status_code == 422
+        assert not (root / ".cache").exists()
+
+    def test_an_absent_parent_is_refused(self, picker_client: TestClient,
+                                         tmp_path: Path):
+        ghost = tmp_path / "ghost"
+        response = self.create(picker_client, ghost, "inside")
+        assert response.status_code == 404
+
+    def test_it_creates_even_when_the_tabs_folder_is_garbage(
+        self, picker_client: TestClient, tmp_path: Path
+    ):
+        """The named folder is the one created in, whatever the field says."""
+        root = planted(tmp_path)
+        response = picker_client.post(
+            "/api/workspace/mkdir",
+            params=workspace_params(tmp_path / "no-such"),
+            json={"folder": str(root), "name": "delta"},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["folder"] == str(root / "delta")
+        assert (root / "delta").is_dir()
+
+
 class TestASymlinkedDirectoryMayBeWalked:
     """Spec §4.4: the picker, unlike the Editor tree, may leave the workspace."""
 

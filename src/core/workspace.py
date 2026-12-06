@@ -362,3 +362,36 @@ def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
         "folders": folders,
         "empty": not folders,
     }, None
+
+
+def create_subfolder(raw: str, name: str) -> tuple[dict[str, Any] | None, str | None]:
+    """``({"folder"}, None)`` after one new sub-folder lands, else ``(None, sentence)``.
+
+    The picker's **Create folder** half: a single-level ``mkdir`` inside one
+    browsed absolute folder. The same rules the browse step answers by — the
+    parent must be absolute, existing and not denied — plus the name's own:
+
+    * one plain name only: no separator, nothing hidden, nothing blank;
+    * **never overwrite**: an occupied name — a folder, a file, or a dangling
+      link — is refused before the disk is touched, and the race is closed by
+      ``os.mkdir`` itself, so two creators of one name cannot clobber.
+    """
+    parent_payload, refusal = list_subfolders(raw)
+    if parent_payload is None:
+        return None, refusal
+    parent = parent_payload["folder"]
+
+    text = (name or "").strip()
+    if not text or text in (os.sep, "/") or os.sep in text or (os.altsep and os.altsep in text):
+        return None, f"Folder name must be a single name, not a path: {name}"
+    if _is_hidden(text):
+        return None, f"Folder name must not start with a dot: {name}"
+
+    target = os.path.join(parent, text)
+    try:
+        os.mkdir(target)
+    except FileExistsError:
+        return None, f"Folder already exists: {text}"
+    except OSError as exc:
+        return None, f"Folder cannot be created: {exc}"
+    return {"folder": target}, None

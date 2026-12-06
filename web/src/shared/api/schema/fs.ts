@@ -185,6 +185,12 @@ export const workspaceBrowsePayload = z.object({
   empty: z.boolean(),
 })
 
+/** `POST /api/workspace/mkdir` — the picker's Create folder answers the new folder. */
+export const workspaceMkdirPayload = z.object({
+  /** The **resolved** path of the folder that was just created. */
+  folder: z.string(),
+})
+
 /** `PUT /api/fs/file`, `POST /api/fs/create` — the shape a write re-baselines on.
  *
  * `backedUp` is the save route's own word for "the copy this replaced still

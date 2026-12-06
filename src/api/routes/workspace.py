@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.hubs import _hub_pool, _lsp_payload, _mcp_payload, _read_hub_set
+from src.api.routes.inputs import WorkspaceMkdirIn
 from src.api.routes.seam import require_workspace
 from src.core import workspace as workspace_seam
 from src.core.editorfs import policy_seed
@@ -133,5 +134,29 @@ def browse_workspace_folder(request: Request, folder: str) -> dict[str, Any]:
         status = 404 if sentence.startswith(
             ("Path is a file", "Directory does not exist")
         ) else 422
+        raise HTTPException(status_code=status, detail=sentence)
+    return payload
+
+
+@router.post("/workspace/mkdir")
+def create_workspace_folder(request: Request, body: WorkspaceMkdirIn) -> dict[str, Any]:
+    """One new sub-folder inside a browsed folder, for the picker.
+
+    Installation-scoped like the browse read: the folder is named by the caller,
+    never by the tab's own. All the rules live in
+    :func:`src.core.workspace.create_subfolder` — the parent answers the browse
+    step's refusals, the name must be one plain name, and an occupied name is
+    refused rather than overwritten. 409 for an occupied name, 422 for any other
+    refusal, carrying the core's sentence.
+    """
+    payload, refusal = workspace_seam.create_subfolder(body.folder, body.name)
+    if payload is None:
+        sentence = refusal or ""
+        if sentence.startswith("Folder already exists"):
+            status = 409
+        elif sentence.startswith(("Path is a file", "Directory does not exist")):
+            status = 404
+        else:
+            status = 422
         raise HTTPException(status_code=status, detail=sentence)
     return payload

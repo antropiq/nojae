@@ -17,6 +17,11 @@ export const BROWSE_CHOSEN = '[data-testid="browse-folder-chosen"]'
 export const BROWSE_MESSAGE = '[data-testid="browse-folder-message"]'
 export const BROWSE_APPLY = '[data-testid="browse-folder-apply"]'
 export const BROWSE_DISMISS = '[data-testid="browse-folder-dismiss"]'
+/** The verbs-band button that adds the ready-to-modify creation row. */
+export const BROWSE_CREATE = '[data-testid="browse-folder-create"]'
+/** The creation row, and the name field it holds. */
+export const BROWSE_NEW_ENTRY = '[data-testid="browse-folder-new-entry"]'
+export const BROWSE_NEW_NAME = '[data-testid="browse-folder-new-name"]'
 /** A chosen row: the dialog's own statement that a press chose it. Material
  * owns the class, so it is read through a class match, never an attribute. */
 const CHOSEN = /Mui-selected/
@@ -137,4 +142,18 @@ export async function setRoot(page: Page, target: string): Promise<void> {
   await expect
     .poll(async () => fold(await label.innerText()))
     .toBe(fold(resolved))
+}
+
+/**
+ * The **Create folder** gesture as a user performs it: the verbs-band button,
+ * the typed name, Enter. The new folder becomes the chosen one, so the caller
+ * then walks to Apply like any other choice.
+ */
+export async function createFolderIn(page: Page, name: string): Promise<void> {
+  await page.getByTestId('browse-folder-create').click()
+  const field = page.getByTestId('browse-folder-new-name')
+  await expect(field).toBeVisible()
+  await field.fill(name)
+  await field.press('Enter')
+  await expect(page.getByTestId('browse-folder-new-entry')).toBeHidden()
 }

@@ -55,6 +55,7 @@ import {
   type FsWritePayload,
   type WorkspaceBrowsePayload,
   workspaceBrowsePayload,
+  workspaceMkdirPayload,
 } from './schema/fs'
 
 /** The whole text of one workspace-relative file. */
@@ -249,4 +250,17 @@ export function folderBrowseQuery(folder: string): QueryDeclaration<WorkspaceBro
         await apiGet(`/api/workspace/browse?folder=${encodeURIComponent(folder)}`),
       ),
   }
+}
+
+/** `POST /api/workspace/mkdir` — one new sub-folder, the picker's Create gesture.
+ *
+ * Installation-scoped like the browse read: the browsed folder travels in the
+ * body, never as a workspace field. A write, so it is sent once and answers the
+ * new folder's canonical path — or throws the server's sentence on a refusal.
+ */
+export async function createFolder(parent: string, name: string): Promise<{ folder: string }> {
+  return parseResponse(
+    workspaceMkdirPayload,
+    await apiSend('/api/workspace/mkdir', { folder: parent, name }),
+  )
 }
