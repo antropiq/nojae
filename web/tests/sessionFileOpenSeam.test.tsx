@@ -28,6 +28,10 @@ vi.stubGlobal(
 
 import { App } from '../src/app/App'
 import { Providers } from '../src/app/providers'
+// Loaded at collection, before any case or hook is timed: the lazy Editor's first
+// transform is several seconds of Vite work, and a `beforeAll` would merely move that
+// cost under the hook's own clock.
+import '../src/features/editor/EditorView'
 import { queryClient } from '../src/app/query-client'
 import { useBatchStore } from '../src/store/batch'
 import { useChatStore } from '../src/store/chat'
@@ -134,10 +138,13 @@ beforeEach(() => {
   useBatchStore.setState({ active: false })
   useWorkspaceStore.setState({ workspace: FOLDER, booted: true })
   useSessionFileOpenStore.setState({ request: null })
+  recordRequests()
 })
 
 afterEach(() => {
   cleanup()
+  stopRecording?.()
+  stopRecording = null
   vi.unstubAllGlobals()
   window.localStorage.clear()
   queryClient.clear()
@@ -166,6 +173,22 @@ function rowLink(path: string): HTMLElement {
   return link
 }
 
+/** Every request the panel published, in order — the gesture's own promise, kept
+ * apart from the Editor taking it. The row's click mounts the lazy Editor, whose
+ * effect takes the request as soon as it is visible, so the pending field is read
+ * here rather than after the click. */
+let raised: { path: string; destination: string }[] = []
+let stopRecording: (() => void) | null = null
+
+/** Records what the panel publishes from here on, and drops any earlier recording. */
+function recordRequests(): void {
+  stopRecording?.()
+  raised = []
+  stopRecording = useSessionFileOpenStore.subscribe((state, previous) => {
+    if (state.request && state.request !== previous.request) raised.push(state.request)
+  })
+}
+
 /** How many recorded reads asked for this file (buffer or diff, alike). */
 function readsOf(calls: readonly RecordedCall[], path: string): number {
   return calls.filter(
@@ -190,10 +213,7 @@ describe('the open intent, from the row to the store', () => {
     await userEvent.click(rowLink('modified_file.py'))
 
     expect(useSessionStore.getState().activeView).toBe('editor')
-    expect(useSessionFileOpenStore.getState().request).toEqual({
-      path: 'modified_file.py',
-      destination: 'diff',
-    })
+    expect(raised).toEqual([{ path: 'modified_file.py', destination: 'diff' }])
     // The Editor tab is selected, exactly as a tab click leaves it.
     expect(screen.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true')
   })
@@ -204,20 +224,17 @@ describe('the open intent, from the row to the store', () => {
     await openPanel()
 
     await userEvent.click(rowLink('new_file.py'))
-    expect(useSessionFileOpenStore.getState().request).toEqual({
-      path: 'new_file.py',
-      destination: 'file',
-    })
 
     await act(async () => {
       useSessionStore.getState().setActiveView('workbench')
     })
     await openPanel()
     await userEvent.click(rowLink('modified_file.py'))
-    expect(useSessionFileOpenStore.getState().request).toEqual({
-      path: 'modified_file.py',
-      destination: 'diff',
-    })
+
+    expect(raised).toEqual([
+      { path: 'new_file.py', destination: 'file' },
+      { path: 'modified_file.py', destination: 'diff' },
+    ])
   })
 
   // The panel is a popover closing; the list behind the control is not thrown away.
