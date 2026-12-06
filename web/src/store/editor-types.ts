@@ -40,10 +40,14 @@ export interface EditorSnapshot {
   /** The close confirmation on screen: a tab whose buffer is dirty, or null. A clean
    * buffer and any diff tab close on the gesture itself. */
   closePrompt: { key: string; name: string } | null
-  /** The delete confirmation on screen, or null. Raised for every path — a delete is
-   * destructive whatever the buffers hold. `dirtyBuffers` counts the open buffers
-   * under it with unsaved edits, the one case its own line warns about. */
-  deletePrompt: { path: string; name: string; dir: boolean; dirtyBuffers: number } | null
+  /** The delete confirmation on screen, or null. Raised for every path of the
+   * gesture's set — a delete is destructive whatever the buffers hold. `dirtyBuffers`
+   * counts the open buffers under the set with unsaved edits, the one case its own
+   * line warns about. */
+  deletePrompt: {
+    paths: { path: string; name: string; dir: boolean }[]
+    dirtyBuffers: number
+  } | null
   conflict: ConflictOnScreen | null
   /** Which conflict the user has already turned down (`raisedAt` of it): the dialog
    * shows the current one only when it is not this, which keeps a dismissed conflict
@@ -67,10 +71,11 @@ export interface EditorBuffersSlice {
   cancelClose: () => void
   discardClose: () => void
   saveAndClose: () => Promise<SaveOutcome | null>
-  requestDelete: (row: TreeRow) => { deleted: boolean; reason: string }
+  requestDelete: (rows: TreeRow | readonly TreeRow[]) => { deleted: boolean; reason: string }
   cancelDelete: () => void
   confirmDelete: () => Promise<DeleteOutcome>
   trashPath: (path: string) => Promise<DeleteOutcome>
+  trashPaths: (paths: readonly string[]) => Promise<DeleteOutcome>
   buffersUnder: (path: string) => FileRecord[]
   repointPath: (from: string, to: string) => number
   focusFile: (path: string) => void

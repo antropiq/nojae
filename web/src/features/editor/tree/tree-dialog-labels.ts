@@ -12,9 +12,15 @@ export function moveCountLabel(count: number): string {
   return count === 1 ? 'Move 1 file' : `Move ${count} files`
 }
 
+/** The title of one row's question, with the honest plural for a set. */
+export function deleteTitleLabel(names: readonly string[]): string {
+  return names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} paths`
+}
+
 /** The scope line: a folder means everything inside it, and the honest sentence says
- * so. */
-export function deleteScopeLabel(dir: boolean): string {
+ * so. A set says its own count. */
+export function deleteScopeLabel(dir: boolean, count = 1): string {
+  if (count > 1) return `these ${count} paths`
   return dir ? 'this folder and everything inside it' : 'this file'
 }
 
@@ -24,5 +30,5 @@ export function dirtyBuffersWarning(count: number): string {
   if (count <= 0) return ''
   return count === 1
     ? 'An open buffer of this file has changes that are not on disk, and they will be lost.'
-    : `${count} open buffers under this folder have changes that are not on disk, and they will be lost.`
+    : `${count} open buffers under these paths have changes that are not on disk, and they will be lost.`
 }

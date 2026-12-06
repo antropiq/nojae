@@ -117,15 +117,21 @@ export function dispatchTreeCommand(
     case 'rename':
       tree.startRename(target.path, entryFor)
       return
-    case 'delete':
-      // Asks; the trash move happens in the dialog. The *row* travels, so the
-      // confirmation names what the user was looking at.
-      useEditorStore.getState().requestDelete({
-        path: target.path,
-        name: target.name,
-        dir: target.dir,
-      })
+    case 'delete': {
+      // Asks; the trash move happens in the dialog. The focused row is the anchor,
+      // and the marks widen the question: when the row is part of a marked set the
+      // whole set travels, so Delete is one gesture over the selection.
+      const paths = useTreeStore.getState().deleteBatchFor(target.path)
+      useEditorStore
+        .getState()
+        .requestDelete(
+          paths.map((path) => {
+            const entry = entryFor(path)
+            return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
+          }),
+        )
       return
+    }
     case 'refresh': {
       // The same promise the header's refresh button makes, for one folder.
       void queryClient.invalidateQueries({

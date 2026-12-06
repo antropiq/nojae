@@ -254,7 +254,10 @@ describe('a preview tab in the same strip', () => {
 
     store().requestDelete({ path: 'docs', name: 'docs', dir: true })
     // The warning counts buffers, never the rendered view beside them.
-    expect(store().deletePrompt).toMatchObject({ path: 'docs', dir: true, dirtyBuffers: 1 })
+    expect(store().deletePrompt).toMatchObject({
+      paths: [{ path: 'docs', dir: true }],
+      dirtyBuffers: 1,
+    })
     store().cancelDelete()
 
     // The tree asks the *file*'s Close; a preview is not a buffer, so the promise it

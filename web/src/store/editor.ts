@@ -487,16 +487,30 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
   // information rather than an extra dialog: the single dialog says how many dirty
   // buffers will be lost, unsaved edits being the one thing the trash cannot bring back.
 
-  // Ask. `row` is the tree row ({ path, name, dir }) — the row is what the user looked
-  // at, so it is what the dialog names. Raised for every path.
-  function requestDelete(row: TreeRow) {
-    if (!row?.path) return { deleted: false, reason: 'no-path' }
+  // Ask. `rows` are the tree rows ({ path, name, dir }) the gesture covers — the
+  // marked set when the focused row is part of it, otherwise the row the user
+  // looked at. Every one is what the dialog names, so a multi-selection deletes as
+  // a set rather than as its first row.
+  function requestDelete(rows: TreeRow | readonly TreeRow[]) {
+    const list = (Array.isArray(rows) ? rows : [rows]).filter((row) => row?.path)
+    if (!list.length) return { deleted: false, reason: 'no-path' }
+    const open = get().open
     patch({
       deletePrompt: {
-        path: row.path,
-        name: row.name ?? nameOf(row.path),
-        dir: !!row.dir,
-        dirtyBuffers: fileRecordsUnder(get().open, row.path).filter((item) => item.dirty).length,
+        paths: list.map((row) => ({
+          path: row.path as string,
+          name: row.name ?? nameOf(row.path as string),
+          dir: !!row.dir,
+        })),
+        dirtyBuffers: [
+          ...new Set(
+            list.flatMap((row) =>
+              fileRecordsUnder(open, row.path as string)
+                .filter((item) => item.dirty)
+                .map((item) => item.key),
+            ),
+          ),
+        ].length,
       },
     })
     return { deleted: false, reason: 'confirm' }
@@ -559,6 +573,34 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     return { ok: true, path, dir: !!body.dir, entries: body.entries ?? 0, trashedTo }
   }
 
+  // The dialog's destructive answer, as a *set*: one request per path, in order, so
+  // a multi-selection deletes as one gesture. The first refusal stops the set — the
+  // rest of the paths are not deleted behind an answer the user has not seen — and
+  // the paths that landed are named in the answer so the caller can do its tree
+  // bookkeeping per path.
+  async function trashPaths(paths: readonly string[]): Promise<DeleteOutcome> {
+    const settled = paths.filter((item) => !!item)
+    if (!settled.length) return { ok: false, reason: 'no-path' }
+    let entries = 0
+    let trashedTo = ''
+    for (const path of settled) {
+      const result = await trashPath(path)
+      if (!result.ok) {
+        const outcome: DeleteOutcome = {
+          ok: false,
+          path,
+          trashed: settled.slice(0, settled.indexOf(path)),
+        }
+        if (result.reason) outcome.reason = result.reason
+        if (result.text) outcome.text = result.text
+        return outcome
+      }
+      entries += result.entries ?? 0
+      trashedTo = result.trashedTo ?? trashedTo
+    }
+    return { ok: true, path: settled[0] as string, paths: settled, dir: false, entries, trashedTo }
+  }
+
   // The dialog's destructive answer. The prompt is cleared before the request so the
   // dialog is gone while the tree re-lists — a modal over a changing tree is the worst
   // of both.
@@ -566,7 +608,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     const prompt = get().deletePrompt
     patch({ deletePrompt: null })
     if (!prompt) return { ok: false, reason: 'no-prompt' }
-    return trashPath(prompt.path)
+    return trashPaths(prompt.paths.map((row) => row.path))
   }
 
   // -- rename: re-pointing everything that holds a path -------------------------
@@ -700,6 +742,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     cancelDelete,
     confirmDelete,
     trashPath,
+    trashPaths,
     buffersUnder: (path: string) => fileRecordsUnder(get().open, path),
     repointPath,
     focusFile,

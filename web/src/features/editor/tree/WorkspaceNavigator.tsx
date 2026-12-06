@@ -31,6 +31,7 @@ import { SimpleTreeView } from '@mui/x-tree-view/SimpleTreeView'
 import { density } from '../../../app/theme/density'
 import { isMarkdownPath } from '../../../shared/render/markdown-preview'
 import { copyText } from '../../../shared/domain/clipboard'
+import { underPath } from '../../../shared/domain/editor-buffers'
 import { treeMenuItems, type TreeMenuItem } from '../../../shared/domain/tree-menu'
 import type { FsTreeEntry } from '../../../shared/api/schema/fs'
 import { GitStatusHints } from '../git/StatusBadges'
@@ -287,6 +288,8 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   const menuFlagsFor = useCallback(
     (path: string, isDir: boolean) => {
       const isRoot = path === ROOT
+      const tree = useTreeStore.getState()
+      const deleteCount = tree.deleteBatchFor(path).length
       return {
         dir: isDir,
         isRoot,
@@ -300,7 +303,9 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
         trashRetentionDays: TRASH_RETENTION_DAYS,
         // How many rows a Move on this row would cover — the hint's text only, never
         // a gate on the item.
-        moveCount: useTreeStore.getState().batchFor(path).paths.length,
+        moveCount: tree.batchFor(path).paths.length,
+        // How many paths a Delete on this row would cover.
+        deleteCount,
       }
     },
     [git.marks],
@@ -336,14 +341,20 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       preview: (target) => void useEditorStore.getState().openPreview(target.path),
       'view-diff': (target) => void useEditorStore.getState().openDiff(target.path),
       close: (target) => useEditorStore.getState().closeFile(target.path),
-      // Delete *asks*: the confirmation names the row the user looked at, and the
-      // trash move happens in the dialog (FE-32 renders it).
-      delete: (target) =>
-        useEditorStore.getState().requestDelete({
-          path: target.path,
-          name: target.name,
-          dir: target.dir,
-        }),
+      // Delete *asks*: the confirmation names every path the marked set covers for
+      // this row (one row when it is unmarked), and the trash move happens in the
+      // dialog, one request per path.
+      delete: (target) => {
+        const paths = useTreeStore.getState().deleteBatchFor(target.path)
+        useEditorStore
+          .getState()
+          .requestDelete(
+            paths.map((path) => {
+              const entry = entryFor(path)
+              return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
+            }),
+          )
+      },
       'new-file': (target) => useTreeStore.getState().startCreate(target.path, false, entryFor),
       'new-folder': (target) => useTreeStore.getState().startCreate(target.path, true, entryFor),
       rename: (target) => useTreeStore.getState().startRename(target.path, entryFor),
@@ -595,7 +606,15 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
         onSubmitMove={mutations.submitMove}
         onConfirmDelete={async () => {
           const result = await useEditorStore.getState().confirmDelete()
-          if (result.ok && result.path) await reads.forgetBranch(result.path)
+          // Every path that landed — including the ones a refusal stopped the set at
+          // — is re-listed and dropped from the marks.
+          const landed = result.paths ?? result.trashed ?? (result.ok && result.path ? [result.path] : [])
+          for (const path of landed) {
+            await reads.forgetBranch(path)
+            useTreeStore.getState().setMarked(
+              useTreeStore.getState().marked.filter((item) => !underPath(item, path)),
+            )
+          }
         }}
         shownEntriesOf={(path) => reads.listingFor(path).entries.length}
       />

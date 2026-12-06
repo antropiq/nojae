@@ -56,6 +56,8 @@ export type TreeMenuFlags = {
   trashRetentionDays: number
   /** How many rows the move item's batch covers. */
   moveCount: number
+  /** How many paths the delete item covers — the marked set when the row is in it. */
+  deleteCount: number
 }
 
 /** One item as the menu renders it. */
@@ -156,7 +158,9 @@ const ITEMS: readonly TreeMenuItemRow[] = [
     needs: 'mutable',
     danger: true,
     title: (flags) =>
-      `Move this to the trash — it stays there for ${flags.trashRetentionDays} days`,
+      flags.deleteCount > 1
+        ? `Move these ${flags.deleteCount} paths to the trash — they stay there for ${flags.trashRetentionDays} days`
+        : `Move this to the trash — it stays there for ${flags.trashRetentionDays} days`,
   },
   {
     id: 'close',

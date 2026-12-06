@@ -238,9 +238,7 @@ describe('the context menu, per row kind', () => {
     await openMenuFor('src/a.py')
     clickMenuItem('Delete')
     expect(useEditorStore.getState().deletePrompt).toMatchObject({
-      path: 'src/a.py',
-      name: 'a.py',
-      dir: false,
+      paths: [{ path: 'src/a.py', name: 'a.py', dir: false }],
     })
     act(() => useEditorStore.getState().cancelDelete())
     expect(useEditorStore.getState().open).toHaveLength(0)

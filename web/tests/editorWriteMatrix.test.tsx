@@ -377,7 +377,10 @@ describe('a mutation meeting the layer that is not its own', () => {
     store().updateText('src/b.py', 'unsaved b\n')
 
     store().requestDelete({ path: 'src', name: 'src', dir: true })
-    expect(store().deletePrompt).toMatchObject({ path: 'src', dir: true, dirtyBuffers: 2 })
+    expect(store().deletePrompt).toMatchObject({
+      paths: [{ path: 'src', dir: true }],
+      dirtyBuffers: 2,
+    })
 
     const disk = stubDisk()
     const result = await store().confirmDelete()
@@ -392,6 +395,64 @@ describe('a mutation meeting the layer that is not its own', () => {
     // And the work is gone, which is why the dialog asked first.
     expect(store().open.filter((item) => item.kind === 'file' && item.dirty)).toHaveLength(0)
     expect(writes(disk)).toHaveLength(0)
+  })
+
+  // A marked set deletes as a set: the prompt names every path, and the confirm sends
+  // one request per path — the whole point of the multi-selection.
+  it('a multi-path prompt deletes every path it names, and counts a dirty buffer once', async () => {
+    const view = flow()
+    const disk = stubDisk()
+    await seed(view)
+    await store().openFile('src/a.py')
+    store().updateText('src/a.py', 'unsaved\n')
+
+    store().requestDelete([
+      { path: 'src/a.py', name: 'a.py', dir: false },
+      { path: 'src/b.py', name: 'b.py', dir: false },
+    ])
+    expect(store().deletePrompt?.paths.map((row) => row.path)).toEqual(['src/a.py', 'src/b.py'])
+    // One buffer under one of the two paths: counted once, not per path.
+    expect(store().deletePrompt?.dirtyBuffers).toBe(1)
+
+    const result = await store().confirmDelete()
+    expect(result.ok).toBe(true)
+    expect(result.paths).toEqual(['src/a.py', 'src/b.py'])
+    // One DELETE request per path of the set.
+    const deletes = calls(disk, '/api/fs/file').filter((call) => call.method === 'DELETE')
+    expect(deletes).toHaveLength(2)
+    expect(store().open).toHaveLength(0)
+  })
+
+  // A refusal stops the set at the path that was refused: nothing is deleted behind
+  // an answer the user has not seen, and the paths that landed are named in the answer.
+  it('a refusal in the middle of the set stops the rest and names what landed', async () => {
+    const disk = stubTreeRoutes({
+      listings: () => [],
+      write: (url, init) => {
+        const path = new URL(url, 'http://local').searchParams.get('path') ?? ''
+        if (init?.method === 'DELETE') {
+          if (path === 'src/blocked.py') {
+            return jsonResponse({ detail: 'this file is protected' }, false, 403)
+          }
+          return jsonResponse({ path, dir: false, entries: 0, trashedTo: '.nojae/trash/abc/x' })
+        }
+        return null
+      },
+    })
+
+    const result = await useEditorStore.getState().trashPaths([
+      'src/a.py',
+      'src/blocked.py',
+      'src/c.py',
+    ])
+    expect(result.ok).toBe(false)
+    expect(result.trashed).toEqual(['src/a.py'])
+    // The refusal stopped the set at the path that was refused: the first was
+    // deleted, the second was requested and refused, and the third was never asked.
+    const asked = calls(disk, '/api/fs/file').map((call) => call.url)
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toContain('src%2Fa.py')
+    expect(asked[1]).toContain('src%2Fblocked.py')
   })
 })
 
@@ -446,7 +507,7 @@ describe('the tree and the dialogs, side by side', () => {
 
     expect(useTreeStore.getState().editing).toBeNull()
     expect(useTreeStore.getState().focused).toBe('src')
-    expect(store().deletePrompt?.path).toBe('src') // still being answered
+    expect(store().deletePrompt?.paths[0]?.path).toBe('src') // still being answered
 
     // Control: the same key *does* reach the tree from inside the tree, so the silence
     // above is the DOM, not a chord that stopped working.

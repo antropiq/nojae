@@ -24,6 +24,7 @@ const root: TreeMenuFlags = {
   mutable: false,
   trashRetentionDays: 30,
   moveCount: 0,
+  deleteCount: 1,
 }
 const folder: TreeMenuFlags = { ...root, isRoot: false, mutable: true }
 const file: TreeMenuFlags = { ...root, dir: false, isRoot: false, mutable: true }

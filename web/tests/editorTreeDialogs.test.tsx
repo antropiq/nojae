@@ -7,6 +7,7 @@ import { queryClient } from '../src/app/query-client'
 import { TreeDialogs } from '../src/features/editor/tree/TreeDialogs'
 import {
   deleteScopeLabel,
+  deleteTitleLabel,
   dirtyBuffersWarning,
 } from '../src/features/editor/tree/tree-dialog-labels'
 import { TRASH_FOLDER, TRASH_RETENTION_DAYS, useEditorStore } from '../src/store/editor'
@@ -75,6 +76,13 @@ describe('the copy', () => {
   it('a folder row says everything inside it goes too', () => {
     expect(deleteScopeLabel(true)).toBe('this folder and everything inside it')
     expect(deleteScopeLabel(false)).toBe('this file')
+    expect(deleteScopeLabel(false, 3)).toBe('these 3 paths')
+  })
+
+  // A set names its count; a single row names the row.
+  it('the title is honest for one row and for a set', () => {
+    expect(deleteTitleLabel(['a.py'])).toBe('Delete a.py')
+    expect(deleteTitleLabel(['a.py', 'b.py'])).toBe('Delete 2 paths')
   })
 
   // The tree is lazy, so a cached listing gives a *lower bound* only: the honest
@@ -92,7 +100,7 @@ describe('the copy', () => {
   it('warns about the open buffers that hold unsaved work', () => {
     expect(dirtyBuffersWarning(0)).toBe('')
     expect(dirtyBuffersWarning(1)).toMatch(/An open buffer of this file/)
-    expect(dirtyBuffersWarning(3)).toMatch(/3 open buffers under this folder/)
+    expect(dirtyBuffersWarning(3)).toMatch(/3 open buffers under these paths/)
   })
 
   it('shows that warning when the prompt counts dirty buffers', async () => {
@@ -115,7 +123,9 @@ describe('the two answers', () => {
     ask({ path: 'src/a.py', name: 'a.py', dir: false })
 
     await waitFor(() => expect(screen.getByTestId('tree-delete-dialog')).toBeTruthy())
-    expect(useEditorStore.getState().deletePrompt?.path).toBe('src/a.py')
+    expect(useEditorStore.getState().deletePrompt?.paths.map((row) => row.path)).toEqual([
+      'src/a.py',
+    ])
   })
 
   // Cancel is the first button, so Esc, the backdrop and Enter-on-first-focus all

@@ -347,9 +347,7 @@ describe('the command dispatch: which key means which command, on which row', ()
     // dialog's.
     act(() => dispatchTreeCommand('delete', target, entryFor))
     expect(useEditorStore.getState().deletePrompt).toMatchObject({
-      path: 'src/a.py',
-      name: 'a.py',
-      dir: false,
+      paths: [{ path: 'src/a.py', name: 'a.py', dir: false }],
     })
     act(() => useEditorStore.getState().cancelDelete())
 
@@ -765,6 +763,33 @@ describe('marked rows: the batch as tree state', () => {
     })
     // The marks themselves are untouched by the narrowing.
     expect(useTreeStore.getState().marked).toEqual(['src/a.py', 'src/core/job.py'])
+  })
+
+  // The delete's set, decided once at the click: the whole mark set on a marked row
+  // (no folder narrowing — a delete is one request per path), the row alone on an
+  // unmarked one, and the marks themselves are never touched by the answer.
+  it('deleteBatchFor: the whole mark set on a marked row, the row alone otherwise', async () => {
+    const view = renderTree()
+    await loaded(view)
+    const context = contextOf(view)
+    const entryFor = view.result.current.entryFor
+
+    act(() => useTreeStore.getState().select(entryFor('notes.md'), context, { ctrlKey: true }))
+    act(() => useTreeStore.getState().select(entryFor('src/core/job.py'), context, { ctrlKey: true }))
+
+    // A marked row, and a cross-parent selection: a delete covers all of them.
+    expect(useTreeStore.getState().deleteBatchFor('notes.md')).toEqual([
+      'notes.md',
+      'src/core/job.py',
+    ])
+    expect(useTreeStore.getState().deleteBatchFor('src/core/job.py')).toEqual([
+      'notes.md',
+      'src/core/job.py',
+    ])
+    // An unmarked row: itself only, whatever the marks hold.
+    expect(useTreeStore.getState().deleteBatchFor('src/a.py')).toEqual(['src/a.py'])
+    // The marks survive the answer untouched.
+    expect(useTreeStore.getState().marked).toEqual(['notes.md', 'src/core/job.py'])
   })
 
   it('dropBranch forgets the marks under the path that went away', async () => {

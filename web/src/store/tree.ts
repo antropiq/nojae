@@ -183,6 +183,10 @@ export interface TreeState {
   setMarked: (paths: readonly string[]) => void
   clearMarks: () => void
   batchFor: (path: string) => { paths: string[]; parent: string }
+  /** The paths a delete opened on `path` covers: the whole mark set when the row is
+   * itself marked, otherwise this one row. No folder narrowing — a delete is one
+   * request per path, so a batch may cross folders. */
+  deleteBatchFor: (path: string) => string[]
   dropBranch: (path: string) => void
   /** A new working location: this tree's paths name nothing any more. */
   forgetTree: () => void
@@ -438,6 +442,15 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
       return { paths: [...marks], parent }
     }
     return { paths: [path], parent }
+  },
+
+  // A delete is one request per path, so unlike `batchFor` it has no destination to
+  // share: the whole mark set whenever the clicked row is one of them, this row
+  // otherwise. Marks that do not include the row stay untouched — the menu acts on
+  // the row the user looked at.
+  deleteBatchFor: (path) => {
+    const marks = get().marked
+    return marks.includes(path) && marks.length >= 1 ? [...marks] : [path]
   },
 
   // The roving focus is carried by a rendered row, and the tree view revalidates it

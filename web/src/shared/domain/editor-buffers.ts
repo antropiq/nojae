@@ -157,7 +157,14 @@ export interface CloseOutcome {
 export interface DeleteOutcome {
   ok: boolean
   reason?: 'no-path' | 'network' | 'refused' | 'no-prompt'
+  /** The path this outcome is about — the first of a set on success, the refusal on
+   * failure. */
   path?: string
+  /** The paths a *set* delete covered: every path on success, the ones that landed
+   * before a refusal on failure. */
+  paths?: string[]
+  /** The paths that landed when a refusal stopped the rest of the set. */
+  trashed?: string[]
   dir?: boolean
   entries?: number
   trashedTo?: string
