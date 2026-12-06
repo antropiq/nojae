@@ -30,6 +30,7 @@ import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 
 import { density } from '../../../app/theme/density'
+import { useBatchStore } from '../../../store/batch'
 import { startDiagnosticsRefresh, stopDiagnosticsRefresh } from '../../../store/diagnostics'
 import {
   humanSize,
@@ -39,6 +40,7 @@ import {
 } from '../../../store/editor'
 import { usePaneEditable, writeBufferText } from '../../../store/editor-mode'
 import { useSessionStore } from '../../../store/session'
+import { useSessionFileOpenStore } from '../../../store/session-file-open'
 import { useTreeStore } from '../../../store/tree'
 import { useWorkspaceStore } from '../../../store/workspace'
 import { applyEditorChord } from '../../../shared/domain/editor-keys'
@@ -71,6 +73,12 @@ export function EditorArea() {
   const folder = useWorkspaceStore((state) => state.workspace)
   const activeView = useSessionStore((state) => state.activeView)
   const selected = useTreeStore((state) => state.selected)
+  // The WorkBench's open intent. Watched as state, not taken at mount: a pending
+  // request must be opened once it *becomes* visible, not when this pane happens to
+  // mount — the shell may switch the screen after the request was raised. The lot's
+  // flag rides along so a request left pending while one ran is taken when it stops.
+  const openRequest = useSessionFileOpenStore((state) => state.request)
+  const lotActive = useBatchStore((state) => state.active)
 
   const client = useQueryClient()
 
@@ -106,6 +114,24 @@ export function EditorArea() {
     if (!selected || selected.source === 'tab') return
     if (selected.path) void useEditorStore.getState().openFile(selected.path)
   }, [selected])
+
+  // The WorkBench's "open this changed file" intent, taken here and only once: the
+  // take both clears and hands out the request, so no re-render or remount replays
+  // it. The tree reveal after the open is the existing one below — it follows the
+  // active tab, so it needs nothing here. A refused open is answered by the store's
+  // own pane message; nothing of this adds a second line.
+  useEffect(() => {
+    if (activeView !== 'editor' || !openRequest) return
+    // A running lot puts this screen out of reach, so a request still pending is
+    // left pending rather than opened against a screen the app refuses — and taken
+    // when the lot stops. No queue: the rows are inert while a lot runs, so one
+    // cannot be raised in this state.
+    if (lotActive) return
+    const request = useSessionFileOpenStore.getState().takeOpenRequest()
+    if (!request) return
+    if (request.destination === 'diff') void useEditorStore.getState().openDiff(request.path)
+    else void useEditorStore.getState().openFile(request.path)
+  }, [activeView, openRequest, lotActive])
 
   // The other direction of the same link: whichever way the active buffer changes — a
   // chip click, an arrow key on the strip, the neighbour a closed tab leaves — the tree

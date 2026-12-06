@@ -104,6 +104,16 @@ neither inference nor thinking, so a 40-minute provider outage is not a
 40-minute session — while the turn's own span **keeps** them. The speed figure
 holds either way, since a wait contributes no token.
 
+The session's own meters share the status strip with the session's file list: every
+file git reports as changed in this working location, **green** for one new since the
+last commit and **amber** for one modified. Those names are **links**, and the bullet
+decides what a click opens: the file, as an ordinary tab, for a green row; its
+**diff** — the last committed version beside what is on disk — for an amber one.
+Either way the click switches to the Editor tab and opens into its existing tabs,
+closing nothing. The one row that is not a link is a file git reports as **deleted**:
+it keeps its amber bullet, is named "(deleted)", and carries no action, because there
+is no content left to open.
+
 `Enter` sends and `Shift`+`Enter` writes a new line. The toggle left of the Stage
 button swaps the two, so a long message can be finished — and reread — before it
 is sent. It is a preference of this browser, remembered between sessions.

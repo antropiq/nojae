@@ -10,12 +10,19 @@
 //
 // The room is reserved at the widest the label reads, so the figures beside it never
 // walk while the count changes or the list appears.
+//
+// A row asked for hands the panel's answer up: what to open, and how. It becomes one
+// pending request in `store/session-file-open` and the shell switches to the Editor,
+// which takes the request when it is able. Nothing of the work tree is written.
 
 import { useState } from 'react'
 
 import { Box, Button, Typography } from '@mui/material'
 
 import type { FsSessionFilesPayload } from '../../../shared/api/schema/fs'
+import { useSessionStore } from '../../../store/session'
+import { useSessionFileOpenStore } from '../../../store/session-file-open'
+import type { SessionFileDestination } from './session-file-destination'
 import { SessionFilesMenu } from './SessionFilesMenu'
 
 /** The widest the label reads, `(9999) session files`. */
@@ -24,13 +31,23 @@ const RESERVED_WIDTH = '18ch'
 export function SessionFilesControl({
   body,
   count,
+  batchActive = false,
   error,
 }: {
   body: FsSessionFilesPayload | undefined
   count: number | null
+  /** A running lot puts the panel's rows out of reach. */
+  batchActive?: boolean
   error: string | null
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+
+  // The click asks the Editor to open the file and switches the screen; the panel is
+  // a popover closing, and the list's own state is not touched.
+  function openInEditor(destination: SessionFileDestination, path: string) {
+    useSessionFileOpenStore.getState().requestOpen(path, destination)
+    useSessionStore.getState().setActiveView('editor')
+  }
 
   return (
     <>
@@ -72,7 +89,9 @@ export function SessionFilesControl({
       <SessionFilesMenu
         anchorEl={anchor}
         body={body}
+        batchActive={batchActive}
         error={error}
+        onOpen={openInEditor}
         onClose={() => setAnchor(null)}
       />
     </>

@@ -52,6 +52,8 @@ export function StatusBar({
       <SessionFilesControl
         body={sessionFiles.body}
         count={sessionFiles.count}
+        // The lot's own flag, the same one the screen tabs lock on.
+        batchActive={batch.active}
         error={sessionFiles.error}
       />
     </Stack>

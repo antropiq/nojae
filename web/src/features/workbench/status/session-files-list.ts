@@ -1,7 +1,12 @@
 // The session's file list as the status bar reads it: the one answer, in the three
 // pieces the control draws, plus the idle shape a screen with no folder arms.
 
-import type { FsSessionFilesPayload } from '../../../shared/api/schema/fs'
+import type { FsSessionFilesPayload, FsStatusEntry } from '../../../shared/api/schema/fs'
+import {
+  sessionFileRowRule,
+  SESSION_FILE_DELETED_MARKER,
+  type SessionFileDestination,
+} from './session-file-destination'
 
 export interface SessionFilesList {
   body: FsSessionFilesPayload | undefined
@@ -33,9 +38,48 @@ export const SESSION_FILE_BULLET_LABELS = {
   isModified: 'modified since the last commit',
 } as const
 
+/** What a row's hint says while a lot runs: the same sentence the screen tabs carry
+ * in that state. */
+export const SESSION_FILE_LOT_HINT = 'Unavailable while a batch runs'
+
 /** The two bullets' theme roles, the way the tree's git marks read them: green for
  * something new, amber for a modification. */
 export const SESSION_FILE_BULLET_ROLES = {
   isNew: 'success.main',
   isModified: 'warning.main',
 } as const
+
+/** One row's line: the file's path, the bullet's meaning, and — when the row carries
+ * no action — the rule's reason as a hint. */
+export interface SessionFileRowLine {
+  path: string
+  group: 'new' | 'modified'
+  bullet: string
+  /** Why the row carries no action; null when the row is openable. */
+  hint: string | null
+  /** What the row opens when it is asked for; null when it opens nothing. */
+  destination: SessionFileDestination | null
+  /** The parenthetical a deleted row adds to its path and to its name. */
+  note: string | null
+}
+
+/** The answer's rows in the order it lists them: the new files first, then the
+ * modified ones, each with what its row means. */
+export function sessionFileRows(body: FsSessionFilesPayload | undefined): SessionFileRowLine[] {
+  const group = (
+    entries: FsStatusEntry[] | undefined,
+    which: 'new' | 'modified',
+  ): SessionFileRowLine[] =>
+    (entries ?? []).map((entry) => {
+      const rule = sessionFileRowRule({ entry, group: which })
+      return {
+        path: entry.path,
+        group: which,
+        bullet: which === 'new' ? SESSION_FILE_BULLET_LABELS.isNew : SESSION_FILE_BULLET_LABELS.isModified,
+        hint: rule.hint,
+        destination: rule.destination,
+        note: entry.kind === 'deleted' ? SESSION_FILE_DELETED_MARKER : null,
+      }
+    })
+  return [...group(body?.new, 'new'), ...group(body?.modified, 'modified')]
+}

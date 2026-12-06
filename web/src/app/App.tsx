@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Box, Stack } from '@mui/material'
 import { AppBar } from '../features/shell/AppBar'
@@ -12,6 +12,7 @@ import { WorkBenchView } from '../features/workbench/WorkBenchView'
 import { useBatchStore } from '../store/batch'
 import { useChatStore } from '../store/chat'
 import { useSessionStore, type ActiveView } from '../store/session'
+import { useSessionFileOpenStore } from '../store/session-file-open'
 import { loadWorkspace, useWorkspaceStore } from '../store/workspace'
 import { promptHelpersQuery } from '../store/prompt-helpers'
 import { useSessionStore as useSignInSeam } from '../shared/api/session-seam'
@@ -28,6 +29,17 @@ const EditorView = lazy(() =>
     default: m.EditorView,
   })),
 )
+
+// Module state rather than a hook's: the mount flag outlives a remount of this
+// component, exactly as a tab click leaves it.
+let editorMounted = false
+
+/** The one owner of the screen switch: the lazy chunk is mounted here and only
+ * here, so an intent raised off a tab click mounts the Editor the same way. */
+function openView(view: ActiveView): void {
+  if (view === 'editor') editorMounted = true
+  useSessionStore.getState().setActiveView(view)
+}
 
 export function App({
   chat,
@@ -46,7 +58,6 @@ export function App({
   // The gate, answered first: while a sign-in is required and not yet given, the
   // whole surface is the login screen and nothing of the app mounts behind it.
   const gate = useSignInGate()
-  const setActiveView = useSessionStore((s) => s.setActiveView)
   const lotActive = useBatchStore((s) => s.active)
   const lotStatus = useBatchStore((s) => s.status)
   const lot: BarBatchState = batch ?? { active: lotActive, status: lotStatus }
@@ -55,17 +66,13 @@ export function App({
   const turnPhase = useChatStore((state) => state.phase)
   const turnState: BarChatState = chat ?? { phase: turnPhase }
 
-  // The lazy subtree is mounted only once the Editor has been opened, so the
-  // default screen never pays for the chunk. It is never unmounted again: that
-  // is what keeps the Editor's open buffers, its tree state and its live
-  // terminal session alive across a glance at the WorkBench. Both views stay in
-  // the DOM and are hidden with `display`, never by conditional rendering.
-  const [editorMounted, setEditorMounted] = useState(activeView === 'editor')
-
-  function openView(view: ActiveView) {
-    if (view === 'editor') setEditorMounted(true)
-    setActiveView(view)
-  }
+  // A pending open request from the session's file list: switch the screen through
+  // the one owner of mounting, exactly as a tab click does. The Editor takes the
+  // request itself when it is able; the shell only carries it here.
+  const openRequest = useSessionFileOpenStore((s) => s.request)
+  useEffect(() => {
+    if (openRequest) openView('editor')
+  }, [openRequest])
 
   // The browser tab is the only thing on screen when the app is not, so it
   // carries what matters there: this tab's folder and the running bit. Started
@@ -151,7 +158,12 @@ export function App({
             half-done, and neither panel owns it. Its state is the wizard slice's. */}
         <ConnectorWizardDialog />
 
-        {editorMounted && (
+        {/* The lazy subtree is mounted only once the Editor has been opened, so the
+            default screen never pays for the chunk, and is never unmounted again:
+            that is what keeps its open buffers and its live terminal session alive
+            across a glance at the WorkBench. Both views stay in the DOM and are
+            hidden with `display`, never by conditional rendering. */}
+        {editorMounted || activeView === 'editor' ? (
           <Box
             sx={{
               flex: 1,
@@ -163,7 +175,7 @@ export function App({
               <EditorView />
             </Suspense>
           </Box>
-        )}
+        ) : null}
       </Stack>
     </>
   )
