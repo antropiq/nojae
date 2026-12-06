@@ -911,6 +911,7 @@ class TestEveryReadRouteRefusesWithTheSeamsSentence:
         "/api/fs/search": {"q": "needle"},
         "/api/fs/files": {},
         "/api/fs/status": {},
+        "/api/fs/session-files": {},
         "/api/fs/diff": {"path": "README.md"},
     }
 
@@ -1224,6 +1225,7 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     },
     ("GET", "/api/fs/stat"): {},
     ("GET", "/api/fs/status"): {},
+    ("GET", "/api/fs/session-files"): {},
     ("GET", "/api/fs/diff"): {"params": {"path": "README.md"}},
     ("GET", "/api/terminal"): {},
     ("GET", "/api/lsp/log"): {"params": {"server": "x"}},

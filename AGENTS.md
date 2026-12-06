@@ -2,6 +2,8 @@
 
 Nojae is a self-hosted AI workstation made with Python, React + TypeScript, and the MUI component library.
 
+It's a cross platform App that run's on Windows, Osx and Linux.
+
 ## Technical stack
 
 A Python backend using FastAPI to communicate with the frontend, with Python sources located in the src folder. A React 19 + TypeScript frontend using MUI (Material UI) for UI & UX design, with sources located in the web folder. A pyproject-driven backend and an npm-driven frontend.
@@ -85,6 +87,7 @@ This page contains a traditional editor UI with a tree navigator on the left, a 
 * Must be written to test behavioral contracts only, not to test styling like size, scrolling attributes or anything that could change from time to time.
 * Must never reference a hardcoded path location.
 * Must run fast.
+* Must be designed with cross-platform consistency.
 * Never run all test suites of the e2e package unless the user asks you to do so.
 * When you are validating a task, run only the test cases that are in the perimeter of that task.
 * This is bad design to assert frontend elements style attributes in test cases. Never do that.

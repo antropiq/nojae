@@ -711,3 +711,117 @@ class TestIgnoredPaths:
 
         monkeypatch.setattr(editorfs.gitstatus.subprocess, "run", expire)
         assert editorfs.gitstatus.ignored_paths("") is None
+
+
+# -- the session's file list (``/api/fs/session-files``) ----------------------
+
+
+def session_files(client: TestClient, about: Any = None) -> dict:
+    """One ``GET /api/fs/session-files``; ``about`` names another workspace."""
+    params = {} if about is None else workspace_params(about)
+    response = client.get("/api/fs/session-files", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def paths_of(payload: dict) -> list[str]:
+    """Both groups' paths, in the payload's own order (new, then modified)."""
+    return [entry["path"] for group in ("new", "modified") for entry in payload[group]]
+
+
+class TestSessionFiles:
+    """The two bullets' worth of the status answer, in the order they are drawn.
+
+    The list is the *same* changed set the tree marks: one policy verdict, one
+    map to workspace-relative names, one cap. What it adds is the split and the
+    order — a new file first, then a modified one — which is what lets the
+    WorkBench draw a count and its rows from one answer.
+    """
+
+    def test_a_clean_work_tree_lists_nothing(self, client):
+        payload = session_files(client)
+        assert payload == {
+            "repo": True,
+            "atToplevel": True,
+            "truncated": False,
+            "new": [],
+            "modified": [],
+        }
+
+    def test_an_untracked_file_is_new_and_a_tracked_edit_is_modified(self, client, ws):
+        (ws / "fresh.txt").write_text("new\n", encoding="utf-8", newline="")
+        (ws / "keep.py").write_text("a = 9\n", encoding="utf-8", newline="")
+        payload = session_files(client)
+        assert [entry["path"] for entry in payload["new"]] == ["fresh.txt"]
+        assert [entry["path"] for entry in payload["modified"]] == ["keep.py"]
+
+    def test_a_file_added_to_the_index_has_no_committed_side_either(self, client, ws):
+        """``added`` is *new* here: the bullet that says so is the same green one."""
+        (ws / "staged.py").write_text("x\n", encoding="utf-8", newline="")
+        git(ws, "add", "staged.py")
+        (ws / "staged.py").write_text("y\n", encoding="utf-8", newline="")
+        assert [entry["path"] for entry in session_files(client)["new"]] == ["staged.py"]
+
+    def test_new_files_lead_the_list_whatever_git_ordered(self, client, ws):
+        """The order is the payload's own, not git's: the new group comes first."""
+        (ws / "zeta.txt").write_text("z\n", encoding="utf-8", newline="")
+        (ws / "alpha.txt").write_text("a\n", encoding="utf-8", newline="")
+        (ws / "keep.py").write_text("a = 9\n", encoding="utf-8", newline="")
+        assert paths_of(session_files(client)) == ["alpha.txt", "zeta.txt", "keep.py"]
+
+    def test_a_deletion_stays_in_the_modified_group(self, client, ws):
+        """Two bullets are offered, so a deletion keeps a committed side to name."""
+        (ws / "pkg" / "mod.py").unlink()
+        assert [entry["path"] for entry in session_files(client)["modified"]] == ["pkg/mod.py"]
+
+    def test_a_change_only_in_the_index_is_absent(self, client, ws):
+        (ws / "keep.py").write_text("a = 9\n", encoding="utf-8", newline="")
+        git(ws, "add", "keep.py")
+        assert paths_of(session_files(client)) == []
+
+    def test_a_hidden_path_gets_no_row(self, ws, client):
+        """The tree's one omission rule, applied to this list too."""
+        write_policy(ws, [{"path": "**/.ssh", "mode": "hidden"}])
+        (ws / ".ssh").mkdir()
+        (ws / ".ssh" / "notes.txt").write_text("public\n", encoding="utf-8", newline="")
+        assert paths_of(session_files(client)) == []
+
+    def test_the_paths_stay_workspace_relative_below_a_subtree(self, client, ws):
+        """A workspace that is a folder inside the checkout is asked about as
+        itself, so its list names the changes **below** it and only those."""
+        (ws / "pkg" / "deep.txt").write_text("d\n", encoding="utf-8", newline="")
+        payload = session_files(client, ws / "pkg")
+        assert paths_of(payload) == ["deep.txt"]
+        assert payload["atToplevel"] is False
+
+    def test_the_entry_cap_is_honest_here_too(self, ws, client, monkeypatch):
+        for name in ("a.txt", "b.txt", "c.txt", "d.txt"):
+            (ws / name).write_text("x\n", encoding="utf-8", newline="")
+        monkeypatch.setattr(editorfs.constants, "MAX_STATUS_ENTRIES", 2)
+        payload = session_files(client)
+        assert len(paths_of(payload)) == 2
+        assert payload["truncated"] is True
+
+    def test_a_folder_that_is_not_a_repository_answers_two_empty_lists(self, plain_client):
+        assert session_files(plain_client) == {
+            "repo": False,
+            "atToplevel": True,
+            "truncated": False,
+            "new": [],
+            "modified": [],
+        }
+
+    def test_a_refused_folder_is_422_like_every_other_read(self, client, tmp_path):
+        ghost = tmp_path / "not-a-project"
+        response = client.get("/api/fs/session-files", params=workspace_params(ghost))
+        assert response.status_code == 422
+
+    def test_a_git_that_cannot_run_is_504_not_an_empty_list(self, client, monkeypatch):
+        """The count on the control must never read "nothing changed" on a lie."""
+
+        def expire(*args, **kwargs):
+            raise subprocess.TimeoutExpired(cmd="git", timeout=1)
+
+        monkeypatch.setattr(editorfs.gitstatus.subprocess, "run", expire)
+        response = client.get("/api/fs/session-files")
+        assert response.status_code == 504

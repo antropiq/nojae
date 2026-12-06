@@ -278,6 +278,25 @@ def get_fs_status(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
+@router.get("/fs/session-files")
+def get_fs_session_files(request: Request) -> dict[str, Any]:
+    """The same changed set the status route answers, **new first**.
+
+    The WorkBench's session file list draws one line per file with two bullets,
+    so it asks for the two groups ready-sorted instead of re-sorting git's own
+    order in the browser. One :func:`editorfs.session_files` call carries both
+    lists, so the count on the control and the rows behind it are one answer.
+
+    A location that is not a repository answers ``repo: false`` with two empty
+    lists, exactly as the status route does. Read-only: no staging, no commit.
+    """
+    require_workspace(request)
+    try:
+        return editorfs.session_files()
+    except editorfs.WorkspacePathError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
 @router.get("/fs/diff")
 def get_fs_diff(request: Request, path: str) -> dict[str, Any]:
     """The two sides of one file: ``original`` as of ``HEAD``, ``modified``

@@ -7,10 +7,9 @@ name = "nojae"
 version = "0.2.0"
 description = "Self-hosted workspace where a coding agent works in front of you"
 readme = "README.md"
-# Pinned to the 3.13 series, not a range: web/ drives Playwright, whose Python
-# binding is tied to the interpreter ABI, and a range would let a checkout
-# install on a minor where the e2e suite only breaks at run time.
-requires-python = "==3.13.*"
+# The series this is tested on. The code itself needs only 3.11 (tomllib, the
+# 3.11 standard spellings), so this states policy, not a hard technical floor.
+requires-python = ">=3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE", "web/src/fonts/OFL.txt"]
 authors = [

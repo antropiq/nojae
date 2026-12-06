@@ -177,7 +177,8 @@ def _no_openssl_refusal() -> str:
         )
     searched = ", ".join(gitbash.GIT_INSTALL_CANDIDATES)
     return (
-        f"no openssl was found in Git for Windows: `git` was not on PATH and none "
+        f"no openssl was found in Git for Windows, so the self-signed certificate "
+        f"in {CERTS_DIRNAME}/ cannot be created: `git` was not on PATH and none "
         f"of the install candidates ({searched}) carries "
         f"{gitbash.TOOLSET_MARKER}. openssl comes from the Git install this app "
         "already requires, so install Git for Windows or point "
