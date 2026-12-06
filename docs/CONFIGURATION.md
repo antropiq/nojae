@@ -370,15 +370,22 @@ connectors, one set of language servers, one batch lot — and share no reply:
 each tab holds its own, with its own agent and its own conversation, so Pause in
 one stops that tab's reply and leaves the other streaming.
 
-The **app bar** holds this tab's field: type another folder and press **Set** to
-point that tab's MCP and LSP tools, the Editor's tree and new terminal sessions at
-it in one step. Set is inert while a WorkBench reply or a batch is running **in
-this tab** — a session must not have its root moved out from under it. The folder
-must exist and must not sit under a restricted path. The server resolves the
-folder for each request; no setting holds it. In a declaration, reference it as
-`${NOJAE_PATH_LOCATION}` — the placeholder expands to the workspace being served,
-so one declaration is correct in every tab. `${PROJECT_ROOT}` keeps meaning the
-installation.
+The **app bar** shows this tab's folder as a read-only label; the one control
+beside it, **"Select another workspace"**, opens the **Browse for folder**
+dialog, and browsing is the only way to change it. The dialog walks the server's
+filesystem from the tab's current folder — up to the drive top, one folder level
+per read — and shows the chosen folder as a full path; **Apply** points that
+tab's MCP and LSP tools, the Editor's tree and new terminal sessions at it in
+one step, and the label adopts the server's resolved answer, never the walked
+text. **Dismiss** changes nothing. A folder under a restricted path is not
+offered or entered while browsing, and Apply refuses one with the app's refusal
+sentence while the dialog stays open. The button and **Apply** are inert while a
+WorkBench reply or a batch is running **in this tab** — a session must not have
+its root moved out from under it. The folder must exist and must not sit under a
+restricted path. The server resolves the folder for each request; no setting
+holds it. In a declaration, reference it as `${NOJAE_PATH_LOCATION}` — the
+placeholder expands to the workspace being served, so one declaration is correct
+in every tab. `${PROJECT_ROOT}` keeps meaning the installation.
 
 That folder gets its own read/write policy in `.nojae/read-write-policy.json`
 inside it, which answers one question per file — `rw`, `ro` or `hidden` — for the
@@ -462,7 +469,7 @@ attempts at it. Both defaults are non-zero, so the wait is **on with no
 configuration at all**; `--network-max-retry 0` switches it off and a refused
 round fails on its first attempt. One round can hold the turn for at most the
 product of the two — `120 × 30s` is one hour — and that hold is not free: a
-reply stays in flight through the wait, so **that tab's location field stays
+reply stays in flight through the wait, so **that tab's workspace button stays
 inert and the folder's tools cannot be restarted** until the round lands. A
 generous budget is therefore a long window to sit through, and **Stop** closes
 it at once. A blank, non-numeric or negative value is never silently coerced

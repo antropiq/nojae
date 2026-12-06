@@ -276,7 +276,7 @@ export function resetWizard(workspace = '/w/demo'): void {
   })
   useChatStore.setState({ phase: 'idle', error: null, lotActive: false })
   useComposerStore.getState().clear()
-  useWorkspaceStore.setState({ workspace, field: workspace, booted: true, poolRefusal: null })
+  useWorkspaceStore.setState({ workspace, booted: true, poolRefusal: null })
   seedHubs()
   queryClient.clear()
   window.sessionStorage.clear()

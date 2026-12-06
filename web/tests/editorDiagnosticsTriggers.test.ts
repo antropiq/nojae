@@ -189,7 +189,7 @@ async function settle(): Promise<void> {
 function resetState(): void {
   stopDiagnosticsRefresh()
   store().clear()
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   useEditorStore.setState({ open: [], active: null, message: null, conflict: null })
   useHubStore.setState({
     lsp: { servers: [], enabled: {}, loaded: false, locked: false, restarting: false, error: null },

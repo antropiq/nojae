@@ -300,7 +300,7 @@ describe('one dialog for both panels, surviving a tab move', () => {
 
     // The gesture that moves the tab: the store adopts the new folder and lets go
     // of the workspace-scoped reads. The card and its family are untouched.
-    act(() => useWorkspaceStore.setState({ workspace: '/w/other', field: '/w/other' }))
+    act(() => useWorkspaceStore.setState({ workspace: '/w/other' }))
 
     expect(state().open).toBe(true)
     expect(state().family).toBe('mcp')

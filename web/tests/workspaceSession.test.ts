@@ -5,11 +5,9 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react'
 
 import {
   AGENT_STORAGE_KEY,
-  TOOLS_RESTARTING,
   WORKSPACE_STORAGE_KEY,
   loadWorkspace,
   locationNote,
-  setToolsRestarting,
   setWorkspace,
   useWorkspaceStore,
 } from '../src/store/workspace'
@@ -82,23 +80,18 @@ function stubWorkspaceRead(answer?: unknown | [unknown, number]): string[] {
 }
 
 function reset() {
-  // The whole slice, so a field a case did not mention cannot leak into the next.
+  // The whole slice, so a value a case did not mention cannot leak into the next.
   useWorkspaceStore.setState({
     workspace: '',
-    field: '',
     installation: '',
     loading: false,
     saving: false,
     error: null,
     policy: null,
     policyNote: null,
-    toolsRestarting: false,
     poolRefusal: null,
     booted: false,
   })
-  // Through the setter, not a direct write: it also drops any pending
-  // self-clearing timer a previous test armed.
-  setToolsRestarting(false)
   window.sessionStorage.clear()
   window.localStorage.clear()
   // One cache per case: the boot read is keyed by the folder it names, and a
@@ -119,7 +112,6 @@ afterEach(() => {
   // A hook left mounted keeps its query: the next case's folder change would move
   // its key and it would fetch on its own, showing up as an extra request.
   cleanup()
-  setToolsRestarting(false)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   window.sessionStorage.clear()
@@ -130,9 +122,8 @@ afterEach(() => {
 describe('the tab remembers its folder in sessionStorage', () => {
   it('writes the adopted folder to sessionStorage, never to localStorage', async () => {
     stubWorkspaceRead(workspacePayload({ workspace: '/srv/proj' }))
-    state().setField('/srv/proj')
 
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
 
     expect(window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY)).toBe('/srv/proj')
     expect(window.localStorage.getItem(WORKSPACE_STORAGE_KEY)).toBeNull()
@@ -151,9 +142,8 @@ describe('the tab remembers its folder in sessionStorage', () => {
     const spy = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
       throw new Error('private mode')
     })
-    state().setField('/srv/proj')
 
-    await expect(setWorkspace()).resolves.toBeTruthy()
+    await expect(setWorkspace('/srv/proj')).resolves.toBeTruthy()
     expect(state().workspace).toBe('/srv/proj')
     spy.mockRestore()
   })
@@ -239,8 +229,7 @@ describe('the folder travels as part of the query key', () => {
     const replace = vi.spyOn(window.history, 'replaceState')
     const push = vi.spyOn(window.history, 'pushState')
     stubWorkspaceRead(workspacePayload({ workspace: '/srv/proj' }))
-    state().setField('/srv/proj')
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
     await loadWorkspace()
 
     expect(replace).not.toHaveBeenCalled()
@@ -260,7 +249,6 @@ describe('the boot read', () => {
     // installation — which is what a new tab lands on.
     expect(urls).toEqual(['/api/workspace'])
     expect(state().workspace).toBe(INSTALL)
-    expect(state().field).toBe(INSTALL)
     expect(state().installation).toBe(INSTALL)
     expect(window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY)).toBe(INSTALL)
     expect(state().booted).toBe(true)
@@ -306,7 +294,6 @@ describe('the boot read', () => {
     // A remembered folder is convenience, not a guarantee. The tab opens on it and
     // says what the server said; nothing is repaired silently.
     expect(state().workspace).toBe('/srv/gone')
-    expect(state().field).toBe('/srv/gone')
     expect(state().error).toBe('Working location is not an existing directory: /srv/gone')
     // Reported, not repaired: the tab is still booted, so the installation-scoped
     // surface it already has stays usable.
@@ -336,54 +323,51 @@ describe('the boot read', () => {
   })
 })
 
-describe('the one gesture: point this tab at the field', () => {
-  it('adopts the server canonicalisation, not what was typed', async () => {
+describe('the one gesture: point this tab at a folder', () => {
+  it('adopts the server canonicalisation, not the asked text', async () => {
     stubWorkspaceRead(workspacePayload({ workspace: '/srv/proj' }))
     useWorkspaceStore.setState({ workspace: '/srv/old' })
-    state().setField('/srv/proj/')
 
-    const body = await setWorkspace()
+    const body = await setWorkspace('/srv/proj/')
 
     expect(state().workspace).toBe('/srv/proj')
-    expect(state().field).toBe('/srv/proj')
     expect(body?.workspace).toBe('/srv/proj')
     expect(window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY)).toBe('/srv/proj')
   })
 
-  it('asks about the typed folder, not the one the tab holds', async () => {
+  it('asks about the named folder, not the one the tab holds', async () => {
     const urls = stubWorkspaceRead(workspacePayload({ workspace: '/srv/proj' }))
     useWorkspaceStore.setState({ workspace: '/srv/old' })
-    state().setField('/srv/proj')
 
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
 
     expect(urls).toEqual([`/api/workspace?workspace=${encodeURIComponent('/srv/proj')}`])
   })
 
-  it('keeps the previous folder when the typed one is refused', async () => {
+  it('keeps the previous folder when the named one is refused', async () => {
     stubWorkspaceRead([{ detail: 'Working location is not an existing directory: /srv/nope' }, 422])
     useWorkspaceStore.setState({ workspace: '/srv/good' })
-    state().setField('/srv/nope')
 
-    const body = await setWorkspace()
+    const body = await setWorkspace('/srv/nope')
 
     // A refusal is an answer, never a silent substitution: the folder every
-    // request is built from did not move, and the typed text is still there to
-    // fix.
+    // request is built from did not move, and the verdict carries the server's
+    // sentence for the surface that asked.
     expect(body).toBeNull()
     expect(state().workspace).toBe('/srv/good')
-    expect(state().field).toBe('/srv/nope')
-    expect(state().error).toBe('Working location is not an existing directory: /srv/nope')
+    expect(state().lastMove).toEqual({
+      ok: false,
+      sentence: 'Working location is not an existing directory: /srv/nope',
+    })
     expect(window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY)).toBeNull()
   })
 
-  it('makes no request when the field holds the current folder', async () => {
+  it('makes no request when the target is the current folder', async () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
     useWorkspaceStore.setState({ workspace: '/srv/proj' })
-    state().setField('/srv/proj  ')
 
-    expect(await setWorkspace()).toBeNull()
+    expect(await setWorkspace('/srv/proj  ')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -396,11 +380,11 @@ describe('the one gesture: point this tab at the field', () => {
       'fetch',
       vi.fn(() => pending),
     )
-    useWorkspaceStore.setState({ workspace: '/srv/old', field: '/srv/proj' })
+    useWorkspaceStore.setState({ workspace: '/srv/old' })
 
-    const first = setWorkspace()
+    const first = setWorkspace('/srv/proj')
     expect(state().saving).toBe(true)
-    const second = await setWorkspace()
+    const second = await setWorkspace('/srv/other')
     expect(second).toBeNull()
 
     release(jsonResponse(workspacePayload({ workspace: '/srv/proj' })))
@@ -419,9 +403,8 @@ describe('the one gesture: point this tab at the field', () => {
         },
       }),
     )
-    state().setField('/srv/proj')
 
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
 
     expect(state().error).toBeNull()
     expect(state().policyNote).toContain('could not create its policy file')
@@ -435,26 +418,24 @@ describe('the one gesture: point this tab at the field', () => {
         policy: { state: 'failed', path: '/x', error: 'nope' },
       }),
     )
-    state().setField('/srv/proj')
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
     expect(state().policyNote).not.toBeNull()
 
-    useWorkspaceStore.setState({ workspace: '/srv/old', field: '/srv/proj' })
+    useWorkspaceStore.setState({ workspace: '/srv/old' })
     stubWorkspaceRead(
       workspacePayload({
         workspace: '/srv/proj',
         policy: { state: 'created', path: '/x', error: null },
       }),
     )
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
     expect(state().policyNote).toBeNull()
   })
 
   it('survives a payload with no policy block at all', async () => {
     stubWorkspaceRead({ ...workspacePayload(), policy: null })
-    state().setField('/srv/proj')
 
-    await setWorkspace()
+    await setWorkspace('/srv/proj')
 
     expect(state().policy).toBeNull()
     expect(state().policyNote).toBeNull()
@@ -469,8 +450,7 @@ describe('the one gesture: point this tab at the field', () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(async () => undefined)
 
     stubWorkspaceRead(workspacePayload({ workspace: '/srv/other' }))
-    state().setField('/srv/other')
-    await setWorkspace()
+    await setWorkspace('/srv/other')
 
     expect(state().workspace).toBe('/srv/other')
     // Exactly the workspace-scoped prefixes, each named once.
@@ -560,115 +540,36 @@ describe('the boot order', () => {
   })
 })
 
-describe('the restarting status is a transient, not an edge', () => {
-  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-  // The flag used to be a last-writer-wins boolean with no expiry, so a
-  // `built: true` that landed last in the boot admission race (or a
-  // let-go-and-rebuild after the idle window) stuck until a full reload.
-  // "Restarting" is transient by definition — the admission is bounded by the
-  // managers' connect-retry windows — so the flag must clear itself once that
-  // window has passed, with no payload and no user action at all.
-  it('clears itself once the restart window has passed, with no payload at all', async () => {
-    TOOLS_RESTARTING.ttlMs = 25
-    try {
-      setToolsRestarting(true)
-      expect(state().toolsRestarting).toBe(true)
-
-      await sleep(80)
-      expect(state().toolsRestarting).toBe(false)
-    } finally {
-      TOOLS_RESTARTING.ttlMs = 100_000
-    }
+describe('the field note verdicts', () => {
+  it('no fact, no line', () => {
+    expect(locationNote(state())).toBeNull()
   })
 
-  it('clears early when a live answer arrives before the window has passed', async () => {
-    TOOLS_RESTARTING.ttlMs = 2_000
-    try {
-      setToolsRestarting(true)
-      await sleep(30)
-      expect(state().toolsRestarting).toBe(true)
-
-      // A later `built: false` payload is the "up again" half.
-      state().noteHubPayload({ built: false })
-      expect(state().toolsRestarting).toBe(false)
-    } finally {
-      TOOLS_RESTARTING.ttlMs = 100_000
-    }
-  })
-
-  // The pending timer belongs to the restart it was armed for. A write replaces
-  // it, so the old expiry cannot clear a newer restart that was still inside its
-  // own window.
-  it('a newer restart is not cleared by an older expiry', async () => {
-    TOOLS_RESTARTING.ttlMs = 30
-    try {
-      setToolsRestarting(true) // first restart: 30 ms window
-      await sleep(10)
-
-      // A live answer, then a let-go-and-rebuild inside the first window.
-      setToolsRestarting(false)
-      TOOLS_RESTARTING.ttlMs = 200
-      setToolsRestarting(true)
-
-      // The first restart's expiry has passed; the newer one is still live.
-      await sleep(80)
-      expect(state().toolsRestarting).toBe(true)
-
-      await sleep(300)
-      expect(state().toolsRestarting).toBe(false)
-    } finally {
-      TOOLS_RESTARTING.ttlMs = 100_000
-    }
-  })
-
-  it('a folder with no live set is the let-go case, not an empty catalogue', () => {
-    useWorkspaceStore.setState({ workspace: '/srv/proj' })
-    state().noteWorkspaceHubs({
-      mcp: { installed: false, built: false },
-      lsp: { installed: false, built: false },
-      pool: {
-        workspaces: [{ root: '/srv/other', state: 'live' }],
-        limit: 4,
-        atLimit: false,
-        sentence: null,
-      },
-    })
-    expect(state().toolsRestarting).toBe(true)
-
-    // The same payload with this root live answers "up", and the line goes.
-    state().noteWorkspaceHubs({
-      mcp: { installed: true, built: false },
-      lsp: { installed: true, built: false },
-      pool: {
-        workspaces: [{ root: '/srv/proj', state: 'live' }],
-        limit: 4,
-        atLimit: false,
-        sentence: null,
-      },
-    })
-    expect(state().toolsRestarting).toBe(false)
-  })
-
-  it('the pool sentence outranks the status, and a successful read clears it', () => {
+  it('the pool sentence outranks the policy note', () => {
     state().reportPoolRefusal('Too many workspaces are open: close one and try again.')
+    useWorkspaceStore.setState({ policyNote: 'The folder could not create its policy file.' })
     expect(locationNote(state())).toEqual({
       tone: 'error',
       role: 'alert',
       text: 'Too many workspaces are open: close one and try again.',
     })
+  })
 
-    setToolsRestarting(true)
-    expect(locationNote(state())?.text).toBe(
-      'Too many workspaces are open: close one and try again.',
-    )
-
-    // A hub route that answered at all means the ceiling did not refuse here.
-    state().noteHubPayload({ built: true })
+  it('the server sentence outranks the pool refusal', () => {
+    state().reportPoolRefusal('Too many workspaces are open: close one and try again.')
+    useWorkspaceStore.setState({ error: "The folder '/srv/gone' does not exist." })
     expect(locationNote(state())).toEqual({
-      tone: 'status',
-      role: 'status',
-      text: "this workspace's tools are restarting",
+      tone: 'error',
+      role: 'alert',
+      text: "The folder '/srv/gone' does not exist.",
     })
+  })
+
+  it('a successful read clears the pool refusal', () => {
+    state().reportPoolRefusal('Too many workspaces are open: close one and try again.')
+    // A hub route that answered at all means the ceiling did not refuse here.
+    state().reportPoolRefusal(null)
+    expect(state().poolRefusal).toBeNull()
+    expect(locationNote(state())).toBeNull()
   })
 })

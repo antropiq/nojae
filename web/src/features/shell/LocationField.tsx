@@ -1,109 +1,103 @@
-// The working location, edited in place.
+// The working location: a read-only label plus the one control that opens the
+// Browse dialog — the app's only way to change the folder.
 //
-// The field belongs to **this tab alone**: `field` is what the user has typed and
-// `workspace` is what the server applied (its realpath) and what every request of
-// this tab is built from, so Set reads the same difference the field is about — a
-// canonicalised path never leaves the button spuriously enabled. A second tab on
-// the same address keeps its own folder.
-//
-// One gesture, two entries: the button and Enter in the field. The lock is
-// re-checked in `apply` rather than left to the disabled button, because a key
-// reaches the request without ever meeting the button.
+// The label belongs to **this tab alone**: it shows `workspace`, the canonical
+// text the server answered and what every request of this tab is built from. A
+// second tab on the same address keeps its own folder.
 //
 // This tab must not have its root moved out from under a running session: a reply
-// streaming **here** owns the tools and the lot of this folder, so the field is
-// locked while a turn is in flight or a lot is running. There is deliberately no
-// cross-tab channel for that: each browser tab is its own JS context, so a reply
-// streaming in another tab lives in that tab's state and cannot reach this one.
+// streaming **here** owns the tools and the lot of this folder, so the button is
+// inert while a turn is in flight, a lot is running, or the boot read is in
+// flight. There is deliberately no cross-tab channel for that: each browser tab
+// is its own JS context, so a reply streaming in another tab lives in that tab's
+// state and cannot reach this one.
 //
-// A move asks the workspace read about what was typed and adopts the server's
-// canonical answer; it re-reads nothing else. The model connection, the agent
-// list and the prompt helpers are rows of the install's settings store, so
-// moving a tab invalidates none of them — and the tree re-roots through its own
-// query key, which names the folder.
+// A move happens inside the dialog (Apply) and goes through the same workspace
+// read the typed Set once did; it re-reads nothing else. The model connection,
+// the agent list and the prompt helpers are rows of the install's settings store,
+// so moving a tab invalidates none of them — and the tree re-roots through its
+// own query key, which names the folder.
 
-import { Box, Button, InputAdornment, TextField, Typography } from '@mui/material'
-import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
-import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
-import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined'
+import { useState } from 'react'
+import { Box, IconButton, Tooltip, Typography } from '@mui/material'
+import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
 
-import { locationNote, setWorkspace, useWorkspaceStore } from '../../store/workspace'
+import { locationNote, useWorkspaceStore } from '../../store/workspace'
+import { BrowseFolderDialog } from './BrowseFolderDialog/BrowseFolderDialog'
+
+/** The one sentence the control's tooltip and accessible name share. */
+const TOOLTIP = 'Select another workspace...'
 
 export function LocationField({ locked }: { locked: boolean }) {
-  const field = useWorkspaceStore((s) => s.field)
   const workspace = useWorkspaceStore((s) => s.workspace)
   const loading = useWorkspaceStore((s) => s.loading)
-  const saving = useWorkspaceStore((s) => s.saving)
-  const setField = useWorkspaceStore((s) => s.setField)
   const error = useWorkspaceStore((s) => s.error)
   const poolRefusal = useWorkspaceStore((s) => s.poolRefusal)
   const policyNote = useWorkspaceStore((s) => s.policyNote)
-  const toolsRestarting = useWorkspaceStore((s) => s.toolsRestarting)
+  const [open, setOpen] = useState(false)
 
-  const changed = (field || '').trim() !== workspace
-  // One line, whichever answer wins: a refusal (the server's 422 or the pool's
-  // ceiling 429), the policy seed that could not land, or the restarting status.
-  // The store decides which one and whether it is an alert or a status; this
-  // component only decides the colour.
-  const note = locationNote({ error, poolRefusal, policyNote, toolsRestarting })
+  // One line, whichever answer wins: the boot read's refusal (the server's 422),
+  // the pool's ceiling 429, or the policy seed that could not land. A refused
+  // Apply says its sentence in the dialog, not here. The store decides which one
+  // and whether it is an alert or a status; this component only decides the colour.
+  const note = locationNote({ error, poolRefusal, policyNote })
 
-  async function apply() {
-    if (locked) return
-    await setWorkspace()
-  }
+  // The button is inert for the whole time the tab cannot afford a move: boot, a
+  // running turn or lot, or a move already in flight (the dialog reads the same
+  // in-flight flag for its own Apply).
+  const disabled = locked || loading
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }}>
-      <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-        <TextField
-          value={field}
-          onChange={(event) => setField(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              void apply()
-            }
-          }}
-          disabled={loading}
-          size="small"
-          slotProps={{
-            htmlInput: {
-              'data-testid': 'appbar-location-field',
-              // A path, not prose: no spell-check squiggle over a folder name.
-              // The name is spelled out because the control's visible content is
-              // a path, which is no label at all.
-              spellCheck: false,
-              'aria-label': 'Working location',
-            },
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <FolderOutlinedIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
-          // The path is the thing being read: it truncates at the end, and the
-          // title carries all of it.
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+        {/* Like the other bar controls: an icon with no label, the tooltip
+            carrying the sentence. It sits just before the workspace label. */}
+        <Tooltip title={locked ? 'Unavailable while a session is running' : TOOLTIP}>
+          <span>
+            <IconButton
+              data-testid="appbar-location-set"
+              size="small"
+              disabled={disabled}
+              aria-label={TOOLTIP}
+              onClick={() => setOpen(true)}
+            >
+              <FolderOpenOutlinedIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Box
+          component="span"
+          data-testid="appbar-location-field"
+          role="status"
+          aria-label="Working location"
           title={workspace}
-          sx={{ width: 340, '& input': { textOverflow: 'ellipsis' } }}
-        />
-        <Button
-          data-testid="appbar-location-set"
-          variant="contained"
-          size="small"
-          disabled={!changed || saving || locked}
-          startIcon={saving ? <ReplayOutlinedIcon /> : <CheckOutlinedIcon />}
-          title={
-            locked
-              ? 'Unavailable while a session is running'
-              : 'Point the MCP and LSP tools, the Editor and the terminal at this folder'
-          }
-          onClick={() => void apply()}
+          sx={{
+            width: 340,
+            minWidth: 0,
+            display: 'flex',
+            alignItems: 'center',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+          }}
         >
-          {saving ? 'Reloading…' : 'Set'}
-        </Button>
+          {/* The path is the thing being read: it truncates at the end, and the
+              title carries all of it. */}
+          <Box
+            component="span"
+            sx={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              typography: 'body2',
+            }}
+          >
+            {workspace}
+          </Box>
+        </Box>
       </Box>
+
+      {/* The control arrives with the dialog it opens. A fresh mount per opening
+          re-seeds the walk from the tab's current folder. */}
+      {open && <BrowseFolderDialog open onClose={() => setOpen(false)} />}
 
       {note && (
         <Typography
@@ -126,8 +120,7 @@ export function LocationField({ locked }: { locked: boolean }) {
 }
 
 // Presentation only, and colour reached through a role.
-function noteColor(tone: 'error' | 'warn' | 'status'): string {
+function noteColor(tone: 'error' | 'warn'): string {
   if (tone === 'error') return 'error.main'
-  if (tone === 'warn') return 'warning.main'
-  return 'text.secondary'
+  return 'warning.main'
 }

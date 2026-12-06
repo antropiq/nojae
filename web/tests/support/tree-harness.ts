@@ -213,7 +213,7 @@ export function resetTree(workspace = ''): void {
     editing: null,
     movePrompt: null,
   })
-  useWorkspaceStore.setState({ workspace, field: workspace, booted: true })
+  useWorkspaceStore.setState({ workspace, booted: true })
   useEditorStore.setState({
     open: [],
     active: null,

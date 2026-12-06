@@ -130,7 +130,7 @@ function resetHubs(): void {
     },
     lsp: { servers: [], enabled: {}, loaded: false, locked: false, restarting: false, error: null },
   })
-  useWorkspaceStore.setState({ workspace: '/w/proj', field: '/w/proj' })
+  useWorkspaceStore.setState({ workspace: '/w/proj' })
 }
 
 beforeEach(() => {
@@ -300,8 +300,6 @@ describe('restarting a hub', () => {
     // The panel's rows turn green from the response's live statuses.
     expect(hubs().mcp.connectors.map((entry) => entry.status)).toEqual(['running', 'running'])
     expect(hubs().mcp.restarting).toBe(false)
-    // `built` is the visible-restart fact the app bar carries.
-    expect(useWorkspaceStore.getState().toolsRestarting).toBe(true)
   })
 
   it('keeps a locked conversation’s frozen toggles and still refreshes', async () => {

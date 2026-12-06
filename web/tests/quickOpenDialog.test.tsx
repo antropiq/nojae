@@ -131,7 +131,7 @@ beforeEach(() => {
     editing: null,
     movePrompt: null,
   })
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   picks = 0
   setOpenFlag = () => {}
   queryClient.clear()

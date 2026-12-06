@@ -19,13 +19,13 @@ const TEST_WORKSPACE = '/w/tab-workspace'
 
 /** Put this tab on `root`, and answer with the folder it now names. */
 export function pointTabAt(root = TEST_WORKSPACE): string {
-  useWorkspaceStore.setState({ workspace: root, field: root, booted: true })
+  useWorkspaceStore.setState({ workspace: root, booted: true })
   return root
 }
 
 /** A tab that has not resolved its folder yet: the requests it makes name none. */
 export function clearTabWorkspace(): void {
-  useWorkspaceStore.setState({ workspace: '', field: '', booted: false })
+  useWorkspaceStore.setState({ workspace: '', booted: false })
 }
 
 /** The URL as the call site built it, minus the query — the route it hit. */

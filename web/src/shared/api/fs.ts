@@ -51,6 +51,8 @@ import {
   type FsTrashPayload,
   type FsTreePayload,
   type FsWritePayload,
+  type WorkspaceBrowsePayload,
+  workspaceBrowsePayload,
 } from './schema/fs'
 
 /** The whole text of one workspace-relative file. */
@@ -212,5 +214,25 @@ export function fsSearchQuery(
         await apiGet(withWorkspace(`/api/fs/search?${params}`, root)),
       )
     },
+  }
+}
+
+// -- the folder picker's one level -------------------------------------------
+//
+// A read of `/api/workspace/browse`: it names an **arbitrary** folder, not the
+// tab's, so it is installation-scoped like the other `/api/workspace` calls — no
+// workspace field goes on the request — and its key carries the *browsed* folder,
+// so two different folders never share an answer and a folder move leaves none
+// behind.
+
+/** `GET /api/workspace/browse` — one absolute folder's immediate sub-folders. */
+export function folderBrowseQuery(folder: string): QueryDeclaration<WorkspaceBrowsePayload> {
+  return {
+    queryKey: queryKeys.folderBrowse(folder),
+    queryFn: async () =>
+      parseResponse(
+        workspaceBrowsePayload,
+        await apiGet(`/api/workspace/browse?folder=${encodeURIComponent(folder)}`),
+      ),
   }
 }

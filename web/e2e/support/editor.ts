@@ -5,6 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { setRoot } from './browse-folder'
+
+// The shared Browse-dialog move gesture, so every suite spells the handle once.
+export { setRoot }
+
 // The handles every Editor spec reaches the same way, and the fixture every one of
 // them seeds.
 //
@@ -27,7 +32,7 @@ const WEB_NEXT_ROOT = path.dirname(SUPPORT_DIR)
 export const SCRATCH = 'e2e-editor-next'
 export const REPO_ROOT = path.dirname(WEB_NEXT_ROOT)
 // The folder as **the server canonicalises it**: `resolve()` answers `realpath`, so the
-// app bar's field holds the host's own separators. Forcing `/` here would be a second
+// bar's label holds the host's own separators. Forcing `/` here would be a second
 // spelling of one folder — the tab accepts either, but only the canonical one is ever
 // displayed.
 export const WORKSPACE = path.join(REPO_ROOT, SCRATCH)
@@ -48,9 +53,6 @@ export const BASELINE_POLICY = {
 }
 
 // -- the handles ---------------------------------------------------------------
-
-export const LOCATION_FIELD = '[data-testid="appbar-location-field"]'
-export const LOCATION_SET = '[data-testid="appbar-location-set"]'
 
 export const EDITOR_VIEW = '[data-testid="editor-view"]'
 export const TREE_NAVIGATOR = '[data-testid="tree-navigator"]'
@@ -354,32 +356,13 @@ export async function teardownScratch(
 
 // -- the page, pointed at the fixture ------------------------------------------
 
-/** The move as a user performs it: the app bar's field, then its Set button.
- *
- * The wait is for the **response**, not for the field — `fill()` has already put the
- * target there, so polling the field alone would be satisfied whether or not the server
- * answered. A reload keeps the same tab and therefore the same folder, so this is a
- * no-op when the field already holds it. */
+/** The move as a user performs it — the same shared gesture every suite uses: the app
+ * bar button, the Browse dialog's walk, then Apply. The wait is for the
+ * **response**, so a failure reports the server's sentence. A reload keeps the same
+ * tab and therefore the same folder, so this is a no-op when the bar already holds
+ * it. */
 export async function pointTabAt(page: Page, target = WORKSPACE): Promise<void> {
-  const field = page.locator(LOCATION_FIELD)
-  // The boot read adopts this tab's remembered folder, and until it has landed the
-  // field holds the empty string of the first render frame. Reading it then would miss
-  // the no-op below and the `fill` it performs would be overwritten by that adoption.
-  await expect(field).toBeEnabled()
-  if ((await field.inputValue()) === target) return
-  await field.fill(target)
-  const button = page.locator(LOCATION_SET)
-  await expect(button).toBeEnabled()
-  const applied = page.waitForResponse(
-    (res) =>
-      new URL(res.url()).pathname === '/api/workspace' &&
-      res.request().method() === 'GET' &&
-      res.url().includes('workspace='),
-  )
-  await button.click()
-  const res = await applied
-  expect(res.ok(), `could not point the tab at ${target}: ${await res.text()}`).toBe(true)
-  await expect(field).toHaveValue(target)
+  await setRoot(page, target)
 }
 
 /** The Editor screen, on the fixture folder, with its tree listed. */

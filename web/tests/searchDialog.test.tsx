@@ -132,7 +132,7 @@ beforeEach(() => {
     asked: null,
     pendingReveal: null,
   })
-  useWorkspaceStore.setState({ workspace: '/w/nojae', field: '/w/nojae', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/nojae', booted: true })
   useTreeStore.setState({
     expanded: { '': true },
     limits: {},

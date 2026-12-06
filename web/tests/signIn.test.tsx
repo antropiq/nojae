@@ -91,13 +91,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', gatedBackend({ signedIn: () => signedIn }))
   useWorkspaceStore.setState({
     workspace: '',
-    field: '',
     loading: false,
     saving: false,
     error: null,
     policyNote: null,
     poolRefusal: null,
-    toolsRestarting: false,
   })
 })
 

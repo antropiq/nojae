@@ -406,7 +406,7 @@ describe('the tree and the pane', () => {
   })
 
   it('asks nothing of the workspace that has no folder yet', async () => {
-    useWorkspaceStore.setState({ workspace: '', field: '', booted: false })
+    useWorkspaceStore.setState({ workspace: '', booted: false })
     cleanup()
     render(
       <Providers>

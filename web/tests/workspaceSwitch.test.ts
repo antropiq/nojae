@@ -110,14 +110,12 @@ function stubRoots(asked: string[]) {
 function reset() {
   useWorkspaceStore.setState({
     workspace: OLD_ROOT,
-    field: OLD_ROOT,
     installation: '',
     loading: false,
     saving: false,
     error: null,
     policy: null,
     policyNote: null,
-    toolsRestarting: false,
     poolRefusal: null,
     booted: true,
   })
@@ -185,8 +183,7 @@ describe('a switch re-roots every workspace-scoped read', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.entries[0]?.path).toBe('README.md')
 
-    useWorkspaceStore.getState().setField(NEW_ROOT)
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     // The holder's key moved with the store, so it asks again — and the request it
     // makes names the folder this tab moved to.
@@ -211,8 +208,7 @@ describe('a switch re-roots every workspace-scoped read', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.entries[0]?.path).toBe('README.md')
 
-    useWorkspaceStore.getState().setField(NEW_ROOT)
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     // The old answer is gone rather than kept: a row of the new root must not get
     // its marker, or its "View diff…" item, from a file elsewhere.
@@ -242,8 +238,7 @@ describe('a switch re-roots every workspace-scoped read', () => {
       },
     })
 
-    useWorkspaceStore.getState().setField(NEW_ROOT)
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     // The late answer lands under the key that asked for it — the old folder's.
     expect((await late).entries[0]?.path).toBe('README.md')
@@ -281,8 +276,7 @@ describe('the switch leaves the installation alone', () => {
     const { result } = renderHook(useConfig, { wrapper })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
-    useWorkspaceStore.getState().setField(NEW_ROOT)
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     // Nothing re-asks: the models, the servers, the agents and the bullets are the
     // installation's, and a folder is not a reason for them to change.

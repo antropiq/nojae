@@ -39,6 +39,7 @@ import contextvars
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from src import config
 
@@ -242,3 +243,122 @@ def _restricted_refusal(root: str) -> str | None:
         if _is_within(os.path.realpath(denied), root, fold=fold):
             return _deny_list_refusal(denied)
     return None
+
+
+# --- the folder picker's one level ------------------------------------------------
+
+
+def _is_hidden(name: str) -> bool:
+    """Housekeeping only: dot-folders are not offered, as the tree hides them."""
+    return name.startswith(".")
+
+
+def _restricted_child_refusal(child: str) -> str | None:
+    """The deny-list refusal for a browsed candidate ``child``, else ``None``.
+
+    Same list, same containment rule and same fold answer as
+    :func:`_restricted_refusal`; the only difference is that a denied child is
+    *omitted* from a listing instead of turning into a route sentence.
+    """
+    from src.core.editorfs import fscase
+    from src.core.editorfs.policy import _is_within
+    from src.core.lsphub.discovery import restricted_lsp_roots
+
+    entries = restricted_lsp_roots()
+    fold = fscase.case_folded(child) if entries else False
+    for denied in entries:
+        if _is_within(os.path.realpath(denied), child, fold=fold):
+            return _deny_list_refusal(denied)
+    return None
+
+
+def _has_visible_subfolders(path: str) -> bool:
+    """One ``any()`` over the listing's own filters — never a deeper walk."""
+    try:
+        with os.scandir(path) as scan:
+            return any(
+                not _is_hidden(entry.name)
+                and entry.is_dir()
+                and _restricted_child_refusal(os.path.join(path, entry.name)) is None
+                for entry in scan
+            )
+    except OSError:
+        return False
+
+
+def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
+    """``({"folder", "parent", "folders", "empty"}, None)`` for one browsable level.
+
+    The picker's one request per view: the **immediate sub-folders** of an
+    absolute folder, one level only, never a tree. Folders only — a folder picker
+    has no files to offer — and dot-folders are pruned the way the Editor tree
+    hides them. Each entry carries ``name``, ``path`` (absolute, what the client
+    opens next) and ``children`` ("opening it will show something"), and
+    ``parent`` is the folder above, and the drive top's own.
+
+    **Reads only**: a folder someone only meant to look at is left exactly as it
+    was — no reserved folder is seeded, nothing is written anywhere. Symlinked
+    directories are listed and their ``path`` resolves where they land, so the
+    client may walk one; the picker, unlike the Editor tree, may legitimately
+    leave the workspace.
+
+    The restricted-path rules apply **at the browse step**: a folder under a
+    restricted path is refused on entry, and a child under one is not offered.
+    Workspace eligibility beyond that (empty, absolute, a directory) stays
+    :func:`resolve`'s answer, asked at Apply — this read does not decide it.
+
+    ``(None, sentence)`` for a name that is not absolute, or names a file, or is
+    not there, or is refused by the deny-list.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None, EMPTY_REFUSAL
+    expanded = os.path.expanduser(text)
+    if not os.path.isabs(expanded):
+        return None, f"Folder must be an absolute path: {text}"
+    root = canonical(text)
+    if os.path.isfile(root):
+        return None, f"Path is a file, not a directory: {text}"
+    if not os.path.isdir(root):
+        return None, f"Directory does not exist: {text}"
+    denied = _restricted_refusal(root)
+    if denied is not None:
+        return None, denied
+
+    folders: list[dict[str, Any]] = []
+    try:
+        with os.scandir(root) as scan:
+            for scan_entry in scan:
+                if _is_hidden(scan_entry.name):
+                    continue
+                try:
+                    # Follow links: the picker may legitimately leave the
+                    # workspace, so a link is listed where it lands.
+                    is_dir = scan_entry.is_dir()
+                except OSError:
+                    continue
+                if not is_dir:
+                    continue
+                child = os.path.join(root, scan_entry.name)
+                if _restricted_child_refusal(child) is not None:
+                    continue
+                folders.append(
+                    {
+                        "name": scan_entry.name,
+                        "path": child,
+                        "children": _has_visible_subfolders(child),
+                    }
+                )
+    except OSError as exc:
+        return None, f"Directory cannot be read: {exc}"
+
+    folders.sort(key=lambda entry: (entry["name"].lower(), entry["name"]))
+    parent = os.path.dirname(root)
+    return {
+        "folder": root,
+        # The drive top answers itself as its parent, so a client's walk-up
+        # loop has a fixed point instead of climbing off the end.
+        "parent": parent or root,
+        "folders": folders,
+        "empty": not folders,
+    }, None

@@ -109,7 +109,7 @@ beforeEach(() => {
   resetChat()
   seedHubs()
   useSessionStore.setState({ dockCollapsed: false, leftColumnHidden: false, focusView: 'normal' })
-  useWorkspaceStore.setState({ workspace: '', field: '' })
+  useWorkspaceStore.setState({ workspace: '' })
   useChatStore.setState({ phase: 'idle', lotActive: false })
 })
 

@@ -5,22 +5,23 @@ import { fileURLToPath } from 'node:url'
 
 import {
   AGENT_SELECT,
-  LOCATION_FIELD,
   foldPath,
+  folderText,
   installationRoot,
   openWorkBench,
   setRoot,
 } from './support/workbench'
+import { BROWSE_MESSAGE, browseEntry } from './support/browse-folder'
 
 // The working location is what every workspace-relative path in the app is measured
 // from, so moving **a tab's** folder invalidates all of them at once.
 //
-// **The move is a tab's, not the process's.** The gesture is the app bar's field and
-// its Set button; the tab adopts the server's canonical answer and every
-// workspace-scoped request of that tab carries it. There is no process-wide location
-// to restore, so the teardown only removes the scratch folder: a reload keeps the
-// tab's folder, and a new tab enters on the installation folder because this one
-// never wrote a browser-wide value.
+// **The move is a tab's, not the process's.** The gesture is the app bar button
+// and the Browse for folder dialog it opens; the tab adopts the server's
+// canonical answer and every workspace-scoped request of that tab carries it.
+// There is no process-wide location to restore, so the teardown only removes the
+// scratch folder: a reload keeps the tab's folder, and a new tab enters on the
+// installation folder because this one never wrote a browser-wide value.
 //
 // The other half of the same rule, and the point of the app-level store: a move
 // changes **nothing** about the model connection, the agents or the prompt helpers.
@@ -56,9 +57,10 @@ const SENTINEL_HELPER = 'the install store survives a move'
 // read, named for the tab's folder; it starts no process with the suite's two
 // disable flags on. A read of `GET /api/workspace` deliberately seeds nothing, so a
 // spec that wants the seeded state asks the same question a panel does.
-async function admit(request: import('@playwright/test').APIRequestContext): Promise<void> {
-  const res = await request.get('/api/mcp', { params: WS })
-  expect(res.ok(), `could not admit the scratch workspace: ${await res.text()}`).toBe(true)
+/** The panel's read of the folder, which is what admits it: the harness asks
+ * it and keeps the server's own answer for the assertions that need it. */
+async function admit(request: import('@playwright/test').APIRequestContext) {
+  return request.get('/api/mcp', { params: WS })
 }
 
 // A failed run must not leave the install's bullet list changed for the specs after
@@ -102,9 +104,14 @@ test.afterEach(async ({ request }) => {
 
 // The move, on the real disk and through the app bar. The panels read this tab's
 // folder like every other surface: the move fires both hub reads, and their answers
-// are about the folder just adopted. Armed before the gesture, so the responses
-// cannot be missed. The read is also what admits the folder — the moment the pool
+// are about the folder just adopted. Armed before the **move**, so the responses
+// cannot be missed. The move is also what admits the folder — the moment the pool
 // seeds it.
+//
+// The tab stands on the scratch before the reads are armed: the scratch is
+// created outside the app, so its first workspace-scoped request of the run is
+// the move's own, never an earlier test's or the boot's — and a response armed
+// around that first move can only be the one it fires.
 test('a move adopts the server’s answer and re-reads the tools for the new folder', async ({
   page,
   request,
@@ -129,8 +136,8 @@ test('a move adopts the server’s answer and re-reads the tools for the new fol
   expect(mcpAnswer.ok(), `the MCP panel read failed: ${await mcpAnswer.text()}`).toBe(true)
   expect(lspAnswer.ok(), `the LSP panel read failed: ${await lspAnswer.text()}`).toBe(true)
 
-  // The field holds the folder the **server** answered, not the text that was typed.
-  await expect(page.locator(LOCATION_FIELD)).toHaveValue(WORKSPACE)
+  // The label holds the folder the **server** answered, not the path that was walked.
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
 
   // The acceptance for the reserved folder's seeding. A brand-new workspace ends up
   // with exactly the files that are genuinely workspace-declared: the policy, the
@@ -146,13 +153,13 @@ test('a move adopts the server’s answer and re-reads the tools for the new fol
 
   // Moving back is the same gesture, and the tab follows it.
   await setRoot(page, original)
-  await expect(page.locator(LOCATION_FIELD)).toHaveValue(original)
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(original))
 })
 
 // The no-URL rule, which is the whole reason a per-tab folder is possible: two tabs
 // on one address can be on two folders, because the address says nothing about the
-// folder. The field is the only place a folder is written, and the tab's own
-// `sessionStorage` is the only thing that remembers it.
+// folder. The dialog's Apply is the only place a folder is written, and the tab's
+// own `sessionStorage` is the only thing that remembers it.
 test('a move never touches the URL bar, and a reload keeps the tab’s folder', async ({
   page,
   request,
@@ -161,7 +168,7 @@ test('a move never touches the URL bar, and a reload keeps the tab’s folder', 
 
   await openWorkBench(page)
   const openedOn = page.url()
-  await expect(page.locator(LOCATION_FIELD)).toHaveValue(original)
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(original))
 
   await setRoot(page, WORKSPACE)
 
@@ -174,16 +181,149 @@ test('a move never touches the URL bar, and a reload keeps the tab’s folder', 
   // tab's own memory, and the address is still the one it opened on.
   await page.reload()
   await expect(page.getByTestId('workbench-view')).toBeVisible()
-  await expect(page.locator(LOCATION_FIELD)).toHaveValue(WORKSPACE)
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
   expect(page.url()).toBe(openedOn)
 
   // A new tab inherits nothing: it lands on the installation folder, on the same
   // address.
   const other = await page.context().newPage()
   await other.goto('/')
-  await expect(other.locator(LOCATION_FIELD)).toHaveValue(original)
+  await expect.poll(async () => foldPath(await folderText(other))).toBe(foldPath(original))
   expect(other.url()).toBe(page.url())
   await other.close()
+})
+
+// The dialog's own walk, at e2e fidelity where the unit tests cannot reach: each
+// level is a server read, so contract 7 is observed here end to end — every
+// browse request names exactly one folder — walking one level down from the
+// start folder and back up out of it. The walk itself is Dismissed: the tab
+// moves only at Apply.
+test('the dialog browses one level at a time, down and up', async ({ page }) => {
+  // The fixture folder holds one folder of its own, and that one holds a
+  // folder with a folder inside it: a row is enterable only when its level
+  // holds something, so the walk's down-and-up runs over two real levels.
+  fs.mkdirSync(path.join(WORKSPACE, 'inner', 'deep', 'deeper'), { recursive: true })
+
+  await openWorkBench(page)
+  await setRoot(page, WORKSPACE)
+
+  // Armed before the first press: the walk's requests are the only browse
+  // reads this page makes, and each one names a single folder.
+  const browses: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/workspace/browse') {
+      browses.push(url.searchParams.get('folder') ?? '')
+    }
+  })
+
+  await page.getByTestId('appbar-location-set').click()
+  const dialog = page.getByTestId('browse-folder-dialog')
+  await expect(dialog).toBeVisible()
+  // The walk opens on the tab's current folder, and its level is read.
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(WORKSPACE)
+  const inner = browseEntry(page, 'inner')
+  await expect(inner).toBeVisible()
+
+  // Down: the first press chooses the folder, the second walks into it — the
+  // walk stands on the folder, having read exactly its one level.
+  await inner.click()
+  await expect(inner).toHaveClass(/Mui-selected/)
+  await inner.click()
+  const landed = path.join(WORKSPACE, 'inner')
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(landed)
+  await expect
+    .poll(async () => browses.filter((folder) => foldPath(folder) === foldPath(landed)).length)
+    .toBe(1)
+  // The level below reads as one level too: its own folder, one request. A
+  // row press chooses; a press on the chosen row walks into it.
+  const deep = browseEntry(page, 'deep')
+  await expect(deep).toBeVisible()
+  await deep.click()
+  await expect(deep).toHaveClass(/Mui-selected/)
+  await deep.click()
+  const deeper = path.join(landed, 'deep')
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(deeper)
+
+  // Up: one press, one level back — and every browse the walk made named a
+  // single folder it stood on, never a third and never a whole tree.
+  const up = page.getByTestId('browse-folder-up')
+  await expect(up).toBeEnabled()
+  await up.click()
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(landed)
+  await up.click()
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(WORKSPACE)
+  await expect
+    .poll(async () =>
+      browses.every((folder) =>
+        [WORKSPACE, landed, deeper].some((known) => foldPath(folder) === foldPath(known)),
+      ),
+    )
+    .toBe(true)
+
+  // The walk changed nothing: Dismiss leaves the tab on the folder it opened on.
+  await page.getByTestId('browse-folder-dismiss').click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
+})
+
+// Contract 4 at end-to-end fidelity: a folder the server refuses says the
+// server's own sentence in the dialog, and the tab's folder never moved. The
+// refused folder is a **file** named as one — the server's verdict, not a rule
+// this spec invents. The walk itself cannot offer it (a listing carries folders
+// only), so the harness holds the Apply's request to the refused folder while
+// the dialog runs its own gestures: the sentence asserted is the real
+// server's, and the refusal path — dialog open, workspace untouched — is the
+// app's own.
+test('a refused Apply says the server’s sentence and leaves the tab where it is', async ({
+  page,
+}) => {
+  fs.writeFileSync(path.join(WORKSPACE, 'README.md'), '# scratch\n', 'utf8')
+  fs.mkdirSync(path.join(WORKSPACE, 'inner'), { recursive: true })
+
+  await openWorkBench(page)
+  await setRoot(page, WORKSPACE)
+
+  // The server's verdict about the refused folder, asked of the real route:
+  // the same question Apply asks, so the sentence below is the one the server
+  // actually answers with — not one this file restates.
+  const notAFolder = path.join(WORKSPACE, 'README.md')
+  const verdict = await page.request.get('/api/workspace', { params: { workspace: notAFolder } })
+  expect(verdict.status(), 'the fixture file should be refused as a workspace').toBe(422)
+  const sentence = String((await verdict.json()).detail)
+
+  // The walk's own level, read before anything is intercepted: the dialog
+  // stands on the folder, and Apply is inert before any choice.
+  await page.getByTestId('appbar-location-set').click()
+  const dialog = page.getByTestId('browse-folder-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(page.getByTestId('browse-folder-current')).toHaveText(WORKSPACE)
+  await expect(page.getByTestId('browse-folder-apply')).toBeDisabled()
+
+  // The intercept answers only the **move**, never the folder reads: the
+  // refused folder cannot be offered by the walk (a listing carries folders
+  // only), so the choice the dialog hands over is held to the refused folder
+  // and the answer is the server's own verdict about it.
+  await page.route(
+    (url) => url.pathname === '/api/workspace' && url.searchParams.get('workspace') !== null,
+    (route) =>
+      route.fulfill({
+        status: 422,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: sentence }),
+      }),
+  )
+  // The walk's own gesture: one press chooses the folder the level lists.
+  const inner = browseEntry(page, 'inner')
+  await expect(inner).toBeVisible()
+  await inner.click()
+  await page.getByTestId('browse-folder-apply').click()
+
+  // The refusal is stated in the dialog, in the server's words; the dialog
+  // stays open and the tab is still on the folder the refusal left it on.
+  await expect(page.locator(BROWSE_MESSAGE)).toHaveText(sentence)
+  await expect(dialog).toBeVisible()
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
 })
 
 // AC-1 and AC-2 in one place: a move is a change of *folder*, never of the
@@ -197,6 +337,7 @@ test('a move never touches the URL bar, and a reload keeps the tab’s folder', 
 test('a move leaves the store unchanged and seeds no store files', async ({ page, request }) => {
   const original = await installationRoot(request)
 
+  fs.mkdirSync(WORKSPACE, { recursive: true })
   const serversBefore = await (await request.get('/api/servers')).json()
   const agentsBefore = await (await request.get('/api/agents')).json()
   expect(agentsBefore.agents.length).toBeGreaterThan(0)
@@ -216,7 +357,21 @@ test('a move leaves the store unchanged and seeds no store files', async ({ page
   const optionLabels = await select.locator('option').allTextContents()
 
   await setRoot(page, WORKSPACE)
-  await admit(request)
+  // The move is a read; the hub route is the panel's read and the one that
+  // admits the folder — the moment the reserved folder is seeded.
+  const answer = await admit(request)
+  expect(answer.ok(), `could not admit the scratch workspace: ${await answer.text()}`).toBe(true)
+  // The reserved folder the admission seeds, exactly as the seeding leaves it.
+  await expect
+    .poll(async () => fs.existsSync(path.join(WORKSPACE, '.nojae', 'read-write-policy.json')), {
+      message: 'the admission should have seeded the reserved folder',
+    })
+    .toBe(true)
+  expect(fs.readdirSync(path.join(WORKSPACE, '.nojae')).sort()).toEqual([
+    'lsp-settings.template.json',
+    'mcp-settings.json',
+    'read-write-policy.json',
+  ])
 
   // AC-1: every row the store answers with is unchanged, and the composer's own
   // dropdown did not move either — a move reloads neither.
@@ -227,15 +382,9 @@ test('a move leaves the store unchanged and seeds no store files', async ({ page
   })
   await expect(select.locator('option')).toHaveText(optionLabels)
 
-  // AC-2: a fresh workspace carries only the workspace-declared files — no model
-  // connection, agent or helper store file at all — and nothing in the app looks for
-  // them: the workspace payload carries the folder, the default, the policy and the
-  // two hub declarations, and no per-workspace store block.
-  expect(fs.readdirSync(path.join(WORKSPACE, '.nojae')).sort()).toEqual([
-    'lsp-settings.template.json',
-    'mcp-settings.json',
-    'read-write-policy.json',
-  ])
+  // AC-2: nothing in the app looks for a store file, and the workspace payload
+  // carries the folder, the default, the policy and the two hub declarations,
+  // and no per-workspace store block.
   const location = await (await request.get('/api/workspace', { params: WS })).json()
   expect(Object.keys(location).sort()).toEqual([
     'default',

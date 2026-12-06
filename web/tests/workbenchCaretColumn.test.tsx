@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', stubbedBackend())
   resetChat()
   useSessionStore.setState({ leftColumnHidden: false, dockCollapsed: false, focusView: 'normal' })
-  useWorkspaceStore.setState({ workspace: '', field: '' })
+  useWorkspaceStore.setState({ workspace: '' })
 })
 
 afterEach(() => {

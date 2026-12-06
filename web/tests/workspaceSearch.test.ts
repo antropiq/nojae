@@ -161,7 +161,7 @@ beforeEach(() => {
     editing: null,
     movePrompt: null,
   })
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   useEditorStore.setState({
     open: [],
     active: null,
@@ -478,8 +478,7 @@ describe('a working-location switch empties the search', () => {
       error: { status: 400, detail: 'unterminated character set at index 3' },
     })
 
-    useWorkspaceStore.getState().setField('/w/other')
-    await setWorkspace()
+    await setWorkspace('/w/other')
 
     expect(state().query).toBe('')
     expect(state().caseSensitive).toBe(false)
@@ -508,8 +507,7 @@ describe('a working-location switch empties the search', () => {
     state().setQuery('verb')
     await state().run()
 
-    useWorkspaceStore.getState().setField('/w/other')
-    await setWorkspace()
+    await setWorkspace('/w/other')
 
     expect(useEditorStore.getState().open).toHaveLength(0)
     expect(searchResultOf(state())).toBeNull()
@@ -527,8 +525,7 @@ describe('a working-location switch empties the search', () => {
     state().openFor(FOLDER_TARGET, () => 'demo')
     state().setQuery('verb')
     const inFlight = state().run()
-    useWorkspaceStore.getState().setField('/w/other')
-    await setWorkspace()
+    await setWorkspace('/w/other')
     release(jsonResponse(payload('the verb of the sentence')))
     await inFlight
 

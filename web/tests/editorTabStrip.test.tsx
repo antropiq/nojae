@@ -95,7 +95,7 @@ function records(): BufferRecord[] {
 }
 
 beforeEach(() => {
-  useWorkspaceStore.setState({ workspace: '/w', field: '/w', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w', booted: true })
   useEditorStore.setState({
     open: records(),
     active: 'src/a.py',

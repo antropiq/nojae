@@ -302,7 +302,7 @@ export function resetChat(workspace = ''): void {
     },
     lsp: { servers: [], enabled: {}, loaded: false, locked: false, restarting: false, error: null },
   })
-  useWorkspaceStore.setState({ workspace, field: workspace })
+  useWorkspaceStore.setState({ workspace })
   // A fresh case is a fresh page load: no id, and no mint in flight.
   resetTabSession()
   window.sessionStorage.clear()

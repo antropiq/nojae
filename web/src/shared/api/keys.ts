@@ -90,6 +90,14 @@ export const queryKeys = {
   /** `GET /api/wizard/connection` — who the dialog would run as. */
   wizardConnection: (agentMode: string) => ['wizard', 'connection', agentMode] as const,
 
+  /**
+   * `GET /api/workspace/browse` — the folder picker's one level.
+   *
+   * The key names the **browsed** folder, never the tab's: a browse answer is
+   * about an arbitrary folder, so no group a folder move invalidates owns it.
+   */
+  folderBrowse: (folder: string) => ['browse', folder] as const,
+
   // -- workspace-scoped reads ----------------------------------------------
 
   /**

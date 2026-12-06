@@ -197,10 +197,9 @@ async function loadHub(kind: HubKind, set: Setter, get: Getter): Promise<void> {
       kind === 'mcp'
         ? await queryClient.fetchQuery(mcpQuery(workspace))
         : await queryClient.fetchQuery(lspQuery(workspace))
-    // `built` is the visible-restart flag: the bar says the tools are coming back,
-    // and the next live answer clears it. A route that answered at all means the
-    // pool did not refuse this workspace.
-    useWorkspaceStore.getState().noteHubPayload(body)
+    // A route that answered at all means the pool did not refuse this workspace,
+    // so a stale ceiling sentence goes with it.
+    useWorkspaceStore.getState().reportPoolRefusal(null)
     const entries = hubEntries(rowsOf(body, kind))
     set((state) => ({
       [kind]: {
@@ -251,7 +250,7 @@ async function activateHub(
   const workspace = useWorkspaceStore.getState().workspace
   try {
     const body = await activateHubRows(kind, workspace, ids)
-    useWorkspaceStore.getState().noteHubPayload(body)
+    useWorkspaceStore.getState().reportPoolRefusal(null)
     void queryClient.invalidateQueries({
       queryKey: kind === 'mcp' ? queryKeys.mcp(workspace) : queryKeys.lsp(workspace),
     })
@@ -311,7 +310,7 @@ async function restartHub(kind: HubKind, set: Setter, get: Getter): Promise<void
     const parsed = await apiSend<unknown>(withWorkspace(`/api/${kind}/restart`, workspace))
     const body =
       kind === 'mcp' ? parseResponse(mcpPayload, parsed) : parseResponse(lspPayload, parsed)
-    useWorkspaceStore.getState().noteHubPayload(body)
+    useWorkspaceStore.getState().reportPoolRefusal(null)
     // A locked conversation has a frozen toggle set, so the reload below skips it
     // and would leave the status dots stale — and watching those turn green is the
     // point of the button. The response already carries live statuses.

@@ -87,6 +87,11 @@ message and no marker for a wait, the composer stays shut and the running
 indicator stays lit, because the reply is still in flight — and **Stop** ends the
 wait at once.
 
+The app bar also shows this tab's working folder, and **Select another
+workspace** beside it opens a **Browse for folder** dialog — a lazy walk of the
+server's filesystem, restricted folders hidden — whose **Apply** points the tab's
+tools, tree and terminals at the chosen folder.
+
 The app bar carries the session meters: the elapsed clock, the generation speed
 and the context-window occupancy. They describe the **conversation**, not one
 reply, so they keep their figures when an answer lands and the next question

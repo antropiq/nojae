@@ -66,7 +66,7 @@ function fileBodies(bodies: unknown[]) {
 }
 
 function reset() {
-  useWorkspaceStore.setState({ workspace: '/w', field: '/w', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w', booted: true })
   useEditorStore.setState({
     open: [],
     active: null,

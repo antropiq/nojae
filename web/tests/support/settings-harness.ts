@@ -310,7 +310,7 @@ export function resetSettings(workspace = '/w/demo'): void {
     mcpActivated: [],
     lspActivated: [],
   })
-  useWorkspaceStore.setState({ workspace, field: workspace, booted: true })
+  useWorkspaceStore.setState({ workspace, booted: true })
   useHubStore.setState({
     mcp: {
       connectors: [],

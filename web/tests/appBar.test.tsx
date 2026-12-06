@@ -12,7 +12,7 @@ import { THEME_STORAGE_KEY } from '../src/app/pre-paint'
 import { queryClient } from '../src/app/query-client'
 import { useSessionStore } from '../src/store/session'
 import { useChatStore } from '../src/store/chat'
-import { WORKSPACE_STORAGE_KEY, useWorkspaceStore } from '../src/store/workspace'
+import { useWorkspaceStore } from '../src/store/workspace'
 import {
   IDLE_BATCH,
   IDLE_CHAT,
@@ -94,13 +94,11 @@ beforeEach(() => {
   useSessionStore.setState({ activeView: 'workbench' })
   useWorkspaceStore.setState({
     workspace: '',
-    field: '',
     loading: false,
     saving: false,
     error: null,
     policyNote: null,
     poolRefusal: null,
-    toolsRestarting: false,
   })
 })
 
@@ -219,24 +217,11 @@ describe('the location note', () => {
     return screen.queryByTestId('appbar-location-note')
   }
 
-  it('shows the restarting status as a status', async () => {
-    renderShell()
-    await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
-    act(() => {
-      useWorkspaceStore.setState({ toolsRestarting: true })
-    })
-
-    await waitFor(() => expect(note()).not.toBeNull())
-    expect(note()).toHaveTextContent("this workspace's tools are restarting")
-    expect(note()).toHaveAttribute('role', 'status')
-  })
-
-  it('shows the pool sentence as an alert, over the status', async () => {
+  it('shows the pool sentence as an alert', async () => {
     renderShell()
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
     act(() => {
       useWorkspaceStore.setState({
-        toolsRestarting: true,
         poolRefusal: 'Too many workspaces are open: close one and try again.',
       })
     })
@@ -259,109 +244,59 @@ describe('the location note', () => {
   })
 })
 
-// The working location: the field holds what was typed, the store holds what the
-// server applied, and Set is about the difference between the two.
-describe('the working location field', () => {
-  function field(): HTMLInputElement {
-    return screen.getByTestId('appbar-location-field') as HTMLInputElement
+// The working location: a read-only label showing what the server applied, and
+// the button that opens the Browse dialog — the app's only way to move the tab.
+describe('the working location', () => {
+  function field(): HTMLElement {
+    return screen.getByTestId('appbar-location-field')
   }
 
   function setButton(): HTMLElement {
     return screen.getByTestId('appbar-location-set')
   }
 
-  it('shows the tab folder, and refuses a Set that would change nothing', async () => {
+  it('shows the tab’s resolved folder, and is not editable', async () => {
     renderShell()
-    await waitFor(() => expect(field().value).toBe('/srv/app'))
+    await waitFor(() => expect(field().textContent).toBe('/srv/app'))
 
-    expect(setButton()).toBeDisabled()
-
-    await userEvent.clear(field())
-    await userEvent.type(field(), '/srv/app/')
-    // A trailing slash is the server's to drop, not a difference the user can see
-    // — but until the read has answered, the field and the folder do differ.
-    expect(setButton()).toBeEnabled()
-
-    await userEvent.clear(field())
-    await userEvent.type(field(), '/srv/app')
-    expect(setButton()).toBeDisabled()
+    // A label, not a field: no input anywhere inside it to type into.
+    expect(field().querySelector('input')).toBeNull()
   })
 
-  it('applies the typed folder, and lands on the server canonical answer', async () => {
+  it('opens the Browse dialog on click, and changes nothing until Apply', async () => {
     renderShell()
-    await waitFor(() => expect(field().value).toBe('/srv/app'))
+    await waitFor(() => expect(field().textContent).toBe('/srv/app'))
 
-    await userEvent.clear(field())
-    await userEvent.type(field(), '/srv/other/')
     await userEvent.click(setButton())
 
-    await waitFor(() => expect(useWorkspaceStore.getState().workspace).toBe('/srv/other'))
-    // Field and folder hold one value again, so the button goes inert by itself.
-    expect(field().value).toBe('/srv/other')
-    expect(setButton()).toBeDisabled()
-    // The tab's own memory, and nothing browser-wide.
-    expect(window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY)).toBe('/srv/other')
-    expect(window.localStorage.getItem(WORKSPACE_STORAGE_KEY)).toBeNull()
+    expect(screen.getByTestId('browse-folder-dialog')).toBeInTheDocument()
+    // Contract 1: the workspace is untouched until Apply.
+    expect(useWorkspaceStore.getState().workspace).toBe('/srv/app')
   })
 
-  // One gesture, two entries: a key reaches the request without ever meeting the
-  // button, so the same rule answers for both.
-  it('applies on Enter, and asks for nothing but the folder’s own reads', async () => {
-    const asked: string[] = []
-    const answer = healthyBackend()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: unknown) => {
-        asked.push(String(url))
-        return (await answer(url)) as Response
-      }),
-    )
+  it('names the button after its new job', () => {
     renderShell()
-    await waitFor(() => expect(field().value).toBe('/srv/app'))
-    asked.length = 0
-
-    await userEvent.clear(field())
-    await userEvent.type(field(), '/srv/typed{Enter}')
-
-    await waitFor(() => expect(useWorkspaceStore.getState().workspace).toBe('/srv/typed'))
-    // A move re-reads the **folder's** tools and nothing else. The model
-    // connection, the agent list and the prompt helpers are the install's, so a
-    // folder change re-reads none of them; the two hub snapshots are the folder's,
-    // and the dock holds them under a key that names the folder — so a move gives
-    // them a new key and they fetch on their own (`store/hubs.ts`). The
-    // e2e spec `03-workspace-switch` asserts the same pair from the browser.
-    expect(asked).toEqual([
-      '/api/workspace?workspace=%2Fsrv%2Ftyped',
-      '/api/mcp?workspace=%2Fsrv%2Ftyped',
-      '/api/lsp?workspace=%2Fsrv%2Ftyped',
-    ])
+    expect(setButton()).toHaveAccessibleName('Select another workspace...')
   })
 
   // A reply streaming **here** owns the tools and the lot of this folder, so the
   // root cannot be moved out from under it.
   it('is locked while a turn is in flight', async () => {
-    const view = renderShell({ chat: { phase: 'answering' } })
+    renderShell({ chat: { phase: 'answering' } })
 
-    // The field does differ from the folder: the lock, not the difference, is
-    // what holds the button down.
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
-    act(() => {
-      useWorkspaceStore.getState().setField('/srv/other')
-    })
 
     expect(setButton()).toBeDisabled()
-    expect(setButton()).toHaveAccessibleName('Set')
-    expect(setButton().getAttribute('title')).toBe('Unavailable while a session is running')
-    view.unmount()
+    // The reason rides with the control's tooltip; a disabled control has its
+    // pointer events off, so the hover lands on the wrapper around it.
+    await userEvent.hover(setButton().parentElement as HTMLElement)
+    await screen.findByText('Unavailable while a session is running')
   })
 
   it('is locked while a lot runs, and so are the two tabs', async () => {
     renderShell({ batch: { active: true, status: 'running' } })
 
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
-    act(() => {
-      useWorkspaceStore.getState().setField('/srv/other')
-    })
 
     expect(setButton()).toBeDisabled()
     expect(screen.getByTestId('tab-editor')).toBeDisabled()

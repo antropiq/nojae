@@ -68,7 +68,7 @@ beforeEach(() => {
   resetChat()
   resetLayout()
   streamReply(false)
-  useWorkspaceStore.setState({ workspace: '', field: '' })
+  useWorkspaceStore.setState({ workspace: '' })
 })
 
 afterEach(() => {

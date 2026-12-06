@@ -107,7 +107,7 @@ function stubRoutes({
 }
 
 function pointTabAt(root: string): string {
-  useWorkspaceStore.setState({ workspace: root, field: root })
+  useWorkspaceStore.setState({ workspace: root })
   return root
 }
 

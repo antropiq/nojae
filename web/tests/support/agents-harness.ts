@@ -299,7 +299,7 @@ export function resetAgents(): void {
     reading: false,
   })
   useSettingsStore.setState({ open: false, section: 'servers' })
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   queryClient.clear()
   window.sessionStorage.clear()
   window.localStorage.clear()

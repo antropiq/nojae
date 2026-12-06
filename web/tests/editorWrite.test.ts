@@ -97,7 +97,7 @@ function callsTo(mock: { mock: { calls: unknown[] } }, prefix: string): FetchCal
 function reset() {
   // The tab has a folder, so every request below carries the workspace field — the
   // stubs match by route, which the appended field does not disturb.
-  useWorkspaceStore.setState({ workspace: ROOT, field: ROOT, booted: true })
+  useWorkspaceStore.setState({ workspace: ROOT, booted: true })
   useEditorStore.setState({
     open: [],
     active: null,

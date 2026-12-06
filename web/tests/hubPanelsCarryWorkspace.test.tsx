@@ -128,14 +128,12 @@ function reset(): void {
   })
   useWorkspaceStore.setState({
     workspace: '/w/a',
-    field: '/w/a',
     installation: '',
     loading: false,
     saving: false,
     error: null,
     policy: null,
     policyNote: null,
-    toolsRestarting: false,
     poolRefusal: null,
     booted: true,
   })
@@ -212,13 +210,12 @@ describe('moving the tab’s folder re-reads the panels', () => {
     await rowShows('mcp', 'console')
     await rowShows('lsp', 'pyright')
 
-    // The gesture, as the app bar's Set performs it: the field moves, then the
-    // store adopts the server's canonical answer and invalidates the
-    // workspace-scoped group. The dock's read keys itself on the folder, so the
-    // move gives it a new key and it asks again.
-    act(() => useWorkspaceStore.getState().setField('/w/b'))
+    // The gesture, as the Browse dialog's Apply performs it: the store asks the
+    // server about the chosen folder, adopts its canonical answer and invalidates
+    // the workspace-scoped group. The dock's read keys itself on the folder, so
+    // the move gives it a new key and it asks again.
     await act(async () => {
-      await setWorkspace()
+      await setWorkspace('/w/b')
     })
 
     await rowShows('mcp', 'fedit')
@@ -234,9 +231,8 @@ describe('moving the tab’s folder re-reads the panels', () => {
     renderDock()
     await rowShows('mcp', 'console')
 
-    act(() => useWorkspaceStore.getState().setField('/w/b'))
     await act(async () => {
-      await setWorkspace()
+      await setWorkspace('/w/b')
     })
     await rowShows('mcp', 'fedit')
 
@@ -253,9 +249,8 @@ describe('moving the tab’s folder re-reads the panels', () => {
     await rowShows('mcp', 'console')
     act(() => useHubStore.getState().lock())
 
-    act(() => useWorkspaceStore.getState().setField('/w/b'))
     await act(async () => {
-      await setWorkspace()
+      await setWorkspace('/w/b')
     })
 
     expect(screen.getByTestId('mcp-row-console')).toBeInTheDocument()

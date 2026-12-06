@@ -86,13 +86,11 @@ function configCalls(urls: readonly string[]): number {
   return urls.filter((url) => url.startsWith('/api/config')).length
 }
 
-/** The move's own shape: the field holds what was typed, `workspace` what the
- *  server applied. Set is enabled — and the request is made — only while the two
- *  differ. */
+/** The tab sits on the old root; the move gesture names the new one outright,
+ *  as the Browse dialog's Apply does. */
 function resetState() {
   useWorkspaceStore.setState({
     workspace: OLD_ROOT,
-    field: NEW_ROOT,
     installation: '/srv/app',
     loading: false,
     saving: false,
@@ -100,7 +98,6 @@ function resetState() {
     policy: null,
     policyNote: null,
     poolRefusal: null,
-    toolsRestarting: false,
     booted: true,
   })
 }
@@ -191,7 +188,7 @@ describe('the brand connection line is the store-level answer', () => {
     await waitFor(() => expect(queryClient.getQueryData(['config'])).toBeTruthy())
     const before = configCalls(urls)
 
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     expect(useWorkspaceStore.getState().workspace).toBe(NEW_ROOT)
     expect(configCalls(urls)).toBe(before)
@@ -204,7 +201,8 @@ describe('the brand connection line is the store-level answer', () => {
   })
 
   // A refused move changes nothing at all — not the folder, and not the bar's
-  // line. The refusal is the server's sentence, shown where the gesture was made.
+  // line. The refusal is the server's sentence, and the gesture that made it
+  // (the Browse dialog) reads its own verdict from the store.
   it('a refused switch leaves the line alone', async () => {
     const refusal = 'Working location is not an existing directory: /srv/nope'
     vi.stubGlobal(
@@ -219,13 +217,13 @@ describe('the brand connection line is the store-level answer', () => {
 
     renderBar()
     await waitFor(() => expect(brandLine()?.textContent).toBe('no model configured'))
-    await setWorkspace()
+    await setWorkspace(NEW_ROOT)
 
     expect(brandLine()?.textContent).toBe('no model configured')
-    // The tab stayed where it was, and said why in the field's own line.
+    // The tab stayed where it was, and the verdict carries the refusal for the
+    // surface that asked — the dialog's own line.
     expect(useWorkspaceStore.getState().workspace).toBe(OLD_ROOT)
-    await waitFor(() =>
-      expect(screen.getByTestId('appbar-location-note')).toHaveTextContent(refusal),
-    )
+    expect(useWorkspaceStore.getState().lastMove).toEqual({ ok: false, sentence: refusal })
+    expect(screen.queryByTestId('appbar-location-note')).toBeNull()
   })
 })

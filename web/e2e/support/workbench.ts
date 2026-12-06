@@ -2,6 +2,11 @@
 
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
+import { setRoot } from './browse-folder'
+
+// The shared Browse-dialog move gesture, so every suite spells the handle once.
+export { setRoot }
+
 // The handles every WorkBench spec reaches the same way.
 //
 // A testid is a contract with the specs, so the names are spelled once here: a
@@ -11,7 +16,9 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 // exist in this tree.
 
 export const APP_BAR = '[data-testid="appbar"]'
+/** The read-only label that shows where this tab is working. */
 export const LOCATION_FIELD = '[data-testid="appbar-location-field"]'
+/** The button that opens the Browse for folder dialog. */
 export const LOCATION_SET = '[data-testid="appbar-location-set"]'
 export const AGENT_SELECT = '[aria-label="Agent mode"]'
 
@@ -112,29 +119,9 @@ export async function installationRoot(request: APIRequestContext): Promise<stri
   return String((await res.json()).workspace)
 }
 
-/**
- * The move as a user performs it: the app bar's field, then its Set button.
- *
- * The wait is for the **response**, not for the field — `fill()` has already put
- * the target there, so polling the field alone would be satisfied whether or not
- * the server answered. A refused move leaves the field holding what was typed, so
- * the status is checked and its sentence reported.
- */
-export async function setRoot(page: Page, target: string): Promise<void> {
-  const field = page.locator(LOCATION_FIELD)
-  await field.fill(target)
-  const button = page.locator(LOCATION_SET)
-  await expect(button).toBeEnabled()
-  const applied = page.waitForResponse(
-    (res) =>
-      new URL(res.url()).pathname === '/api/workspace' &&
-      res.request().method() === 'GET' &&
-      res.url().includes('workspace='),
-  )
-  await button.click()
-  const res = await applied
-  expect(res.ok(), `the workspace move failed: ${await res.text()}`).toBe(true)
-  await expect.poll(async () => foldPath(await field.inputValue())).toBe(foldPath(target))
+/** The folder this tab works on, read off the bar's read-only label. */
+export async function folderText(page: Page): Promise<string> {
+  return page.locator(LOCATION_FIELD).innerText()
 }
 
 /** The agent this tab answers as, read from the composer's own control. */

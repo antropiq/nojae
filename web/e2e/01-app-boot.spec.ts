@@ -123,23 +123,34 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     await expect(page.getByTestId('appbar-brand-line')).toHaveCount(0)
   })
 
-  // The working location is *editable* in the bar, not just displayed: the field
-  // holds the folder this tab is on, and a fresh tab has nothing pending to apply.
+  // The working location is a read-only **label**, and the bar's one control is
+  // the button that opens the Browse dialog — the only way to change the folder.
   // What a move does to the rest of the screen is `03-workspace-switch`'s scenario.
-  test('the app bar shows the tab’s folder and offers to move it', async ({ page }) => {
+  test('the app bar shows the tab’s folder and offers to browse for one', async ({ page }) => {
     const { workspace } = await bootShell(page)
 
     const field = page.locator(LOCATION_FIELD)
-    await expect(field).toHaveValue(workspace.workspace)
-    // A fresh tab has no stored folder, so the field is the server's `default` —
-    // the installation folder — and nothing is pending to apply.
-    await expect(field).toHaveValue(workspace.default)
-    await expect(page.getByTestId('appbar-location-set')).toBeDisabled()
+    await expect(field).toHaveText(workspace.workspace)
+    // A fresh tab has no stored folder, so the label is the server's `default` —
+    // the installation folder.
+    await expect(field).toHaveText(workspace.default)
+    // Nothing to type into: the label is a status, never an input.
+    await expect(field.locator('input, textarea')).toHaveCount(0)
 
-    // Typing a folder makes the gesture available; the URL bar still says nothing
-    // about it (invariant 6).
-    await field.fill('/tmp')
-    await expect(page.getByTestId('appbar-location-set')).toBeEnabled()
+    // The button opens the dialog standing on the tab's current folder; opening
+    // it is a read only — the workspace is unchanged, and the URL bar still says
+    // nothing about it (invariant 6).
+    const open = page.getByTestId('appbar-location-set')
+    await expect(open).toBeEnabled()
+    await open.click()
+    const dialog = page.getByTestId('browse-folder-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(page.getByTestId('browse-folder-current')).toHaveText(workspace.workspace)
+    // Apply is inert until a folder has been chosen.
+    await expect(page.getByTestId('browse-folder-apply')).toBeDisabled()
+    await page.getByTestId('browse-folder-dismiss').click()
+    await expect(dialog).toBeHidden()
+
     const address = new URL(page.url())
     expect(address.search).toBe('')
     expect(address.hash).toBe('')

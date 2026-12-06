@@ -77,7 +77,7 @@ function askedUrl(fetchMock: { mock: { calls: unknown[][] } }, index = 0): strin
 beforeEach(() => {
   slot().clear()
   resetHubLsp()
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   useNoticesStore.getState().clear()
   useBatchStore.setState({ active: false })
   vi.restoreAllMocks()

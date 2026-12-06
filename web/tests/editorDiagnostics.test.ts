@@ -137,7 +137,7 @@ function closeRecord(path: string): void {
 }
 
 function resetState(): void {
-  useWorkspaceStore.setState({ workspace: '/w', field: '/w', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w', booted: true })
   store().clear()
   useEditorStore.setState({ open: [], active: null, message: null, conflict: null })
   useHubStore.setState({

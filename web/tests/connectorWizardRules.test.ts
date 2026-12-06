@@ -990,7 +990,7 @@ describe('the walk', () => {
 
   it('posts the workspace-scoped steps with this tab’s folder', async () => {
     const calls = stubWizardRoutes()
-    useWorkspaceStore.setState({ workspace: '/w/a', field: '/w/a', booted: true })
+    useWorkspaceStore.setState({ workspace: '/w/a', booted: true })
     await open('lsp')
 
     for (const call of calls) {
@@ -1010,7 +1010,7 @@ describe('the walk', () => {
     // The other half of the same rule: moving the tab gives those two reads no new
     // key, so it asks nothing of them.
     const before = calls.filter((call) => call.url.startsWith('/api/wizard/')).length
-    useWorkspaceStore.setState({ workspace: '/w/b', field: '/w/b' })
+    useWorkspaceStore.setState({ workspace: '/w/b' })
     invalidateWorkspaceScoped()
     expect(calls.filter((call) => call.url.startsWith('/api/wizard/')).length).toBe(before)
   })

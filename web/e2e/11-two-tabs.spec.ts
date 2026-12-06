@@ -17,6 +17,7 @@ import {
   STOP,
   USER_CARD,
   foldPath,
+  folderText,
   installationRoot,
   selectedAgent,
   setRoot,
@@ -256,8 +257,8 @@ test('two tabs on one address work on two folders, each with its own agent', asy
 
   // The entry point: a fresh tab is on the installation folder, not on another
   // tab's. Both are on the same address, and neither URL carries a folder.
-  await expect(pageA.locator(LOCATION_FIELD)).toHaveValue(install)
-  await expect(pageB.locator(LOCATION_FIELD)).toHaveValue(install)
+  await expect.poll(async () => foldPath(await folderText(pageA))).toBe(foldPath(install))
+  await expect.poll(async () => foldPath(await folderText(pageB))).toBe(foldPath(install))
   expect(pageA.url()).toBe(pageB.url())
 
   await setRoot(pageA, ROOT_A)
@@ -265,8 +266,8 @@ test('two tabs on one address work on two folders, each with its own agent', asy
 
   // A's folder is A's and B's is B's: each tab's own workspace-scoped reads name
   // the folder it was pointed at, and never the other's.
-  await expect(pageA.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
-  await expect(pageB.locator(LOCATION_FIELD)).toHaveValue(ROOT_B)
+  await expect.poll(async () => foldPath(await folderText(pageA))).toBe(foldPath(ROOT_A))
+  await expect.poll(async () => foldPath(await folderText(pageB))).toBe(foldPath(ROOT_B))
   await expect.poll(() => readsA.some((entry) => entry.endsWith(foldPath(ROOT_A)))).toBe(true)
   await expect.poll(() => readsB.some((entry) => entry.endsWith(foldPath(ROOT_B)))).toBe(true)
   expect(
@@ -293,8 +294,8 @@ test('two tabs on one address work on two folders, each with its own agent', asy
   // from the tab's own storage.
   await pageA.reload()
   await pageB.reload()
-  await expect(pageA.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
-  await expect(pageB.locator(LOCATION_FIELD)).toHaveValue(ROOT_B)
+  await expect.poll(async () => foldPath(await folderText(pageA))).toBe(foldPath(ROOT_A))
+  await expect.poll(async () => foldPath(await folderText(pageB))).toBe(foldPath(ROOT_B))
   await expect(pageA.locator(AGENT_SELECT)).toBeVisible()
   await expect(pageB.locator(AGENT_SELECT)).toBeVisible()
   expect(await selectedAgent(pageA)).toBe(agentA.id)
@@ -316,9 +317,8 @@ test('a new tab lands on the installation folder, and a third tab can join A', a
   await openWorkBenchTab(pageC)
   // Not A's folder and not B's: the installation, because a new tab inherits nothing
   // and remembers nothing.
-  const install = pageC.locator(LOCATION_FIELD)
-  await expect(install).not.toHaveValue(ROOT_A)
-  const installValue = await install.inputValue()
+  const installValue = await folderText(pageC)
+  expect(foldPath(installValue) === foldPath(ROOT_A), 'a new tab landed on A’s folder').toBe(false)
   expect(installValue, 'a new tab landed on no folder at all').toBeTruthy()
   expect(pageC.url()).toBe(pageA.url())
 
@@ -331,7 +331,7 @@ test('a new tab lands on the installation folder, and a third tab can join A', a
 
   const readsC = workspaceReads(pageC)
   await setRoot(pageC, ROOT_A)
-  await expect(pageC.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
+  await expect.poll(async () => foldPath(await folderText(pageC))).toBe(foldPath(ROOT_A))
   await expect
     .poll(() => readsC.filter((entry) => entry.endsWith(foldPath(ROOT_A))).length)
     .toBeGreaterThan(0)
@@ -410,8 +410,8 @@ test('two tabs on one folder stream at once, each holding only its own messages'
 
   // One folder, spelled once: both tabs show the server's canonical path, and each
   // keeps its own chosen agent and its own draft.
-  await expect(pageA.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
-  await expect(pageB.locator(LOCATION_FIELD)).toHaveValue(ROOT_A)
+  await expect.poll(async () => foldPath(await folderText(pageA))).toBe(foldPath(ROOT_A))
+  await expect.poll(async () => foldPath(await folderText(pageB))).toBe(foldPath(ROOT_A))
   expect(await selectedAgent(pageA)).toBe(agentA)
   expect(await selectedAgent(pageB)).toBe(agentB)
 
@@ -749,7 +749,7 @@ test('a third tab moves freely while two others stream on one folder', async ({
   const pageC = await context.newPage()
   await openWorkBenchTab(pageC)
   await setRoot(pageC, ROOT_B)
-  await expect(pageC.locator(LOCATION_FIELD)).toHaveValue(ROOT_B)
+  await expect.poll(async () => foldPath(await folderText(pageC))).toBe(foldPath(ROOT_B))
 
   // …and it is live there: its own turn runs while the other two still stream.
   await pageC.locator(DRAFT).fill(PROMPT)

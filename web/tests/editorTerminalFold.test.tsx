@@ -109,7 +109,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', StubSocket)
   fakeXterm.reset()
   useTerminalStore.setState({ status: 'idle', message: 'no session', cwd: '', pid: null })
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   useSessionStore.setState({ activeView: 'editor', terminalCollapsed: false, panelSizes: {} })
 })
 

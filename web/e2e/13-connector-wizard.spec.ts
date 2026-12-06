@@ -11,6 +11,7 @@ import {
   SEND,
   STAGED_STRIP,
   foldPath,
+  folderText,
   openWorkBench,
   setRoot,
 } from './support/workbench'
@@ -278,13 +279,13 @@ const postsFor = (posts: readonly RoutedPost[], step: string): RoutedPost[] =>
 // Getting to the surface
 // ---------------------------------------------------------------------------
 
-// Point this tab at the fixture, as a user does through the app bar's field, so the
-// workspace-scoped scan and posts answer about the folder this spec owns.
+// Point this tab at the fixture, as a user does through the app bar button and
+// the Browse dialog, so the workspace-scoped scan and posts answer about the
+// folder this spec owns.
 async function pointTabAt(page: Page): Promise<void> {
-  const field = page.getByTestId('appbar-location-field')
-  if (foldPath(await field.inputValue()) === foldPath(WORKSPACE)) return
+  if (foldPath(await folderText(page)) === foldPath(WORKSPACE)) return
   await setRoot(page, WORKSPACE)
-  await expect.poll(async () => foldPath(await field.inputValue())).toBe(foldPath(WORKSPACE))
+  await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
 }
 
 // The agent the composer is showing. The store's rows are the suite's shared

@@ -1,4 +1,4 @@
-"""The app bar's one read of a workspace: the folder, and the reserved files in it.
+"""The workspace-picking surface: the tab's folder, and the picker's one level.
 
 It reports and seeds nothing: a folder someone only meant to browse is left
 exactly as it was, and its tools are read from the pool, never admitted.
@@ -6,7 +6,7 @@ exactly as it was, and its tools are read from the pool, never admitted.
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.hubs import _hub_pool, _lsp_payload, _mcp_payload, _read_hub_set
 from src.api.routes.seam import require_workspace
@@ -111,3 +111,27 @@ def get_workspace(request: Request) -> dict[str, Any]:
             "pool": _hub_pool(request).summary(),
         },
     }
+
+
+@router.get("/workspace/browse")
+def browse_workspace_folder(request: Request, folder: str) -> dict[str, Any]:
+    """The **immediate sub-folders** of one absolute folder, for the picker.
+
+    Installation-scoped: the picker answers for **any** folder it is named, so
+    this route never calls :func:`require_workspace` — a tab whose own folder
+    drew a refusal must still be able to browse to a valid one. All the rules
+    live in :func:`src.core.workspace.list_subfolders` (one level per call,
+    folders only, dot-folders pruned, the restricted-path rules enforced at the
+    browse step); this route only turns the core's sentence into its status:
+    422 for a name that is not absolute, 404 for a path that is a file or is
+    not there, 422 for a denied one. It is a **read**: it reports and changes
+    nothing, for any folder, including one only meant to look at.
+    """
+    payload, refusal = workspace_seam.list_subfolders(folder)
+    if payload is None:
+        sentence = refusal or ""
+        status = 404 if sentence.startswith(
+            ("Path is a file", "Directory does not exist")
+        ) else 422
+        raise HTTPException(status_code=status, detail=sentence)
+    return payload

@@ -148,6 +148,29 @@ export const fsFilesPayload = z.object({
   truncated: z.boolean(),
 })
 
+/** `GET /api/workspace/browse` — the picker's one level of an **absolute** folder.
+ *
+ * Written from what the route answers: folders only, one level, dot-folders and
+ * restricted-path children already pruned server-side. `parent` is the folder
+ * above — the drive top answers itself as its parent, so a walk-up loop has a
+ * fixed point — and `children` says whether opening a row would show anything.
+ * Symlinked folders are listed where they land, so `path` is always walkable.
+ */
+export const workspaceBrowseFolder = z.object({
+  name: z.string(),
+  path: z.string(),
+  /** "Opening it will show something" — the chevron's fact, not a deeper read. */
+  children: z.boolean(),
+})
+
+export const workspaceBrowsePayload = z.object({
+  /** The **resolved** folder the read answered about. */
+  folder: z.string(),
+  parent: z.string(),
+  folders: z.array(workspaceBrowseFolder),
+  empty: z.boolean(),
+})
+
 /** `PUT /api/fs/file`, `POST /api/fs/create` — the shape a write re-baselines on.
  *
  * `backedUp` is the save route's own word for "the copy this replaced still
@@ -246,3 +269,5 @@ export type FsSaveInput = z.infer<typeof fsSaveInput>
 export type FsCreateInput = z.infer<typeof fsCreateInput>
 export type FsRenameInput = z.infer<typeof fsRenameInput>
 export type FsMoveBatchInput = z.infer<typeof fsMoveBatchInput>
+export type WorkspaceBrowseFolder = z.infer<typeof workspaceBrowseFolder>
+export type WorkspaceBrowsePayload = z.infer<typeof workspaceBrowsePayload>

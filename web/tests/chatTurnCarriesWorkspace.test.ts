@@ -32,7 +32,7 @@ import { useWorkspaceStore } from '../src/store/workspace'
 const chat = () => useChatStore.getState()
 
 function pointTabAt(root: string): string {
-  useWorkspaceStore.setState({ workspace: root, field: root })
+  useWorkspaceStore.setState({ workspace: root })
   return root
 }
 

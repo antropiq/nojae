@@ -177,7 +177,7 @@ function mountBar() {
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', NoopObserver)
-  useWorkspaceStore.setState({ workspace: '/w', field: '/w', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w', booted: true })
   useEditorStore.setState({ open: [], active: null, message: null, conflict: null, viewStates: {} })
   useEditorStatusStore.getState().clear()
   useDiagnosticsStore.getState().clear()

@@ -1791,12 +1791,22 @@ def installation_routes_taking_the_field(source_text: str) -> list[str]:
 
 
 def workspace_routes_without_the_field(source_text: str) -> list[str]:
-    """Workspace-scoped registrations that never name the field's reader."""
+    """Workspace-scoped registrations that never name the field's reader.
+
+    The seam's ``INSTALLATION_SCOPED_PATHS`` are excluded: a route listed
+    there answers for any folder it is named (the folder picker's read is
+    one), so it deliberately never calls the field's reader.
+    """
+    from src.api.routes import INSTALLATION_SCOPED_PATHS
+
     return sorted(
         f"{registration['verb']} /api{registration['path']}"
         for registration in route_registrations(source_text)
         if under_prefix(
             f"/api{registration['path']}", WORKSPACE_SCOPED_PREFIXES
+        )
+        and not under_prefix(
+            f"/api{registration['path']}", INSTALLATION_SCOPED_PATHS
         )
         and not called_names(registration["handler"]) & TAKES_THE_FIELD
     )

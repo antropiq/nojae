@@ -30,6 +30,10 @@ INSTALLATION_SCOPED_PATHS = (
     "/api/agents",
     "/api/wizard/catalogue",
     "/api/wizard/connection",
+    # The folder picker's one level: it answers for any absolute folder it is
+    # named — a picker outlives the tab's folder, so a tab whose folder drew a
+    # refusal must still be able to browse to a valid one.
+    "/api/workspace/browse",
     # The tab's session mint: a tab asks at page load, before it may know which
     # folder it is on, and must still be able to ask when that folder has gone.
     "/api/session",

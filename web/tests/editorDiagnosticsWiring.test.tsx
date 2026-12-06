@@ -130,7 +130,7 @@ beforeEach(() => {
   markerSpy.mockClear()
   stopDiagnosticsRefresh()
   store().clear()
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   useEditorStore.setState({ open: [], active: null, message: null, conflict: null, viewStates: {} })
   useTreeStore.setState({ expanded: { '': true }, focused: '', selected: null, marked: [] })
   useChatStore.setState({ phase: 'idle' })

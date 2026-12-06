@@ -148,7 +148,7 @@ function stubHelperRoutes(
 
 beforeEach(() => {
   queryClient.clear()
-  useWorkspaceStore.setState({ workspace: '/w/old', field: '/w/old', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/old', booted: true })
 })
 
 afterEach(() => {
@@ -637,14 +637,14 @@ describe('a workspace move leaves the bullets alone', () => {
       }),
     )
 
-    useWorkspaceStore.setState({ workspace: '/w/old', field: '/w/new', booted: true })
+    useWorkspaceStore.setState({ workspace: '/w/old', booted: true })
     await loadHelpers()
     const cached = () =>
       promptHelperRows({ data: queryClient.getQueryData(queryKeys.promptHelpers()) })
     expect(cached()[0]?.content).toBe('old workspace')
 
     first = 'new workspace'
-    await setWorkspace()
+    await setWorkspace('/w/new')
 
     // The move happened, and the bullets it cannot see stayed put.
     expect(useWorkspaceStore.getState().workspace).toBe('/w/new')
@@ -694,7 +694,7 @@ describe('the WorkBench landing first-fills the bullets', () => {
     stubAudioPlayback()
     vi.stubGlobal('fetch', shellBackend(asked))
     useSessionStore.setState({ activeView: 'workbench' })
-    useWorkspaceStore.setState({ workspace: '', field: '', booted: false })
+    useWorkspaceStore.setState({ workspace: '', booted: false })
 
     render(
       <Providers>
@@ -713,7 +713,7 @@ describe('the WorkBench landing first-fills the bullets', () => {
     stubAudioPlayback()
     vi.stubGlobal('fetch', shellBackend(asked))
     useSessionStore.setState({ activeView: 'workbench' })
-    useWorkspaceStore.setState({ workspace: '', field: '', booted: false })
+    useWorkspaceStore.setState({ workspace: '', booted: false })
 
     render(
       <Providers>

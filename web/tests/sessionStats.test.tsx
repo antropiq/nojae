@@ -739,13 +739,11 @@ describe('the meters live in the bar, not in the screen they describe', () => {
     useSessionStore.setState({ activeView: 'workbench' })
     useWorkspaceStore.setState({
       workspace: '/srv/app',
-      field: '/srv/app',
       loading: false,
       saving: false,
       error: null,
       policyNote: null,
       poolRefusal: null,
-      toolsRestarting: false,
     })
     // A turn open since five seconds ago: the digits have something to count.
     useChatStore.setState({

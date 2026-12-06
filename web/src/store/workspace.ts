@@ -43,7 +43,6 @@ import { queryKeys, workspaceKeyPrefixes } from '../shared/api/keys'
 import {
   workspacePayload,
   type ReservedFileState,
-  type WorkspaceHubs,
   type WorkspacePayload,
 } from '../shared/api/schema/workspace'
 import { describePolicy } from '../shared/domain/path-location-policy'
@@ -57,39 +56,19 @@ import { queryClient } from '../app/query-client'
 export const WORKSPACE_STORAGE_KEY = 'nojae:workspace'
 export const AGENT_STORAGE_KEY = 'nojae:agent'
 
-// The one wording the interface gives the restarting fact. The pool's sentence is
-// the ceiling's; this line is the interface's, because `built` is a fact.
-export const TOOLS_RESTARTING_TEXT = "this workspace's tools are restarting"
-
-// How long the line may stay without a live answer. "Restarting" is a transient
-// by definition: an admission ends when the managers' own connect-retry windows
-// have burned out, and `ttlMs` is that worst case plus slack — the MCP hub's
-// local-external window (60 retries × 0.5 s, plus the close grace between them)
-// and the LSP hub's stuck-starting budget (a 60 s handshake + 2×5 s grace +
-// 15 s). A property rather than a bare constant, so a test patches
-// `TOOLS_RESTARTING.ttlMs` and the arm below reads it at call time.
-export const TOOLS_RESTARTING = {
-  ttlMs: (60 * 0.5 + 5 + 60 + 2 * 5 + 15) * 1000 + 10_000,
-}
-
 /** The bar's one line under the field: what to say it with, and how loud. */
 export type LocationNote = {
-  tone: 'error' | 'warn' | 'status'
+  tone: 'error' | 'warn'
   role: 'alert' | 'status'
   text: string
 }
 
-/** The four facts that line is made of, so a caller selects them one at a time. */
-export type LocationNoteFacts = Pick<
-  WorkspaceState,
-  'error' | 'poolRefusal' | 'policyNote' | 'toolsRestarting'
->
+/** The facts that line is made of, so a caller selects them one at a time. */
+export type LocationNoteFacts = Pick<WorkspaceState, 'error' | 'poolRefusal' | 'policyNote'>
 
 interface WorkspaceState {
   /** The folder this tab works on: the **canonical** text the server answered. */
   workspace: string
-  /** What the app bar's field holds while it is edited. A second slot on purpose. */
-  field: string
   /** The installation folder, as the last read reported it. */
   installation: string
   loading: boolean // the boot read is in flight
@@ -100,19 +79,15 @@ interface WorkspaceState {
   policy: ReservedFileState | null
   /** The bar's one line when that report is a warning. A `failed` seed is a note, never an error. */
   policyNote: string | null
-  /** The pool's visible-restart fact: this folder's tools were just admitted, or let go. */
-  toolsRestarting: boolean
   /** The pool's own sentence when it refused to admit this workspace (the ceiling), verbatim. */
   poolRefusal: string | null
   /** This tab has been told which folder it is on — or has said why it cannot be. */
   booted: boolean
-  setField: (value: string) => void
-  /** Adopt a hub route's `built` flag (`GET /api/mcp`, `GET /api/lsp`). */
-  noteHubPayload: (payload: { built?: boolean | undefined } | null | undefined) => void
-  /** Adopt the `hubs` block of a workspace read. */
-  noteWorkspaceHubs: (hubs: WorkspaceHubs | undefined, root?: string) => void
   /** Record the pool's sentence when a hub route refused this workspace (HTTP 429). */
   reportPoolRefusal: (sentence: string | null) => void
+  /** A move's verdict for the surface that asked: the server's sentence on a
+   * refusal, null on success. The dialog reads its own line from here. */
+  lastMove: { ok: boolean; sentence: string | null } | null
 }
 
 // -- the tab's storage, tolerant on both ends ----------------------------------
@@ -138,72 +113,19 @@ function writeStored(key: string, value: string): void {
   }
 }
 
-// The flag's one writer, with its timer. Any write replaces rather than stacks the
-// pending timer, so an old expiry cannot clear a newer restart.
-let restartingTimer: ReturnType<typeof setTimeout> | null = null
-
-export function setToolsRestarting(value: boolean): void {
-  if (restartingTimer) {
-    clearTimeout(restartingTimer)
-    restartingTimer = null
-  }
-  const restarting = !!value
-  useWorkspaceStore.setState({ toolsRestarting: restarting })
-  if (restarting) {
-    restartingTimer = setTimeout(() => {
-      restartingTimer = null
-      useWorkspaceStore.setState({ toolsRestarting: false })
-    }, TOOLS_RESTARTING.ttlMs)
-    // A pending expiry must not hold a process open.
-    if (typeof restartingTimer.unref === 'function') restartingTimer.unref()
-  }
-}
-
-export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
+export const useWorkspaceStore = create<WorkspaceState>()((set) => ({
   // Hydrated from the tab's memory, so a reload shows its folder instead of an
   // empty box while the boot read is in flight.
   workspace: readStored(WORKSPACE_STORAGE_KEY),
-  field: readStored(WORKSPACE_STORAGE_KEY),
   installation: '',
   loading: false,
   saving: false,
   error: null,
   policy: null,
   policyNote: null,
-  toolsRestarting: false,
   poolRefusal: null,
   booted: false,
-
-  // The field and the canonical folder are two slots on purpose: Set is about the
-  // difference between them, and a canonicalised path must not leave the button
-  // spuriously enabled.
-  setField: (field) => set({ field }),
-
-  noteHubPayload: (payload) => {
-    if (!payload || typeof payload.built !== 'boolean') return
-    // A hub route that answered at all means the ceiling did not refuse this
-    // workspace, so a stale ceiling sentence goes with it.
-    set({ poolRefusal: null })
-    setToolsRestarting(payload.built)
-  },
-
-  noteWorkspaceHubs: (hubs, root = get().workspace) => {
-    if (!hubs) {
-      setToolsRestarting(false)
-      return
-    }
-    const built = !!(hubs.mcp.built || hubs.lsp.built)
-    // A folder with **no live set at all** is the let-go case — a panel's next
-    // request admits it — so the user never sees an empty catalogue without the
-    // line. The pool's summary is read only to answer "is *this* root live"; it is
-    // never rendered as a list.
-    if (hubs.pool) {
-      const live = hubs.pool.workspaces.some((row) => row.root === root)
-      setToolsRestarting(built || !live)
-      return
-    }
-    setToolsRestarting(built)
-  },
+  lastMove: null,
 
   reportPoolRefusal: (sentence) =>
     set({ poolRefusal: typeof sentence === 'string' && sentence ? sentence : null }),
@@ -211,18 +133,15 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
 
 /**
  * The field's one note, as a plain verdict — error, then the pool's ceiling, then
- * the policy note, then the restarting status.
+ * the policy note.
  *
  * The precedence is the point: a refusal (a 422 the server raised, or the pool's
- * 429) outranks every status. One line only, because the bar has room for one.
+ * 429) outranks the policy note. One line only, because the bar has room for one.
  */
 export function locationNote(facts: LocationNoteFacts): LocationNote | null {
   if (facts.error) return { tone: 'error', role: 'alert', text: facts.error }
   if (facts.poolRefusal) return { tone: 'error', role: 'alert', text: facts.poolRefusal }
   if (facts.policyNote) return { tone: 'warn', role: 'status', text: facts.policyNote }
-  if (facts.toolsRestarting) {
-    return { tone: 'status', role: 'status', text: TOOLS_RESTARTING_TEXT }
-  }
   return null
 }
 
@@ -241,19 +160,17 @@ function policyWrites(
   }
 }
 
-// Adopt the server's answer: the canonical folder, the field, the tab's memory and
-// the pool's answer about this folder's tools. A successful read means the ceiling
-// did not refuse it, so a stale pool refusal goes with the move.
+// Adopt the server's answer: the canonical folder, the field and the tab's memory.
+// A successful read means the ceiling did not refuse it, so a stale pool refusal
+// goes with the move.
 function adopt(body: WorkspacePayload): void {
   writeStored(WORKSPACE_STORAGE_KEY, body.workspace)
   useWorkspaceStore.setState({
     workspace: body.workspace,
-    field: body.workspace,
     installation: body.default,
     poolRefusal: null,
     ...policyWrites(body.policy),
   })
-  useWorkspaceStore.getState().noteWorkspaceHubs(body.hubs, body.workspace)
 }
 
 /**
@@ -293,7 +210,7 @@ export async function loadWorkspace(): Promise<void> {
       if (stored) {
         // Left in place, not substituted: the tab stays on the folder it
         // remembers and says what the server said about it.
-        store.setState({ workspace: stored, field: stored, error: exc.message })
+        store.setState({ workspace: stored, error: exc.message })
       } else {
         store.setState({ error: exc.message })
       }
@@ -309,12 +226,13 @@ export async function loadWorkspace(): Promise<void> {
 }
 
 /**
- * The one gesture: point **this tab** at the folder its field holds.
+ * The one gesture: point **this tab** at a folder.
  *
- * Asks `GET /api/workspace` about what was typed and adopts the server's canonical
- * answer on success, so field, requests and tab memory hold one value. On a
- * refusal the previous folder stays exactly where it was and the server's sentence
- * is shown — a refusal is an answer, never a silent substitution.
+ * Asks `GET /api/workspace` about the named folder and adopts the server's
+ * canonical answer on success, so `workspace`, the label and tab memory hold one
+ * value. On a refusal the previous folder stays exactly where it was and the
+ * server's sentence is recorded — a refusal is an answer, never a silent
+ * substitution.
  *
  * It is a **write** in the app's sense, so it makes one attempt and its answer
  * enters no cache: the read is about a folder the tab has not adopted, and a
@@ -324,12 +242,17 @@ export async function loadWorkspace(): Promise<void> {
  * key group and nothing else — the tree re-roots and the hub panels re-read
  * through their own queries. The settings store (servers, models, agents, bullets)
  * is the installation's and stays untouched.
+ *
+ * `target` is the folder to move to, as the browse dialog hands it over. Asking
+ * about the folder the tab already holds is a no-op, as is an empty target. Every
+ * outcome is recorded in `lastMove`, the verdict for whichever surface asked —
+ * the dialog reads its own line from there.
  */
-export async function setWorkspace(): Promise<WorkspacePayload | null> {
+export async function setWorkspace(target: string): Promise<WorkspacePayload | null> {
   const store = useWorkspaceStore
-  const { saving, field, workspace } = store.getState()
+  const { saving, workspace } = store.getState()
   if (saving) return null
-  const next = (field || '').trim()
+  const next = (target || '').trim()
   if (!next || next === workspace) return null
 
   store.setState({ saving: true, error: null, policyNote: null })
@@ -340,15 +263,14 @@ export async function setWorkspace(): Promise<WorkspacePayload | null> {
     )
     adopt(body)
     invalidateWorkspaceScoped()
+    store.setState({ lastMove: { ok: true, sentence: null } })
     return body
   } catch (exc) {
-    if (exc instanceof EndpointRefusal) {
-      // The typed text stays in the field (it is what the user wants to fix), and
-      // `workspace` — what every request is built from — does not move.
-      store.setState({ error: exc.message })
-    } else {
-      store.setState({ error: describeTransportError(exc) })
-    }
+    const sentence =
+      exc instanceof EndpointRefusal ? exc.message : describeTransportError(exc)
+    // `workspace` — what every request is built from — does not move; a refusal
+    // is an answer, never a silent substitution.
+    store.setState({ lastMove: { ok: false, sentence } })
     return null
   } finally {
     store.setState({ saving: false })

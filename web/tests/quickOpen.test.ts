@@ -103,7 +103,7 @@ beforeEach(() => {
     editing: null,
     movePrompt: null,
   })
-  useWorkspaceStore.setState({ workspace: '/w/demo', field: '/w/demo', booted: true })
+  useWorkspaceStore.setState({ workspace: '/w/demo', booted: true })
   queryClient.clear()
 })
 
@@ -246,8 +246,7 @@ describe('a working-location switch empties the quick open', () => {
     await state().load()
     useQuickOpenStore.setState({ error: { status: 500, detail: 'no' }, selected: 3 })
 
-    useWorkspaceStore.getState().setField('/w/other')
-    await setWorkspace()
+    await setWorkspace('/w/other')
 
     expect(state().query).toBe('')
     expect(listOf('/w/demo')).toEqual(['src/a.py']) // the old folder's cache entry, unread
@@ -268,8 +267,7 @@ describe('a working-location switch empties the quick open', () => {
     switchRoutes(() => gate)
 
     const inFlight = state().load()
-    useWorkspaceStore.getState().setField('/w/other')
-    await setWorkspace()
+    await setWorkspace('/w/other')
     release(jsonResponse(payload(['stale.py'])))
     await inFlight
 
