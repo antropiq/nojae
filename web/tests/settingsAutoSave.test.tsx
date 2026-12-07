@@ -164,6 +164,26 @@ describe('the dialog writes a form as soon as it stops changing', () => {
     expect(JSON.stringify(postFor(calls, '/api/models/save')?.[1])).not.toMatch(/api[_K]key/i)
   })
 
+  it('reads a comma-decimal sampler as the number it stands for', async () => {
+    mountDialog()
+    await flush()
+    act(() => useSettingsStore.getState().toggleServerExpanded(1))
+    await flush()
+    fireEvent.click(row('tree-model-name', 'alpha'))
+    await flush()
+
+    // French typing: the field is text so the comma survives to the draft, which
+    // holds 0.95 — the same number the dot spelling reaches.
+    type('model-sampler-temperature', '0,95')
+    await settle()
+    expect(postFor(calls, '/api/models/save')?.[1]).toMatchObject({ temperature: 0.95 })
+
+    type('model-sampler-topP', '0.5')
+    await settle()
+    const last = posts(calls).filter(([url]) => url.includes('/api/models/save')).pop()
+    expect(last?.[1]).toMatchObject({ temperature: 0.95, topP: 0.5 })
+  })
+
   it('does not post a form the store would refuse, and says why in the band', async () => {
     mountDialog()
     await flush()

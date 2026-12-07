@@ -20,7 +20,7 @@
 // what it answers is this page's body — which is also what makes its disabled state
 // legible: it is disabled *about this server*, and the fields above it are the server.
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   Box,
   Button,
@@ -37,9 +37,10 @@ import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 
 import {
   SAMPLER_FIELDS,
+  parseSamplerInput,
   reasoningLevelsOf,
-  samplerBounds,
   type ModelDraft,
+  type SamplerField as SamplerFieldKey,
   type ServerDraft,
   type Slot,
 } from '../../../shared/domain/connection-rules'
@@ -135,6 +136,48 @@ export function DetailTabs({
   )
 }
 
+/** One sampler field. The hand may type a dot or a French comma; the draft holds the
+ * number either way. Text stays on screen while it is not yet a number (a lone `-`,
+ * a half-typed decimal) so a keystroke is never eaten — but only a number reaches the
+ * draft, so the write can never post something the column refuses. */
+function SamplerField({
+  field,
+  value,
+}: {
+  field: SamplerFieldKey
+  value: number | null
+}) {
+  const edit = useSettingsStore((state) => state.editModelDraft)
+  const [text, setText] = useState<string | null>(null)
+  const shown = text ?? (value === null ? '' : String(value))
+  return (
+    <TextField
+      label={SAMPLER_LABELS[field]}
+      size="small"
+      fullWidth
+      // A number input's value is only ever a dot-decimal string, so a locale's comma
+      // would be dropped by the browser before this component ever sees it.
+      type="text"
+      inputMode="decimal"
+      value={shown}
+      onChange={(event) => {
+        setText(event.target.value)
+        edit({
+          [field]: parseSamplerInput(event.target.value, field === 'topK'),
+        } as Partial<ModelDraft>)
+      }}
+      onBlur={() => setText(null)}
+      slotProps={{
+        htmlInput: {
+          'data-testid': `model-sampler-${field}`,
+          'aria-label': SAMPLER_LABELS[field],
+          autoComplete: 'off',
+        },
+      }}
+    />
+  )
+}
+
 /** The model's Settings page: one three-column grid, so every field's left edge is
  * one of three and the vision tick sits at the row's right end. */
 export function ModelSettingsPage({
@@ -190,35 +233,11 @@ export function ModelSettingsPage({
           ))}
         </NativeSelect>
       </Grid>
-      {SAMPLER_FIELDS.map((field) => {
-        const bounds = samplerBounds(caps, field)
-        return (
-          <Grid size={{ xs: 4 }} key={field}>
-            <TextField
-              label={SAMPLER_LABELS[field]}
-              size="small"
-              fullWidth
-              type="number"
-              value={draft[field] ?? ''}
-              slotProps={{
-                htmlInput: {
-                  'data-testid': `model-sampler-${field}`,
-                  'aria-label': SAMPLER_LABELS[field],
-                  step: field === 'topK' ? '1' : '0.1',
-                  // A bound the app does not state is no attribute on the input.
-                  ...(bounds.min === null ? {} : { min: bounds.min }),
-                  ...(bounds.max === null ? {} : { max: bounds.max }),
-                },
-              }}
-              onChange={(event) =>
-                edit({
-                  [field]: event.target.value === '' ? null : Number(event.target.value),
-                } as Partial<ModelDraft>)
-              }
-            />
-          </Grid>
-        )
-      })}
+      {SAMPLER_FIELDS.map((field) => (
+        <Grid size={{ xs: 4 }} key={field}>
+          <SamplerField field={field} value={draft[field]} />
+        </Grid>
+      ))}
       <Grid size={{ xs: 12 }}>
         <FormControlLabel
           data-testid="model-vision"

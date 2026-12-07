@@ -171,6 +171,20 @@ export function samplerBounds(caps: ConnectionCaps | null | undefined, field: st
   return { min: range?.min ?? null, max: range?.max ?? null }
 }
 
+/** A sampler field's keystroke, as a number or "unset". A comma is a decimal mark
+ * (French typing), not a thousands separator: `0,95` is 0.95. Anything that is not a
+ * number — and a fractional top-k, which the server's ``int`` column refuses — is
+ * "unset", the same state an empty field is in, so the write never posts something
+ * the server would answer with a 422. */
+export function parseSamplerInput(raw: string, integer: boolean): number | null {
+  const text = raw.trim().replace(',', '.')
+  if (!text) return null
+  const value = Number(text)
+  if (!Number.isFinite(value)) return null
+  if (integer && !Number.isInteger(value)) return null
+  return value
+}
+
 /** The reasoning levels the form offers — the server's list, in the read's caps,
  * which is the same set its request model refuses anything outside of. */
 export function reasoningLevelsOf(caps: ConnectionCaps | null | undefined): string[] {
