@@ -7,7 +7,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from src.core import agent_modes, prompt_helpers
+from src.core import agent_modes, appdb, prompt_helpers
 from src.core import batch as batch_core
 from src.core.llmkit.sanitize import sanitize_content
 from src.core.models import ReasoningEffort
@@ -77,6 +77,28 @@ class PromptHelperUpdateIn(PromptHelperFields):
     """
 
     id: int = Field(ge=1)
+
+
+class LanguageIn(BaseModel):
+    """The install's language preference: ``"auto"`` or a base language code.
+
+    The vocabulary is the store's own (:data:`appdb.LANGUAGES`), refused in a
+    message naming the field.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    language: str
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _require_known_language(cls, value: Any) -> str:
+        if not isinstance(value, str) or value not in appdb.LANGUAGES:
+            raise ValueError(
+                "language must be \"auto\" or one of "
+                f"{', '.join(code for code in appdb.LANGUAGES if code != 'auto')}"
+            )
+        return value
 
 
 class PromptHelperDeleteIn(BaseModel):

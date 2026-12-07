@@ -60,6 +60,8 @@ _AGENT_COLUMNS: tuple[str, ...] = (
 
 _PROMPT_HELPER_COLUMNS: tuple[str, ...] = ("id", "color_code", "content")
 
+_PREFERENCE_COLUMNS: tuple[str, ...] = ("id", "language")
+
 #: Column → the name the browser knows it by. A column not listed keeps its own
 #: name (``id``, ``name``, ``url``, ``label``, ``content``, ``reasoning``).
 _SERVER_JSON: dict[str, str] = {"api_key": "apiKey"}

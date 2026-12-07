@@ -16,9 +16,8 @@ import { Box, Tooltip, Typography } from '@mui/material'
 
 import ScheduleIcon from '@mui/icons-material/Schedule'
 
+import { useTranslation } from '../../../shared/i18n'
 import {
-  clockLabel,
-  clockTitle,
   formatElapsed,
   sessionElapsedMs,
   sessionRunning,
@@ -32,6 +31,7 @@ import { useSessionActivity } from './session-reads'
 export const CLOCK_TICK_MS = 250
 
 export function SessionClock() {
+  const { t } = useTranslation()
   // The turn, not the transcript: a streamed token changes neither figure, and
   // the digits move on the tick.
   const turn = useSessionActivity()
@@ -46,7 +46,7 @@ export function SessionClock() {
   const digits = formatElapsed(sessionElapsedMs(turn, now))
 
   return (
-    <Tooltip title={clockTitle(running)}>
+    <Tooltip title={t(running ? 'workbench.status.clock.titleRunning' : 'workbench.status.clock.titleIdle')}>
       {/* One figure: the digits alone, no chrome. The mark is decoration and the
           `min-width` is the width of `00:00:00` in tabular digits, so the strip
           never shifts as the clock passes a minute or an hour. */}
@@ -54,7 +54,7 @@ export function SessionClock() {
         component="span"
         data-testid="session-clock"
         role="timer"
-        aria-label={clockLabel(running)}
+        aria-label={t(running ? 'workbench.status.clock.labelRunning' : 'workbench.status.clock.labelIdle')}
         sx={{
           display: 'inline-flex',
           alignItems: 'center',

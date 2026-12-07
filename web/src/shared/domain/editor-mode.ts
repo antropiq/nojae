@@ -16,6 +16,7 @@
 // refused for this path.
 
 import type { BufferKind } from './editor-buffers'
+import { tr } from '../i18n'
 
 export type EditorMode = 'read_write' | 'read_only'
 
@@ -53,7 +54,7 @@ export function isEditable(facts: EditorModeFacts): boolean {
 }
 
 export function badgeLabelOf(facts: EditorModeFacts): string {
-  return isEditable(facts) ? 'read-write' : 'read-only'
+  return tr(isEditable(facts) ? 'editor.tree.badgeReadWrite' : 'editor.tree.badgeReadOnly')
 }
 
 /** The badge's title: the pane-wide state, in the order a reader reaches for it —
@@ -64,17 +65,13 @@ export function badgeTitleOf(facts: EditorModeFacts): string {
   const parts: string[] = []
 
   if (facts.activeKind === 'diff') {
-    parts.push('Read-only — this tab is a diff: the committed side and the one on disk.')
+    parts.push(tr('editor.tree.badgeTitleDiff'))
   } else if (facts.activeKind === 'preview') {
-    parts.push('Read-only — this tab shows the rendered Markdown of the file.')
+    parts.push(tr('editor.tree.badgeTitlePreview'))
   } else if (facts.batchActive) {
-    parts.push(
-      'Read-only — a batch is running and its tasks edit these files. Saving is refused until the lot stops.',
-    )
+    parts.push(tr('editor.tree.badgeTitleBatch'))
   } else {
-    parts.push(
-      'Editable — unsaved edits are kept in the tab, not written to disk yet.',
-    )
+    parts.push(tr('editor.tree.badgeTitleEditable'))
   }
 
   // The badge is where a pane-wide state is explained, so the buffer's freshness
@@ -82,22 +79,18 @@ export function badgeTitleOf(facts: EditorModeFacts): string {
   if (facts.activeKind === 'file') {
     // The language server answers whether the pane is editable or locked, and this
     // is the only badge to say so in.
-    parts.push(
-      'Ctrl+click, hover and find-references still work — the language server answers in both modes.',
-    )
+    parts.push(tr('editor.tree.badgeTitleServer'))
     // The one pane-wide indicator of unsaved work that survives a tab switch, and
     // the wording follows the mode: "Ctrl+S" on a locked pane would lie.
     if (facts.dirty) {
       parts.push(
-        editable
-          ? 'This buffer has changes that are not on disk yet (Ctrl+S writes them).'
-          : 'This buffer has changes that are not on disk, and cannot be written until the pane is editable.',
+        tr(editable ? 'editor.tree.badgeTitleDirty' : 'editor.tree.badgeTitleDirtyLocked'),
       )
     }
     if (facts.deleted) {
-      parts.push('This file is gone from disk; the buffer is all that is left of it.')
+      parts.push(tr('editor.tree.badgeTitleDeleted'))
     } else if (facts.stale) {
-      parts.push('This file changed on disk while it is open here.')
+      parts.push(tr('editor.tree.badgeTitleStale'))
     }
     // The last word on "why did my Ctrl+S do nothing?": the refusal this path is
     // under, quoted from the notice the write raised.

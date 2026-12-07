@@ -24,6 +24,7 @@
 // spells one as a setting.
 
 import { Button, Stack, Typography } from '@mui/material'
+import { useTranslation } from '../../../shared/i18n'
 
 import type { BandMessage } from '../../../shared/domain/connection-rules'
 
@@ -40,6 +41,7 @@ export function WorkspaceNotice({
   message: BandMessage
   onRequestAgentModes: () => void
 }) {
+  const { t } = useTranslation()
   return (
     // One row, always the same height: the verb sits **beside** the sentence rather
     // than under it, so the line that brings it cannot make the band taller and move
@@ -57,7 +59,7 @@ export function WorkspaceNotice({
       </Typography>
       {message.action === 'agentModes' ? (
         <Button data-testid="settings-message-action" size="small" onClick={onRequestAgentModes}>
-          Assign one
+          {t('settings.assignOne')}
         </Button>
       ) : null}
     </Stack>

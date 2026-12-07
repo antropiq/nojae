@@ -33,6 +33,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { EndpointRefusal, describeRefusal } from '../../../shared/api/client'
 import { createFsPath, moveFsBatch, renameFsPath } from '../../../shared/api/fs'
+import { tr } from '../../../shared/i18n'
 import { queryKeys } from '../../../shared/api/keys'
 import type { FsMoveBatchPayload, FsTreeEntry, FsTreePayload } from '../../../shared/api/schema/fs'
 import { parentOf } from '../../../shared/domain/editor-buffers'
@@ -90,9 +91,12 @@ function refusalReason(exc: EndpointRefusal): string {
   ) {
     const taken = detail as { path?: unknown; dir?: unknown }
     const path = typeof taken.path === 'string' ? taken.path : ''
-    return `${path} is already ${taken.dir === true ? 'a folder' : 'a file'} on disk`
+    return tr(
+      taken.dir === true ? 'editor.notices.existsAsFolder' : 'editor.notices.existsAsFile',
+      { path },
+    )
   }
-  return describeRefusal(exc.body, `the request was refused (${exc.status})`)
+  return describeRefusal(exc.body, tr('editor.notices.requestRefused', { status: exc.status }))
 }
 
 export function useTreeMutations(reads: TreeReads): TreeMutations {
@@ -178,10 +182,10 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
           // copy that travels, so it names the path.
           const reason = refusalReason(exc)
           useTreeStore.getState().setEditingError(reason)
-          notices().notice('error', `Could not create ${path}: ${reason}`, path)
+          notices().notice('error', tr('editor.notices.createRefused', { path, reason }), path)
           return { ok: false, reason: 'refused', path, text: reason }
         }
-        const text = `Could not create ${path}: the API could not be reached`
+        const text = tr('editor.notices.createUnreachable', { path })
         useTreeStore.getState().setEditingError(text)
         notices().notice('error', text, path)
         return { ok: false, reason: 'network', path, text }
@@ -204,7 +208,7 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
       if (!isDir) await useEditorStore.getState().openFile(path)
       // The confirmation names what was made: the row may not show it yet (a
       // listing that has not re-rendered, a branch elsewhere).
-      notices().notice('ok', `Created ${path}`, path)
+      notices().notice('ok', tr('editor.notices.created', { path }), path)
       return { ok: true, path, dir: isDir }
     })()
 
@@ -254,10 +258,10 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
           // Both ends in the notice, because the row the user watched shows only one
           // of them; the field's line stays bare under the input that names both.
           useTreeStore.getState().setEditingError(reason)
-          notices().notice('error', `Could not rename ${from} → ${to}: ${reason}`, to)
+          notices().notice('error', tr('editor.notices.renameRefused', { from, to, reason }), to)
           return { ok: false, reason: 'refused', from, to, text: reason }
         }
-        const text = `Could not rename ${from}: the API could not be reached`
+        const text = tr('editor.notices.renameUnreachable', { path: from })
         useTreeStore.getState().setEditingError(text)
         notices().notice('error', text, from)
         return { ok: false, reason: 'network', from, to, text }
@@ -284,7 +288,7 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
       await revealRow(target, isDir)
 
       void client.invalidateQueries({ queryKey: queryKeys.fsStatus(folder()) })
-      notices().notice('ok', `Renamed ${from} → ${target}`, target)
+      notices().notice('ok', tr('editor.notices.renamed', { from, to: target }), target)
       return { ok: true, from, to: target, dir: isDir }
     })()
 
@@ -327,12 +331,12 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
           tree.setMoveError(reason)
           notices().notice(
             'error',
-            `Could not move ${paths.length} files → ${typed}: ${reason}`,
+            tr('editor.notices.moveRefused', { count: paths.length, to: typed, reason }),
             typed,
           )
           return { ok: false, reason: 'refused', text: reason }
         }
-        const text = `Could not move ${paths.length} files: the API could not be reached`
+        const text = tr('editor.notices.moveUnreachable', { count: paths.length })
         tree.setMoveError(text)
         notices().notice('error', text, paths[0] ?? null)
         return { ok: false, reason: 'network', text }
@@ -374,7 +378,9 @@ export function useTreeMutations(reads: TreeReads): TreeMutations {
       // **One** notice for the whole batch: N confirmations would bury the tab strip.
       notices().notice(
         'ok',
-        `Moved ${moved.length} ${moved.length === 1 ? 'file' : 'files'} → ${toParent}`,
+        moved.length === 1
+          ? tr('editor.notices.movedOne', { to: toParent })
+          : tr('editor.notices.movedMany', { count: moved.length, to: toParent }),
         toParent,
       )
       // The destination is opened so the user sees where the rows went, then the last

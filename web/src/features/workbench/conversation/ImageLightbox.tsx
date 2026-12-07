@@ -11,6 +11,7 @@
 import { Box, Dialog, IconButton } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 
 export interface ImageLightboxProps {
@@ -19,6 +20,7 @@ export interface ImageLightboxProps {
 }
 
 export function ImageLightbox({ image, onClose }: ImageLightboxProps) {
+  const { t } = useTranslation()
   return (
     <Dialog
       open={image !== null}
@@ -28,7 +30,7 @@ export function ImageLightbox({ image, onClose }: ImageLightboxProps) {
         paper: {
           'data-testid': 'image-lightbox',
           // The image's name is the only thing that says what is on screen.
-          'aria-label': image ? `Full-size preview of ${image.name}` : 'Image preview',
+          'aria-label': image ? t('workbench.conversation.lightboxNamed', { name: image.name }) : t('workbench.conversation.lightboxUnnamed'),
           sx: { p: 0, position: 'relative', bgcolor: 'background.paper' },
         },
       }}
@@ -42,8 +44,8 @@ export function ImageLightbox({ image, onClose }: ImageLightboxProps) {
         />
       ) : null}
       <IconButton
-        aria-label="Close preview"
-        title="Close preview"
+        aria-label={t('workbench.conversation.closePreview')}
+        title={t('workbench.conversation.closePreview')}
         onClick={onClose}
         sx={{ position: 'absolute', top: 0.5, right: 0.5, color: 'text.primary' }}
       >

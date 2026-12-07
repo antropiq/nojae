@@ -15,11 +15,13 @@ import { IconButton } from '@mui/material'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
 import SettingsPowerOutlinedIcon from '@mui/icons-material/SettingsPowerOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useBackgroundStore } from '../../../store/background'
 import { useBatchStore } from '../../../store/batch'
 import { useWorkspaceStore } from '../../../store/workspace'
 
 export function BatchModeButton({ disabled, reason }: { disabled: boolean; reason: string }) {
+  const { t } = useTranslation()
   const openDialog = useBatchStore((state) => state.openDialog)
   const workspace = useWorkspaceStore((state) => state.workspace)
   // The view is one workspace's: an answer that belongs to another is not this
@@ -35,8 +37,11 @@ export function BatchModeButton({ disabled, reason }: { disabled: boolean; reaso
       <IconButton
         data-testid="composer-batch"
         size="small"
-        aria-label="Batch mode"
-        title={`Batch is running in background (task ${lot.currentTaskNumber ?? '—'}/${lot.taskTotal})`}
+        aria-label={t('workbench.batch.mode')}
+        title={t('workbench.batch.backgroundTitle', {
+          current: lot.currentTaskNumber ?? '—',
+          total: lot.taskTotal,
+        })}
         onClick={() => useBackgroundStore.getState().openStatusDialog(workspace)}
       >
         <SettingsPowerOutlinedIcon fontSize="small" />
@@ -49,8 +54,8 @@ export function BatchModeButton({ disabled, reason }: { disabled: boolean; reaso
       data-testid="composer-batch"
       size="small"
       disabled={disabled}
-      aria-label="Batch mode"
-      title={disabled ? reason : 'Batch mode'}
+      aria-label={t('workbench.batch.mode')}
+      title={disabled ? reason : t('workbench.batch.mode')}
       onClick={openDialog}
     >
       <PlaylistAddCheckOutlinedIcon fontSize="small" />

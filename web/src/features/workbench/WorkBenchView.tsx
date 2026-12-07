@@ -32,6 +32,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Box } from '@mui/material'
 
 import { agentsQuery, configQuery } from '../../shared/api/queries'
+import { useTranslation } from '../../shared/i18n'
 import { queryClient } from '../../app/query-client'
 import { queryKeys } from '../../shared/api/keys'
 import { useSplitter } from '../../shared/hooks/use-splitter'
@@ -98,6 +99,7 @@ const barStyle = {
 const draggingStyle = { '&::before': { width: '96px' } } as const
 
 export function WorkBenchView() {
+  const { t } = useTranslation()
   const agents = useQuery(agentsQuery())
   const config = useQuery(configQuery())
   const bullets = useQuery(promptHelpersQuery())
@@ -148,14 +150,14 @@ export function WorkBenchView() {
     sizeKey: 'chatToolsColumn',
     minResized: DOCK_MIN_HEIGHT,
     minOther: TIMELINE_MIN_OTHER,
-    ariaLabel: 'Resize the tool panels (drag, arrow keys, double-click to reset)',
+    ariaLabel: t('workbench.splitter.toolsAria'),
   })
   const composerSplit = useSplitter({
     shellRef: rightColRef,
     resizedRef: composerRef,
     sizeKey: 'chatSplit',
     minResized: COMPOSER_MIN_HEIGHT,
-    ariaLabel: 'Resize the message input (drag, arrow keys, double-click to reset)',
+    ariaLabel: t('workbench.splitter.composerAria'),
   })
 
   // The read's rows resolve the selection the first time they land: a tab that
@@ -189,7 +191,7 @@ export function WorkBenchView() {
     <Box
       data-testid="workbench-view"
       role="tabpanel"
-      aria-label="WorkBench"
+      aria-label={t('workbench.ariaLabel')}
       sx={{
         display: 'flex',
         flexDirection: 'column',
@@ -268,7 +270,7 @@ export function WorkBenchView() {
             ref={dockRef}
             component="section"
             data-testid="workbench-tools-dock"
-            aria-label="Conversation tools"
+            aria-label={t('workbench.toolsDock.sectionLabel')}
             sx={{
               display: dockInFlow ? 'block' : 'none',
               // A folded dock takes its own height from its content, so the dragged

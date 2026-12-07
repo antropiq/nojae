@@ -1180,6 +1180,9 @@ class TestTheFieldIsSpelledInOnePlace:
             "/api/servers",
             "/api/models",
             "/api/agents",
+            # The install's language preference: about the install, not a folder,
+            # so it answers even while a tab's folder has gone.
+            "/api/preferences",
             # The connector wizard's two reads: page 1's committed list and the
             # header line's names. Both are about the install, so a tab whose
             # folder has gone can still open the dialog and be told who it runs

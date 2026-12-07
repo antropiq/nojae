@@ -16,6 +16,12 @@
 // Nothing here knows whether a path is *allowed* to be written: that answer is
 // the server's, so there is no deny-list and no path policy in this file — only
 // the flags the caller already holds.
+//
+// The wording lives in the catalogue (`editor.tree.menu.*`): a row holds the key
+// (with its interpolation values), and `treeMenuItems` resolves it when it builds
+// the answer, so the caller only ever reads strings.
+
+import { tr } from '../i18n'
 
 /** Which rows an item exists for at all: any row, a folder (the root counts), or a file. */
 export type TreeMenuScope = 'row' | 'dir' | 'file'
@@ -60,7 +66,8 @@ export type TreeMenuFlags = {
   deleteCount: number
 }
 
-/** One item as the menu renders it. */
+/** One item as the menu renders it, with the wording already read from the
+ * catalogue. */
 export type TreeMenuItem = {
   id: TreeMenuItemId
   label: string
@@ -68,12 +75,15 @@ export type TreeMenuItem = {
   title: string
 }
 
+/** The wording of one item, as catalogue keys with their interpolation values. */
+type TreeMenuText = { key: string; options?: Record<string, unknown> }
+
 /** The hint of an item, read from the row's own flags. */
-type TreeMenuTitle = string | ((flags: TreeMenuFlags) => string)
+type TreeMenuTitle = TreeMenuText | ((flags: TreeMenuFlags) => TreeMenuText)
 
 type TreeMenuItemRow = {
   id: TreeMenuItemId
-  label: string
+  label: TreeMenuText
   scope: TreeMenuScope
   title: TreeMenuTitle
   needs?: TreeMenuNeed
@@ -84,8 +94,8 @@ type TreeMenuItemRow = {
 const ITEMS: readonly TreeMenuItemRow[] = [
   {
     id: 'open',
-    label: 'Open',
-    title: 'Open this file in the editor',
+    label: { key: 'editor.tree.menu.open' },
+    title: { key: 'editor.tree.menu.openTitle' },
     scope: 'file',
   },
   // `scope: 'row'` covers file, folder and root, and there is no `needs` flag —
@@ -94,42 +104,42 @@ const ITEMS: readonly TreeMenuItemRow[] = [
   // which have no Open, get Search as their *first* item.
   {
     id: 'search',
-    label: 'Search…',
-    title: 'Search inside this folder, this file, or the whole workspace',
+    label: { key: 'editor.tree.menu.search' },
+    title: { key: 'editor.tree.menu.searchTitle' },
     scope: 'row',
   },
   // Preview needs its own flag rather than being read off an open record — a
   // tree row carries no language, and the menu is built before any read happens.
   {
     id: 'preview',
-    label: 'Preview',
-    title: 'Show this file rendered as Markdown, instead of as a buffer',
+    label: { key: 'editor.tree.menu.preview' },
+    title: { key: 'editor.tree.menu.previewTitle' },
     scope: 'file',
     needs: 'isMarkdown',
   },
   {
     id: 'new-file',
-    label: 'New file…',
-    title: 'Create an empty file in this folder',
+    label: { key: 'editor.tree.menu.newFile' },
+    title: { key: 'editor.tree.menu.newFileTitle' },
     scope: 'dir',
   },
   {
     id: 'new-folder',
-    label: 'New folder…',
-    title: 'Create a folder in this folder',
+    label: { key: 'editor.tree.menu.newFolder' },
+    title: { key: 'editor.tree.menu.newFolderTitle' },
     scope: 'dir',
   },
   {
     id: 'view-diff',
-    label: 'View diff…',
-    title: 'Show this file beside its committed version',
+    label: { key: 'editor.tree.menu.viewDiff' },
+    title: { key: 'editor.tree.menu.viewDiffTitle' },
     scope: 'file',
     needs: 'diffable',
   },
   {
     id: 'rename',
-    label: 'Rename…',
-    title: 'Rename this in place — type a folder path in the name field to move it (F2)',
+    label: { key: 'editor.tree.menu.rename' },
+    title: { key: 'editor.tree.menu.renameTitle' },
     scope: 'row',
     needs: 'mutable',
   },
@@ -144,41 +154,44 @@ const ITEMS: readonly TreeMenuItemRow[] = [
   // case of this same item.
   {
     id: 'move-batch',
-    label: 'Move to…',
+    label: { key: 'editor.tree.menu.moveTo' },
     scope: 'file',
     title: (flags) =>
       flags.moveCount > 1
-        ? `Move these ${flags.moveCount} files into another folder`
-        : 'Move this file into another folder',
+        ? { key: 'editor.tree.menu.moveManyTitle', options: { count: flags.moveCount } }
+        : { key: 'editor.tree.menu.moveOneTitle' },
   },
   {
     id: 'delete',
-    label: 'Delete',
+    label: { key: 'editor.tree.menu.delete' },
     scope: 'row',
     needs: 'mutable',
     danger: true,
     title: (flags) =>
       flags.deleteCount > 1
-        ? `Move these ${flags.deleteCount} paths to the trash — they stay there for ${flags.trashRetentionDays} days`
-        : `Move this to the trash — it stays there for ${flags.trashRetentionDays} days`,
+        ? {
+            key: 'editor.tree.menu.deleteManyTitle',
+            options: { count: flags.deleteCount, days: flags.trashRetentionDays },
+          }
+        : { key: 'editor.tree.menu.deleteOneTitle', options: { days: flags.trashRetentionDays } },
   },
   {
     id: 'close',
-    label: 'Close',
-    title: 'Close this file\u2019s tab (it asks first if the buffer has unsaved changes)',
+    label: { key: 'editor.tree.menu.close' },
+    title: { key: 'editor.tree.menu.closeTitle' },
     scope: 'file',
     needs: 'hasBuffer',
   },
   {
     id: 'refresh',
-    label: 'Refresh',
-    title: 'Re-list this folder',
+    label: { key: 'editor.tree.menu.refresh' },
+    title: { key: 'editor.tree.menu.refreshTitle' },
     scope: 'dir',
   },
   {
     id: 'copy-path',
-    label: 'Copy relative path',
-    title: 'Copy this path, relative to the working location',
+    label: { key: 'editor.tree.menu.copyPath' },
+    title: { key: 'editor.tree.menu.copyPathTitle' },
     scope: 'row',
   },
 ]
@@ -200,11 +213,12 @@ export function treeMenuItems(flags: TreeMenuFlags): TreeMenuItem[] {
   for (const item of ITEMS) {
     if (!inScope(item.scope, flags)) continue
     if (item.needs && !flags[item.needs]) continue
+    const title = typeof item.title === 'function' ? item.title(flags) : item.title
     out.push({
       id: item.id,
-      label: item.label,
+      label: tr(item.label.key, item.label.options),
       danger: item.danger === true,
-      title: typeof item.title === 'function' ? item.title(flags) : item.title,
+      title: tr(title.key, title.options),
     })
   }
   return out

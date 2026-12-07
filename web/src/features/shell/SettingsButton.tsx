@@ -10,25 +10,28 @@
 
 import { IconButton } from '@mui/material'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { useSettingsStore } from '../../store/settings'
 import { useWorkspaceStore } from '../../store/workspace'
 
-/** Why the control is inert, in the one sentence the tooltip and the accessible name
- * share. */
-export const SETTINGS_IDLE_REASON = 'Available when idle'
-
 export function SettingsButton({ busy }: { busy: boolean }) {
+  const { t } = useTranslation()
   const openDialog = useSettingsStore((state) => state.openDialog)
   const booted = useWorkspaceStore((state) => state.booted)
   const locked = busy || !booted
+  // One reason sentence the tooltip and the accessible name share; the name
+  // carries it lowercased, the way the bar always has.
+  const idleReason = t('appbar.settings.idleReason')
   return (
     <IconButton
       data-testid="appbar-settings"
       size="small"
       disabled={locked}
-      aria-label={locked ? `Settings (${SETTINGS_IDLE_REASON.toLowerCase()})` : 'Open settings'}
-      title={locked ? SETTINGS_IDLE_REASON : 'Settings'}
+      aria-label={locked
+        ? t('appbar.settings.lockedLabel', { reason: idleReason.toLowerCase() })
+        : t('appbar.settings.open')}
+      title={locked ? idleReason : t('appbar.settings.title')}
       onClick={openDialog}
     >
       <SettingsOutlinedIcon fontSize="small" />

@@ -23,6 +23,7 @@ import { fsTreeQuery } from '../../../shared/api/fs'
 import { queryKeys } from '../../../shared/api/keys'
 import type { FsTreeEntry, FsTreePayload } from '../../../shared/api/schema/fs'
 import { parentOf } from '../../../shared/domain/editor-buffers'
+import { tr } from '../../../shared/i18n'
 import { workspaceLabel } from '../../../shared/domain/workspace-label'
 import { ROOT, useTreeStore } from '../../../store/tree'
 import { renderedPaths } from '../../../shared/domain/tree-rows'
@@ -46,8 +47,8 @@ export function listingRefusal(exc: unknown): string {
   const detail = (exc as { body?: { detail?: unknown } } | null)?.body?.detail
   if (typeof detail === 'string' && detail) return detail
   const status = (exc as { status?: number } | null)?.status
-  if (typeof status === 'number') return `Could not list the folder (${status})`
-  return `Could not reach the API: ${String(exc)}`
+  if (typeof status === 'number') return tr('editor.notices.listRefused', { status })
+  return tr('editor.notices.listUnreachable', { error: String(exc) })
 }
 
 /** The root row's synthetic entry: always a folder, always worth expanding. */

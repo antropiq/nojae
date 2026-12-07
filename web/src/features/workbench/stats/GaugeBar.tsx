@@ -17,10 +17,12 @@ export interface GaugeBarProps {
   max: number
   /** The sentence the meter is asked with, and the one its tooltip states. */
   label: string
+  /** The visible caption beside the track; defaults to the label. */
+  caption?: string
   showValue?: boolean
 }
 
-export function GaugeBar({ value, max, label, showValue = true }: GaugeBarProps) {
+export function GaugeBar({ value, max, label, caption, showValue = true }: GaugeBarProps) {
   const known = max > 0
   const percent = known ? Math.min(Math.max((value / max) * 100, 0), 100) : 0
   // The warning band is the same derivation the occupancy badge answers with, so
@@ -39,7 +41,7 @@ export function GaugeBar({ value, max, label, showValue = true }: GaugeBarProps)
       aria-valuemin={0}
       aria-valuenow={value}
       aria-valuemax={known ? max : undefined}
-      title={label}
+      title={caption ?? label}
     >
       <Box
         aria-hidden="true"

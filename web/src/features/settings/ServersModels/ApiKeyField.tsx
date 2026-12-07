@@ -13,16 +13,19 @@ import { IconButton, InputAdornment, TextField } from '@mui/material'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
+import { tr } from '../../../shared/i18n'
+
 export interface ApiKeyFieldProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
 }
 
-export function ApiKeyField({ value, onChange, placeholder = 'not-needed' }: ApiKeyFieldProps) {
+export function ApiKeyField({ value, onChange, placeholder }: ApiKeyFieldProps) {
   // Whether the secret is readable is view state: it never leaves this component and
   // is never sent anywhere.
   const [visible, setVisible] = useState(false)
+  const shown = placeholder ?? tr('settings.servers.detail.apiKeyPlaceholder')
 
   return (
     <TextField
@@ -31,20 +34,28 @@ export function ApiKeyField({ value, onChange, placeholder = 'not-needed' }: Api
       fullWidth
       value={value}
       type={visible ? 'text' : 'password'}
-      placeholder={placeholder}
+      placeholder={shown}
       autoComplete="off"
       spellCheck={false}
       slotProps={{
         input: {
-          'aria-label': 'API key',
+          'aria-label': tr('settings.servers.detail.apiKey'),
           endAdornment: (
             <InputAdornment position="end">
               <IconButton
                 data-testid="api-key-toggle"
                 size="small"
-                aria-label={visible ? 'Hide API key' : 'Show API key'}
+                aria-label={
+                  visible
+                    ? tr('settings.servers.detail.hideApiKey')
+                    : tr('settings.servers.detail.showApiKey')
+                }
                 aria-pressed={visible}
-                title={visible ? 'Hide API key' : 'Show API key'}
+                title={
+                  visible
+                    ? tr('settings.servers.detail.hideApiKey')
+                    : tr('settings.servers.detail.showApiKey')
+                }
                 onClick={() => setVisible(!visible)}
                 edge="end"
               >

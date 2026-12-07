@@ -11,6 +11,7 @@
 
 import type { FsStatusEntry } from '../../../shared/api/schema/fs'
 import { fsStatusKinds } from '../../../shared/api/schema/fs'
+import { tr } from '../../../shared/i18n'
 
 /** What a row's marker means.
  *
@@ -20,15 +21,31 @@ import { fsStatusKinds } from '../../../shared/api/schema/fs'
 export type GitMarkKind = (typeof fsStatusKinds)[number] | 'below'
 
 /** The words a marker means, per kind. Colour is never the only signal: these go
- * in the marker's hint and in the name a screen reader gets. */
+ * in the marker's hint and in the name a screen reader gets. A getter per kind
+ * reads the catalogue at access time, so a language switch reaches the next
+ * paint without anything here holding a stale sentence. */
 export const MARK_LABELS: Record<GitMarkKind, string> = {
-  modified: 'modified since the last commit',
-  added: 'new since the last commit',
-  untracked: 'not tracked by git',
-  deleted: 'deleted since the last commit',
-  renamed: 'renamed since the last commit',
-  conflict: 'in conflict',
-  below: 'contains modified or untracked files',
+  get modified() {
+    return tr('editor.tree.markModified')
+  },
+  get added() {
+    return tr('editor.tree.markAdded')
+  },
+  get untracked() {
+    return tr('editor.tree.markUntracked')
+  },
+  get deleted() {
+    return tr('editor.tree.markDeleted')
+  },
+  get renamed() {
+    return tr('editor.tree.markRenamed')
+  },
+  get conflict() {
+    return tr('editor.tree.markConflict')
+  },
+  get below() {
+    return tr('editor.tree.markBelow')
+  },
 }
 
 /** The theme role a marker is drawn in. A role, never a hex: the palette is the

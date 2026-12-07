@@ -21,14 +21,15 @@
 import { useState } from 'react'
 import { Box, IconButton, Tooltip, Typography } from '@mui/material'
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { locationNote, useWorkspaceStore } from '../../store/workspace'
 import { BrowseFolderDialog } from './BrowseFolderDialog/BrowseFolderDialog'
 
-/** The one sentence the control's tooltip and accessible name share. */
-const TOOLTIP = 'Select another workspace...'
-
 export function LocationField({ locked }: { locked: boolean }) {
+  const { t } = useTranslation()
+  // The one sentence the control's tooltip and accessible name share.
+  const tooltip = t('appbar.location.tooltip')
   const workspace = useWorkspaceStore((s) => s.workspace)
   const loading = useWorkspaceStore((s) => s.loading)
   const error = useWorkspaceStore((s) => s.error)
@@ -52,13 +53,13 @@ export function LocationField({ locked }: { locked: boolean }) {
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         {/* Like the other bar controls: an icon with no label, the tooltip
             carrying the sentence. It sits just before the workspace label. */}
-        <Tooltip title={locked ? 'Unavailable while a session is running' : TOOLTIP}>
+        <Tooltip title={locked ? t('appbar.location.lockedTooltip') : tooltip}>
           <span>
             <IconButton
               data-testid="appbar-location-set"
               size="small"
               disabled={disabled}
-              aria-label={TOOLTIP}
+              aria-label={tooltip}
               onClick={() => setOpen(true)}
             >
               <FolderOpenOutlinedIcon fontSize="small" />
@@ -69,7 +70,7 @@ export function LocationField({ locked }: { locked: boolean }) {
           component="span"
           data-testid="appbar-location-field"
           role="status"
-          aria-label="Working location"
+          aria-label={t('appbar.location.ariaLabel')}
           title={workspace}
           sx={{
             width: 340,

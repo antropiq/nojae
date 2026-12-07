@@ -9,7 +9,7 @@ The promises asserted here, in the order the module states them:
 * **the path is the install root's**, built by one ``Path`` join — no platform
   branch, no separator spelled, no ``~`` expansion, no drive assumption (§4.9);
 * **the schema is the spec's** (§4.2), read back out of the file rather than
-  trusted from the statement that made it: the four tables and no fifth, every
+  trusted from the statement that made it: the five tables and no sixth, every
   column, the two ``UNIQUE`` constraints, both ``ON DELETE`` clauses, and the
   nullable samplers that keep ``0`` and "not set" apart;
 * **the version gate** (D6): a fresh file is created and versioned, an older
@@ -196,7 +196,7 @@ class TestThePath:
 # -- the schema (§4.2) ---------------------------------------------------------
 
 class TestTheSchema:
-    def test_a_fresh_boot_creates_the_four_tables_at_the_current_level(
+    def test_a_fresh_boot_creates_the_tables_at_the_current_level(
         self, store_root: Path
     ):
         result = appdb.prepare()
@@ -209,13 +209,13 @@ class TestTheSchema:
         }
         assert appdb.version_of() == appdb.SCHEMA_VERSION
 
-    def test_the_file_holds_exactly_the_four_tables(self, store_root: Path):
-        """No fifth table and no key/value bag (D5)."""
+    def test_the_file_holds_exactly_the_five_tables(self, store_root: Path):
+        """No sixth table and no key/value bag (D5)."""
         appdb.prepare()
         with raw(store_root / "nojae.db", read_only=True) as conn:
             names = _tables(conn)
         assert names == sorted(appdb.TABLE_NAMES)
-        assert names == ["agents", "models", "prompt_helpers", "servers"]
+        assert names == ["agents", "models", "preferences", "prompt_helpers", "servers"]
 
     def test_every_column_of_every_table_is_the_spec(self, store_root: Path):
         """Name, declared type and NOT NULL, read back from the file.
@@ -269,6 +269,10 @@ class TestTheSchema:
                 ("id", "INTEGER", False),
                 ("color_code", "TEXT", True),
                 ("content", "TEXT", True),
+            ],
+            "preferences": [
+                ("id", "INTEGER", False),
+                ("language", "TEXT", True),
             ],
         }
 

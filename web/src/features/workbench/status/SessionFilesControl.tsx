@@ -20,6 +20,7 @@ import { useState } from 'react'
 import { Box, Button, Typography } from '@mui/material'
 
 import type { FsSessionFilesPayload } from '../../../shared/api/schema/fs'
+import { useTranslation } from '../../../shared/i18n'
 import { useSessionStore } from '../../../store/session'
 import { useSessionFileOpenStore } from '../../../store/session-file-open'
 import type { SessionFileDestination } from './session-file-destination'
@@ -42,6 +43,7 @@ export function SessionFilesControl({
   batchActive?: boolean
   error: string | null
 }) {
+  const { t } = useTranslation()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
 
   // The click asks the Editor to open the file and switches the screen; the panel is
@@ -93,7 +95,7 @@ export function SessionFilesControl({
             color: error ? 'error.main' : 'text.secondary',
           }}
         >
-          session files
+          {t('workbench.status.sessionFiles')}
         </Typography>
       </Button>
 

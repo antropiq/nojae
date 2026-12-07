@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Stack } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
 import { MIN_BUDGET, TAB_WIDTH } from '../../../shared/domain/reasoning-lines'
 import { boxCapacity } from '../../../shared/domain/reasoning-window'
 import { useAutoScroll } from '../../../shared/hooks/use-auto-scroll'
@@ -53,6 +54,7 @@ const MEASURE_CHARS = 'x'.repeat(100)
 const MEASURE_ROW = 'x'
 
 export function ReasoningPanel() {
+  const { t } = useTranslation()
   const transcript = useChatStore((state) => state.messages)
   const liveView = useChatStore((state) => state.liveView)
   const busy = useChatStore((state) => state.busy())
@@ -180,7 +182,7 @@ export function ReasoningPanel() {
   return (
     <Box
       data-testid="reasoning-panel"
-      aria-label="Model reasoning and MCP tool calls"
+      aria-label={t('workbench.reasoning.panelLabel')}
       sx={{
         flex: '1 1 0',
         minHeight: TIMELINE_MIN_HEIGHT,
@@ -295,10 +297,8 @@ export function ReasoningPanel() {
 // The gauge's place is here — the tool-loop position of the current reply, read
 // off the `tool_call` frames the server reports. The gauge itself is a meter, and
 // the meters are the stats folder's.
-const ITERATION_LABEL =
-  'Tool-loop iterations of the current reply vs MAX_TOOL_ITERATION — MCP tool rounds only; language-server tool rounds are not counted. One iteration may run several calls (badges count individual calls)'
-
 function IterationGauge() {
+  const { t } = useTranslation()
   const messages = useChatStore((state) => state.messages)
   // Walked backwards without copying the transcript: this re-runs on every
   // published frame while a reply streams.
@@ -322,7 +322,12 @@ function IterationGauge() {
         borderColor: 'divider',
       }}
     >
-      <GaugeBar value={iteration} max={max} label={`tool loop — ${ITERATION_LABEL}`} />
+      <GaugeBar
+        value={iteration}
+        max={max}
+        label={t('workbench.reasoning.iterationTitle')}
+        caption={`tool loop — ${t('workbench.reasoning.iterationTitle')}`}
+      />
     </Stack>
   )
 }

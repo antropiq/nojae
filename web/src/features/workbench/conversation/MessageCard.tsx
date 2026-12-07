@@ -21,6 +21,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
 import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { lastUserGroupStart } from '../../../shared/domain/chat-message'
 import { messageClipboardText } from '../../../shared/domain/message-clipboard'
@@ -43,6 +44,7 @@ export const MessageCard = memo(function MessageCard({
   ordinal,
   onPreview,
 }: MessageCardProps) {
+  const { t } = useTranslation()
   const message = useChatStore((state) => state.messages.find((row) => row.id === messageId))
   // The group gesture draws on the group's **first** message and nowhere else, so it
   // is discoverable at the start of the run. The selected value is a boolean, so a
@@ -84,8 +86,8 @@ export const MessageCard = memo(function MessageCard({
             <IconButton
               size="small"
               data-testid="message-edit-last"
-              aria-label="Edit the last unanswered messages"
-              title="Pull the last unanswered messages back into the strip"
+              aria-label={t('workbench.conversation.editLastLabel')}
+              title={t('workbench.conversation.editLastTitle')}
               onClick={() => editLastGroup(useChatStore.getState().busy())}
               sx={{ p: 0.25, mr: 0.5, verticalAlign: 'top' }}
             >
@@ -97,8 +99,8 @@ export const MessageCard = memo(function MessageCard({
               <IconButton
                 key={`${image.name}-${index}`}
                 size="small"
-                aria-label={`View ${image.name} at full size`}
-                title={`View ${image.name} at full size`}
+                aria-label={t('workbench.conversation.viewImage', { name: image.name })}
+                title={t('workbench.conversation.viewImage', { name: image.name })}
                 onClick={() => onPreview(image)}
                 sx={{ p: 0.25, mr: 0.5, verticalAlign: 'top' }}
               >
@@ -143,16 +145,16 @@ export const MessageCard = memo(function MessageCard({
       <MarkdownStream raw={message.raw} mermaid />
       {message.truncated ? (
         <Caption tone="error" icon>
-          Cut short by the server — this reply is incomplete.
+          {t('workbench.conversation.cutShort')}
         </Caption>
       ) : null}
       {message.paused ? (
         <Caption tone="info" icon>
-          Interrupted by you — the partial reply above is kept in the conversation.
+          {t('workbench.conversation.paused')}
         </Caption>
       ) : null}
       {message.streaming && !message.raw && !waitInProgress ? (
-        <Caption tone="muted">Thinking…</Caption>
+        <Caption tone="muted">{t('workbench.conversation.thinking')}</Caption>
       ) : null}
     </Paper>
   )

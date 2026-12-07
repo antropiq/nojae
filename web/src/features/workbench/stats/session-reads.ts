@@ -23,7 +23,6 @@ import {
   formatTokenRate,
   sessionRunning,
   tokenRate,
-  RATE_TITLE,
   type ContextMeter,
   type MeterBand,
   type SessionActivityState,
@@ -71,7 +70,6 @@ export interface SessionMeters {
   /** Emphasis and labelling only — never whether a figure is shown. */
   running: boolean
   rateText: string
-  rateTitle: string
   /** Quiet until a reply measured a speed; the rate carries no warning band. */
   rateBand: MeterBand
   context: ContextMeter
@@ -86,7 +84,6 @@ export function useSessionMeters(): SessionMeters {
   return {
     running: sessionRunning(state),
     rateText: formatTokenRate(rate),
-    rateTitle: RATE_TITLE,
     rateBand: rate ? 'ok' : 'quiet',
     context: contextMeter(state.messages, cap),
   }

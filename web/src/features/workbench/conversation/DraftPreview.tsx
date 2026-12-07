@@ -17,10 +17,12 @@
 import { Box, Paper, Stack } from '@mui/material'
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useComposerStore } from '../../../store/composer'
 import { MarkdownStream } from './MarkdownStream'
 
 export function DraftPreview() {
+  const { t } = useTranslation()
   const raw = useComposerStore((state) => state.previewRaw)
 
   // An empty draft is nothing to preview, and it occupies no space at all.
@@ -30,7 +32,7 @@ export function DraftPreview() {
     <Paper
       variant="outlined"
       data-testid="composer-draft-preview"
-      aria-label="Message preview (not sent yet)"
+      aria-label={t('workbench.conversation.draftPreviewLabel')}
       sx={{
         p: 1,
         bgcolor: 'background.default',

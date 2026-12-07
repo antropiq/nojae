@@ -15,6 +15,8 @@
 import { Box, IconButton } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
+import { useTranslation } from '../../../shared/i18n'
+
 import {
   bulletNumber,
   bulletTextColor,
@@ -37,14 +39,15 @@ export interface MemoryBulletsProps {
 }
 
 export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: MemoryBulletsProps) {
+  const { t } = useTranslation()
   const theme = useTheme()
-  const inertTitle = disabled ? 'Unavailable while a batch runs' : undefined
+  const inertTitle = disabled ? t('workbench.status.lotHint') : undefined
 
   return (
     <Box
       component="span"
       role="group"
-      aria-label="Memory bullets"
+      aria-label={t('workbench.composer.memoryBullets')}
       data-testid="composer-memory-bullets"
       sx={{
         display: 'flex',
@@ -77,8 +80,8 @@ export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: Memo
             title={inertTitle ?? bulletTooltip(bullet)}
             aria-label={
               filled
-                ? `Memory bullet ${bulletNumber(index)} (edit with Ctrl+click)`
-                : `Memory bullet ${bulletNumber(index)} (empty — configure)`
+                ? t('workbench.composer.bulletFilledAria', { number: bulletNumber(index) })
+                : t('workbench.composer.bulletEmptyAria', { number: bulletNumber(index) })
             }
             onClick={(event) => {
               if (disabled) return
@@ -99,8 +102,8 @@ export function MemoryBullets({ bullets, disabled, onAppend, onConfigure }: Memo
         <IconButton
           size="small"
           disabled={disabled}
-          aria-label="Add a memory bullet"
-          title={inertTitle ?? 'Add a memory bullet'}
+          aria-label={t('workbench.composer.addBullet')}
+          title={inertTitle ?? t('workbench.composer.addBullet')}
           onClick={() => onConfigure(null)}
         >
           +

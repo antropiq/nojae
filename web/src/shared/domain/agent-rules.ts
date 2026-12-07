@@ -13,6 +13,7 @@
 
 import type { AgentCaps, AgentFinding, AgentRow, AgentsPayload } from '../api/schema/agents'
 import type { ConfigModel } from '../api/schema/config'
+import { tr } from '../i18n'
 
 export type { AgentCaps } from '../api/schema/agents'
 
@@ -296,8 +297,16 @@ function finite(value: number | undefined): number | null {
 // -- the model dropdown -------------------------------------------------------
 
 /** The model dropdown's empty option, and the sentence a form shows when it is
- * the answer. Spelled once: the empty option and "cannot run" are one fact. */
-export const NO_MODEL_LABEL = '— no model: this agent cannot run —'
+ * the answer. Spelled once: the empty option and "cannot run" are one fact.
+ * Read at call time so a language switch re-renders it. */
+export function noModelLabel(): string {
+  return tr('agents.noModel')
+}
+
+/** The module-level name tests and the dropdown compare against. Read once at
+ * import: the active language is decided before first paint and never changes
+ * without a reload of the module graph. */
+export const NO_MODEL_LABEL = noModelLabel()
 
 /** The choices the dropdown offers, grouped by the server that names them. Plain
  * data reshaped from the connection read — no server is invented. */
@@ -321,13 +330,13 @@ export function modelLineFor(
   servers: readonly { name?: string; models?: readonly { id: number; name?: string }[] }[],
 ): string | null {
   if (!entry) return null
-  if (entry.modelId === null || entry.modelId === undefined) return NO_MODEL_LABEL
+  if (entry.modelId === null || entry.modelId === undefined) return noModelLabel()
   for (const server of servers) {
     for (const model of server.models ?? []) {
       if (model.id === entry.modelId) return `${server.name ?? ''} · ${model.name ?? ''}`
     }
   }
-  return NO_MODEL_LABEL
+  return noModelLabel()
 }
 
 // -- the caps, enforced as the user types -------------------------------------
@@ -399,13 +408,13 @@ export function toolIterationProblem(
   value: number | string | null,
 ): string | null {
   if (value === null || value === undefined || value === '') {
-    return 'Max tool iterations must be a whole number.'
+    return tr('agents.maxIterationsWhole')
   }
   const number = Number(value)
-  if (!Number.isInteger(number)) return 'Max tool iterations must be a whole number.'
+  if (!Number.isInteger(number)) return tr('agents.maxIterationsWhole')
   const floor = finite(caps.minToolIteration)
   if (floor !== null && number < floor) {
-    return `Max tool iterations must be at least ${String(floor)}.`
+    return tr('agents.maxIterationsFloor', { floor })
   }
   return null
 }
@@ -427,16 +436,16 @@ export function idValidityProblem(
   if (!entry || !idEditableFor(entry)) return null
   const caps = draft?.caps ?? {}
   const id = entry.id
-  if (typeof id !== 'string' || !id) return 'An id is required.'
+  if (typeof id !== 'string' || !id) return tr('agents.idRequired')
   const maxIdChars = finite(caps.maxIdChars)
   if (maxIdChars !== null && id.length > maxIdChars) {
-    return `The id must be at most ${String(maxIdChars)} characters.`
+    return tr('agents.idTooLong', { max: maxIdChars })
   }
   if (typeof caps.idPattern === 'string' && new RegExp(caps.idPattern).test(id) === false) {
-    return `The id must match ${caps.idPattern} — a lowercase letter, then letters, digits, '_' or '-'.`
+    return tr('agents.idPattern', { pattern: caps.idPattern })
   }
   if (takenIds(draft, entry).includes(id)) {
-    return `The id "${id}" is already used by another agent.`
+    return tr('agents.idTaken', { id })
   }
   return null
 }
@@ -471,19 +480,19 @@ export function entryProblems(
     const label = String(entry.label ?? '').trim()
     const maxLabelChars = finite(caps.maxLabelChars)
     if (!label) {
-      problems.push({ field: 'label', message: 'A label is required.' })
+      problems.push({ field: 'label', message: tr('agents.labelRequired') })
     } else if (maxLabelChars !== null && label.length > maxLabelChars) {
       // The server measures the trimmed label against this same cap, so a stored
       // over-cap row is marked broken and its write refused in the line — not
       // discovered only when the store answers a 422 after the click.
       problems.push({
         field: 'label',
-        message: `The label must be at most ${String(maxLabelChars)} characters.`,
+        message: tr('agents.labelTooLong', { max: maxLabelChars }),
       })
     } else if (labelTakenBy(draft, entry)) {
       problems.push({
         field: 'label',
-        message: `Another agent is already labelled "${String(entry.label).trim()}".`,
+        message: tr('agents.labelTaken', { label: String(entry.label).trim() }),
       })
     }
     const idProblem = idValidityProblem(draft, entry)
@@ -491,9 +500,10 @@ export function entryProblems(
     if (personaOverByteCap(draft, entry.personaText)) {
       problems.push({
         field: 'systemMessage',
-        message:
-          `The system prompt is ${personaByteCount(entry.personaText)} bytes, over the ` +
-          `${String(caps.maxPersonaBytes)}-byte cap — this text is re-sent on every turn of the conversation.`,
+        message: tr('agents.personaOverCap', {
+          count: personaByteCount(entry.personaText),
+          max: caps.maxPersonaBytes,
+        }),
       })
     }
     const capProblem = toolIterationProblem(caps, entry.maxToolIteration)
@@ -510,16 +520,17 @@ export function entryProblems(
 export function saveRefusalFor(draft: AgentDraft | null, entry: AgentEntry | null): string | null {
   const problems = entryProblems(draft, entry)
   if (!problems.length) return null
-  return `The form must be completed before this agent can be saved: ${problems
-    .map((problem) => problem.message)
-    .join(' ')}`
+  return tr('agents.formMustBeCompleted', {
+    problems: problems.map((problem) => problem.message).join(' '),
+  })
 }
 
 // -- the toolbar's slots, and the delete confirmation pair ---------------------
 
-const NOT_READ_LABEL = 'The agent list has not been read.'
-const WRITE_IN_FLIGHT_LABEL = 'A write is in flight — wait for it to finish.'
-const CONFIRMATION_PENDING_LABEL = 'A confirmation is pending — answer it first.'
+// Read from the catalogue at call time, so a language switch re-renders them.
+const notReadLabel = () => tr('agents.notRead')
+const writeInFlightLabel = () => tr('agents.writeInFlight')
+const confirmationPendingLabel = () => tr('agents.confirmationPending')
 
 /** The card's state, as every slot verdict reads it: has the list been read, is
  * a creation form being typed (a form with no row), is a write in flight, and is
@@ -552,11 +563,11 @@ function slotContext({
  * or a write is in flight. */
 export function addSlotFor(context: AgentSlotContext = {}): AgentSlot {
   const { loaded, creating, saving, confirming } = slotContext(context)
-  if (!loaded) return slotInert(NOT_READ_LABEL)
-  if (saving) return slotInert(WRITE_IN_FLIGHT_LABEL)
-  if (confirming) return slotInert(CONFIRMATION_PENDING_LABEL)
-  if (creating) return slotInert('Already adding an agent — complete its form or select one.')
-  return slotLive('Add agent')
+  if (!loaded) return slotInert(notReadLabel())
+  if (saving) return slotInert(writeInFlightLabel())
+  if (confirming) return slotInert(confirmationPendingLabel())
+  if (creating) return slotInert(tr('agents.alreadyAdding'))
+  return slotLive(tr('agents.add'))
 }
 
 /** Whether Delete is offered: user-created rows only, and never for a row that
@@ -570,25 +581,21 @@ export function deleteOfferedFor(entry: AgentEntry | null): boolean {
  * the store's two flags, so nothing here names an agent id. */
 export function deleteSlotFor(entry: AgentEntry | null, context: AgentSlotContext = {}): AgentSlot {
   const ctx = slotContext(context)
-  if (!ctx.loaded) return slotInert(NOT_READ_LABEL)
-  if (!entry) return slotInert('Select an agent to delete it.')
+  if (!ctx.loaded) return slotInert(notReadLabel())
+  if (!entry) return slotInert(tr('agents.selectRow'))
   if (!deleteOfferedFor(entry)) {
-    return slotInert(
-      entry.isNew === true
-        ? 'This agent is not stored yet — delete needs a stored row.'
-        : 'nojae owns this agent, so it cannot be deleted.',
-    )
+    return slotInert(entry.isNew === true ? tr('agents.notStoredYet') : tr('agents.ownedByNojae'))
   }
-  if (ctx.saving) return slotInert(WRITE_IN_FLIGHT_LABEL)
-  if (ctx.confirming) return slotInert(CONFIRMATION_PENDING_LABEL)
-  return slotLive('Delete agent')
+  if (ctx.saving) return slotInert(writeInFlightLabel())
+  if (ctx.confirming) return slotInert(confirmationPendingLabel())
+  return slotLive(tr('agents.delete'))
 }
 
 /** The question a delete is asked with, naming the row by the caption the list
  * already shows. Deleting an agent takes nothing that cannot be retyped, so the
  * question is the whole of it. */
 export function deleteQuestionFor(entry: AgentEntry | null): string {
-  return `Delete agent “${tabCaptionFor(entry)}”?`
+  return tr('agents.deleteQuestion', { caption: tabCaptionFor(entry) })
 }
 
 /** The delete pair, and whether it is in the DOM at all: **absent**, not hidden,
@@ -609,8 +616,8 @@ export function deleteConfirmationFor(
   return {
     rendered: true,
     question,
-    cancel: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Cancel delete'),
-    confirm: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Confirm delete'),
+    cancel: ctx.saving ? slotInert(writeInFlightLabel()) : slotLive(tr('agents.cancelDelete')),
+    confirm: ctx.saving ? slotInert(writeInFlightLabel()) : slotLive(tr('agents.confirmDelete')),
   }
 }
 
@@ -908,8 +915,8 @@ export function agentMessageFor(input: AgentMessageInput): {
   text: string
   role: 'status' | 'alert'
 } {
-  if (input.saving) return { text: 'Saving…', role: 'status' }
-  if (input.loading) return { text: 'Reading the agents…', role: 'status' }
+  if (input.saving) return { text: tr('agents.saving'), role: 'status' }
+  if (input.loading) return { text: tr('agents.reading'), role: 'status' }
   if (input.refusal) return { text: input.refusal, role: 'alert' }
   const incomplete = saveRefusalFor(input.draft, input.entry)
   if (incomplete) return { text: incomplete, role: 'status' }

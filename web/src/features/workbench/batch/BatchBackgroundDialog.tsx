@@ -21,17 +21,20 @@ import {
   Typography,
 } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useBackgroundStore } from '../../../store/background'
 import type { BatchBackgroundLotStatus } from '../../../shared/api/schema/batch'
 
+// Catalogue keys: the line the status takes when the lot ends.
 const ENDING_LABEL: Record<Exclude<BatchBackgroundLotStatus, 'running'>, string> = {
-  stopped: 'Batch stopped.',
-  failed: 'Batch failed — a turn did not complete.',
-  aborted: 'Batch aborted — a task stayed unmoved after the retries.',
-  finished: 'Batch finished.',
+  stopped: 'workbench.batchEnding.stopped',
+  failed: 'workbench.batchEnding.failed',
+  aborted: 'workbench.batchEnding.aborted',
+  finished: 'workbench.batchEnding.finished',
 }
 
 export function BatchBackgroundDialog() {
+  const { t } = useTranslation()
   const open = useBackgroundStore((state) => state.statusOpen)
   const workspace = useBackgroundStore((state) => state.statusWorkspace)
   const lot = useBackgroundStore((state) => state.progress)
@@ -47,11 +50,11 @@ export function BatchBackgroundDialog() {
   // the workspace when nothing runs on it.
   const statusLine = !lot
     ? workspace
-      ? `No background lot is running on ${workspace}.`
-      : 'No background lot is running.'
+      ? t('workbench.batchEnding.noneOn', { workspace })
+      : t('workbench.batchEnding.none')
     : lot.status === 'running'
-      ? `${shown}/${total} task${lot.currentTask ? `: ${lot.currentTask}` : ''}`
-      : ENDING_LABEL[lot.status]
+      ? `${shown}/${total} ${t('workbench.batch.task')}${lot.currentTask ? t('workbench.batch.taskColon', { task: lot.currentTask }) : ''}`
+      : t(ENDING_LABEL[lot.status])
 
   return (
     <Dialog
@@ -60,7 +63,7 @@ export function BatchBackgroundDialog() {
       aria-labelledby="batch-background-dialog-title"
       data-testid="batch-background-dialog"
     >
-      <DialogTitle id="batch-background-dialog-title">Background batch</DialogTitle>
+      <DialogTitle id="batch-background-dialog-title">{t('workbench.batchEnding.title')}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ minWidth: 360 }}>
           <Typography data-testid="batch-background-lot" component="p" variant="body2">
@@ -70,7 +73,7 @@ export function BatchBackgroundDialog() {
           <Box
             data-testid="batch-background-bar"
             role="meter"
-            aria-label="Batch progress"
+            aria-label={t('workbench.batch.progress')}
             aria-valuenow={shown}
             aria-valuemax={total}
           >
@@ -96,19 +99,19 @@ export function BatchBackgroundDialog() {
           data-testid="batch-background-close"
           onClick={() => useBackgroundStore.getState().closeStatusDialog()}
         >
-          Close
+          {t('workbench.batchEnding.close')}
         </Button>
         <Button
           type="button"
           variant="contained"
           data-testid="batch-background-stop"
           disabled={ended || stopping}
-          title={ended ? 'No background lot is running' : 'End the background lot'}
+          title={ended ? t('workbench.batchEnding.none') : t('workbench.batchEnding.endTitle')}
           onClick={() => {
             if (workspace) void useBackgroundStore.getState().stopBackground(workspace)
           }}
         >
-          Stop
+          {t('workbench.batchEnding.stop')}
         </Button>
       </DialogActions>
     </Dialog>

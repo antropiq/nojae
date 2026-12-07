@@ -12,6 +12,7 @@
 // sentence per row would be a second copy of them.
 
 import { Box, Button } from '@mui/material'
+import { useTranslation } from '../../../shared/i18n'
 
 import type { AgentEntry } from '../../../shared/domain/agent-rules'
 
@@ -30,11 +31,12 @@ export function AgentsList({
   isBroken: (entry: AgentEntry) => boolean
   onSelect: (entry: AgentEntry) => void
 }) {
+  const { t } = useTranslation()
   return (
     <Box
       component="nav"
       data-testid="agents-nav"
-      aria-label="Agent modes"
+      aria-label={t('agents.listAria')}
       sx={{
         // The column's own scroll area: it takes the height the card has left
         // below the toolbar, so a long list never pushes anything out and a short

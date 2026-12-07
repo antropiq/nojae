@@ -44,6 +44,7 @@ import SendOutlinedIcon from '@mui/icons-material/SendOutlined'
 import StopOutlinedIcon from '@mui/icons-material/StopOutlined'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { IMAGE_ACCEPT, humanFileSize } from '../../../shared/api/schema/chat'
 import type { AgentRow, AgentsPayload } from '../../../shared/api/schema/agents'
 import type { ConfigPayload } from '../../../shared/api/schema/config'
@@ -98,6 +99,7 @@ export function Composer({
   caps = null,
   onEditAgents,
 }: ComposerProps) {
+  const { t } = useTranslation()
   const phase = useChatStore((state) => state.phase)
   const error = useChatStore((state) => state.error)
   const endpointWait = useChatStore((state) => state.endpointWait)
@@ -304,16 +306,16 @@ export function Composer({
             aria-label={
               canAttach
                 ? pendingImages.length > 0
-                  ? 'Add another image'
-                  : 'Attach image'
-                : 'Image input not supported'
+                  ? t('workbench.composer.attachAnother')
+                  : t('workbench.composer.attach')
+                : t('workbench.composer.attachUnsupported')
             }
             title={
               !canAttach
-                ? 'The configured model does not support image input (enable it in Settings → LLM)'
+                ? t('workbench.composer.attachUnsupportedTitle')
                 : pendingImages.length > 0
-                  ? 'Add another image'
-                  : 'Attach image'
+                  ? t('workbench.composer.attachAnother')
+                  : t('workbench.composer.attach')
             }
             onClick={pickImage}
           >
@@ -325,7 +327,11 @@ export function Composer({
               empty thread. */}
           <BatchModeButton
             disabled={locked}
-            reason={batch.active ? 'A batch is already running' : 'Available when no reply is streaming'}
+            reason={
+              batch.active
+                ? t('workbench.composer.batchRunning')
+                : t('workbench.composer.batchReason')
+            }
           />
           <ConversationCopyButton hasThread={messageCount > 0} batchActive={batch.active} />
           <SaveLoadConversation
@@ -366,8 +372,8 @@ export function Composer({
             data-testid="composer-restart"
             size="small"
             disabled={!canRestart}
-            aria-label="Restart conversation"
-            title="Restart conversation"
+            aria-label={t('workbench.composer.restart')}
+            title={t('workbench.composer.restart')}
             onClick={() => {
               // Restart means Stop + wipe for the lot too, and the lot is cleared
               // **first**: the loop must never be left running on a conversation
@@ -394,9 +400,9 @@ export function Composer({
               size="small"
               disabled={pausePending}
               aria-label={
-                pausePending ? 'Pausing…' : 'Pause — keep the partial reply, add a comment'
+                pausePending ? t('workbench.composer.pausing') : t('workbench.composer.pauseLabel')
               }
-              title={pausePending ? 'Pausing…' : 'Pause'}
+              title={pausePending ? t('workbench.composer.pausing') : t('workbench.composer.pause')}
               onClick={() => void useChatStore.getState().pause()}
               sx={pausePending ? { opacity: 0.45 } : undefined}
             >
@@ -415,7 +421,7 @@ export function Composer({
             data-testid="composer-stage"
             size="small"
             disabled={!canStage}
-            aria-label="Stage the draft as a message not yet sent"
+            aria-label={t('workbench.composer.stageLabel')}
             title={stageTitle}
             onClick={stage}
           >
@@ -429,8 +435,8 @@ export function Composer({
               data-testid="composer-send"
               size="small"
               disabled={!canSend}
-              aria-label="Send message"
-              title={gateReason ?? 'Send'}
+              aria-label={t('workbench.composer.send')}
+              title={gateReason ?? t('workbench.composer.sendTitle')}
               onClick={() => void send()}
             >
               <SendOutlinedIcon fontSize="small" />
@@ -439,8 +445,8 @@ export function Composer({
             <IconButton
               data-testid="composer-stop"
               size="small"
-              aria-label="Stop generating"
-              title={batch.active ? 'Stop the batch' : 'Stop'}
+              aria-label={t('workbench.composer.stopLabel')}
+              title={batch.active ? t('workbench.composer.stopBatch') : t('workbench.composer.stop')}
               // A lot's Stop is the lot's own verb: it clears the loop's flag first
               // (so the inter-task guard sees it) and aborts the turn in flight.
               onClick={() =>
@@ -502,10 +508,10 @@ export function Composer({
         value={draft}
         placeholder={
           batch.active
-            ? 'A batch is running — only Stop and Restart are live.'
+            ? t('workbench.composer.placeholderBatch')
             : enterSends
-              ? 'Ask the model something… (Enter to send, Shift+Enter for a new line, Ctrl+Enter to stage)'
-              : 'Ask the model something… (Shift+Enter to send, Enter for a new line, Ctrl+Enter to stage)'
+              ? t('workbench.composer.placeholderEnterSends')
+              : t('workbench.composer.placeholderShiftSends')
         }
         onChange={(event) => useComposerStore.getState().setDraft(event.target.value)}
         slotProps={{
@@ -527,10 +533,10 @@ export function Composer({
           htmlInput: {
             'data-testid': 'composer-draft',
             'aria-label': batch.active
-              ? 'WorkBench input (unavailable while a batch runs)'
+              ? t('workbench.composer.inputBatch')
               : streaming
-                ? 'WorkBench input (reply streaming)'
-                : 'WorkBench input',
+                ? t('workbench.composer.inputStreaming')
+                : t('workbench.composer.input'),
             onKeyDown: onKeydown,
           },
         }}
@@ -564,16 +570,17 @@ function PendingImageChip({
   index: number
   onPreview: (image: ChatImage) => void
 }) {
+  const { t } = useTranslation()
   return (
     <Box
       data-testid={`composer-pending-image-${index + 1}`}
-      aria-label={`Attached image: ${image.name} (not sent yet)`}
+      aria-label={t('workbench.composer.attachedImage', { name: image.name })}
       sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
     >
       <IconButton
         size="small"
-        aria-label={`View ${image.name} at full size`}
-        title={`View ${image.name} at full size`}
+        aria-label={t('workbench.conversation.viewImage', { name: image.name })}
+        title={t('workbench.conversation.viewImage', { name: image.name })}
         onClick={() => onPreview(image)}
         sx={{ p: 0.25 }}
       >
@@ -591,8 +598,8 @@ function PendingImageChip({
       </Typography>
       <IconButton
         size="small"
-        aria-label={`Remove attached image ${image.name}`}
-        title={`Remove ${image.name}`}
+        aria-label={t('workbench.composer.removeImageAria', { name: image.name })}
+        title={t('workbench.composer.removeImage', { name: image.name })}
         onClick={() => useComposerStore.getState().removeImage(index)}
       >
         <CloseOutlinedIcon fontSize="small" />
@@ -610,6 +617,7 @@ function ConversationCopyButton({
   hasThread: boolean
   batchActive: boolean
 }) {
+  const { t } = useTranslation()
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -633,13 +641,13 @@ function ConversationCopyButton({
       data-testid="composer-copy"
       size="small"
       disabled={!hasThread || batchActive}
-      aria-label={state === 'copied' ? 'Conversation copied' : 'Copy conversation as markdown'}
+      aria-label={state === 'copied' ? t('workbench.composer.copiedAria') : t('workbench.composer.copyAria')}
       title={
         state === 'copied'
-          ? 'Copied'
+          ? t('workbench.composer.copied')
           : state === 'failed'
-            ? 'Copy failed'
-            : 'Copy conversation (markdown)'
+            ? t('workbench.composer.copyFailed')
+            : t('workbench.composer.copyTitle')
       }
       onClick={() => void copy()}
     >

@@ -6,6 +6,7 @@ import { App } from '../src/app/App'
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { storeLineOf } from '../src/features/shell/install-reads'
+import { i18n } from '../src/shared/i18n'
 import { EndpointRefusal } from '../src/shared/api/client'
 import { useSessionStore } from '../src/shared/api/session-seam'
 import { resetTabSession } from '../src/shared/api/tab-session'
@@ -202,7 +203,7 @@ describe('a non-identity failure keeps painting the server’s sentence', () => 
     // The bar's line is the read's own sentence: verbatim, as it always was.
     const detail = "nojae's settings store cannot be read."
     const refusal = new EndpointRefusal(422, { detail }, detail)
-    expect(storeLineOf({ data: undefined, error: refusal })).toBe(detail)
+    expect(storeLineOf({ data: undefined, error: refusal }, i18n.t(['appbar', 'noModelConfigured']))).toBe(detail)
   })
 
   it('the install config read, on the bar itself', async () => {

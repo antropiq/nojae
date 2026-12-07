@@ -5,6 +5,7 @@
 // does.
 
 import { HubPanel } from './HubPanel'
+import { useTranslation } from '../../../shared/i18n'
 import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
 import type { McpSlice } from '../../../store/hubs'
 
@@ -31,19 +32,14 @@ export function McpPanel({
   onToggle,
   onRestart,
 }: McpPanelProps) {
+  const { t } = useTranslation()
   // The empty panel's one sentence: which declaration file, that the entry is
   // switched on in Settings, and the click the button above adds.
-  const emptyLine =
-    'No MCP connector is available for this conversation — declare one in ' +
-    `.nojae/mcp-settings.json and switch it on in Settings, or press ${SET_ME_UP_LABEL} ` +
-    'and it prepares that entry for you to paste in.'
+  const emptyLine = t('workbench.toolsDock.emptyLine.mcp', { setup: SET_ME_UP_LABEL })
 
   return (
     <HubPanel
       kind="mcp"
-      title="MCP tools"
-      gateSubject="MCP tools"
-      statusTitle={(status) => `Connector is ${status} — its tools are unavailable`}
       entries={hub.connectors}
       enabled={hub.enabled}
       error={hub.error}
@@ -55,8 +51,6 @@ export function McpPanel({
       agentLabel={agentLabel}
       emptyLine={emptyLine}
       setup={setup}
-      restartTitle="Restart the MCP hub: reconnect every connector from .nojae/mcp-settings.json"
-      restartingTitle="Restarting MCP connectors…"
       onToggle={onToggle}
       onRestart={onRestart}
     />

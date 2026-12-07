@@ -38,6 +38,7 @@ import {
 
 import { fsFilesQuery } from '../../../shared/api/fs'
 import { rankMatches, type RankedMatch } from '../../../shared/domain/fuzzy-match'
+import { useTranslation } from '../../../shared/i18n'
 import { useQuickOpenStore } from '../../../store/quick-open'
 import { useWorkspaceStore } from '../../../store/workspace'
 
@@ -68,6 +69,7 @@ function slicesOf(row: RankedMatch): { text: string; mark: boolean }[] {
 }
 
 export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProps) {
+  const { t } = useTranslation()
   const query = useQuickOpenStore((state) => state.query)
   const selected = useQuickOpenStore((state) => state.selected)
   const status = useQuickOpenStore((state) => state.status)
@@ -150,9 +152,7 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
 
   // Only when the payload said the walk was capped: the count it names is the cap the
   // server applied, not a client-side count.
-  const footerLine = truncated
-    ? 'showing the first 5000 files — narrow with the policy or type to filter'
-    : ''
+  const footerLine = truncated ? t('editor.quickOpen.footerTruncated') : ''
 
   // The busy marker and the failure line are the store's reading of its own request, so
   // the dialog cannot disagree with the state machine that made it.
@@ -168,7 +168,7 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
       data-testid="quick-open"
       slotProps={{ paper: { onKeyDown, sx: { minWidth: 'min(620px, 92vw)' } } }}
     >
-      <DialogTitle id="quick-open-title">Quick open</DialogTitle>
+      <DialogTitle id="quick-open-title">{t('editor.quickOpen.title')}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5}>
           {/* One field, autofocused. No `<form>` anywhere in this dialog, so Enter cannot
@@ -182,8 +182,8 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
                 autoComplete: 'off',
               },
             }}
-            label="File name"
-            placeholder="file name — type to filter"
+            label={t('editor.quickOpen.label')}
+            placeholder={t('editor.quickOpen.placeholder')}
             size="small"
             fullWidth
             value={query}
@@ -203,7 +203,7 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
               aria-live="polite"
               data-testid="quick-open-busy"
             >
-              listing files…
+              {t('editor.quickOpen.busy')}
             </Typography>
           ) : null}
 
@@ -222,7 +222,7 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
                 type="button"
                 data-testid="quick-open-row"
                 data-selected={index === at}
-                title={`Open ${row.path}`}
+                title={t('editor.quickOpen.openRow', { path: row.path })}
                 onClick={() => choose(row.path)}
                 onMouseMove={() => setSelected(index)}
                 sx={{
@@ -256,7 +256,7 @@ export function QuickOpenDialog({ open, onClose, onPicked }: QuickOpenDialogProp
             ))}
             {!rows.length && !loading && !shownError ? (
               <Typography variant="caption" color="text.secondary" data-testid="quick-open-empty">
-                no matching files
+                {t('editor.quickOpen.noMatches')}
               </Typography>
             ) : null}
           </Box>

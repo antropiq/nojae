@@ -17,6 +17,7 @@
 
 import { useCallback } from 'react'
 
+import { i18n } from '../../../shared/i18n'
 import { emptyAssistant, nextMessageId, useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
 import { useHubStore } from '../../../store/hubs'
@@ -64,7 +65,7 @@ export function applySession(
   { agents, rows }: { agents: AgentsPayload | undefined; rows: readonly AgentRow[] },
 ): boolean {
   if (useChatStore.getState().busy()) {
-    useChatStore.setState({ error: 'Cannot load a session while a reply is streaming.' })
+    useChatStore.setState({ error: i18n.t('workbench.composer.cannotLoadBusy') })
     return false
   }
   const messages = loadedMessages(session)

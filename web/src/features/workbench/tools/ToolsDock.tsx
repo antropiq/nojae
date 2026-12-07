@@ -30,6 +30,7 @@ import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
 import { useQuery } from '@tanstack/react-query'
 
 import { agentsQuery } from '../../../shared/api/queries'
+import { useTranslation } from '../../../shared/i18n'
 import { hubsSummary } from '../../../shared/domain/chat-hubs'
 import { useWizardEntry } from '../../../shared/hooks/use-wizard-entry'
 import { agentInPlay, useAgentsStore } from '../../../store/agents'
@@ -68,6 +69,7 @@ function PanelSlot({ children }: { children: React.ReactNode }) {
 }
 
 export function ToolsDock() {
+  const { t } = useTranslation()
   const collapsed = useSessionStore((state) => state.dockCollapsed)
   const mcp = useHubStore((state) => state.mcp)
   const lsp = useHubStore((state) => state.lsp)
@@ -104,7 +106,13 @@ export function ToolsDock() {
   const lspEntry = useWizardEntry('lsp')
 
   const expanded = !collapsed
-  const summary = hubsSummary({ mcp, lsp })
+  const summary = hubsSummary({ mcp, lsp }, (key, values) => t(key, values))
+  // One reason sentence the fold control gives, whichever state it answers with.
+  const foldTitle = busy
+    ? t('workbench.toolsDock.lockedTitle')
+    : expanded
+      ? t('workbench.toolsDock.hideTitle')
+      : t('workbench.toolsDock.showTitle')
 
   return (
     // The pane that holds the dock — the section, its label and the height its
@@ -115,7 +123,7 @@ export function ToolsDock() {
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Typography variant="overline" data-testid="workbench-dock-title" noWrap>
-          Tools
+          {t('workbench.toolsDock.dockTitle')}
         </Typography>
         {/* Folded, the counts say which hubs are switched on. An empty summary
             would be announced as a change that says nothing, so it renders only
@@ -126,7 +134,7 @@ export function ToolsDock() {
             component="span"
             variant="body2"
             role="status"
-            title="Tool hubs enabled for this conversation — expand to change them"
+            title={t('workbench.toolsDock.summaryTitle')}
             sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}
           >
             {summary}
@@ -138,14 +146,8 @@ export function ToolsDock() {
           disabled={busy}
           aria-expanded={expanded}
           aria-controls={expanded ? 'workbench-tools-dock-panels' : undefined}
-          aria-label={expanded ? 'Hide the tool panels' : 'Show the tool panels'}
-          title={
-            busy
-              ? 'Locked while the model is replying — the reasoning panel sizes itself once per reply'
-              : expanded
-                ? 'Hide the tool panels — the reasoning timeline takes the column'
-                : 'Show the MCP and LSP panels'
-          }
+          aria-label={expanded ? t('workbench.toolsDock.hideLabel') : t('workbench.toolsDock.showLabel')}
+          title={foldTitle}
           onClick={() => foldDock(expanded, busy)}
           sx={{ ml: 'auto' }}
         >
@@ -171,7 +173,7 @@ export function ToolsDock() {
             <McpPanel
               hub={mcp}
               gatedByAgent={!!agent && agent.mcpEnable === false}
-              agentLabel={agent?.label ?? 'this agent'}
+              agentLabel={agent?.label ?? t('workbench.toolsDock.thisAgent')}
               busy={busy}
               batchActive={lotActive}
               setup={mcpEntry}
@@ -183,7 +185,7 @@ export function ToolsDock() {
             <LspPanel
               hub={lsp}
               gatedByAgent={!!agent && agent.lspEnable === false}
-              agentLabel={agent?.label ?? 'this agent'}
+              agentLabel={agent?.label ?? t('workbench.toolsDock.thisAgent')}
               busy={busy}
               batchActive={lotActive}
               setup={lspEntry}

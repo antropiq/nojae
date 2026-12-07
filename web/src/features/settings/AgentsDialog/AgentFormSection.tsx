@@ -11,6 +11,7 @@
 // still a keystroke — and auto-save writes that row too.
 
 import { Box, FormControlLabel, Switch } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
 import {
   fieldsDisabledFor,
@@ -101,7 +102,7 @@ export function AgentFormSection({
               onChange={(event) => onSwitch('mcpEnable', event.target.checked)}
             />
           }
-          label="MCP tools"
+          label={tr('agents.mcpTools')}
         />
         <FormControlLabel
           control={
@@ -113,7 +114,7 @@ export function AgentFormSection({
               onChange={(event) => onSwitch('lspEnable', event.target.checked)}
             />
           }
-          label="LSP tools"
+          label={tr('agents.lspTools')}
         />
       </Box>
 

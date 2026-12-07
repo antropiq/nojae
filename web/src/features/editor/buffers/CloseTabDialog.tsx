@@ -23,8 +23,10 @@ import {
 } from '@mui/material'
 
 import { useEditorStore } from '../../../store/editor'
+import { useTranslation } from '../../../shared/i18n'
 
 export function CloseTabDialog() {
+  const { t } = useTranslation()
   const prompt = useEditorStore((state) => state.closePrompt)
   const [busy, setBusy] = useState(false)
 
@@ -38,7 +40,9 @@ export function CloseTabDialog() {
       data-testid="editor-close-dialog"
     >
       <DialogTitle id="editor-close-title" data-testid="editor-close-title">
-        {prompt ? `Close ${prompt.name}?` : 'Close this tab?'}
+        {prompt
+          ? t('editor.area.closeTitleNamed', { name: prompt.name })
+          : t('editor.area.closeTitle')}
       </DialogTitle>
       <DialogContent>
         <Typography
@@ -49,28 +53,27 @@ export function CloseTabDialog() {
           {prompt?.key ?? ''}
         </Typography>
         <Typography variant="body2" data-testid="editor-close-body">
-          This buffer has changes that are not on disk, and nothing else holds a copy of them —
-          closing the tab throws them away.
+          {t('editor.area.closeBody')}
         </Typography>
       </DialogContent>
       <DialogActions>
         <Button color="inherit" data-testid="editor-close-cancel" disabled={busy} onClick={cancel}>
-          Cancel
+          {t('editor.area.cancel')}
         </Button>
         <Button
           color="inherit"
           data-testid="editor-close-discard"
           disabled={busy}
-          title="Close the tab and lose the changes — there is no undo and no trash for a closed buffer"
+          title={t('editor.area.discardTitle')}
           onClick={() => useEditorStore.getState().discardClose()}
         >
-          Discard — the changes are lost
+          {t('editor.area.discard')}
         </Button>
         <Button
           variant="contained"
           data-testid="editor-close-save"
           disabled={busy}
-          title="Write the buffer to disk, then close the tab"
+          title={t('editor.area.saveAndCloseTitle')}
           onClick={() => {
             setBusy(true)
             void useEditorStore
@@ -79,7 +82,7 @@ export function CloseTabDialog() {
               .finally(() => setBusy(false))
           }}
         >
-          Save and close
+          {t('editor.area.saveAndClose')}
         </Button>
       </DialogActions>
     </Dialog>

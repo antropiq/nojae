@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query'
 import { queryClient } from '../../../app/query-client'
 import { agentsQuery } from '../../../shared/api/queries'
 import { describeRefusal, EndpointRefusal } from '../../../shared/api/client'
+import { tr } from '../../../shared/i18n'
 import { serversQuery } from '../../../store/settings'
 import { CREATION_KEY, useAgentsStore } from '../../../store/agents'
 import {
@@ -198,7 +199,7 @@ export function useAgentsSection(): AgentsSection {
         .getState()
         .setReadError(
           exc instanceof EndpointRefusal
-            ? describeRefusal(exc.body, `Could not read the agents (${exc.status}).`)
+            ? describeRefusal(exc.body, tr('agents.readError', { status: exc.status }))
             : exc instanceof Error
               ? exc.message
               : String(exc),

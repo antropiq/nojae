@@ -35,6 +35,8 @@ import {
 } from '@mui/material'
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 
+import { tr } from '../../../shared/i18n'
+
 import {
   SAMPLER_FIELDS,
   parseSamplerInput,
@@ -49,14 +51,9 @@ import { useSettingsStore } from '../../../store/settings'
 import { ApiKeyField } from './ApiKeyField'
 
 /** The sampler fields' labels. The **fields** are the rules module's list (one
- * authority for what a model row carries); only the words are the dialog's. */
-const SAMPLER_LABELS: Record<string, string> = {
-  temperature: 'Temperature',
-  topP: 'Top-p',
-  topK: 'Top-k',
-  minP: 'Min-p',
-  repeatPenalty: 'Repeat penalty',
-  presencePenalty: 'Presence penalty',
+ * authority for what a model row carries); the words are the catalogue's. */
+function samplerLabel(field: string): string {
+  return tr(`settings.servers.detail.samplers.${field}`)
 }
 
 /** The detail strip's tabs, always in the DOM, hidden when the page has no use for
@@ -101,7 +98,7 @@ export function DetailTabs({
       direction="row"
       spacing={1}
       role="tablist"
-      aria-label="Model page"
+      aria-label={tr('settings.servers.detail.tabsAria')}
       data-testid="detail-tabs"
       sx={{ minHeight: 36, mb: 1 }}
     >
@@ -140,19 +137,14 @@ export function DetailTabs({
  * number either way. Text stays on screen while it is not yet a number (a lone `-`,
  * a half-typed decimal) so a keystroke is never eaten — but only a number reaches the
  * draft, so the write can never post something the column refuses. */
-function SamplerField({
-  field,
-  value,
-}: {
-  field: SamplerFieldKey
-  value: number | null
-}) {
+function SamplerField({ field, value }: { field: SamplerFieldKey; value: number | null }) {
   const edit = useSettingsStore((state) => state.editModelDraft)
+  const label = samplerLabel(field)
   const [text, setText] = useState<string | null>(null)
   const shown = text ?? (value === null ? '' : String(value))
   return (
     <TextField
-      label={SAMPLER_LABELS[field]}
+      label={label}
       size="small"
       fullWidth
       // A number input's value is only ever a dot-decimal string, so a locale's comma
@@ -170,7 +162,7 @@ function SamplerField({
       slotProps={{
         htmlInput: {
           'data-testid': `model-sampler-${field}`,
-          'aria-label': SAMPLER_LABELS[field],
+          'aria-label': label,
           autoComplete: 'off',
         },
       }}
@@ -200,32 +192,35 @@ export function ModelSettingsPage({
     >
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Model name"
+          label={tr('settings.servers.detail.modelName')}
           size="small"
           fullWidth
           value={draft.name}
-          placeholder="exactly as the server names it"
+          placeholder={tr('settings.servers.detail.modelNamePlaceholder')}
           slotProps={{
-            htmlInput: { 'data-testid': 'model-name', 'aria-label': 'Model name' },
+            htmlInput: {
+              'data-testid': 'model-name',
+              'aria-label': tr('settings.servers.detail.modelName'),
+            },
           }}
           onChange={(event) => edit({ name: event.target.value })}
         />
       </Grid>
       <Grid size={{ xs: 8 }}>
         <Typography component="label" variant="caption" htmlFor="model-reasoning">
-          Reasoning level
+          {tr('settings.servers.detail.reasoningLevel')}
         </Typography>
         <NativeSelect
           id="model-reasoning"
           size="small"
           fullWidth
           value={draft.reasoning}
-          inputProps={{ 'aria-label': 'Reasoning level' }}
+          inputProps={{ 'aria-label': tr('settings.servers.detail.reasoningLevel') }}
           onChange={(event) => edit({ reasoning: event.target.value })}
         >
           {/* The empty option is the dialog's own, because "unset" is a choice the
               form has to offer and the server spells it with an absent value. */}
-          <option value="">None</option>
+          <option value="">{tr('settings.servers.detail.none')}</option>
           {levels.map((level) => (
             <option key={level} value={level}>
               {level}
@@ -248,7 +243,7 @@ export function ModelSettingsPage({
               onChange={(event) => edit({ supportsVision: event.target.checked })}
             />
           }
-          label="Model accepts image input (vision)"
+          label={tr('settings.servers.detail.vision')}
         />
       </Grid>
     </Grid>
@@ -266,12 +261,12 @@ export function ModelPromptPage({ draft }: { draft: ModelDraft }) {
       aria-labelledby="detail-tab-prompt"
     >
       <TextField
-        aria-label="System prompt"
+        aria-label={tr('settings.servers.detail.systemPromptAria')}
         multiline
         minRows={8}
         fullWidth
         value={draft.sysPrompt}
-        placeholder="You are a helpful assistant."
+        placeholder={tr('settings.servers.detail.systemPromptPlaceholder')}
         slotProps={{ htmlInput: { 'data-testid': 'model-sys-prompt' } }}
         onChange={(event) => edit({ sysPrompt: event.target.value })}
       />
@@ -302,34 +297,40 @@ export function ServerPage({
       <Grid container spacing={1.5}>
         <Grid size={{ xs: 6 }}>
           <TextField
-            label="Name"
+            label={tr('settings.servers.detail.serverName')}
             size="small"
             fullWidth
             value={draft.name}
-            placeholder="Local"
+            placeholder={tr('settings.servers.detail.serverNamePlaceholder')}
             slotProps={{
-              htmlInput: { 'data-testid': 'server-name', 'aria-label': 'Server name' },
+              htmlInput: {
+                'data-testid': 'server-name',
+                'aria-label': tr('settings.servers.detail.serverNameAria'),
+              },
             }}
             onChange={(event) => edit({ name: event.target.value })}
           />
         </Grid>
         <Grid size={{ xs: 6 }}>
           <TextField
-            label="Server URL"
+            label={tr('settings.servers.detail.serverUrl')}
             size="small"
             fullWidth
             type="url"
             value={draft.url}
-            placeholder="http://127.0.0.1:8080/v1"
+            placeholder={tr('settings.servers.detail.serverUrlPlaceholder')}
             slotProps={{
-              htmlInput: { 'data-testid': 'server-url', 'aria-label': 'Server URL' },
+              htmlInput: {
+                'data-testid': 'server-url',
+                'aria-label': tr('settings.servers.detail.serverUrlAria'),
+              },
             }}
             onChange={(event) => edit({ url: event.target.value })}
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
           <Typography component="label" variant="caption" sx={{ display: 'block' }}>
-            API key
+            {tr('settings.servers.detail.apiKey')}
           </Typography>
           <ApiKeyField value={draft.apiKey} onChange={(apiKey) => edit({ apiKey })} />
         </Grid>
@@ -345,7 +346,7 @@ export function ServerPage({
           title={fetchSlot.label}
           onClick={onFetchModels}
         >
-          {fetchSlot.text ?? 'Fetch models'}
+          {fetchSlot.text ?? tr('settings.servers.fetch')}
         </Button>
       </Box>
 
@@ -359,10 +360,10 @@ export function ServerPage({
           <Box component="thead">
             <Box component="tr">
               <Box component="th" scope="col" sx={{ textAlign: 'left' }}>
-                name
+                {tr('settings.servers.detail.listingNameColumn')}
               </Box>
               <Box component="th" scope="col" sx={{ textAlign: 'right' }}>
-                Add
+                {tr('settings.servers.detail.listingAddColumn')}
               </Box>
             </Box>
           </Box>
@@ -379,7 +380,10 @@ export function ServerPage({
                       data-testid="model-listing-add"
                       size="small"
                       disabled={slot.disabled}
-                      aria-label={`${slot.label}: ${row.name}`}
+                      aria-label={tr('settings.servers.rowAddAria', {
+                        label: slot.label,
+                        name: row.name,
+                      })}
                       title={slot.label}
                       onClick={() => onAddRow(row)}
                     >
@@ -401,7 +405,7 @@ export function ServerPage({
 export function EmptyDetail() {
   return (
     <Typography data-testid="detail-empty" variant="body2" color="text.secondary">
-      Select a server or a model to edit it.
+      {tr('settings.servers.selectRowToEdit')}
     </Typography>
   )
 }

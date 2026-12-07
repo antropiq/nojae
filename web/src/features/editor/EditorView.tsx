@@ -20,6 +20,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Box } from '@mui/material'
 
 import { useSplitter } from '../../shared/hooks/use-splitter'
+import { useTranslation } from '../../shared/i18n'
 import { useSessionStore } from '../../store/session'
 import { useWorkspaceStore } from '../../store/workspace'
 import { useSearchStore } from '../../store/search'
@@ -48,6 +49,7 @@ const TERMINAL_DEFAULT_HEIGHT = 220
 const TREE_DEFAULT_WIDTH = 280
 
 export function EditorView() {
+  const { t } = useTranslation()
   const shellRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
@@ -80,7 +82,7 @@ export function EditorView() {
     minResized: TREE_MIN_WIDTH,
     minOther: 240,
     maxRatio: 0.5,
-    ariaLabel: 'Resize the file tree (drag, arrow keys, double-click to reset)',
+    ariaLabel: t('editor.treeSplitter'),
   })
 
   // The terminal: the pane *after* the bar grows upwards, measured against the
@@ -93,7 +95,7 @@ export function EditorView() {
     orientation: 'horizontal',
     minResized: TERMINAL_MIN_HEIGHT,
     minOther: CODE_PANE_MIN_HEIGHT,
-    ariaLabel: 'Resize the terminal (drag, arrow keys, double-click to reset)',
+    ariaLabel: t('editor.terminalSplitter'),
   })
 
   return (
@@ -102,7 +104,7 @@ export function EditorView() {
       component="section"
       data-testid="editor-view"
       role="tabpanel"
-      aria-label="Editor"
+      aria-label={t('editor.ariaLabel')}
       sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
     >
       <Box

@@ -15,6 +15,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Box, Typography } from '@mui/material'
+import { i18n } from '../../shared/i18n'
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import HourglassEmptyOutlinedIcon from '@mui/icons-material/HourglassEmptyOutlined'
@@ -25,25 +26,23 @@ import { useSessionStore } from '../../shared/api/session-seam'
 
 type LinkState = 'checking' | 'up' | 'refused' | 'down'
 
-const LABEL: Record<LinkState, string> = {
-  checking: 'Checking…',
-  up: 'Connected',
-  refused: 'Authentication error',
-  down: 'Disconnected',
+/** Each state's label and tooltip, keyed into the catalogue. */
+const LABEL_KEY: Record<LinkState, string> = {
+  checking: 'appbar.connection.checking',
+  up: 'appbar.connection.connected',
+  refused: 'appbar.connection.authenticationError',
+  down: 'appbar.connection.disconnected',
 }
-
-// The tooltip. A failure keeps the client's own wording — the transport sentence,
-// the server's refusal, or the field that broke the schema — because the bar did
-// not diagnose it and must not re-spell it.
-function detailFor(state: LinkState, error: unknown): string {
-  if (state === 'up') return 'The server answered its health probe'
-  if (state === 'checking') return 'Asking the server whether it is there'
-  // The situation only: the refusal is never named or echoed here.
-  if (state === 'refused') return 'This tab is not signed in; sign in to continue'
-  return error instanceof Error ? error.message : String(error)
+const DETAIL_KEY: Record<Exclude<LinkState, 'down'>, string> = {
+  checking: 'appbar.connection.detailChecking',
+  up: 'appbar.connection.detailUp',
+  refused: 'appbar.connection.detailRefused',
 }
 
 export function ConnectionIndicator() {
+  // The labels come through the instance itself, not the hook: on a refused tab
+  // the state is known, so no async namespace check may ever make it read
+  // "Checking…" first.
   const health = useQuery(healthQuery())
   // The refused answer is the seam's, not the probe's: the probe answers 200 to
   // a refused caller by design, so it cannot tell the two apart. It is the
@@ -64,6 +63,16 @@ export function ConnectionIndicator() {
       : health.isError
         ? 'down'
         : 'up'
+
+  // A failure keeps the client's own wording — the transport sentence, the
+  // server's refusal, or the field that broke the schema — because the bar did
+  // not diagnose it and must not re-spell it.
+  const detail =
+    state === 'down'
+      ? health.error instanceof Error
+        ? health.error.message
+        : String(health.error)
+      : i18n.t(DETAIL_KEY[state])
   const Icon =
     state === 'up'
       ? CloudOutlinedIcon
@@ -80,8 +89,8 @@ export function ConnectionIndicator() {
       // The state is the accessible name, the reason is only a tooltip: a bare
       // `title` would take the name and a spec could not ask the region what it
       // shows.
-      aria-label={LABEL[state]}
-      title={detailFor(state, health.error)}
+      aria-label={i18n.t(LABEL_KEY[state])}
+      title={detail}
       sx={{
         display: 'flex',
         alignItems: 'center',
@@ -97,7 +106,7 @@ export function ConnectionIndicator() {
     >
       <Icon fontSize="small" />
       <Typography component="span" variant="body2">
-        {LABEL[state]}
+        {i18n.t(LABEL_KEY[state])}
       </Typography>
     </Box>
   )

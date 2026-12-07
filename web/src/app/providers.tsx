@@ -9,7 +9,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { I18nextProvider } from 'react-i18next'
 
+import { i18n, useTranslation } from '../shared/i18n'
 import { queryClient } from './query-client'
 import { theme } from './theme'
 import { THEME_STORAGE_KEY } from './pre-paint'
@@ -27,21 +29,29 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
   override render() {
     if (!this.state.error) return this.props.children
-    return (
-      <p data-testid="app-error" role="alert">
-        The interface failed to render. Reload the tab.
-      </p>
-    )
+    return <ErrorSentence />
   }
+}
+
+/** The boundary's one visible sentence, through the catalogue. */
+function ErrorSentence() {
+  const { t } = useTranslation()
+  return (
+    <p data-testid="app-error" role="alert">
+      {t('shared.errorBoundary')}
+    </p>
+  )
 }
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme} modeStorageKey={THEME_STORAGE_KEY}>
-        <CssBaseline />
-        <ErrorBoundary>{children}</ErrorBoundary>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider theme={theme} modeStorageKey={THEME_STORAGE_KEY}>
+          <CssBaseline />
+          <ErrorBoundary>{children}</ErrorBoundary>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </I18nextProvider>
   )
 }

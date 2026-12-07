@@ -25,6 +25,7 @@
 import { Box, Stack, Typography } from '@mui/material'
 
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation, tr } from '../../../shared/i18n'
 
 import { healthQuery } from '../../../shared/api/queries'
 import type { HealthPayload } from '../../../shared/api/schema/health'
@@ -55,10 +56,11 @@ function FlagLine({ option, value }: { option: string; value: string }) {
 
 /** A switch is either on for this run or absent. */
 function flagText(on: boolean): string {
-  return on ? 'on' : 'off'
+  return on ? tr('settings.boot.flagOn') : tr('settings.boot.flagOff')
 }
 
 export function BootFlags() {
+  const { t } = useTranslation()
   const read = useQuery(healthQuery())
   const boot: HealthPayload['boot'] | undefined = read.data?.boot
   const warning: string | null = read.data?.certificate.warning ?? null
@@ -72,9 +74,7 @@ export function BootFlags() {
       sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}
     >
       <Typography variant="body2" color="text.secondary" data-testid="boot-flags-note">
-        These are the flags this run was started with. They are not stored anywhere, so nothing here
-        can change them: booting the app again with or without a flag is the only way, and every
-        other setting in this dialog is live the moment it saves.
+        {t('settings.boot.note')}
       </Typography>
 
       {/* A failed read says nothing here: the sentence belongs to the dialog's one

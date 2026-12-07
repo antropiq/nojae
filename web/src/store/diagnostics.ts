@@ -91,6 +91,7 @@ import { create } from 'zustand'
 
 import { postLspQuery } from '../shared/api/lsp'
 import { EndpointRefusal } from '../shared/api/client'
+import { tr } from '../shared/i18n'
 import {
   lspQueryEnvelope,
   type LspQueryEnvelope,
@@ -599,11 +600,11 @@ export function recheckEnabledOf(state: DiagnosticsSnapshot, bufferPath: string 
 /** What the one control does, and — when it is disabled — why. One string for the
  * button's accessible name and its tooltip: two texts would be two answers. */
 export function recheckLabelOf(state: DiagnosticsSnapshot, bufferPath: string | null): string {
-  if (!bufferPath) return 'Nothing to re-check — no buffer on screen'
+  if (!bufferPath) return tr('editor.status.recheckNoBuffer')
   if (state.path === bufferPath && state.status === 'no_server') {
-    return 'Nothing to re-check — no language server answers for this file'
+    return tr('editor.status.recheckNoServer')
   }
-  return `Re-check ${bufferPath}`
+  return tr('editor.status.recheck', { path: bufferPath })
 }
 
 // -- the bar's readouts --------------------------------------------------------

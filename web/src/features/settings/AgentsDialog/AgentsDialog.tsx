@@ -28,6 +28,7 @@
 // flushes what is still inside the debounce window.
 
 import { Box, Button, Dialog, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
 import { useAgentsSection } from './use-agents-section'
 import { AgentsToolbar } from './AgentsToolbar'
@@ -62,7 +63,7 @@ export function AgentsDialog() {
           it. It is never restyled into a word that describes what the card is
           doing, because wording that comes and goes is a layout change. */}
       <DialogTitle id="agents-title" data-testid="agents-title">
-        Agents
+        {tr('agents.title')}
       </DialogTitle>
       {/* The card is **one fixed frame**: the body row takes the height the card
           has and the message band sits below it, never inside a scroll. The list
@@ -71,7 +72,13 @@ export function AgentsDialog() {
           shorter window. */}
       <DialogContent
         dividers
-        sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, overflow: 'hidden' }}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
       >
         {/* The card renders its body even with no draft (a read that failed, or one
             still in flight): there is then nothing to edit, and the one message
@@ -85,7 +92,7 @@ export function AgentsDialog() {
                 follows the title above), so the two can say the same thing without
                 one naming the card twice. */}
             <Typography data-testid="agents-heading" variant="subtitle2" component="h3">
-              Agents
+              {tr('agents.title')}
             </Typography>
             <AgentsToolbar
               addSlot={section.addSlot}
@@ -170,7 +177,7 @@ export function AgentsDialog() {
             color="inherit"
             onClick={section.actions.close}
           >
-            Close
+            {tr('agents.close')}
           </Button>
         </Stack>
       </DialogContent>

@@ -27,6 +27,7 @@
 import { create } from 'zustand'
 
 import { queryClient } from '../app/query-client'
+import { tr } from '../shared/i18n'
 import { describeRefusal, EndpointRefusal } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
 import { readFsDiff, readFsFile, trashFsPath } from '../shared/api/fs'
@@ -186,16 +187,16 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
       return {
         path,
         tone: 'error',
-        text: describeRefusal(exc.body, `Could not open the file (${exc.status})`),
+        text: describeRefusal(exc.body, tr('editor.notices.couldNotOpen', { status: exc.status })),
       }
     }
-    return { path, tone: 'error', text: `Could not reach the API: ${String(exc)}` }
+    return { path, tone: 'error', text: tr('editor.notices.apiUnreachable', { error: String(exc) }) }
   }
 
   // A binary answer is not an error — the file is fine, it is just not text. No tab
   // chip: there is nothing to render and nothing to keep open.
   function binaryMessage(path: string, size: number | null | undefined): PaneMessage {
-    return { path, tone: 'info', text: `binary file, ${humanSize(size)}` }
+    return { path, tone: 'info', text: tr('editor.notices.binary', { size: humanSize(size) }) }
   }
 
   // Fetch and append-or-focus. A path that is already open is *focused*, not refetched:
@@ -245,7 +246,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
       if (body.binary) {
         // The same honest answer as a file click: a diff of two opaque blobs is not
         // something to render, and the message says why.
-        patch({ message: { path, tone: 'info', text: 'binary file — no diff to show' } })
+        patch({ message: { path, tone: 'info', text: tr('editor.notices.binaryDiff') } })
         return null
       }
       const record = diffRecordFrom(body, path)
@@ -258,9 +259,12 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
             ? {
                 path,
                 tone: 'error',
-                text: describeRefusal(exc.body, `Could not read the diff (${exc.status})`),
+                text: describeRefusal(
+                  exc.body,
+                  tr('editor.notices.couldNotReadDiff', { status: exc.status }),
+                ),
               }
-            : { path, tone: 'error', text: `Could not reach the API: ${String(exc)}` },
+            : { path, tone: 'error', text: tr('editor.notices.apiUnreachable', { error: String(exc) }) },
       })
       return null
     } finally {
@@ -551,12 +555,18 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     if (refusal) {
       // The connector's words, the deny-list's words, "not there", "a symlink": all are
       // the server's sentences, shown as it wrote them, prefixed by what was attempted.
-      const text = `Could not delete ${path}: ${describeRefusal(refusal.body, `the request was refused (${refusal.status})`)}`
+      const text = tr('editor.notices.deleteRefused', {
+        path,
+        reason: describeRefusal(
+          refusal.body,
+          tr('editor.notices.requestRefused', { status: refusal.status }),
+        ),
+      })
       notices().notice('error', text, path)
       return { ok: false, reason: 'refused', path, text }
     }
     if (!body) {
-      const text = `Could not delete ${path}: the API could not be reached`
+      const text = tr('editor.notices.deleteUnreachable', { path })
       notices().notice('error', text, path)
       return { ok: false, reason: 'network', text }
     }
@@ -571,8 +581,10 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     const trashedTo = body.trashedTo ?? ''
     notices().notice(
       'ok',
-      `Deleted ${path}` +
-        (trashedTo ? ` — kept in ${trashedTo} for ${TRASH_RETENTION_DAYS} days` : ''),
+      tr('editor.notices.deleted', { path }) +
+        (trashedTo
+          ? tr('editor.notices.deletedKept', { where: trashedTo, days: TRASH_RETENTION_DAYS })
+          : ''),
       path,
     )
     return { ok: true, path, dir: !!body.dir, entries: body.entries ?? 0, trashedTo }
@@ -710,9 +722,13 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
       // attached — it is about the tabs, which are gone.
       notices().notice(
         'warn',
-        `Working location switched${movedTo ? ` to ${movedTo}` : ''} — ` +
-          `${dirty} ${dirty === 1 ? 'tab' : 'tabs'} closed with unsaved changes, ` +
-          'which are lost',
+        tr('editor.notices.workspaceSwitched', {
+          to: movedTo ? tr('editor.notices.workspaceSwitchedTo', { where: movedTo }) : '',
+          tabs:
+            dirty === 1
+              ? tr('editor.notices.oneTab')
+              : tr('editor.notices.tabsClosed', { count: dirty }),
+        }),
       )
     }
   }

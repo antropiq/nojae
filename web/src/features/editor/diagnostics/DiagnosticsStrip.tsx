@@ -61,6 +61,7 @@ import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 
 import { density } from '../../../app/theme/density'
+import { useTranslation } from '../../../shared/i18n'
 import {
   analysingOf,
   recheckEnabledOf,
@@ -85,6 +86,7 @@ import { useDiagnosticsReadout } from './diagnostics-readout'
 export const STATUS_BAR_HEIGHT = density.rowHeight + 4
 
 export function DiagnosticsStrip() {
+  const { t } = useTranslation()
   const bufferPath = useEditorStore((state) => activeBufferPathOf(state))
   const diagnostics = useDiagnosticsStore()
   const server = useEditorStatusStore()
@@ -102,7 +104,7 @@ export function DiagnosticsStrip() {
     <Stack
       component="footer"
       direction="row"
-      aria-label="Editor status"
+      aria-label={t('editor.status.ariaLabel')}
       aria-live="polite"
       data-testid="editor-status-bar"
       sx={{
@@ -168,13 +170,19 @@ function ProblemsField({
   counts: ReturnType<typeof useDiagnosticsReadout>['counts']
   verdict: boolean
 }) {
+  const { t } = useTranslation()
   if (!verdict) return null
 
   const { errors, warnings, total } = counts
   const parts: { key: string; text: string; color: string }[] = []
-  if (errors > 0) parts.push({ key: 'errors', text: counted(errors, 'error'), color: 'error.main' })
+  if (errors > 0)
+    parts.push({ key: 'errors', text: t('editor.status.errors', { count: errors }), color: 'error.main' })
   if (warnings > 0)
-    parts.push({ key: 'warnings', text: counted(warnings, 'warning'), color: 'warning.main' })
+    parts.push({
+      key: 'warnings',
+      text: t('editor.status.warnings', { count: warnings }),
+      color: 'warning.main',
+    })
   // What is counted but not underlined — hints and information. Named in the field
   // because the split between "counted" and "underlined" is what a reader wonders about
   // at a file with a number and no squiggle. It is the total *minus* the two severities
@@ -183,7 +191,7 @@ function ProblemsField({
   if (other > 0) {
     parts.push({
       key: 'other',
-      text: `${other} hint${other === 1 ? '' : 's'}/info`,
+      text: t('editor.status.others', { count: other }),
       color: 'text.secondary',
     })
   }
@@ -199,7 +207,7 @@ function ProblemsField({
       {/* A clean file is a verdict, and a verdict is never an empty space. */}
       {parts.length === 0 ? (
         <Typography component="span" variant="caption">
-          no problems
+          {t('editor.status.noProblems')}
         </Typography>
       ) : (
         parts.map((part, index) => (
@@ -230,6 +238,7 @@ function StateField({
   diagnostics: DiagnosticsSnapshot
   bufferPath: string | null
 }) {
+  const { t } = useTranslation()
   if (!analysingOf(diagnostics, bufferPath)) return null
   return (
     <Typography
@@ -239,7 +248,7 @@ function StateField({
       data-field="state"
       sx={{ flex: '0 0 auto', color: 'text.secondary' }}
     >
-      analysing…
+      {t('editor.status.analysing')}
     </Typography>
   )
 }
@@ -322,8 +331,5 @@ function FactsGroup({ facts }: { facts: EditorFactsSnapshot }) {
   )
 }
 
-/** `1 error` / `2 errors` — the count is a phrase, because a bare number in a field
- * named Problems would not say what it counts. */
-function counted(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
-}
+// The count phrasing (`1 error` / `2 errors`) is the catalogue's plurals: a bare
+// number in a field named Problems would not say what it counts.

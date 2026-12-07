@@ -22,16 +22,24 @@ export const TAB_STRIP_MIN_HEIGHT = density.rowHeight
 /** The three states a chip's marker answers, and `null` for a buffer the disk agrees with. */
 export type StaleMark = 'deleted' | 'stale' | null
 
-/** The marker's two titles, kept apart because the two situations are not the same news. */
-export const STALE_TITLES = {
-  deleted: 'Deleted on disk while it is open here — click to choose what to do',
-  stale: 'Changed on disk while it is open here — click to choose what to do',
+// The marker's wording is catalogue-driven (`editor.area.stale*`), kept as key
+// maps so the strip reads them with `t(...)` at render time.
+/** The marker's title key, per situation — the two are not the same news. */
+export const STALE_TITLE_KEYS = {
+  deleted: 'editor.area.staleTitleDeleted',
+  stale: 'editor.area.staleTitleStale',
+} as const
+
+/** The accessible-name key of the marker button, per situation. */
+export const STALE_ARIA_KEYS = {
+  deleted: 'editor.area.staleAriaDeleted',
+  stale: 'editor.area.staleAriaStale',
 } as const
 
 /** The hidden label that puts the marker into the chip's accessible name. */
-export const STALE_LABELS = {
-  deleted: '(deleted on disk)',
-  stale: '(changed on disk)',
+export const STALE_LABEL_KEYS = {
+  deleted: 'editor.area.staleLabelDeleted',
+  stale: 'editor.area.staleLabelStale',
 } as const
 
 /** The freshness marker a record carries, or null. Only a file buffer can be stale:
@@ -50,9 +58,8 @@ export function isDirtyTab(record: BufferRecord): boolean {
 
 /** The strip's own title: what the whole strip is about, plus how much of it is
  * work that exists only in this page. */
-export function stripTitle(dirtyCount: number): string {
-  if (!dirtyCount) return 'Open files'
-  return `${dirtyCount} unsaved`
+export function stripTitleKey(dirtyCount: number): string {
+  return dirtyCount ? 'editor.area.stripUnsaved' : 'editor.area.stripTitle'
 }
 
 /** The chip's title is the path, so a name ellipsised at 22 characters can still be
@@ -62,38 +69,36 @@ export function tabTitle(record: BufferRecord): string {
 }
 
 /** The close button's accessible name — the affordance a screen reader reaches for. */
-export function closeLabel(record: BufferRecord): string {
-  return `Close ${record.name}`
+export function closeLabelKey(): string {
+  return 'editor.area.closeAria'
 }
 
 // -- the pane's note lines ----------------------------------------------------
+//
+// Each answer below is a catalogue key (with its interpolation values), so the
+// wording lives in `en.json` and the rule stays here.
 
 /** What the two columns of a diff mean, so a reader never guesses which side is the
  * truth — and never reads the left side as the truth of a conflict comparison, which
  * is the *opposite* pairing from a git diff. */
-export function diffNote(tab: DiffRecord): string {
-  if (tab.source === 'conflict') {
-    return 'left: as it is on disk now — right: your unsaved buffer'
-  }
-  if (tab.status === 'deleted') {
-    return 'deleted since the last commit — the left side is what the file was'
-  }
+export function diffNote(tab: DiffRecord): { key: string; options?: Record<string, unknown> } {
+  if (tab.source === 'conflict') return { key: 'editor.area.diffNoteConflict' }
+  if (tab.status === 'deleted') return { key: 'editor.area.diffNoteDeleted' }
   if (tab.renamedFrom) {
-    return `left: ${tab.renamedFrom} as of the last commit — right: ${tab.path} as it is on disk`
+    return { key: 'editor.area.diffNoteRenamed', options: { from: tab.renamedFrom, path: tab.path } }
   }
-  return 'left: as of the last commit — right: as it is on disk'
+  return { key: 'editor.area.diffNoteDefault' }
 }
 
 /** A buffer whose file is gone says so in the pane, not only on its chip: presenting
  * this surface as a view of a live file would be a lie. */
-export function deletedNote(tab: FileRecord): string {
-  return tab.deleted ? 'this file no longer exists on disk — what is here is the buffer only' : ''
+export function deletedNoteKey(tab: FileRecord): string | null {
+  return tab.deleted ? 'editor.area.deletedNote' : null
 }
 
 /** The preview's honesty line: the render is a snapshot of one read, and re-picking
  * Preview is the whole refresh affordance. */
-export const PREVIEW_NOTE =
-  'rendered from the copy read when this tab opened — Preview again to refresh'
+export const PREVIEW_NOTE_KEY = 'editor.area.previewNote'
 
 /** A partial is never presented as a whole. The server sets `truncated` when the
  * file grew past its cap mid-read, so this names the prefix on screen rather than
@@ -101,8 +106,8 @@ export const PREVIEW_NOTE =
 export function truncatedNote(
   truncatedAt: number | null | undefined,
   humanSize: (n: number | null | undefined) => string,
-): string {
-  return `file grew while it was being read — showing its first ${humanSize(truncatedAt)}`
+): { key: string; options: Record<string, unknown> } {
+  return { key: 'editor.area.truncatedNote', options: { size: humanSize(truncatedAt) } }
 }
 
 // -- the save affordances -----------------------------------------------------
@@ -115,11 +120,18 @@ export function canSaveActive(tab: BufferRecord | null): tab is FileRecord {
 
 /** Names the tab's own kind, so the tooltip never claims "diff" over a preview. The
  * no-tab wording is the button's own state: the pane holding no buffer at all. */
-export function saveButtonTitle(tab: BufferRecord | null): string {
-  if (!tab) return 'Nothing to save'
-  if (tab.kind !== 'file') return `A ${tab.kind} tab has no buffer to save`
-  if (tab.saving) return 'Saving…'
-  return tab.dirty ? `Save ${tab.path} (Ctrl+S)` : `${tab.name} has no unsaved changes`
+export function saveButtonTitle(tab: BufferRecord | null): {
+  key: string
+  options?: Record<string, unknown>
+} {
+  if (!tab) return { key: 'editor.area.saveNothingTitle' }
+  if (tab.kind !== 'file') {
+    return { key: 'editor.area.saveViewTabTitle', options: { kind: tab.kind } }
+  }
+  if (tab.saving) return { key: 'editor.area.saveBusy' }
+  return tab.dirty
+    ? { key: 'editor.area.savePathTitle', options: { path: tab.path } }
+    : { key: 'editor.area.cleanTitle', options: { name: tab.name } }
 }
 
 /** Save-all appears only when there is more than one dirty buffer: with one, the
@@ -128,8 +140,8 @@ export function showSaveAll(dirtyCount: number): boolean {
   return dirtyCount > 1
 }
 
-export function saveAllTitle(dirtyCount: number): string {
-  return `Save all — ${dirtyCount} unsaved (Ctrl+Shift+S)`
+export function saveAllTitle(dirtyCount: number): { key: string; options: Record<string, unknown> } {
+  return { key: 'editor.area.saveAllTitle', options: { count: dirtyCount } }
 }
 
 // -- the strip's keyboard model -----------------------------------------------

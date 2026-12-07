@@ -20,6 +20,7 @@
 
 import { create } from 'zustand'
 
+import { tr } from '../shared/i18n'
 import { SIGN_OUT_CLOSE_CODE, routeSignOutClose } from '../shared/api/session-seam'
 
 /** The three refusals the server names with a close code, each with its own line.
@@ -62,7 +63,8 @@ export interface TerminalStore extends TerminalSnapshot {
   noteClose: (code: number, reason: string) => void
 }
 
-const CONNECTING_TEXT = 'Starting a shell…'
+// The connecting sentence is read per call, never held in a constant: a language
+// switch between two `beginConnect` calls must not leave the old wording behind.
 
 export const useTerminalStore = create<TerminalStore>()((set, get) => ({
   status: 'idle',
@@ -74,7 +76,7 @@ export const useTerminalStore = create<TerminalStore>()((set, get) => ({
   beginConnect: () =>
     set({
       status: 'connecting',
-      message: CONNECTING_TEXT,
+      message: tr('editor.terminal.starting'),
       pid: null,
       cwd: '',
       shell: '',
@@ -82,11 +84,11 @@ export const useTerminalStore = create<TerminalStore>()((set, get) => ({
 
   noteOpen: ({ pid, cwd, shell }) => set({ status: 'open', message: '', pid, cwd, shell }),
 
-  noteExit: () => set({ status: 'closed', message: 'The shell exited.' }),
+  noteExit: () => set({ status: 'closed', message: tr('editor.terminal.exited') }),
 
   noteError: (sentence) => set({ status: 'error', message: sentence }),
 
-  noteKilled: () => set({ status: 'closed', message: 'Session killed.' }),
+  noteKilled: () => set({ status: 'closed', message: tr('editor.terminal.killed') }),
 
   noteClose: (code, reason) => {
     const state = get()
@@ -110,28 +112,30 @@ export const useTerminalStore = create<TerminalStore>()((set, get) => ({
       if (state.status === 'error' && state.message) return
       set({
         status: 'error',
-        message: `Connection refused: ${reason || 'origin not allowed'}`,
+        message: tr('editor.terminal.refused', {
+          reason: reason || tr('editor.terminal.refusedFallback'),
+        }),
       })
       return
     }
     if (code === CLOSE_CODE_CAPACITY) {
       set({
         status: 'error',
-        message: reason || 'Too many terminal sessions — close one and retry.',
+        message: reason || tr('editor.terminal.capacity'),
       })
       return
     }
     if (code === CLOSE_CODE_UNSUPPORTED) {
       set({
         status: 'error',
-        message: reason || 'The terminal is unavailable on this platform.',
+        message: reason || tr('editor.terminal.unsupported'),
       })
       return
     }
     // A clean `exit`/`kill` already left a specific reason here, and the server then
     // closes normally. Only an unexpected drop gets the generic line.
     if (state.status === 'open' || state.status === 'connecting') {
-      set({ status: 'closed', message: 'Connection closed.' })
+      set({ status: 'closed', message: tr('editor.terminal.closed') })
     }
   },
 }))

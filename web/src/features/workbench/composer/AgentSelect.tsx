@@ -20,6 +20,7 @@ import { Box, IconButton, NativeSelect, Stack, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import type { AgentRow } from '../../../shared/api/schema/agents'
 import type { ConfigModel } from '../../../shared/api/schema/config'
 import {
@@ -59,6 +60,7 @@ export function AgentSelect({
   onSelect,
   onEditAgents,
 }: AgentSelectProps) {
+  const { t } = useTranslation()
   const selected = agents.find((agent) => agent.id === current) ?? null
   const quietLine = notice ?? findings
 
@@ -95,11 +97,11 @@ export function AgentSelect({
           // agent is pinned at launch). Deliberately *not* gated on the list
           // having loaded.
           disabled={batchActive || streaming}
-          aria-label="Edit modes"
+          aria-label={t('workbench.composer.editModes')}
           title={
             batchActive || streaming
-              ? 'Available when no reply is streaming and no batch runs'
-              : 'Edit modes'
+              ? t('workbench.composer.editModesLocked')
+              : t('workbench.composer.editModes')
           }
           onClick={onEditAgents}
         >

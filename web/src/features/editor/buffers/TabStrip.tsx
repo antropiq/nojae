@@ -33,21 +33,23 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
 
 import { density } from '../../../app/theme/density'
+import { trText, useTranslation } from '../../../shared/i18n'
 import { dirtyCountOf } from '../../../shared/domain/editor-buffers'
 import { scrollStripWithWheel } from '../../../shared/domain/tab-strip-wheel'
 import { useEditorStore } from '../../../store/editor'
 import {
-  STALE_LABELS,
-  STALE_TITLES,
+  STALE_ARIA_KEYS,
+  STALE_LABEL_KEYS,
+  STALE_TITLE_KEYS,
   TAB_STRIP_MIN_HEIGHT,
   canSaveActive,
-  closeLabel,
+  closeLabelKey,
   isDirtyTab,
   saveAllTitle,
   saveButtonTitle,
   showSaveAll,
   staleMarkOf,
-  stripTitle,
+  stripTitleKey,
   tabId,
   tabStepIndex,
   tabTitle,
@@ -61,6 +63,7 @@ export interface TabStripProps {
 }
 
 export function TabStrip({ onReveal }: TabStripProps) {
+  const { t } = useTranslation()
   const open = useEditorStore((state) => state.open)
   const active = useEditorStore((state) => state.active)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -153,9 +156,9 @@ export function TabStrip({ onReveal }: TabStripProps) {
         ref={stripRef}
         component="div"
         role="tablist"
-        aria-label="Open files"
+        aria-label={t('editor.area.stripAria')}
         data-testid="editor-tab-strip"
-        title={stripTitle(dirtyCount)}
+        title={t(stripTitleKey(dirtyCount), { count: dirtyCount })}
         onKeyDown={onKeyDown}
         sx={{
           display: 'flex',
@@ -215,6 +218,7 @@ function TabChip({
   onClose: (key: string) => void
   onMiddleClick: (event: MouseEvent, key: string) => void
 }) {
+  const { t } = useTranslation()
   const stale = staleMarkOf(record)
   const dirty = isDirtyTab(record)
 
@@ -255,8 +259,8 @@ function TabChip({
           component="button"
           type="button"
           data-testid="editor-tab-stale"
-          aria-label={stale === 'deleted' ? 'Deleted on disk' : 'Changed on disk'}
-          title={STALE_TITLES[stale]}
+          aria-label={t(STALE_ARIA_KEYS[stale])}
+          title={t(STALE_TITLE_KEYS[stale])}
           onClick={() => onRaiseConflict(record.key)}
           sx={{
             flex: '0 0 auto',
@@ -331,15 +335,15 @@ function TabChip({
         </Box>
         {/* The two markers carry no text of their own, so their meaning rides in the
             chip's accessible name here. */}
-        {dirty ? <HiddenLabel>(unsaved changes)</HiddenLabel> : null}
-        {stale ? <HiddenLabel>{STALE_LABELS[stale]}</HiddenLabel> : null}
+        {dirty ? <HiddenLabel>{t('editor.area.unsavedLabel')}</HiddenLabel> : null}
+        {stale ? <HiddenLabel>{t(STALE_LABEL_KEYS[stale])}</HiddenLabel> : null}
       </Box>
 
       <IconButton
         size="small"
         data-testid="editor-tab-close"
-        aria-label={closeLabel(record)}
-        title="Close"
+        aria-label={t(closeLabelKey(), { name: record.name })}
+        title={t('editor.area.close')}
         onClick={() => onClose(record.key)}
         sx={{
           flex: '0 0 auto',
@@ -365,21 +369,24 @@ function TabChip({
  * same shape as a chip's ×. Save-all appears only when there is more than one dirty
  * buffer: with one, the plain Save button *is* save-all. */
 function SaveButtons() {
+  const { t } = useTranslation()
   const open = useEditorStore((state) => state.open)
   const active = useEditorStore((state) => state.active)
   const record = open.find((item) => item.key === active) ?? null
   const dirtyCount = dirtyCountOf(open)
   const savable = canSaveActive(record)
+  const saveTitle = saveButtonTitle(record)
+  const saveAll = saveAllTitle(dirtyCount)
 
   return (
     <>
-      <Tooltip title={saveButtonTitle(record)}>
+      <Tooltip title={trText(t, saveTitle)}>
         <span>
           <IconButton
             size="small"
             data-testid="editor-save"
             disabled={!savable}
-            aria-label={savable ? 'Save this file' : 'Nothing to save'}
+            aria-label={t(savable ? 'editor.area.saveAria' : 'editor.area.saveNothingAria')}
             onClick={() => {
               if (active) void useEditorStore.getState().saveFile(active)
             }}
@@ -389,12 +396,12 @@ function SaveButtons() {
         </span>
       </Tooltip>
       {showSaveAll(dirtyCount) ? (
-        <Tooltip title={saveAllTitle(dirtyCount)}>
+        <Tooltip title={trText(t, saveAll)}>
           <span>
             <IconButton
               size="small"
               data-testid="editor-save-all"
-              aria-label="Save every unsaved file"
+              aria-label={t('editor.area.saveAllAria')}
               onClick={() => void useEditorStore.getState().saveAllDirty()}
             >
               <PlaylistAddCheckOutlinedIcon sx={{ fontSize: density.iconSize }} />

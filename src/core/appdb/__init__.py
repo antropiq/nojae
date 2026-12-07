@@ -1,8 +1,9 @@
 """nojae's own settings store: one SQLite file, and the only code that speaks SQL.
 
 ``<install root>/nojae.db`` is where the app keeps the model connections
-(``servers`` + ``models``), the agent personas (``agents``) and the prompt
-helpers (``prompt_helpers``). This package owns that file and **nothing else**:
+(``servers`` + ``models``), the agent personas (``agents``), the prompt
+helpers (``prompt_helpers``) and the install's preferences (``preferences``).
+This package owns that file and **nothing else**:
 the path, the connection lifecycle, the schema and its version gate. Every other
 module asks it for data — nobody else opens the file, nobody else writes SQL, and
 no public function takes a path. :func:`boot` is the boot's one call — bring the
@@ -22,8 +23,8 @@ e2e suite's flat connection file, read and turned into rows, and
 holds the columns and the one read seam, :mod:`appdb.writes` the one write seam
 and the copy taken before a delete, :mod:`appdb.servers` the connection's two
 tables, read and written, :mod:`appdb.agents` the personas' table, read and
-written, and :mod:`appdb.prompt_helpers` the memory bullets' table, read and
-written.
+written, :mod:`appdb.prompt_helpers` the memory bullets' table, read and
+written, and :mod:`appdb.preferences` the install's one-row preference block.
 
 Why the connection looks the way it does:
 
@@ -146,6 +147,13 @@ from .paths import (
     test_mode,
     test_root,
 )
+from .preferences import (
+    DEFAULT_LANGUAGE,
+    LANGUAGES,
+    PREFERENCE_ROW_ID,
+    load_language,
+    save_language,
+)
 from .prompt_helpers import (
     add_prompt_helper,
     delete_prompt_helper,
@@ -158,6 +166,7 @@ from .rows import (
     _BOOLEAN_COLUMNS,
     _MODEL_COLUMNS,
     _MODEL_JSON,
+    _PREFERENCE_COLUMNS,
     _PROMPT_HELPER_COLUMNS,
     _PROMPT_HELPER_JSON,
     _SERVER_COLUMNS,

@@ -42,6 +42,7 @@ import {
   Typography,
 } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
 import type { FsSearchMatch } from '../../../shared/api/schema/fs'
 import { footerNoteOf, searchResultOf, useSearchStore } from '../../../store/search'
 import { useWorkspaceStore } from '../../../store/workspace'
@@ -49,9 +50,9 @@ import { useWorkspaceStore } from '../../../store/workspace'
 /** The kind is part of the sentence, because the same path as a folder and as a file are
  * two different searches — and the label is read-only in both cases. */
 const SCOPE_KIND_LABEL: Record<string, string> = {
-  folder: 'folder',
-  file: 'file',
-  workspace: 'whole workspace',
+  folder: 'editor.search.kindFolder',
+  file: 'editor.search.kindFile',
+  workspace: 'editor.search.kindWorkspace',
 }
 
 export interface SearchDialogProps {
@@ -89,6 +90,7 @@ function clampIndex(value: number, length: number): number {
 }
 
 export function SearchDialog({ open, onClose }: SearchDialogProps) {
+  const { t } = useTranslation()
   const query = useSearchStore((state) => state.query)
   const caseSensitive = useSearchStore((state) => state.caseSensitive)
   const regex = useSearchStore((state) => state.regex)
@@ -150,7 +152,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
       data-testid="search-dialog"
       slotProps={{ paper: { sx: { minWidth: 'min(760px, 92vw)' } } }}
     >
-      <DialogTitle id="search-title">Search</DialogTitle>
+      <DialogTitle id="search-title">{t('editor.search.title')}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5}>
           {/* The scope, read-only and before the field: it is derived from the row the
@@ -158,9 +160,12 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
               offered. The `{' '}` is text rather than CSS: a screen reader would otherwise
               run the path and the kind together. */}
           <Typography variant="body2" color="text.secondary" data-testid="search-scope">
-            Search in: <span data-testid="search-scope-path">{scope?.label ?? ''}</span>{' '}
+            {t('editor.search.searchIn')}{' '}
+            <span data-testid="search-scope-path">{scope?.label ?? ''}</span>{' '}
             <span data-testid="search-scope-kind">
-              ({SCOPE_KIND_LABEL[scope?.kind ?? ''] ?? ''})
+              ({SCOPE_KIND_LABEL[scope?.kind ?? '']
+                ? t(SCOPE_KIND_LABEL[scope?.kind ?? ''] ?? '')
+                : ''})
             </span>
           </Typography>
 
@@ -180,8 +185,8 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                   'aria-describedby': running ? 'search-busy' : undefined,
                 },
               }}
-              label="Query"
-              placeholder="text to look for"
+              label={t('editor.search.query')}
+              placeholder={t('editor.search.placeholder')}
               size="small"
               fullWidth
               value={query}
@@ -197,10 +202,10 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
               size="small"
               data-testid="search-submit"
               disabled={running}
-              title="Search again with this query (Enter)"
+              title={t('editor.search.submitTitle')}
               onClick={submit}
             >
-              Search
+              {t('editor.search.submit')}
             </Button>
           </Stack>
 
@@ -221,7 +226,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                   onChange={(event) => setCaseSensitive(event.target.checked)}
                 />
               }
-              label="Case sensitive"
+              label={t('editor.search.caseSensitive')}
             />
             <FormControlLabel
               control={
@@ -232,7 +237,9 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                   onChange={(event) => setRegex(event.target.checked)}
                 />
               }
-              label={<span title="regex — Python syntax">Regex</span>}
+              label={
+                <span title={t('editor.search.regexTitle')}>{t('editor.search.regex')}</span>
+              }
             />
           </Stack>
 
@@ -251,7 +258,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
               aria-live="polite"
               data-testid="search-busy"
             >
-              searching…
+              {t('editor.search.busy')}
             </Typography>
           ) : null}
 
@@ -264,13 +271,13 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                 <Box component="thead">
                   <Box component="tr">
                     <Box component="th" sx={{ textAlign: 'left' }}>
-                      path
+                      {t('editor.search.columnPath')}
                     </Box>
                     <Box component="th" sx={{ textAlign: 'left' }}>
-                      line
+                      {t('editor.search.columnLine')}
                     </Box>
                     <Box component="th" sx={{ textAlign: 'left' }}>
-                      snippet
+                      {t('editor.search.columnSnippet')}
                     </Box>
                   </Box>
                 </Box>
@@ -289,7 +296,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                           <Button
                             size="small"
                             data-testid="search-hit"
-                            title={`Open ${hit.path} at line ${hit.line}`}
+                            title={t('editor.search.openHit', { path: hit.path, line: hit.line })}
                             onClick={() => {
                               // Taking the hit is what closes the dialog, and this is the
                               // one place that closes it.
@@ -334,7 +341,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
             ) : null}
             {noMatches ? (
               <Typography variant="caption" color="text.secondary" data-testid="search-empty">
-                no matches
+                {t('editor.search.noMatches')}
               </Typography>
             ) : null}
           </Box>

@@ -14,6 +14,7 @@
 // below is what says so.
 
 import { Box, TextField } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
 import {
   fieldsDisabledFor,
@@ -44,8 +45,8 @@ export function AgentPersonaField({
         // pushing the fields below it out of the card.
         minRows={PERSONA_ROWS}
         maxRows={PERSONA_ROWS}
-        label="System prompt"
-        placeholder="Leave empty to use the model's own system prompt."
+        label={tr('agents.systemPrompt')}
+        placeholder={tr('agents.personaPlaceholder')}
         value={entry.personaText}
         disabled={fieldsDisabledFor(entry)}
         spellCheck={false}
@@ -58,7 +59,10 @@ export function AgentPersonaField({
         data-testid="agents-persona-count"
         sx={{ m: 0, mt: 0.5, color: 'text.secondary', font: 'inherit' }}
       >
-        {`${personaByteCount(entry.personaText)} / ${caps.maxPersonaBytes ?? '—'} bytes`}
+        {tr('agents.byteCount', {
+          count: personaByteCount(entry.personaText),
+          max: caps.maxPersonaBytes ?? '—',
+        })}
       </Box>
     </Box>
   )

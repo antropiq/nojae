@@ -16,6 +16,9 @@
 // drift and an inert slot always explains itself.
 
 import { Box, IconButton, Typography } from '@mui/material'
+
+import { useTranslation } from '../../../shared/i18n'
+
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
@@ -91,11 +94,12 @@ export function AgentsToolbar({
   onCancelDelete: () => void
   onConfirmDelete: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <Box
       data-testid="agents-toolbar"
       role="group"
-      aria-label="Agent actions"
+      aria-label={t('agents.toolbarAria')}
       // Wrapped so the question can take the whole row under the verbs.
       sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}
     >

@@ -28,6 +28,7 @@ import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { flushGateReason, type ChatImage } from '../../../shared/domain/chat-message'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore, type StagedRow } from '../../../store/composer'
@@ -36,6 +37,7 @@ import { ImageLightbox } from './ImageLightbox'
 import { MarkdownStream } from './MarkdownStream'
 
 export function StagedPreview() {
+  const { t } = useTranslation()
   const rows = useComposerStore((state) => state.staged)
   // The composer's own busy answer, read from the slice that owns it, so a row's
   // verbs and the Send button can never disagree about when they are inert.
@@ -52,7 +54,7 @@ export function StagedPreview() {
       <Box
         component="ol"
         data-testid="composer-staged-strip"
-        aria-label="Staged messages (not sent yet)"
+        aria-label={t('workbench.conversation.stagedStripLabel')}
         sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}
       >
         {rows.map((row, index) => (
@@ -81,6 +83,7 @@ function StagedRowCard({
   locked: boolean
   onPreview: (image: ChatImage) => void
 }) {
+  const { t } = useTranslation()
   // The flush's own verdict, asked per row, so a row and a refused send can never
   // disagree about which message is the problem.
   const refusal = flushGateReason(row)
@@ -119,8 +122,8 @@ function StagedRowCard({
         <IconButton
           size="small"
           disabled={locked}
-          aria-label={`Pull staged message ${number} back into the composer`}
-          title={locked ? STAGING_LOCKED_TITLE : `Pull message ${number} back into the composer`}
+          aria-label={t('workbench.conversation.stagedPullAria', { number })}
+          title={locked ? STAGING_LOCKED_TITLE : t('workbench.conversation.stagedPullTitle', { number })}
           onClick={() => pullStagedRowBack(row.id, locked)}
         >
           <UndoOutlinedIcon fontSize="small" />
@@ -128,8 +131,8 @@ function StagedRowCard({
         <IconButton
           size="small"
           disabled={locked}
-          aria-label={`Remove staged message ${number}`}
-          title={locked ? STAGING_LOCKED_TITLE : `Remove message ${number} from the strip`}
+          aria-label={t('workbench.conversation.stagedRemoveAria', { number })}
+          title={locked ? STAGING_LOCKED_TITLE : t('workbench.conversation.stagedRemoveTitle', { number })}
           onClick={() => dropStagedRow(row.id, locked)}
         >
           <CloseOutlinedIcon fontSize="small" />
@@ -144,8 +147,8 @@ function StagedRowCard({
             <IconButton
               key={`${image.name}-${index}`}
               size="small"
-              aria-label={`View ${image.name} at full size`}
-              title={`View ${image.name} at full size`}
+              aria-label={t('workbench.conversation.viewImage', { name: image.name })}
+              title={t('workbench.conversation.viewImage', { name: image.name })}
               onClick={() => onPreview(image)}
               sx={{ p: 0.25 }}
             >

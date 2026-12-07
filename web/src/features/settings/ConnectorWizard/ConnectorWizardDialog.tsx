@@ -38,6 +38,7 @@ import {
 } from '@mui/material'
 
 import { PAGE_APPLY, PAGE_CHOOSE, PAGE_PREPARE } from '../../../shared/domain/wizard-rules'
+import { tr } from '../../../shared/i18n'
 import { candidateRow, useWizardStore, type WizardCandidate } from '../../../store/wizard'
 import { useWizardActions, useWizardSection, type WizardSection } from './use-wizard-section'
 
@@ -124,7 +125,7 @@ function ChoosePage({
     <Box
       data-testid="wizard-candidates"
       component="ul"
-      aria-label="Candidates"
+      aria-label={tr('settings.wizard.candidatesAria')}
       sx={{
         m: 0,
         p: 0,
@@ -304,7 +305,7 @@ function ApplyPage({ section }: { section: WizardSection }) {
           sx={{ alignItems: 'baseline', overflowWrap: 'anywhere' }}
         >
           <Typography variant="body2" color="text.secondary">
-            Declaration file
+            {tr('settings.wizard.declarationFile')}
           </Typography>
           <Typography
             component="code"
@@ -424,11 +425,11 @@ export function ConnectorWizardDialog() {
             color="inherit"
             onClick={actions.pressAgain}
           >
-            Try again
+            {tr('settings.wizard.tryAgain')}
           </Button>
         ) : null}
         <Button data-testid="wizard-close" size="small" color="inherit" onClick={actions.close}>
-          Close
+          {tr('settings.wizard.close')}
         </Button>
         {/* Page 3 holds no "continue": everything it prints came with the prepared
             answer. Neither does the stop, which is the end of the road. */}
@@ -443,7 +444,7 @@ export function ConnectorWizardDialog() {
             title={section.continueButton.label}
             onClick={actions.next}
           >
-            Continue
+            {tr('settings.wizard.continue')}
           </Button>
         ) : null}
       </DialogActions>

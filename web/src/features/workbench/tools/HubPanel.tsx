@@ -29,6 +29,7 @@ import { Box, IconButton, Switch, Typography } from '@mui/material'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import type { HubEntry, HubKind } from '../../../store/hubs'
 
 /** The dot's role: running, a hub that failed to start, or neither. */
@@ -46,12 +47,6 @@ const DOT_TONE = {
 
 export interface HubPanelProps {
   kind: HubKind
-  /** The head's caption: `MCP tools` / `LSP tools`. */
-  title: string
-  /** What the agent gate names in its sentence. */
-  gateSubject: string
-  /** The row's reason when the entry itself is not running. */
-  statusTitle: (status: string) => string
   entries: readonly HubEntry[]
   enabled: Record<string, boolean>
   /** The route's refusal sentence for this workspace, verbatim. */
@@ -70,17 +65,12 @@ export interface HubPanelProps {
   emptyLine: string
   /** The wizard's entry point: its one verdict, and the click that opens it. */
   setup: { label: string; disabled: boolean; onOpen: () => void }
-  restartTitle: string
-  restartingTitle: string
   onToggle: (id: string, on: boolean) => void
   onRestart: () => void
 }
 
 export function HubPanel({
   kind,
-  title,
-  gateSubject,
-  statusTitle,
   entries,
   enabled,
   error,
@@ -92,11 +82,10 @@ export function HubPanel({
   agentLabel,
   emptyLine,
   setup,
-  restartTitle,
-  restartingTitle,
   onToggle,
   onRestart,
 }: HubPanelProps) {
+  const { t } = useTranslation()
   const switchesDisabled = locked || gatedByAgent || busy
   const canRestart = !busy && !restarting
   const hub = kind.toUpperCase()
@@ -106,25 +95,24 @@ export function HubPanel({
   // toggles, then the entry's own status.
   function rowTitle(entry: HubEntry): string {
     if (gatedByAgent) {
-      return `${gateSubject} are not available in ${agentLabel} mode — switch mode, or change them in Settings`
+      return t('workbench.toolsDock.rowTitle.gatedByAgent', {
+        subject: t(`workbench.toolsDock.panelAria.${kind}Subject`),
+        agent: agentLabel,
+      })
     }
-    if (batchActive) return 'Unavailable while a batch runs — stop it to change the tools'
+    if (batchActive) return t('workbench.toolsDock.rowTitle.batchActive')
     // A reply in flight freezes the switches too: the allowlist a turn carries is
     // decided before that turn runs.
-    if (locked || busy) return 'Toggles apply to the next conversation — restart to change them'
-    if (entry.status !== 'running') return statusTitle(entry.status)
-    return `Use ${entry.label} tools in this conversation`
+    if (locked || busy) return t('workbench.toolsDock.rowTitle.locked')
+    if (entry.status !== 'running') return t(`workbench.toolsDock.status.${kind}`, { status: entry.status })
+    return t('workbench.toolsDock.rowTitle.use', { label: entry.label })
   }
 
   return (
     <Box
       component="aside"
       data-testid={`${kind}-panel`}
-      aria-label={
-        kind === 'mcp'
-          ? 'MCP connectors for this conversation'
-          : 'LSP language servers for this conversation'
-      }
+      aria-label={t(`workbench.toolsDock.panelAria.${kind}`)}
       sx={{
         minWidth: 0,
         display: 'flex',
@@ -141,7 +129,7 @@ export function HubPanel({
         {/* The head stays one line whatever the hub holds, so the panel's width,
             height and layout are untouched by what comes and goes below it. */}
         <Typography variant="overline" data-testid={`${kind}-panel-title`} noWrap sx={{ flex: 1 }}>
-          {title}
+          {t(`workbench.toolsDock.title.${kind}`)}
         </Typography>
         {/* The wizard's entry point, left of the restart and in the restart's own
             box, opening this panel's family and nothing else. */}
@@ -159,13 +147,14 @@ export function HubPanel({
           data-testid={`${kind}-restart`}
           size="small"
           disabled={!canRestart}
-          aria-label={restarting ? `Restarting ${hub} hub` : `Restart ${hub} hub`}
+          aria-label={t(
+            restarting ? 'workbench.toolsDock.restartTitle.ariaRestarting' : 'workbench.toolsDock.restartTitle.ariaRestart',
+            { hub },
+          )}
           title={
             batchActive
-              ? 'Unavailable while a batch runs'
-              : restarting
-                ? restartingTitle
-                : restartTitle
+              ? t('workbench.toolsDock.restartTitle.batchActive')
+              : t(`workbench.toolsDock.restartTitle.${restarting ? 'restarting' : 'restart'}${hub === 'MCP' ? 'Mcp' : 'Lsp'}`)
           }
           onClick={onRestart}
         >
@@ -221,7 +210,7 @@ export function HubPanel({
             slotProps={{
               input: {
                 'data-testid': `${kind}-switch-${entry.id}`,
-                'aria-label': `${hub} ${entry.label} for this conversation`,
+                'aria-label': t('workbench.toolsDock.switchLabel', { hub, label: entry.label }),
               },
             }}
             size="small"
@@ -234,7 +223,7 @@ export function HubPanel({
               still starting, or a lazy server not yet spawned). */}
           <Box
             data-testid={`${kind}-status-${entry.id}`}
-            title={`Status: ${entry.status}`}
+            title={t('workbench.toolsDock.dotTitle', { status: entry.status })}
             sx={{
               flex: 'none',
               width: 8,

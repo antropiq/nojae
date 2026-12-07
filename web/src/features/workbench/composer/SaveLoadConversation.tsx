@@ -15,6 +15,7 @@ import { IconButton } from '@mui/material'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import UploadOutlinedIcon from '@mui/icons-material/UploadOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { humanFileSize } from '../../../shared/api/schema/chat'
 import { useChatStore } from '../../../store/chat'
 import {
@@ -42,6 +43,7 @@ export function SaveLoadConversation({
   agentMode,
   onLoadSession,
 }: SaveLoadConversationProps) {
+  const { t } = useTranslation()
   const sessionInputRef = useRef<HTMLInputElement>(null)
   const canSave = hasThread && !locked
 
@@ -70,7 +72,10 @@ export function SaveLoadConversation({
       if (!file || locked) return
       if (file.size > MAX_SESSION_FILE_BYTES) {
         useChatStore.setState({
-          error: `Session file too large (${humanFileSize(file.size)}, max ${humanFileSize(MAX_SESSION_FILE_BYTES)}).`,
+          error: t('workbench.composer.sessionTooLarge', {
+            size: humanFileSize(file.size),
+            max: humanFileSize(MAX_SESSION_FILE_BYTES),
+          }),
         })
         return
       }
@@ -78,7 +83,7 @@ export function SaveLoadConversation({
       try {
         text = await file.text()
       } catch {
-        useChatStore.setState({ error: 'Could not read the selected session file.' })
+        useChatStore.setState({ error: t('workbench.composer.sessionUnreadable') })
         return
       }
       let parsed: LoadedSession
@@ -86,19 +91,21 @@ export function SaveLoadConversation({
         parsed = parseSessionFile(text)
       } catch (exc) {
         useChatStore.setState({
-          error: `Cannot load session: ${exc instanceof Error ? exc.message : String(exc)}`,
+          error: t('workbench.composer.cannotLoad', {
+            detail: exc instanceof Error ? exc.message : String(exc),
+          }),
         })
         return
       }
       if (
         useChatStore.getState().messages.length > 0 &&
-        !window.confirm('Replace the current conversation with the loaded session?')
+        !window.confirm(t('workbench.composer.replaceConfirm'))
       ) {
         return
       }
       onLoadSession(parsed)
     },
-    [locked, onLoadSession],
+    [locked, onLoadSession, t],
   )
 
   return (
@@ -117,8 +124,8 @@ export function SaveLoadConversation({
         data-testid="composer-save-session"
         size="small"
         disabled={!canSave}
-        aria-label="Save session as JSON"
-        title="Save session (JSON)"
+        aria-label={t('workbench.composer.saveSessionAria')}
+        title={t('workbench.composer.saveSessionTitle')}
         onClick={saveSession}
       >
         <DownloadOutlinedIcon fontSize="small" />
@@ -127,8 +134,8 @@ export function SaveLoadConversation({
         data-testid="composer-load-session"
         size="small"
         disabled={locked}
-        aria-label="Load session from a JSON file"
-        title="Load session (JSON)"
+        aria-label={t('workbench.composer.loadSessionAria')}
+        title={t('workbench.composer.loadSessionTitle')}
         onClick={() => sessionInputRef.current?.click()}
       >
         <UploadOutlinedIcon fontSize="small" />

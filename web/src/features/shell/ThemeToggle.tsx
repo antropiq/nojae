@@ -1,6 +1,7 @@
 import { IconButton } from '@mui/material'
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
 import ModeNightOutlinedIcon from '@mui/icons-material/ModeNightOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { useThemeChoice } from '../../shared/hooks/use-theme'
 
@@ -11,14 +12,15 @@ import { useThemeChoice } from '../../shared/hooks/use-theme'
  */
 export function ThemeToggle() {
   const { choice, toggle } = useThemeChoice()
+  const { t } = useTranslation()
   const toDark = choice === 'light'
 
   return (
     <IconButton
       data-testid="theme-toggle"
       color="inherit"
-      aria-label={toDark ? 'Switch to dark theme' : 'Switch to light theme'}
-      title={toDark ? 'Dark theme' : 'Light theme'}
+      aria-label={toDark ? t('appbar.theme.toDarkLabel') : t('appbar.theme.toLightLabel')}
+      title={toDark ? t('appbar.theme.darkTooltip') : t('appbar.theme.lightTooltip')}
       onClick={toggle}
     >
       {toDark ? <ModeNightOutlinedIcon /> : <LightModeOutlinedIcon />}

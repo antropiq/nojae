@@ -31,6 +31,7 @@
 
 import { create } from 'zustand'
 
+import { tr } from '../shared/i18n'
 import { postLspQuery } from '../shared/api/lsp'
 import { EndpointRefusal } from '../shared/api/client'
 import { lspQueryEnvelope, type LspQueryEnvelope } from '../shared/api/schema/lsp'
@@ -43,14 +44,14 @@ import { useWorkspaceStore } from './workspace'
  * One short form for the three shapes that have no buffer and no server: no tab
  * open, a diff tab, a preview tab. The bar says so rather than showing the last
  * file's answer; "silence is a sentence, not an absence". */
-export const NO_BUFFER_TEXT = 'no buffer on screen'
+export const NO_BUFFER_TEXT = tr('editor.status.noBuffer')
 
 /** The fallback for an envelope that named no reason.
  *
  * Only reachable for a malformed answer — every real quiet answer carries the hub's
  * own sentence — but the field must never go blank when it cannot determine the
  * server (it never invents a state). */
-export const UNKNOWN_SERVER_TEXT = 'no language server'
+export const UNKNOWN_SERVER_TEXT = tr('editor.status.unknownServer')
 
 export interface EditorStatusSnapshot {
   /** The path the answer below is about, and the answer itself in the wire's own
@@ -146,7 +147,7 @@ export const useEditorStatusStore = create<EditorStatusStore>()((set, get) => ({
 
 function parseEnvelope(payload: unknown): LspQueryEnvelope {
   const parsed = lspQueryEnvelope.safeParse(payload)
-  return parsed.success ? parsed.data : quietAnswer('the query answered nothing')
+  return parsed.success ? parsed.data : quietAnswer(tr('editor.notices.queryAnsweredNothing'))
 }
 
 // The field never throws and never raises: an unreachable API and a refused request
@@ -155,9 +156,13 @@ function parseEnvelope(payload: unknown): LspQueryEnvelope {
 function refusalSentence(exc: unknown): string {
   if (exc instanceof EndpointRefusal) {
     const detail = (exc.body as { detail?: unknown } | null)?.detail
-    return typeof detail === 'string' && detail ? detail : `the query was refused (${exc.status})`
+    return (
+      typeof detail === 'string' && detail
+        ? detail
+        : tr('editor.notices.requestRefused', { status: exc.status })
+    )
   }
-  return 'the API could not be reached'
+  return tr('editor.notices.apiUnreachableLower')
 }
 
 /** The field's text — the one place the wording lives, because a chain of template

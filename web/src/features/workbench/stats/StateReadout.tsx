@@ -33,6 +33,7 @@
 import { useEffect, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
 import { phaseInFlight, type ChatPhase } from '../../../shared/domain/inference-state'
 import type { BarBatchState, BarBatchStatus, BarChatState } from '../../../shared/domain/bar-state'
 import { useBatchStore } from '../../../store/batch'
@@ -40,13 +41,14 @@ import { useBatchStore } from '../../../store/batch'
 /** How long the readout keeps a lot's outcome after the lot ends. */
 export const BATCH_OUTCOME_HOLD_MS = 2000
 
+// Catalogue keys: the label a phase says about itself.
 const LABEL: Partial<Record<ChatPhase, string>> = {
-  waiting: 'thinking',
-  reasoning: 'reasoning...',
-  tool_call: 'tool call',
-  tool_result: 'tool result',
-  answering: 'answering',
-  reconnecting: 'Reconnecting',
+  waiting: 'workbench.status.state.phases.waiting',
+  reasoning: 'workbench.status.state.phases.reasoning',
+  tool_call: 'workbench.status.state.phases.tool_call',
+  tool_result: 'workbench.status.state.phases.tool_result',
+  answering: 'workbench.status.state.phases.answering',
+  reconnecting: 'workbench.status.state.phases.reconnecting',
 }
 
 // Colour by role only: `primary` is the running indicator, `info` the
@@ -61,10 +63,11 @@ const PHASE_TONE: Partial<Record<ChatPhase, Tone>> = {
   reconnecting: 'info',
 }
 
+// Catalogue keys: the label a lot's outcome keeps on the readout.
 const OUTCOME_LABEL: Partial<Record<BarBatchStatus, string>> = {
-  stopped: 'batch stopped',
-  failed: 'batch failed',
-  finished: 'batch finished',
+  stopped: 'workbench.status.state.outcomes.stopped',
+  failed: 'workbench.status.state.outcomes.failed',
+  finished: 'workbench.status.state.outcomes.finished',
 }
 
 const OUTCOME_TONE: Partial<Record<BarBatchStatus, Tone>> = {
@@ -132,18 +135,19 @@ function Readout({
     return () => clearTimeout(timer)
   }, [outcome])
 
+  const { t } = useTranslation()
   const held = outcome !== null && !expired
   const busy = phaseInFlight(chat.phase)
 
   const label = batch.active
-    ? 'Batch'
+    ? t('workbench.status.state.batch')
     : held
       ? lostSignOut
-        ? 'batch stopped — sign-in lost'
-        : (OUTCOME_LABEL[outcome] ?? 'batch')
+        ? t('workbench.status.state.batchSignOut')
+        : t(OUTCOME_LABEL[outcome] ?? 'workbench.status.state.outcomes.fallback')
       : busy
-        ? (LABEL[chat.phase] ?? 'thinking')
-        : 'idle'
+        ? t(LABEL[chat.phase] ?? 'workbench.status.state.phases.waiting')
+        : t('workbench.status.state.idle')
 
   const tone: Tone = batch.active
     ? 'primary'

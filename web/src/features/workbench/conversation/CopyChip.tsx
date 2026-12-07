@@ -14,6 +14,7 @@ import { IconButton, type IconButtonProps } from '@mui/material'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { copyText } from '../../../shared/domain/clipboard'
 
 /** How long the confirmation stays before the chip goes quiet. */
@@ -21,10 +22,11 @@ export const COPY_FEEDBACK_MS = 1500
 
 type CopyState = 'idle' | 'copied' | 'failed'
 
+// Catalogue keys: the chip's title per state.
 const TITLE: Record<CopyState, string> = {
-  idle: 'Copy this reply',
-  copied: 'Copied',
-  failed: 'Copy failed',
+  idle: 'workbench.conversation.copyIdle',
+  copied: 'workbench.conversation.copyDone',
+  failed: 'workbench.conversation.copyFailed',
 }
 
 export interface CopyChipProps extends Omit<IconButtonProps, 'onClick' | 'children'> {
@@ -33,6 +35,7 @@ export interface CopyChipProps extends Omit<IconButtonProps, 'onClick' | 'childr
 }
 
 export function CopyChip({ text, ...iconButton }: CopyChipProps) {
+  const { t } = useTranslation()
   const [state, setState] = useState<CopyState>('idle')
   const canCopy = text.trim().length > 0
 
@@ -60,8 +63,8 @@ export function CopyChip({ text, ...iconButton }: CopyChipProps) {
       className="message-copy"
       data-testid="message-copy"
       disabled={!canCopy}
-      aria-label={state === 'copied' ? 'Reply copied' : 'Copy this reply to the clipboard'}
-      title={TITLE[state]}
+      aria-label={state === 'copied' ? t('workbench.conversation.replyCopied') : t('workbench.conversation.copyAria')}
+      title={t(TITLE[state])}
       onClick={() => void copy()}
       {...iconButton}
     >

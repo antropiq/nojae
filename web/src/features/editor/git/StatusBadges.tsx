@@ -17,15 +17,16 @@
 
 import { Box, Typography } from '@mui/material'
 
+import { tr } from '../../../shared/i18n'
 import { MARK_LABELS, MARK_ROLES, type GitMarks } from './git-marks'
 
 /** The marker's size. Small enough to sit in a dense row without becoming a second
  * icon, big enough to read as a colour. */
 const MARK_SIZE = 7
 
-/** The server's own cap on the status list: some changed files have no marker, and
- * a reader has to be able to tell that from a work tree that really is clean. */
-export const TRUNCATED_NOTE = 'more changed files are not listed'
+/** The server's own cap on the status list, read from the catalogue at render
+ * time: some changed files have no marker, and a reader has to be able to tell
+ * that from a work tree that really is clean. */
 
 export interface GitRowBadgeProps {
   path: string
@@ -40,12 +41,13 @@ export interface GitRowBadgeProps {
 export function GitRowBadge({ path, dir, marks, suffix }: GitRowBadgeProps) {
   const kind = marks.markFor(path, dir)
   if (!kind) return null
+  const label = MARK_LABELS[kind]
   return (
     <Box
       component="span"
       role="img"
-      aria-label={MARK_LABELS[kind]}
-      title={MARK_LABELS[kind]}
+      aria-label={label}
+      title={label}
       data-testid={`tree-git-badge-${suffix}`}
       data-kind={kind}
       sx={{
@@ -85,7 +87,7 @@ export function GitStatusHints({ marks, error }: { marks: GitMarks; error: strin
           data-testid="tree-git-truncated"
           sx={{ display: 'block', color: 'text.secondary' }}
         >
-          {TRUNCATED_NOTE}
+          {tr('editor.tree.truncatedGit')}
         </Typography>
       ) : null}
     </>

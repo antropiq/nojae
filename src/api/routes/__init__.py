@@ -59,6 +59,7 @@ from src.api.routes.inputs import (
     _model_columns,
     _sampler_range_sentence,
 )
+from src.api.routes.preferences import router as preferences_router
 from src.api.routes.prompt_helpers import router as prompt_helpers_router
 
 # -- what this package re-exports -------------------------------------------
@@ -118,13 +119,14 @@ def build_router() -> APIRouter:
     router = APIRouter(prefix="/api", dependencies=[Depends(_workspace_scope)])
 
     # The settings store's own routes: the app bar's connection read, the
-    # prompt-helper bullets, the servers and models, and the agents. Then the
-    # Editor's: its file surface, the workspace read, its terminal, and the two
-    # batch reads. Then the workspace's own tools, the connector wizard, and the
-    # chat turn.
+    # prompt-helper bullets, the servers and models, the agents, and the
+    # language preference. Then the Editor's: its file surface, the workspace
+    # read, its terminal, and the two batch reads. Then the workspace's own
+    # tools, the connector wizard, and the chat turn.
     router.include_router(config_router)
     router.include_router(prompt_helpers_router)
     router.include_router(connection_router)
+    router.include_router(preferences_router)
     router.include_router(agents_router)
     router.include_router(fs_router)
     router.include_router(workspace_router)

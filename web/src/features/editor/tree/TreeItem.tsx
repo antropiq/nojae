@@ -17,6 +17,7 @@ import ChevronRightOutlinedIcon from '@mui/icons-material/ChevronRightOutlined'
 import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
 
 import { density } from '../../../app/theme/density'
+import { tr } from '../../../shared/i18n'
 import { humanSize } from '../../../shared/domain/editor-buffers'
 import type { FsTreeEntry } from '../../../shared/api/schema/fs'
 import { FileIconMarkView } from './FileIconMark'
@@ -68,9 +69,9 @@ function hasBranch(entry: FsTreeEntry, isOpen: boolean): boolean {
 /** The row's hint: the path for a folder (the root names the workspace itself),
  * the path and the size for a file. */
 function rowTitle(entry: FsTreeEntry): string {
-  if (entry.path === ROOT) return entry.name || 'workspace root'
+  if (entry.path === ROOT) return entry.name || tr('editor.tree.rootName')
   if (entry.dir) return entry.path
-  return `${entry.path} (${humanSize(entry.size)})`
+  return tr('editor.tree.fileTitle', { path: entry.path, size: humanSize(entry.size) })
 }
 
 /** The slots and the styles are module constants, not per-row literals.

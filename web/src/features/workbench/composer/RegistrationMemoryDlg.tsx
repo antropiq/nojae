@@ -36,6 +36,8 @@ import { useMutation } from '@tanstack/react-query'
 import { Box, Button, Dialog, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
+import { useTranslation } from '../../../shared/i18n'
+
 import {
   addPromptHelper,
   capViolation,
@@ -121,6 +123,7 @@ function BulletForm({
   onAdd,
   onSaved,
 }: Omit<RegistrationMemoryDlgProps, 'target'> & { target: number | typeof NEW_BULLET }) {
+  const { t } = useTranslation()
   const theme = useTheme()
   const isNew = target === NEW_BULLET
   const row = typeof target === 'number' ? rows.find((entry) => entry.id === target) : undefined
@@ -138,8 +141,8 @@ function BulletForm({
   // draws; a new bullet has none yet, so it is named by what it is. A row the list
   // no longer holds (deleted elsewhere) is named by the count it would have joined.
   const title = isNew
-    ? 'New memory bullet'
-    : `Memory bullet ${bulletNumber(row ? rows.indexOf(row) : rows.length)}`
+    ? t('workbench.composer.newBulletTitle')
+    : t('workbench.composer.bulletTitle', { number: bulletNumber(row ? rows.indexOf(row) : rows.length) })
 
   // The card's one message: the cap sentence as it is typed, or the store's refusal,
   // verbatim. Nothing else in the card says anything.
@@ -169,7 +172,7 @@ function BulletForm({
   }
 
   async function remove(): Promise<void> {
-    if (isNew || !window.confirm('Delete this memory bullet?')) return
+    if (isNew || !window.confirm(t('workbench.composer.deleteBulletConfirm'))) return
     try {
       await write.mutateAsync({ kind: 'delete', id: target })
     } catch {
@@ -185,8 +188,7 @@ function BulletForm({
       </DialogTitle>
       <DialogContent dividers>
         <Typography data-testid="composer-memory-caption" variant="body2" sx={{ mb: 1 }}>
-          This message is appended to the chat draft when the bullet is clicked. Saving empty
-          content clears the bullet.
+          {t('workbench.composer.caption')}
         </Typography>
 
         {message ? (
@@ -209,17 +211,17 @@ function BulletForm({
           }}
         >
           <Box component="label" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            Message
+            {t('workbench.composer.messageLabel')}
             <textarea
               data-testid="composer-memory-content"
               rows={12}
               value={content}
-              placeholder="Template message (markdown)…"
+              placeholder={t('workbench.composer.messagePlaceholder')}
               onChange={(event) => editContent(event.target.value)}
             />
           </Box>
           <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
-            Color
+            {t('workbench.composer.colorLabel')}
             <input
               data-testid="composer-memory-color"
               type="color"
@@ -243,7 +245,7 @@ function BulletForm({
                 disabled={write.isPending}
                 onClick={() => void remove()}
               >
-                Delete this bullet
+                {t('workbench.composer.deleteBullet')}
               </Button>
             ) : null}
             <Button
@@ -253,7 +255,7 @@ function BulletForm({
               disabled={write.isPending}
               onClick={onAdd}
             >
-              Add bullet
+              {t('workbench.composer.addBulletButton')}
             </Button>
             <Button
               data-testid="composer-memory-cancel"
@@ -261,7 +263,7 @@ function BulletForm({
               color="inherit"
               onClick={onClose}
             >
-              Cancel
+              {t('workbench.batch.cancel')}
             </Button>
             <Button
               data-testid="composer-memory-save"
@@ -269,7 +271,7 @@ function BulletForm({
               size="small"
               disabled={write.isPending || overCap}
             >
-              {write.isPending ? 'Saving…' : isNew ? 'Add' : 'Save'}
+              {write.isPending ? t('workbench.composer.saving') : isNew ? t('workbench.composer.add') : t('workbench.composer.save')}
             </Button>
           </Stack>
         </Box>

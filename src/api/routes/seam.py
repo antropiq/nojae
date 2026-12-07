@@ -28,6 +28,7 @@ INSTALLATION_SCOPED_PATHS = (
     "/api/servers",
     "/api/models",
     "/api/agents",
+    "/api/preferences",
     "/api/wizard/catalogue",
     "/api/wizard/connection",
     # The folder picker's one level, and its Create gesture: both answer for

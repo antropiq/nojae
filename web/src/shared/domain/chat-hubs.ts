@@ -41,10 +41,24 @@ export function lspHasEntries(state: HubState): boolean {
   return state.lsp.servers.length > 0
 }
 
+/** How one hub's count is rendered: a catalogue lookup, or a plain join when
+ * the caller hands none (the counts themselves are not prose). */
+export type HubTranslate = (key: string, values: Record<string, unknown>) => string
+
+const DEFAULT_TRANSLATE: HubTranslate = (key, values) =>
+  key === 'workbench.toolsDock.hubCount'
+    ? `${String(values.hub)} ${String(values.on)}/${String(values.total)}`
+    : key
+
 /** How many of one hub's entries are switched on, as `MCP 2/3`. */
-function hubCount(label: string, entries: readonly HubEntry[], enabled: Record<string, boolean>) {
+function hubCount(
+  label: string,
+  entries: readonly HubEntry[],
+  enabled: Record<string, boolean>,
+  translate: HubTranslate,
+) {
   const on = entries.filter((entry) => enabled[entry.id] === true).length
-  return `${label} ${on}/${entries.length}`
+  return translate('workbench.toolsDock.hubCount', { hub: label, on, total: entries.length })
 }
 
 /**
@@ -52,13 +66,13 @@ function hubCount(label: string, entries: readonly HubEntry[], enabled: Record<s
  * the dock is folded (the switches themselves are only in the panels). A hub
  * with nothing declared contributes nothing to the line.
  */
-export function hubsSummary(state: HubState): string {
+export function hubsSummary(state: HubState, translate: HubTranslate = DEFAULT_TRANSLATE): string {
   const parts: string[] = []
   if (state.mcp.connectors.length > 0) {
-    parts.push(hubCount('MCP', state.mcp.connectors, state.mcp.enabled))
+    parts.push(hubCount('MCP', state.mcp.connectors, state.mcp.enabled, translate))
   }
   if (state.lsp.servers.length > 0) {
-    parts.push(hubCount('LSP', state.lsp.servers, state.lsp.enabled))
+    parts.push(hubCount('LSP', state.lsp.servers, state.lsp.enabled, translate))
   }
   return parts.join(' · ')
 }

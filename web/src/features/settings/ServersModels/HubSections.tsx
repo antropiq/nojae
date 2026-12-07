@@ -17,6 +17,7 @@
 // that agent's tab.
 
 import { Box, Chip, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
 import type { HubRow } from '../../../shared/api/schema/hubs'
 import type { HubKind } from '../../../store/hubs'
@@ -32,11 +33,8 @@ const STATUS_TONE: Record<string, 'success' | 'info' | 'error' | 'default'> = {
   stopped: 'default',
 }
 
-// Depends on the settings store too: the dialog only renders once the first read
-// filled it, which may land after the open flag flipped.
-const LSP_TOGGLE_TOOLTIP =
-  'Run this server in this workspace: the tick is the whole decision, and it is ' +
-  "saved as the entry's `enable` flag in .nojae/lsp-settings.json"
+// The tooltip is read at render time, so a language switch re-renders it.
+const lspToggleTooltip = () => tr('settings.hub.lspToggleTooltip')
 
 /** What an MCP row says about itself: its description, or how it is reached. */
 function connectorDetail(row: HubRow & Record<string, unknown>): string {
@@ -53,8 +51,12 @@ function connectorDetail(row: HubRow & Record<string, unknown>): string {
 function serverDetail(row: HubRow & Record<string, unknown>): string {
   const extensions = Array.isArray(row.extensions) ? row.extensions : []
   const scope = [
-    extensions.length ? `handles ${extensions.join(' ')}` : 'no extensions declared',
-    `root: ${typeof row.workspaceRoot === 'string' ? row.workspaceRoot : '?'}`,
+    extensions.length
+      ? tr('settings.hub.handles', { extensions: extensions.join(' ') })
+      : tr('settings.hub.noExtensions'),
+    tr('settings.hub.root', {
+      root: typeof row.workspaceRoot === 'string' ? row.workspaceRoot : '?',
+    }),
   ]
   const command = Array.isArray(row.command) ? row.command.join(' ') : ''
   const description = typeof row.description === 'string' ? row.description : ''
@@ -121,10 +123,14 @@ export function HubSectionPanel({
                   />
                 }
                 label={row.label}
-                title={kind === 'lsp' ? LSP_TOGGLE_TOOLTIP : undefined}
+                title={kind === 'lsp' ? lspToggleTooltip() : undefined}
               />
               {typeof row.toolCount === 'number' && row.toolCount > 0 ? (
-                <Chip size="small" variant="outlined" label={`${row.toolCount} tools`} />
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={tr('settings.hub.toolCount', { count: row.toolCount })}
+                />
               ) : null}
               <Box sx={{ flex: 1 }} />
               <Chip

@@ -7,7 +7,6 @@
 
 import type { WizardPreparePayload } from '../../../shared/api/schema/wizard'
 import {
-  SET_ME_UP_LABEL,
   continueSlot,
   copySlot,
   decisionLines,
@@ -21,6 +20,7 @@ import {
   readinessLine,
   restartSentence,
   sentinelWarning,
+  setMeUpLabel,
   verdictLine,
   verdictNotes,
   waitingLine,
@@ -69,7 +69,7 @@ export function useWizardSection() {
     declarationPath,
     snippet,
     member: memberJson(prepared),
-    title: SET_ME_UP_LABEL,
+    title: setMeUpLabel(),
     header: headerLine(connection),
     waiting: waitingLine({ loading, page, family }),
     message: messageLine({ failure, empty, connectionFailure, notes, declarationPath }),

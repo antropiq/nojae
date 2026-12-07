@@ -6,6 +6,7 @@
 // state (that is the row's disabled presentation) and never the file's content —
 // the list is a snapshot and holds no content verdict of its own.
 
+import { i18n } from '../../../shared/i18n'
 import type { FsStatusEntry } from '../../../shared/api/schema/fs'
 
 /** What clicking an openable row does: show the file, or show it beside its last
@@ -29,16 +30,16 @@ export interface SessionFileRowRule {
 }
 
 /** The marker a deleted row carries, after the path and in its hint. */
-export const SESSION_FILE_DELETED_MARKER = '(deleted)'
+export const SESSION_FILE_DELETED_MARKER = i18n.t('workbench.status.deletedMarker')
 
 /** What a deleted row's hint says: the amber is not an invitation, there is nothing
  * left to open. */
-export const SESSION_FILE_DELETED_HINT = `no content left to open ${SESSION_FILE_DELETED_MARKER}`
+export const SESSION_FILE_DELETED_HINT = i18n.t('workbench.status.deletedHint')
 
 /** What a row whose kind this build does not know says: the list stays a plain
  * text, because a server that learns a new kind must not gain a clickable row by
  * accident. */
-export const SESSION_FILE_UNKNOWN_KIND_HINT = 'this kind of change cannot be opened'
+export const SESSION_FILE_UNKNOWN_KIND_HINT = i18n.t('workbench.status.unknownKindHint')
 
 /** The kinds the rule knows, and what each means. */
 const KINDS: Record<string, SessionFileDestination | null> = {

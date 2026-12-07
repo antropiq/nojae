@@ -30,6 +30,7 @@ import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 
 import { density } from '../../../app/theme/density'
+import { trText, useTranslation } from '../../../shared/i18n'
 import { useBatchStore } from '../../../store/batch'
 import { startDiagnosticsRefresh, stopDiagnosticsRefresh } from '../../../store/diagnostics'
 import {
@@ -44,6 +45,7 @@ import { useSessionFileOpenStore } from '../../../store/session-file-open'
 import { useTreeStore } from '../../../store/tree'
 import { useWorkspaceStore } from '../../../store/workspace'
 import { applyEditorChord } from '../../../shared/domain/editor-keys'
+import { i18n } from '../../../shared/i18n'
 import { sanitize } from '../../../shared/render/sanitize'
 import { hydrateMermaid } from '../../../shared/render/mermaid'
 import type { FileRecord } from '../../../shared/domain/editor-buffers'
@@ -52,7 +54,7 @@ import { MonacoEditor, type MonacoEditorHandle } from './MonacoEditor'
 import { MonacoDiffViewer } from './MonacoDiffViewer'
 import { TabStrip } from './TabStrip'
 import { CloseTabDialog } from './CloseTabDialog'
-import { PREVIEW_NOTE, deletedNote, diffNote, truncatedNote } from './tab-strip-rules'
+import { PREVIEW_NOTE_KEY, deletedNoteKey, diffNote, truncatedNote } from './tab-strip-rules'
 import { useDiagnosticsReadout } from '../diagnostics/diagnostics-readout'
 import { QuickOpenDialog } from '../search/QuickOpenDialog'
 import { revealTabPath } from '../tree/use-tree-reads'
@@ -65,6 +67,7 @@ import { useSearchStore } from '../../../store/search'
 export const PANE_ID = 'editor-pane'
 
 export function EditorArea() {
+  const { t } = useTranslation()
   const open = useEditorStore((state) => state.open)
   const active = useEditorStore((state) => state.active)
   const loading = useEditorStore((state) => state.loading)
@@ -268,11 +271,18 @@ export function EditorArea() {
   )
 
   const rootLabel = workspaceLabel(folder)
+  // The note lines are resolved once here, so each renders its translated text.
+  const diffNoteText = tab?.kind === 'diff' ? diffNote(tab) : null
+  const previewTruncatedNote =
+    tab?.kind === 'preview' ? truncatedNote(tab.truncatedAt, humanSize) : null
+  const fileTruncatedNote =
+    tab?.kind === 'file' && tab.truncated ? truncatedNote(tab.truncatedAt, humanSize) : null
+  const deletedNoteText = tab?.kind === 'file' && tab.deleted ? deletedNoteKey(tab) : null
 
   return (
     <Box
       component="section"
-      aria-label="File editor"
+      aria-label={t('editor.area.ariaLabel')}
       data-testid="editor-area"
       sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 }}
     >
@@ -312,7 +322,7 @@ export function EditorArea() {
                   data-testid="editor-diff-note"
                   sx={{ px: 1, py: 0.25 }}
                 >
-                  {diffNote(tab)}
+                  {diffNoteText ? trText(t, diffNoteText) : ''}
                 </Typography>
                 {/* A diff is a second Monaco surface, never the code pane's: it needs
                     two models, and the pane swaps one between buffers. It is read-only
@@ -333,7 +343,7 @@ export function EditorArea() {
                     original={tab.original}
                     modified={tab.modified}
                     language={tab.language}
-                    ariaLabel={`Diff of ${tab.path}`}
+                    ariaLabel={t('editor.area.diffOf', { path: tab.path })}
                   />
                 </Box>
               </>
@@ -350,7 +360,7 @@ export function EditorArea() {
                   data-testid="editor-preview-note"
                   sx={{ px: 1, py: 0.25 }}
                 >
-                  {PREVIEW_NOTE}
+                  {t(PREVIEW_NOTE_KEY)}
                 </Typography>
                 {tab.truncated ? (
                   /* A truncated `.md` renders a *fragment* (an unclosed fence swallows
@@ -362,8 +372,8 @@ export function EditorArea() {
                     data-testid="editor-truncated-note"
                     sx={{ px: 1, py: 0.25 }}
                   >
-                    {truncatedNote(tab.truncatedAt, humanSize)}
-                  </Typography>
+                    {previewTruncatedNote ? trText(t, previewTruncatedNote) : ''}
+                </Typography>
                 ) : null}
                 {/* App-owned, and it carries the pane's id like the other two panels. It
                     is *not* the Monaco host: that one is `overflow: hidden` because
@@ -385,7 +395,7 @@ export function EditorArea() {
                     data-testid="editor-truncated-note"
                     sx={{ px: 1, py: 0.25 }}
                   >
-                    {truncatedNote(tab.truncatedAt, humanSize)}
+                    {fileTruncatedNote ? trText(t, fileTruncatedNote) : ''}
                   </Typography>
                 ) : tab.deleted ? (
                   <Typography
@@ -394,7 +404,7 @@ export function EditorArea() {
                     data-testid="editor-deleted-note"
                     sx={{ px: 1, py: 0.25 }}
                   >
-                    {deletedNote(tab)}
+                    {deletedNoteText ? t(deletedNoteText) : ''}
                   </Typography>
                 ) : null}
                 <CodeSurface
@@ -430,6 +440,7 @@ export function EditorArea() {
 /** What the last click answered when it did not produce a buffer. One sentence, and
  * the path it is about, so a refusal reads as "this file is protected". */
 function PaneMessage() {
+  const { t } = useTranslation()
   const message = useEditorStore((state) => state.message)
   if (!message) return null
   const isError = message.tone === 'error'
@@ -457,8 +468,8 @@ function PaneMessage() {
       </Typography>
       <IconButton
         size="small"
-        aria-label="Dismiss this message"
-        title="Dismiss"
+        aria-label={t('editor.area.dismissMessageAria')}
+        title={t('editor.area.dismiss')}
         data-testid="editor-pane-message-dismiss"
         onClick={() => useEditorStore.getState().clearMessage()}
         sx={{ ml: 'auto' }}
@@ -472,18 +483,19 @@ function PaneMessage() {
 /** Nothing open: the tab's folder is named, because an empty pane that named no folder
  * could be any checkout. */
 function EmptyPane({ loading, rootLabel }: { loading: boolean; rootLabel: string }) {
+  const { t } = useTranslation()
   return (
     <Stack
       sx={{ alignItems: 'center', justifyContent: 'center', gap: 1, flex: 1, p: 3 }}
       data-testid="editor-empty-pane"
     >
       <Typography variant="body1" data-testid="editor-empty-title">
-        {loading ? 'Loading…' : `Open a file in ${rootLabel}`}
+        {loading ? t('shared.loading') : t('editor.area.emptyTitle', { label: rootLabel })}
       </Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary' }} data-testid="editor-empty-hint">
         {loading
-          ? `Reading it from ${rootLabel}.`
-          : 'Pick one in the tree on the left — its contents appear here.'}
+          ? t('editor.area.loadingHint', { label: rootLabel })
+          : t('editor.area.emptyHint')}
       </Typography>
     </Stack>
   )
@@ -516,6 +528,7 @@ function CodeSurface({
   onDefinition: (target: MonacoLocation) => void
   onQuickOpen: () => void
 }) {
+  const { t } = useTranslation()
   const editable = usePaneEditable()
   const remembered = useEditorStore((state) => state.viewStates[record.key])
 
@@ -538,7 +551,7 @@ function CodeSurface({
         language={record.language}
         path={record.path}
         readonly={!editable}
-        ariaLabel={`Contents of ${record.path}`}
+        ariaLabel={t('editor.area.contentsOf', { path: record.path })}
         onDefinition={onDefinition}
         onQuickOpen={onQuickOpen}
         onTextChange={(text) => writeBufferText(record.path, text)}
@@ -602,7 +615,7 @@ function PreviewSurface({ html, labelledBy }: { html: string; labelledBy: string
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          '&::before': { content: '"image unavailable"' },
+          '&::before': { content: `"${i18n.t('editor.area.imageUnavailable')}"` },
         },
       }}
       dangerouslySetInnerHTML={{ __html: sanitize(html) }}

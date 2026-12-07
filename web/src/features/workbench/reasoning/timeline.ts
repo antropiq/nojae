@@ -13,6 +13,7 @@
 // every flush would re-wrap every flow of the session once per painted frame —
 // the cost `shared/domain/reasoning-lines.ts` exists to avoid.
 
+import { i18n } from '../../../shared/i18n'
 import {
   createLineCache,
   displayLines,
@@ -100,7 +101,7 @@ export function windowOf(entries: readonly TimelineEntry[], capacity: number, bu
  * there is no hub behind it and no method of ours to name.
  */
 export function toolLabel(tool: { tool: string; server: string; bad?: boolean }): string {
-  if (tool.bad) return `bad tool call · ${tool.tool}`
+  if (tool.bad) return i18n.t('workbench.reasoning.badToolCall', { tool: tool.tool })
   if (!tool.server) return tool.tool
   const namespaced = `lsp_${tool.server}_`
   const method = tool.tool.startsWith(namespaced) ? tool.tool.slice(namespaced.length) : tool.tool

@@ -29,6 +29,7 @@ import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import { SimpleTreeView } from '@mui/x-tree-view/SimpleTreeView'
 
 import { density } from '../../../app/theme/density'
+import { useTranslation } from '../../../shared/i18n'
 import { isMarkdownPath } from '../../../shared/render/markdown-preview'
 import { copyText } from '../../../shared/domain/clipboard'
 import { underPath } from '../../../shared/domain/editor-buffers'
@@ -121,8 +122,10 @@ function ModeBadge() {
     </Typography>
   )
 }
+// (The badge's wording is catalogue-driven; see `shared/domain/editor-mode.ts`.)
 
 export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps) {
+  const { t } = useTranslation()
   const folder = useWorkspaceStore((state) => state.workspace)
   const booted = useWorkspaceStore((state) => state.booted)
   const activeView = useSessionStore((state) => state.activeView)
@@ -419,12 +422,12 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
             data-testid={`tree-show-more-${path || 'root'}`}
             onClick={() => showMore(path, TREE_PAGE_STEP)}
           >
-            {`Show ${Math.min(hidden, TREE_PAGE_STEP)} of ${hidden} more`}
+            {t('editor.tree.showMore', { shown: Math.min(hidden, TREE_PAGE_STEP), hidden })}
           </Button>
         </Box>
       )
     },
-    [entriesOf, limits, showMore],
+    [entriesOf, limits, showMore, t],
   )
 
   const branch: BranchModel = {
@@ -449,7 +452,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
     <Box
       component="aside"
       data-testid="tree-navigator"
-      aria-label="Workspace files"
+      aria-label={t('editor.tree.ariaLabel')}
       sx={{
         display: 'flex',
         flexDirection: 'column',
@@ -467,12 +470,12 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
         <ModeBadge />
         <Box sx={{ ml: 'auto', display: 'flex', gap: 0.25 }}>
-          <Tooltip title="Re-list every open folder">
+          <Tooltip title={t('editor.tree.refreshTitle')}>
             <IconButton
               size="small"
               data-testid="tree-refresh"
               disabled={refreshing}
-              aria-label="Refresh the file tree"
+              aria-label={t('editor.tree.refreshAria')}
               onClick={() => {
                 void refresh()
                 invalidateGitMarks()
@@ -483,13 +486,13 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           </Tooltip>
           {/* Close every opened branch at once. Distinct from the root row's own
               chevron: this one leaves the root open and its listing cached. */}
-          <Tooltip title="Collapse every opened folder">
+          <Tooltip title={t('editor.tree.collapseTitle')}>
             <span>
               <IconButton
                 size="small"
                 data-testid="tree-collapse-all"
                 disabled={!canCollapse}
-                aria-label="Close all opened folders in the file tree"
+                aria-label={t('editor.tree.collapseAria')}
                 onClick={collapseAll}
               >
                 <UnfoldLessOutlinedIcon sx={{ fontSize: density.iconSize }} />
@@ -500,13 +503,13 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
               about. It is here rather than beside the tab strip because the
               dialog's scope label needs the navigator's own subject. */}
           {onSearch ? (
-            <Tooltip title="Search inside this folder, this file, or the whole workspace">
+            <Tooltip title={t('editor.tree.searchTitle')}>
               <span>
                 <IconButton
                   size="small"
                   data-testid="tree-search"
                   disabled={!canSearch}
-                  aria-label="Search inside the workspace"
+                  aria-label={t('editor.tree.searchAria')}
                   onClick={() => {
                     const target = commandTarget(entryFor)
                     if (target) onSearch(target)
@@ -538,7 +541,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
         onItemFocus={onItemFocus}
         onKeyDown={onKeyDown}
         multiSelect
-        aria-label="Workspace files"
+        aria-label={t('editor.tree.ariaLabel')}
         data-testid="tree"
         itemChildrenIndentation={12}
         sx={{ flex: 1, minHeight: 0, overflow: 'auto', m: 0, p: 0 }}
@@ -574,7 +577,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       <GitStatusHints marks={git.marks} error={git.error} />
 
       <Typography variant="caption" sx={{ color: 'text.secondary' }} data-testid="tree-footer">
-        Some files are hidden by the connector policy.
+        {t('editor.tree.footer')}
       </Typography>
 
       {/* The batch, in words: a row style in a scrolling tree is invisible once the
@@ -582,7 +585,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           never reads `0 selected`: the line is not rendered without marks. */}
       {marked.length ? (
         <Typography variant="caption" role="status" data-testid="tree-mark-count">
-          {marked.length} selected
+          {t('editor.tree.selected', { count: marked.length })}
         </Typography>
       ) : null}
 
@@ -676,6 +679,7 @@ function BranchExtras({
    * unable to tell which folder is empty. */
   emptyLabel?: string
 }) {
+  const { t } = useTranslation()
   if (!isOpen) return null
   return (
     <>
@@ -706,7 +710,7 @@ function BranchExtras({
           data-testid={`tree-truncated-${path}`}
           sx={{ display: 'block', color: 'text.secondary', pl: 3 }}
         >
-          more entries are not listed
+          {t('editor.tree.truncatedListing')}
         </Typography>
       ) : null}
       {emptyLabel !== undefined && !listing.loading && !listing.entries.length && !editing ? (
@@ -715,7 +719,7 @@ function BranchExtras({
           data-testid="tree-empty"
           sx={{ display: 'block', color: 'text.secondary', pl: 3 }}
         >
-          {emptyLabel} is empty.
+          {t('editor.tree.emptyFolder', { label: emptyLabel })}
         </Typography>
       ) : null}
     </>

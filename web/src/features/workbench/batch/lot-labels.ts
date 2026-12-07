@@ -1,30 +1,35 @@
 // What the lot form states about a listing. Copy only: the numbers come from the
 // server's payload and nothing here decides whether a lot can launch.
 
+import { i18n } from '../../../shared/i18n'
 import type { BatchTaskListing } from '../../../shared/api/schema/batch'
 
 // The count line: how many task files are actually in the lot — `tasks.length`,
 // not `taskCount`, which is the *highest* task number and would read as "N left
 // to do" when earlier numbers already moved into done/. '—' before any listing.
 export function countLabelOf(listing: BatchTaskListing | null): string {
-  return listing ? `Found tasks ${listing.tasks.length}` : '—'
+  return listing
+    ? i18n.t('workbench.batch.foundTasks', { count: listing.tasks.length })
+    : '—'
 }
 
 /** Only the big-picture file matched, so there is nothing to run. */
 export function countHintOf(listing: BatchTaskListing | null): string {
   if (!listing || listing.taskCount !== 0 || !listing.lot) return ''
-  return ' — only the big-picture file matches'
+  return ` ${i18n.t('workbench.batch.onlyBigPicture')}`
 }
 
 export function skippedLabelOf(skipped: readonly { reason: string }[]): string {
   if (!skipped.length) return ''
-  const plural = skipped.length === 1 ? 'file skipped' : 'files skipped'
   const reasons = [...new Set(skipped.map((item) => item.reason))]
-  return `${skipped.length} ${plural} (${reasons.join('; ')})`
+  return i18n.t('workbench.batch.skipped', {
+    count: skipped.length,
+    reasons: reasons.join('; '),
+  })
 }
 
 export function lotLabelOf(lot: BatchTaskListing['lot']): string {
-  return lot ? `big picture: ${lot.name}` : 'no 00 file'
+  return lot ? i18n.t('workbench.batch.lotLabel', { name: lot.name }) : i18n.t('workbench.batch.noLotFile')
 }
 
 // The absolute folder the listing scanned: the same honesty the app bar applies
@@ -48,10 +53,7 @@ export function noBatchItemsOf(state: {
 // The instruction ends by moving each finished task file into `<dir>/done`, so a
 // lot in a folder without that subfolder can never report itself finished. Batch
 // mode never creates a folder of its own.
-export const DONE_FOLDER_HINT =
-  'No done folder in this lot directory — the instruction ends by moving each ' +
-  'finished task file into <dir>/done, so create it before launching. Batch ' +
-  'mode never creates a folder of its own.'
+export const DONE_FOLDER_HINT = i18n.t('workbench.batch.doneFolderHint')
 
 export const TRUNCATED_HINT = (kept: number): string =>
-  `More tasks than the app lists — the lot was truncated to ${kept} entries.`
+  i18n.t('workbench.batch.truncatedHint', { kept })

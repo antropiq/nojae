@@ -27,22 +27,19 @@ import type {
   ConnectionServer,
   ConnectionUnassigned,
 } from '../api/schema/config'
+import { tr } from '../i18n'
 
-// The sentences more than one slot says. Spelled once, because a reason that reads
-// differently in two tooltips is two reasons.
-const NOT_READ_LABEL = 'The servers have not been read.'
-// A read in flight over rows that **were** read: the verbs stay inert while the
-// tree is being replaced (the answer is older data than a write posted during it),
-// but the rows on screen are the store's, so the reason is the read — not a read
-// that never happened.
-const READ_IN_FLIGHT_LABEL = 'A read is in flight — wait for it to finish.'
-const WRITE_IN_FLIGHT_LABEL = 'A write is in flight — wait for it to finish.'
-const CONFIRMATION_PENDING_LABEL = 'A confirmation is pending — answer it first.'
-// A row with no stored id is a form that auto-save could not write — it is missing
-// what the store requires — so the reason a verb has no row to act on is spelled as
-// what is missing, never as a `Save` that no longer exists.
-const SERVER_NOT_SAVED_LABEL =
-  'This server has no stored row yet — complete its form and it is stored, and then listed.'
+// The sentences more than one slot says. Spelled once, in the catalogue, and
+// read at call time, so a language switch re-renders them and one reason cannot
+// read two ways. The read-in-flight reason covers a read over rows that **were**
+// read: the verbs stay inert while the tree is being replaced, but the rows on
+// screen are the store's. The not-saved reason spells what is missing, never a
+// `Save` that no longer exists.
+const notReadLabel = () => tr('settings.servers.notRead')
+const readInFlightLabel = () => tr('settings.servers.readInFlight')
+const writeInFlightLabel = () => tr('settings.servers.writeInFlight')
+const confirmationPendingLabel = () => tr('settings.servers.confirmationPending')
+const serverNotSavedLabel = () => tr('settings.servers.serverNotSaved')
 
 /** How long a keystroke waits before it is written. Long enough that a word is one
  * write and not five, short enough that the save is over before the hand leaves the
@@ -55,10 +52,7 @@ export const AUTOSAVE_DELAY_MS = 600
 export const DETAIL_SETTINGS = 'settings'
 export const DETAIL_PROMPT = 'prompt'
 
-export const DETAIL_TABS = [
-  { id: DETAIL_SETTINGS, label: 'Settings' },
-  { id: DETAIL_PROMPT, label: 'System prompt' },
-] as const
+export const DETAIL_TABS = [{ id: DETAIL_SETTINGS }, { id: DETAIL_PROMPT }] as const
 
 export type DetailTab = (typeof DETAIL_TABS)[number]['id']
 
@@ -198,7 +192,7 @@ export function unassignedLine(unassigned: ConnectionUnassigned | null | undefin
   if (!unassigned || !unassigned.agents) return null
   const { agentsWithoutModel, agents } = unassigned
   if (!agentsWithoutModel) return null
-  return `${agentsWithoutModel} of ${agents} agents have no model`
+  return tr('settings.band.unassigned', { without: agentsWithoutModel, total: agents })
 }
 
 // The destructive confirmation, as the two sentences it is asked with. The **question**
@@ -218,16 +212,17 @@ export function deleteAsks({
 }): { question: string; consequence: string | null } {
   if (kind === 'model') {
     return {
-      question: `Delete model “${name}”?`,
-      consequence: 'The agents running on it will have no model.',
+      question: tr('settings.servers.deleteModelQuestion', { name }),
+      consequence: tr('settings.servers.deleteModelConsequence'),
     }
   }
   return {
-    question: `Delete server “${name}”?`,
+    question: tr('settings.servers.deleteServerQuestion', { name }),
     consequence:
       models > 0
-        ? `It also deletes the ${models} model${models === 1 ? '' : 's'} under it, and the agents ` +
-          'running on them will have no model.'
+        ? models === 1
+          ? tr('settings.servers.deleteServerConsequenceOne')
+          : tr('settings.servers.deleteServerConsequenceMany', { count: models })
         : null,
   }
 }
@@ -315,17 +310,17 @@ export function slotContext(input: SlotContextInput = {}): SlotContext {
  * together, which is the only thing that makes the short word honest. */
 export function addSlotFor(context: SlotContextInput = {}): Slot {
   const ctx = slotContext(context)
-  if (!ctx.loaded) return slotInert(NOT_READ_LABEL)
-  if (ctx.saving) return slotInert(WRITE_IN_FLIGHT_LABEL)
-  if (ctx.reading) return slotInert(READ_IN_FLIGHT_LABEL)
-  if (ctx.confirming) return slotInert(CONFIRMATION_PENDING_LABEL)
+  if (!ctx.loaded) return slotInert(notReadLabel())
+  if (ctx.saving) return slotInert(writeInFlightLabel())
+  if (ctx.reading) return slotInert(readInFlightLabel())
+  if (ctx.confirming) return slotInert(confirmationPendingLabel())
   if (ctx.page === 'server' && !ctx.serverSaved) {
-    return slotInert('Already adding a server — complete its form or select one.')
+    return slotInert(tr('settings.servers.alreadyAddingServer'))
   }
   if (ctx.page === 'model' && !ctx.rowSaved) {
-    return slotInert('Already adding a model — complete its form or select one.')
+    return slotInert(tr('settings.servers.alreadyAddingModel'))
   }
-  return slotLive('Add')
+  return slotLive(tr('settings.servers.add'))
 }
 
 /** A row that has no backend row cannot be deleted, and that is true of a new server
@@ -334,19 +329,19 @@ export function addSlotFor(context: SlotContextInput = {}): Slot {
  * selected. */
 export function deleteSlotFor(context: SlotContextInput = {}): Slot {
   const ctx = slotContext(context)
-  if (!ctx.loaded) return slotInert(NOT_READ_LABEL)
-  if (ctx.page === null) return slotInert('Select a server or a model to delete it.')
+  if (!ctx.loaded) return slotInert(notReadLabel())
+  if (ctx.page === null) return slotInert(tr('settings.servers.selectRow'))
   if (!ctx.rowSaved) {
     return slotInert(
       ctx.page === 'model'
-        ? 'This model is not stored yet — delete needs a stored row.'
-        : 'This server is not stored yet — delete needs a stored row.',
+        ? tr('settings.servers.modelNotStored')
+        : tr('settings.servers.serverNotStored'),
     )
   }
-  if (ctx.saving) return slotInert(WRITE_IN_FLIGHT_LABEL)
-  if (ctx.reading) return slotInert(READ_IN_FLIGHT_LABEL)
-  if (ctx.confirming) return slotInert(CONFIRMATION_PENDING_LABEL)
-  return slotLive('Delete')
+  if (ctx.saving) return slotInert(writeInFlightLabel())
+  if (ctx.reading) return slotInert(readInFlightLabel())
+  if (ctx.confirming) return slotInert(confirmationPendingLabel())
+  return slotLive(tr('settings.servers.delete'))
 }
 
 /** The delete pair, and whether it is in the DOM at all: **absent**, not hidden,
@@ -362,8 +357,12 @@ export function deleteConfirmationFor(context: SlotContextInput = {}) {
   return {
     rendered: true,
     question: ctx.question,
-    cancel: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Cancel delete'),
-    confirm: ctx.saving ? slotInert(WRITE_IN_FLIGHT_LABEL) : slotLive('Confirm delete'),
+    cancel: ctx.saving
+      ? slotInert(writeInFlightLabel())
+      : slotLive(tr('settings.servers.cancelDelete')),
+    confirm: ctx.saving
+      ? slotInert(writeInFlightLabel())
+      : slotLive(tr('settings.servers.confirmDelete')),
   }
 }
 
@@ -374,15 +373,17 @@ export function deleteConfirmationFor(context: SlotContextInput = {}) {
  * shown for an unsaved server. */
 export function fetchSlotFor(context: SlotContextInput = {}): Slot {
   const ctx = slotContext(context)
-  if (ctx.listing) return slotInertText('Fetching…', 'Fetching…')
-  if (ctx.saving) return slotInertText('Fetch models', WRITE_IN_FLIGHT_LABEL)
-  if (!ctx.loaded) return slotInertText('Fetch models', NOT_READ_LABEL)
-  if (ctx.reading) return slotInertText('Fetch models', READ_IN_FLIGHT_LABEL)
-  if (!ctx.serverSaved) return slotInertText('Fetch models', SERVER_NOT_SAVED_LABEL)
+  if (ctx.listing)
+    return slotInertText(tr('settings.servers.fetching'), tr('settings.servers.fetching'))
+  const fetch = tr('settings.servers.fetch')
+  if (ctx.saving) return slotInertText(fetch, writeInFlightLabel())
+  if (!ctx.loaded) return slotInertText(fetch, notReadLabel())
+  if (ctx.reading) return slotInertText(fetch, readInFlightLabel())
+  if (!ctx.serverSaved) return slotInertText(fetch, serverNotSavedLabel())
   if (!ctx.urlFilled) {
-    return slotInertText('Fetch models', 'Fill in the server URL before fetching its models.')
+    return slotInertText(fetch, tr('settings.servers.fetchNeedsUrl'))
   }
-  return slotLiveText('Fetch models')
+  return slotLiveText(fetch)
 }
 
 /** One fetched name's `+`. It is a **write**, so it shares the write-in-flight guard
@@ -397,11 +398,11 @@ export function addRowSlotFor({
   context?: SlotContextInput
 }): Slot {
   const ctx = slotContext(context)
-  if (ctx.saving) return slotInert(WRITE_IN_FLIGHT_LABEL)
-  if (ctx.listing) return slotInert('Listing this server’s models…')
-  if (!ctx.serverSaved) return slotInert(SERVER_NOT_SAVED_LABEL)
-  if (added) return slotInert('Already added')
-  return slotLive('Add this model')
+  if (ctx.saving) return slotInert(writeInFlightLabel())
+  if (ctx.listing) return slotInert(tr('settings.servers.listingRow'))
+  if (!ctx.serverSaved) return slotInert(serverNotSavedLabel())
+  if (added) return slotInert(tr('settings.servers.alreadyAdded'))
+  return slotLive(tr('settings.servers.addThisModel'))
 }
 
 /** The listing's rows: the names the server answered with, each marked with whether
@@ -429,7 +430,11 @@ export function listingRowsFor(
 
 export function detailTabsFor(page: ConnectionPage) {
   const shown = page === 'model'
-  return DETAIL_TABS.map((tab) => ({ ...tab, hidden: !shown }))
+  return DETAIL_TABS.map((tab) => ({
+    ...tab,
+    hidden: !shown,
+    label: tr(`settings.servers.detail.${tab.id === DETAIL_PROMPT ? 'promptTab' : 'settingsTab'}`),
+  }))
 }
 
 /** The tabs a keyboard tour may walk. The hidden ones are not reachable by a pointer
@@ -475,16 +480,16 @@ export function saveRefusalFor({
 }): string | null {
   if (!draft || page === null) return null
   if (!String(draft.name ?? '').trim()) {
-    return `The form must be completed before this ${page} can be saved: name must not be empty.`
+    return tr('settings.servers.detail.refusalNameEmpty', { page })
   }
   if (page === 'server') {
     const server = draft as ServerDraft
     const url = server.url.trim().toLowerCase()
     if (!url) {
-      return 'The form must be completed before this server can be saved: url must not be empty.'
+      return tr('settings.servers.detail.refusalUrlEmpty')
     }
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      return 'The form must be completed before this server can be saved: url must start with http:// or https://.'
+      return tr('settings.servers.detail.refusalUrlScheme')
     }
   }
   if (page === 'model') {
@@ -498,10 +503,10 @@ export function saveRefusalFor({
       if (!Number.isFinite(value)) continue
       const { min, max } = samplerBounds(caps, field)
       if (min !== null && value < min) {
-        return `The form must be completed before this model can be saved: ${field} must be at least ${min}.`
+        return tr('settings.servers.detail.refusalSamplerMin', { field, min })
       }
       if (max !== null && value > max) {
-        return `The form must be completed before this model can be saved: ${field} must be at most ${max}.`
+        return tr('settings.servers.detail.refusalSamplerMax', { field, max })
       }
     }
   }
@@ -630,10 +635,11 @@ export function hubSelectionDiffers(
 // the user can act on from here — the band renders it as the button that opens the
 // Agent-modes dialog, and the template chooses nothing else.
 
-/** The section on screen. `boot` is the fourth strip entry — the flags this run was
- * started with — and it has no line of its own: the store-level findings below are
- * app-level, so they stay on the band whatever section is drawn. */
-export type DialogSection = 'servers' | 'mcp' | 'lsp' | 'boot'
+/** The section on screen. `boot` and `language` are strip entries whose findings
+ * are not connection rules — a run's flags and the app's language — so neither has
+ * a line here: the store-level findings below are app-level and stay on the band
+ * whatever section is drawn. */
+export type DialogSection = 'servers' | 'mcp' | 'lsp' | 'boot' | 'language'
 
 export interface BandMessage {
   text: string
@@ -707,17 +713,17 @@ export function messageFor(input: MessageInput = {}): BandMessage {
   // the dialog has one band, and a section's fact must not be printed while another
   // section is visible. The store-level lines below stay global.
   const servers = section === 'servers'
-  if (servers && saving) return { text: 'Saving…', role: 'status', action: null }
+  if (servers && saving) return { text: tr('settings.band.saving'), role: 'status', action: null }
   if (servers && listing && page === 'server') {
-    return { text: 'Listing this server’s models…', role: 'status', action: null }
+    return { text: tr('settings.band.listingModels'), role: 'status', action: null }
   }
   // A hub read in flight is progress about the section on screen, which is what the
   // band is for; the row list below it simply has nothing in it yet.
   if (section === 'mcp' && mcpLoading) {
-    return { text: 'Loading connectors…', role: 'status', action: null }
+    return { text: tr('settings.band.loadingConnectors'), role: 'status', action: null }
   }
   if (section === 'lsp' && lspLoading) {
-    return { text: 'Loading language servers…', role: 'status', action: null }
+    return { text: tr('settings.band.loadingServers'), role: 'status', action: null }
   }
   // The boot-flags section's one finding: the flags are process state, and the read
   // that answers them is the only route that can fail there.
@@ -741,9 +747,7 @@ export function messageFor(input: MessageInput = {}): BandMessage {
     if (line) return { text: line, role: 'alert', action: null }
     if (mcpEmpty) {
       return {
-        text:
-          'Nothing declared in .nojae/mcp-settings.json: add a remote or local ' +
-          'entry to get connectors here.',
+        text: tr('settings.band.mcpEmpty'),
         role: 'status',
         action: null,
       }
@@ -753,9 +757,7 @@ export function messageFor(input: MessageInput = {}): BandMessage {
     if (line) return { text: line, role: 'alert', action: null }
     if (lspEmpty) {
       return {
-        text:
-          'No language servers declared in .nojae/lsp-settings.json (copy the ' +
-          'seeded .nojae/lsp-settings.template.json to get started).',
+        text: tr('settings.band.lspEmpty'),
         role: 'status',
         action: null,
       }
@@ -785,7 +787,7 @@ export function messageFor(input: MessageInput = {}): BandMessage {
   // came back empty is contextual help about the table on screen, and it must not
   // out-rank a failure or the cross-store line.
   if (servers && page === 'server' && listingEmpty) {
-    return { text: 'This server lists no models.', role: 'status', action: null }
+    return { text: tr('settings.band.listingEmpty'), role: 'status', action: null }
   }
 
   return QUIET
@@ -802,12 +804,7 @@ function storeFindings({
   modelCount: number | undefined
 }): string | null {
   if (!storeState || storeState.usable === false) return null
-  if (modelCount === 0) {
-    return (
-      'No model is configured yet. Add a server and a model under it, then ' +
-      'assign one to the agent you use.'
-    )
-  }
+  if (modelCount === 0) return tr('settings.band.noModel')
   return null
 }
 
@@ -826,9 +823,7 @@ function mcpTopLevelLine({
   // A failed read is the fact, never "not installed": the flag is only known after
   // a read has answered.
   if (mcpError) return mcpError
-  if (mcpInstalled === false) {
-    return 'The mcp package is not installed. Run pip install -e ".[mcp]" and restart the app.'
-  }
+  if (mcpInstalled === false) return tr('settings.band.mcpNotInstalled')
   if (mcpInstalled == null) return null
   return mcpExternalsError || null
 }
@@ -843,9 +838,7 @@ function lspTopLevelLine({
   lspServersError: string | null
 }): string | null {
   if (lspError) return lspError
-  if (lspInstalled === false) {
-    return 'The pygls package is not installed. Run pip install -e ".[lsp]" and restart the app.'
-  }
+  if (lspInstalled === false) return tr('settings.band.lspNotInstalled')
   if (lspInstalled == null) return null
   return lspServersError || null
 }

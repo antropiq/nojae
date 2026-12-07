@@ -16,47 +16,47 @@
 
 import { Box, LinearProgress, Stack, Tooltip, Typography } from '@mui/material'
 
+import { i18n } from '../../../shared/i18n'
 import { queryKeys } from '../../../shared/api/keys'
 import type { AgentsPayload } from '../../../shared/api/schema/agents'
 import { queryClient } from '../../../app/query-client'
 
 import { useBatchStore, type TurnRecord } from '../../../store/batch'
 
+// Catalogue keys: one per turn outcome, for the progress tooltip.
 const OUTCOME_LABEL: Record<string, string> = {
-  done: 'turn finished',
-  truncated: 'turn cut short by the server',
-  capped: 'hit the tool-iteration cap',
-  'context-overflow': 'exceeded the context window',
-  stopped: 'stopped',
-  'not-started': 'turn never started',
-  error: 'turn failed',
-  'signed-out': 'stopped — sign-in lost',
+  done: 'workbench.batch.outcomes.done',
+  truncated: 'workbench.batch.outcomes.truncated',
+  capped: 'workbench.batch.outcomes.capped',
+  'context-overflow': 'workbench.batch.outcomes.contextOverflow',
+  stopped: 'workbench.batch.outcomes.stopped',
+  'not-started': 'workbench.batch.outcomes.notStarted',
+  error: 'workbench.batch.outcomes.error',
+  'signed-out': 'workbench.batch.outcomes.signedOut',
 }
 
 // One entry per turn, so a relaunched task reads as several lines with the same
 // task number: the retry count is what the user is owed.
 function noteFor(record: TurnRecord): string {
-  const label = OUTCOME_LABEL[record.outcome] ?? record.outcome
-  const suffix = record.attempt > 0 ? ` (retry ${record.attempt})` : ''
-  const moved = record.moved === false ? ' — task file still in the lot' : ''
-  return `task ${record.number}: ${label}${suffix}${moved}`
+  const label = i18n.t(OUTCOME_LABEL[record.outcome] ?? record.outcome)
+  const suffix = record.attempt > 0 ? ` ${i18n.t('workbench.batch.retrySuffix', { attempt: record.attempt })}` : ''
+  const moved = record.moved === false ? i18n.t('workbench.batch.stillInLot') : ''
+  return `${i18n.t('workbench.batch.taskNote', { number: record.number })} ${label}${suffix}${moved}`
 }
 
 function titleFor(total: number, status: string, outcomes: readonly TurnRecord[]): string {
   const notes = outcomes.map(noteFor)
   if (status === 'failed') {
-    notes.push('batch aborted — a turn failed, or a task stayed unmoved after the retries')
+    notes.push(i18n.t('workbench.batch.tooltipAborted'))
   }
   if (status === 'stopped') {
     notes.push(
       outcomes.some((record) => record.outcome === 'signed-out')
-        ? 'batch stopped — the sign-in was lost'
-        : 'batch stopped by you',
+        ? i18n.t('workbench.batch.tooltipStoppedSignedOut')
+        : i18n.t('workbench.batch.tooltipStoppedByYou'),
     )
   }
-  const head =
-    `Batch progress — turns of ${total} numbered task(s); a task whose file ` +
-    'is still in the lot folder is relaunched.'
+  const head = i18n.t('workbench.batch.tooltipHead', { total })
   return [head, ...notes].join(' · ')
 }
 
@@ -91,17 +91,17 @@ export function BatchProgressBar() {
   const shown = current ? current.number : Math.min(index, total)
 
   const label = agents?.agents.find((row) => row.id === pinnedAgent)?.label ?? pinnedAgent
-  const agentLine = agentNote ?? (label ? `tasks run in ${label} mode` : null)
+  const agentLine = agentNote ?? (label ? i18n.t('workbench.batch.agentLine', { label }) : null)
 
   const title = titleFor(total, status, outcomes)
   const taskSuffix = current ? `: ${current.name}` : ''
-  const ariaLabel = `${prefix} batch — task ${shown} of ${total}${taskSuffix}`
+  const ariaLabel = i18n.t('workbench.batch.progressAria', { prefix, shown, total, suffix: taskSuffix })
 
   return (
     <Box
       component="section"
       data-testid="batch-progress"
-      aria-label="Batch progress"
+      aria-label={i18n.t('workbench.batch.progress')}
       sx={{ pb: 1 }}
     >
       <Stack spacing={0.25}>
@@ -137,7 +137,7 @@ export function BatchProgressBar() {
           title={title}
           sx={{ fontFamily: 'mono.fontFamily', color: 'text.secondary' }}
         >
-          {`${shown}/${total} task`}
+          {i18n.t('workbench.batch.counter', { shown, total })}
         </Typography>
       </Stack>
     </Box>

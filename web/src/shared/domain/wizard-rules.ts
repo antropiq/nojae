@@ -36,6 +36,7 @@
 import type { AgentRunFacts } from './agent-rules'
 import { agentCanRun, agentNoModelSentence } from './agent-rules'
 import type { WizardFamily, WizardInstallLines, WizardPreparePayload } from '../api/schema/wizard'
+import { tr } from '../i18n'
 
 /** The pages, in order, as **data** — the dialog walks this list and decides
  * nothing itself. Page 1's *source of candidates* is the one thing a family
@@ -61,7 +62,14 @@ export function candidateSource(family: WizardFamily | null): WizardSource | nul
 
 /** The button's tooltip **and** its accessible name — one string, the app's
  * convention for an icon button. */
-export const SET_ME_UP_LABEL = 'Set me up!'
+/** Read at call time from the catalogue, so a language switch re-renders it. */
+export function setMeUpLabel(): string {
+  return tr('settings.wizard.title')
+}
+
+/** The module-level spelling: read once at import, when the active language is
+ * already resolved. */
+export const SET_ME_UP_LABEL = setMeUpLabel()
 
 /** The header line's lead. The names after it are the connection read's; this
  * module invents none of them and adds no number. */
@@ -223,7 +231,7 @@ function reasonOf(ctx: Required<WizardGateContext>): string {
 export function setMeUpSlotFor(context: WizardGateContext = {}): WizardSlot {
   const ctx = gateContext(context)
   // No hub state appears on this line, and that absence is the rule.
-  if (canRunOf(ctx)) return slotLive(SET_ME_UP_LABEL)
+  if (canRunOf(ctx)) return slotLive(setMeUpLabel())
   return slotInert(reasonOf(ctx))
 }
 
@@ -396,8 +404,8 @@ export function copySlot({
 }): WizardSlot {
   const confirmation = copyConfirmation(copied)
   if (confirmation) return slotLive(confirmation)
-  if (!snippet) return slotInert('There is no member to copy yet.')
-  return slotLive('Copy the member')
+  if (!snippet) return slotInert(tr('settings.wizard.noMemberToCopy'))
+  return slotLive(tr('settings.wizard.copyMember'))
 }
 
 /** The page's one "continue": live once the page has an answer to act on, and its
@@ -413,14 +421,18 @@ export function continueSlot({
   hasChoice?: boolean
   hasPrepared?: boolean
 }): WizardSlot {
-  if (loading) return slotInert('Waiting for the wizard to answer.')
+  if (loading) return slotInert(tr('settings.wizard.waitingAnswer'))
   if (page === PAGE_CHOOSE) {
-    return hasChoice ? slotLive('Continue') : slotInert('Choose one of the candidates first.')
+    return hasChoice
+      ? slotLive(tr('settings.wizard.continue'))
+      : slotInert(tr('settings.wizard.chooseCandidate'))
   }
   if (page === PAGE_PREPARE) {
-    return hasPrepared ? slotLive('Continue') : slotInert('The entry is not ready yet.')
+    return hasPrepared
+      ? slotLive(tr('settings.wizard.continue'))
+      : slotInert(tr('settings.wizard.entryNotReady'))
   }
-  return slotInert('There is nothing left to do on this page.')
+  return slotInert(tr('settings.wizard.nothingLeft'))
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +478,6 @@ export function installLines(
 
 /** Whether the answered page has anything to install at all. */
 export function installSlot(install: WizardInstallLines | null | undefined): WizardSlot {
-  if (!installLine(install)) return slotInert('This entry installs nothing.')
-  return slotLive('Write the install line in the composer')
+  if (!installLine(install)) return slotInert(tr('settings.wizard.installNothing'))
+  return slotLive(tr('settings.wizard.handOver'))
 }

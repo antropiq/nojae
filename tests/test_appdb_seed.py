@@ -235,6 +235,7 @@ class TestTheFirstBoot:
             "models": 0,
             "agents": 4,
             "prompt_helpers": 9,
+            "preferences": 0,
         }
 
     def test_the_seeded_values_are_the_values_the_app_still_uses(self):
@@ -578,6 +579,7 @@ class TestABootThatCannotUseTheStore:
             "models": 0,
             "agents": 0,
             "prompt_helpers": 0,
+            "preferences": 0,
         }
 
     def test_the_state_stays_answerable_after_the_boot_that_found_it(

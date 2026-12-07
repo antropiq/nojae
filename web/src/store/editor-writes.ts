@@ -32,6 +32,7 @@ import {
   type SaveOutcome,
 } from '../shared/domain/editor-buffers'
 import { queryClient } from '../app/query-client'
+import { tr } from '../shared/i18n'
 import { useNoticesStore } from './notices'
 import { useSessionStore } from './session'
 import { useWorkspaceStore } from './workspace'
@@ -178,18 +179,14 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
       // `error` and survive a focus change — a click must not eat the reason a buffer
       // is still unsaved). It is news that the disk moved.
       if (get().active !== current.key) {
-        notices().notice(
-          'warn',
-          `Could not save ${current.path}: the file changed on disk — resolve the conflict first`,
-          current.path,
-        )
+        notices().notice('warn', tr('editor.notices.saveConflict', { path: current.path }), current.path)
       }
       syncConflict()
       return { ok: false, reason: 'conflict', path: current.path }
     }
 
     if (!refusal) {
-      const text = `Could not save ${current.path}: the API could not be reached`
+      const text = tr('editor.notices.saveUnreachable', { path: current.path })
       notices().notice('error', text, current.path)
       return { ok: false, reason: 'network', text }
     }
@@ -198,7 +195,10 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
     // 422, an over-cap 413, a 5xx: the server named the rule, the buffer keeps its
     // edits, and the refusal stays on screen until it is dismissed or a write to that
     // path lands. The server's sentence is shown verbatim.
-    const text = `Could not save ${current.path}: ${describeRefusal(refusal.body, `the request was refused (${refusal.status})`)}`
+    const text = tr('editor.notices.saveRefused', {
+      path: current.path,
+      reason: describeRefusal(refusal.body, tr('editor.notices.requestRefused', { status: refusal.status })),
+    })
     notices().notice('error', text, current.path)
     return { ok: false, reason: 'refused', path: current.path, text }
   }
@@ -357,11 +357,7 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
         // pane is not showing, so the news needs its own line — one, since a path that
         // stays gone stamps only once.
         if (fresh && get().active !== key) {
-          notices().notice(
-            'warn',
-            `${record.path} was deleted on disk while its unsaved buffer is open here`,
-            record.path,
-          )
+          notices().notice('warn', tr('editor.notices.conflictDeleted', { path: record.path }), record.path)
         }
       }
       return
@@ -422,11 +418,7 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
     // user is *not* looking at, no dialog will appear, so this is the only copy of the
     // news — one line, because a disk that stays moved stamps once.
     if (fresh && get().active !== key) {
-      notices().notice(
-        'warn',
-        `${current.path} changed on disk while its unsaved buffer is open here`,
-        current.path,
-      )
+      notices().notice('warn', tr('editor.notices.conflictStale', { path: current.path }), current.path)
     }
   }
 
@@ -441,7 +433,7 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
   // the tree rather than on the pane.
   function reportProbeFailure(reason: string): void {
     const isNewEpisode = get().probeError === null
-    const text = `Could not check the open files against disk: ${reason}`
+    const text = tr('editor.notices.probeFailure', { reason })
     set({ probeError: text })
     if (isNewEpisode) notices().notice('warn', text)
   }
@@ -478,8 +470,8 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
         // moves, and the pane says the probe itself is what failed.
         reportProbeFailure(
           exc instanceof EndpointRefusal
-            ? describeRefusal(exc.body, `the request was refused (${exc.status})`)
-            : 'the API could not be reached',
+            ? describeRefusal(exc.body, tr('editor.notices.requestRefused', { status: exc.status }))
+            : tr('editor.notices.apiUnreachableLower'),
         )
       } finally {
         probeInflight = null
@@ -589,7 +581,7 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
         message: {
           path: record.path,
           tone: 'error',
-          text: 'Could not read the copy on disk to compare against.',
+          text: tr('editor.notices.compareUnreadable'),
         },
       })
       return null

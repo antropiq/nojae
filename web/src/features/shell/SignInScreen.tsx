@@ -15,6 +15,7 @@ import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Box, Button, Stack, TextField, Typography } from '@mui/material'
+import { useTranslation } from '../../shared/i18n'
 
 import { ConnectionIndicator } from './ConnectionIndicator'
 import { postLogin } from './use-sign-in'
@@ -26,6 +27,7 @@ export function SignInScreen({
   shown: boolean
   onSignedIn: () => void
 }) {
+  const { t } = useTranslation()
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const login = useMutation({
@@ -77,10 +79,10 @@ export function SignInScreen({
         }}
       >
         <Typography variant="h6" component="h1">
-          Sign in
+          {t('appbar.signIn.title')}
         </Typography>
         <TextField
-          label="User"
+          label={t('appbar.signIn.user')}
           value={user}
           onChange={(event) => setUser(event.target.value)}
           autoComplete="username"
@@ -88,7 +90,7 @@ export function SignInScreen({
           data-testid="sign-in-user"
         />
         <TextField
-          label="Password"
+          label={t('appbar.signIn.password')}
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -110,7 +112,7 @@ export function SignInScreen({
           disabled={login.isPending}
           data-testid="sign-in-submit"
         >
-          {login.isPending ? 'Signing in…' : 'Sign in'}
+          {login.isPending ? t('appbar.signIn.submitPending') : t('appbar.signIn.submit')}
         </Button>
       </Box>
     </Stack>

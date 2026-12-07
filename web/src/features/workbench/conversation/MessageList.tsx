@@ -17,6 +17,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Box, Stack } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
 import type { ChatImage } from '../../../shared/domain/chat-message'
@@ -27,6 +28,7 @@ import { MessageCard } from './MessageCard'
 import { StagedPreview } from './StagedPreview'
 
 export function MessageList() {
+  const { t } = useTranslation()
   // The transcript reference is what the store replaces on every flush, so this
   // component re-renders on a flush — and only it: the cards below subscribe to
   // their own message by id. The same value is what the auto-scroll re-anchors
@@ -48,7 +50,7 @@ export function MessageList() {
       // by the card's own ordinal testid.
       data-testid="conversation-panel"
       ref={panelRef}
-      aria-label="WorkBench conversation"
+      aria-label={t('workbench.conversation.panelLabel')}
       onScroll={onScroll}
       sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
     >

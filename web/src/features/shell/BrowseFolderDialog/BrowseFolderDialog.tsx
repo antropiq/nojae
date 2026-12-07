@@ -46,6 +46,7 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import FolderIcon from '@mui/icons-material/Folder'
 import FolderOpenIcon from '@mui/icons-material/FolderOpen'
+import { useTranslation } from '../../../shared/i18n'
 
 import { createFolder, folderBrowseQuery } from '../../../shared/api/fs'
 import { queryKeys } from '../../../shared/api/keys'
@@ -66,6 +67,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
   const installation = useWorkspaceStore((s) => s.installation)
   const saving = useWorkspaceStore((s) => s.saving)
   const moveVerdict = useWorkspaceStore((s) => s.lastMove)
+  const { t } = useTranslation()
 
   // The walk is per opening: one session per mount, the tab's folder to start.
   const [folder, setFolder] = useState(() => workspace || installation)
@@ -114,7 +116,11 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
       (entry) => entry.name.toLowerCase() === name.toLowerCase(),
     )
     if (!name || taken) {
-      setCreateSentence(taken ? `Folder already exists: ${name}` : 'Folder name must not be empty')
+      setCreateSentence(
+        taken
+          ? t('appbar.browseFolder.folderExists', { name })
+          : t('appbar.browseFolder.folderNameEmpty'),
+      )
       return
     }
     try {
@@ -139,7 +145,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
       fullWidth
     >
       <DialogTitle id="browse-folder-title" data-testid="browse-folder-title">
-        Browse for folder
+        {t('appbar.browseFolder.title')}
       </DialogTitle>
       <DialogContent
         dividers
@@ -151,7 +157,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             size="small"
             disabled={!canGoUp}
             onClick={() => parent && setFolder(parent)}
-            title="Up one level"
+            title={t('appbar.browseFolder.upTooltip')}
           >
             <ArrowUpwardIcon fontSize="small" />
           </IconButton>
@@ -194,7 +200,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             </Typography>
           ) : listing.isFetching && !answer ? (
             <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
-              Reading folder…
+              {t('appbar.browseFolder.reading')}
             </Typography>
           ) : (
             <>
@@ -249,10 +255,10 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
                       autoFocus
                       size="small"
                       fullWidth
-                      placeholder="New folder name"
+                      placeholder={t('appbar.browseFolder.newFolderPlaceholder')}
                       slotProps={{
                         input: {
-                          'aria-label': 'New folder name',
+                          'aria-label': t('appbar.browseFolder.newFolderPlaceholder'),
                           'data-testid': 'browse-folder-new-name',
                         },
                       }}
@@ -264,7 +270,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
               </List>
               {(answer?.folders ?? []).length === 0 && !creating && (
                 <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
-                  No folders here.
+                  {t('appbar.browseFolder.empty')}
                 </Typography>
               )}
             </>
@@ -285,7 +291,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
               textOverflow: 'ellipsis',
             }}
           >
-            {chosen ?? 'No folder chosen yet'}
+            {chosen ?? t('appbar.browseFolder.nothingChosen')}
           </Typography>
           <Typography
             data-testid="browse-folder-message"
@@ -311,10 +317,10 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             disabled={!answer || creating}
             onClick={startCreate}
           >
-            Create folder
+            {t('appbar.browseFolder.create')}
           </Button>
           <Button data-testid="browse-folder-dismiss" color="inherit" onClick={onClose}>
-            Dismiss
+            {t('appbar.browseFolder.dismiss')}
           </Button>
           <Button
             data-testid="browse-folder-apply"
@@ -322,7 +328,7 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
             disabled={!chosen || saving}
             onClick={() => void apply()}
           >
-            {saving ? 'Applying…' : 'Apply'}
+            {saving ? t('appbar.browseFolder.applyPending') : t('appbar.browseFolder.apply')}
           </Button>
         </Stack>
       </DialogContent>

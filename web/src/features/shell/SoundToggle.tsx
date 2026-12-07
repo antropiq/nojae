@@ -9,20 +9,22 @@
 import { IconButton } from '@mui/material'
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { useSessionSound } from '../../shared/hooks/use-session-sound'
 import type { BarBatchState, BarChatState } from '../../shared/domain/bar-state'
 
 export function SoundToggle({ chat, batch }: { chat: BarChatState; batch: BarBatchState }) {
   const { enabled, toggle } = useSessionSound({ chat, batch })
+  const { t } = useTranslation()
 
   return (
     <IconButton
       data-testid="sound-toggle"
       color="inherit"
       aria-pressed={enabled}
-      aria-label={enabled ? 'Mute the session-ended sound' : 'Unmute the session-ended sound'}
-      title={enabled ? 'Session sound: on' : 'Session sound: muted'}
+      aria-label={enabled ? t('appbar.sound.mutedLabel') : t('appbar.sound.unmutedLabel')}
+      title={enabled ? t('appbar.sound.tooltipOn') : t('appbar.sound.tooltipMuted')}
       onClick={toggle}
     >
       {enabled ? <VolumeUpOutlinedIcon /> : <VolumeOffOutlinedIcon />}

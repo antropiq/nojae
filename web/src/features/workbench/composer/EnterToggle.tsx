@@ -13,23 +13,26 @@ import { IconButton } from '@mui/material'
 import KeyboardReturnOutlinedIcon from '@mui/icons-material/KeyboardReturnOutlined'
 import WrapTextOutlinedIcon from '@mui/icons-material/WrapTextOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
+
 export interface EnterToggleProps {
   enterSends: boolean
   onToggle: () => void
 }
 
 export function EnterToggle({ enterSends, onToggle }: EnterToggleProps) {
+  const { t } = useTranslation()
   return (
     <IconButton
       data-testid="composer-enter-toggle"
       size="small"
       // Pressed = the inverted setting, which is the one the user chose.
       aria-pressed={!enterSends}
-      aria-label={enterSends ? 'Enter sends the message' : 'Enter starts a new line'}
+      aria-label={enterSends ? t('workbench.composer.enterSendsAria') : t('workbench.composer.enterNewlineAria')}
       title={
         enterSends
-          ? 'Enter sends, Shift+Enter for a new line — click to make Enter write a new line'
-          : 'Enter writes a new line, Shift+Enter sends — click to make Enter send'
+          ? t('workbench.composer.enterSendsTitle')
+          : t('workbench.composer.enterNewlineTitle')
       }
       onClick={onToggle}
     >

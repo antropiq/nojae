@@ -35,14 +35,14 @@ export function useConfigRead() {
  * configured" is the bar's own, because there is no server sentence for a store
  * that is perfectly usable and simply empty.
  */
-export function storeLineOf(read: {
-  data: ConfigPayload | undefined
-  error: unknown
-}): string | null {
+export function storeLineOf(
+  read: { data: ConfigPayload | undefined; error: unknown },
+  noModel: string,
+): string | null {
   if (read.error) return sentenceOf(read.error)
   const store: ConfigStoreState | undefined = read.data?.store
   if (store && !store.usable) return store.sentence || null
-  if (read.data && read.data.models.length === 0) return 'no model configured'
+  if (read.data && read.data.models.length === 0) return noModel
   return null
 }
 

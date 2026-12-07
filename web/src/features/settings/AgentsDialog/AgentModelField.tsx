@@ -9,13 +9,9 @@
 // carries.
 
 import { Box, NativeSelect } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
-import {
-  modelChoices,
-  modelLineFor,
-  NO_MODEL_LABEL,
-  type AgentEntry,
-} from '../../../shared/domain/agent-rules'
+import { modelChoices, modelLineFor, type AgentEntry } from '../../../shared/domain/agent-rules'
 
 interface ModelServer {
   name?: string
@@ -39,7 +35,7 @@ export function AgentModelField({
     <Box>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         <Box component="span" sx={{ color: 'text.secondary' }}>
-          Model
+          {tr('agents.model')}
         </Box>
         <NativeSelect
           size="small"
@@ -52,7 +48,7 @@ export function AgentModelField({
             onModel(event.target.value === '' ? null : Number(event.target.value))
           }
         >
-          <option value="">{NO_MODEL_LABEL}</option>
+          <option value="">{tr('agents.noModel')}</option>
           {groups.map((group) => (
             <optgroup key={group.server} label={group.server}>
               {group.models.map((model) => (

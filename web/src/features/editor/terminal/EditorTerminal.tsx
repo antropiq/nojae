@@ -42,6 +42,7 @@ import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
 import '@xterm/xterm/css/xterm.css'
 
 import { density } from '../../../app/theme/density'
+import { useTranslation } from '../../../shared/i18n'
 import { THEME_ATTRIBUTE } from '../../../app/pre-paint'
 import { TERMINAL_FONT_STACK } from '../../../shared/domain/terminal-font'
 import { useSessionStore } from '../../../store/session'
@@ -74,13 +75,13 @@ import {
 /** The body's id, which is what the fold control names in `aria-controls`. */
 export const TERMINAL_BODY_ID = 'editor-terminal-body'
 
-/** The header's word for each state. */
-const STATUS_LABEL: Record<TerminalStatus, string> = {
-  idle: 'no session',
-  connecting: 'starting…',
-  open: 'running',
-  closed: 'closed',
-  error: 'error',
+/** The header's word for each state, as catalogue keys. */
+const STATUS_LABEL_KEY: Record<TerminalStatus, string> = {
+  idle: 'editor.terminal.stateIdle',
+  connecting: 'editor.terminal.stateConnecting',
+  open: 'editor.terminal.stateOpen',
+  closed: 'editor.terminal.stateClosed',
+  error: 'editor.terminal.stateError',
 }
 
 /** The status dot's colour, by role: primary and pulsing while connecting, success
@@ -115,6 +116,7 @@ interface Fitter {
 }
 
 export function EditorTerminal() {
+  const { t } = useTranslation()
   const status = useTerminalStore((state) => state.status)
   const pid = useTerminalStore((state) => state.pid)
   const cwd = useTerminalStore((state) => state.cwd)
@@ -139,7 +141,7 @@ export function EditorTerminal() {
   // diagnosable. The cwd is the server's answer about where the shell was *born*,
   // never the folder the tab happens to point at now.
   const snapshot = { status, pid, cwd, shell, message }
-  const meta = status === 'open' && pid !== null ? ` · pid ${pid} · ${cwd}` : ''
+  const meta = status === 'open' && pid !== null ? t('editor.terminal.meta', { pid, cwd }) : ''
   const banner = terminalBannerOf(snapshot)
   const { canKill, canNew } = terminalActionsOf(snapshot)
 
@@ -270,7 +272,7 @@ export function EditorTerminal() {
   return (
     <Box
       component="section"
-      aria-label="Workspace terminal"
+      aria-label={t('editor.terminal.ariaLabel')}
       data-testid="editor-terminal"
       sx={{
         display: 'flex',
@@ -304,7 +306,7 @@ export function EditorTerminal() {
         }}
       >
         <Typography variant="body2" data-testid="editor-terminal-title" noWrap>
-          Terminal
+          {t('editor.terminal.title')}
           {meta ? (
             <Typography
               component="span"
@@ -346,7 +348,7 @@ export function EditorTerminal() {
             }}
           />
           <Typography variant="caption" color="text.secondary" data-testid="editor-terminal-status">
-            {STATUS_LABEL[status]}
+            {t(STATUS_LABEL_KEY[status])}
           </Typography>
         </Stack>
 
@@ -355,8 +357,8 @@ export function EditorTerminal() {
             size="small"
             data-testid="terminal-new"
             disabled={!canNew}
-            aria-label="Start a new terminal session"
-            title="New shell (a dropped or closed session starts fresh here)"
+            aria-label={t('editor.terminal.newAria')}
+            title={t('editor.terminal.newTitle')}
             onClick={() => newSession()}
             sx={{ width: density.rowHeight + 4, height: density.rowHeight + 4, margin: 0 }}
           >
@@ -366,8 +368,8 @@ export function EditorTerminal() {
             size="small"
             data-testid="terminal-kill"
             disabled={!canKill}
-            aria-label="Kill the terminal session"
-            title="Kills the shell and everything it started"
+            aria-label={t('editor.terminal.killAria')}
+            title={t('editor.terminal.killTitle')}
             onClick={() => kill()}
             sx={{ width: density.rowHeight + 4, height: density.rowHeight + 4, margin: 0 }}
           >
@@ -383,10 +385,8 @@ export function EditorTerminal() {
             data-testid="terminal-fold"
             aria-expanded={expanded}
             aria-controls={expanded ? TERMINAL_BODY_ID : undefined}
-            aria-label={expanded ? 'Hide the terminal' : 'Show the terminal'}
-            title={
-              expanded ? 'Hide the terminal — the code pane takes the room' : 'Show the terminal'
-            }
+            aria-label={t(expanded ? 'editor.terminal.foldHideAria' : 'editor.terminal.foldShowAria')}
+            title={t(expanded ? 'editor.terminal.foldHideTitle' : 'editor.terminal.foldShowTitle')}
             onClick={() => setTerminalCollapsed(expanded)}
             sx={{ width: density.rowHeight + 4, height: density.rowHeight + 4, margin: 0 }}
           >

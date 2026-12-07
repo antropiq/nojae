@@ -1,0 +1,91 @@
+// The language slice: the stored preference, the resolved active language, and
+// the one verb that changes both.
+//
+// The preference is install-scoped — the backend's settings store, not this
+// tab's localStorage — so it survives reopening the app and pointing a tab at
+// another folder. The startup rule (stored code first, browser detection
+// second, English last) is the pure module in `shared/i18n`; the resolved
+// language is decided once per launch and never re-evaluated mid-session by
+// itself: an explicit user switch is the only thing that changes it in-session.
+
+import { create } from 'zustand'
+
+import {
+  DEFAULT_LANGUAGE,
+  SHIPPED_LANGUAGES,
+  browserLanguages,
+  resolveLanguage,
+  setActiveLanguage,
+  type StoredLanguagePreference,
+} from '../shared/i18n'
+import { fetchLanguagePreference, saveLanguagePreference } from '../shared/api/preferences'
+
+const SUPPORTED_LANGUAGES: readonly string[] = SHIPPED_LANGUAGES.map((entry) => entry.code)
+
+export interface LanguageState {
+  /** What the install stores: "auto" or a base code. Null until the boot read answers. */
+  preference: StoredLanguagePreference | null
+  /** The language the app is drawn in, decided at startup and applied to i18next. */
+  activeLanguage: string
+
+  /** Startup: read the preference (a failure falls back to the rule), resolve
+   * the language once, and apply it to i18next. */
+  initialize: () => Promise<void>
+  /** An explicit user switch: persist the choice and apply it immediately.
+   * "auto" persists as a choice and is applied to i18next right away; a
+   * specific code applies immediately and wins on the next launch too. */
+  selectLanguage: (language: StoredLanguagePreference) => Promise<void>
+}
+
+export const useLanguageStore = create<LanguageState>()((set, get) => ({
+  preference: null,
+  activeLanguage: DEFAULT_LANGUAGE,
+
+  initialize: async () => {
+    let preference: StoredLanguagePreference
+    try {
+      preference = (await fetchLanguagePreference()) as StoredLanguagePreference
+    } catch {
+      // An absent or refused read is not a failure of the app: fall back to
+      // the startup rule as if nothing had been stored.
+      preference = 'auto'
+    }
+    const language = resolveLanguage(preference, browserLanguages(), SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE)
+    set({ preference, activeLanguage: language })
+    await setActiveLanguage(language)
+  },
+
+  selectLanguage: async (language) => {
+    const previous = get().preference
+    set({ preference: language })
+    let stored: string | null = null
+    try {
+      stored = await saveLanguagePreference(language)
+    } catch {
+      // The switch still applies in-session; the next launch reads the store
+      // again and corrects itself if the write never landed.
+      set({ preference: previous })
+    }
+    // The stored answer is adopted wholesale; the resolved language is never
+    // re-evaluated here, so "auto" re-enables detection on the next launch.
+    if (stored !== null && (stored === 'auto' || SUPPORTED_LANGUAGES.includes(stored))) {
+      set({ preference: stored as StoredLanguagePreference })
+    }
+    // The stored answer wins when it came back; a refused write keeps the
+    // choice the user just made.
+    const resolved = resolveLanguage(
+      stored ?? language,
+      browserLanguages(),
+      SUPPORTED_LANGUAGES,
+      DEFAULT_LANGUAGE,
+    )
+    set({ activeLanguage: resolved })
+    await setActiveLanguage(resolved)
+  },
+}))
+
+/** Resolve and apply the language at startup, once, before the app renders.
+ * Never rejects: a failed read falls back to the startup rule. */
+export function bootstrapLanguage(): Promise<void> {
+  return useLanguageStore.getState().initialize()
+}

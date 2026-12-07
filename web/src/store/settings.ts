@@ -50,9 +50,9 @@ import {
 /** The section the band speaks for. It is the dialog's own state (a strip nothing
  * deep-links), so the slice holds it rather than the component: the band is one
  * message area, and one section's failure must not be printed while another is on
- * screen. `boot` is the fourth: the flags this run was started with, which are the
- * only settings a restart is needed for. */
-export type SettingsSection = 'servers' | 'mcp' | 'lsp' | 'boot'
+ * screen. `boot` lists the flags this run was started with, which are the only
+ * settings a restart is needed for; `language` is the app's language choice. */
+export type SettingsSection = 'servers' | 'mcp' | 'lsp' | 'boot' | 'language'
 
 /** The row a delete question was asked about, and the two sentences it was asked
  * with: the short question the toolbar holds beside its answers, and the band's —

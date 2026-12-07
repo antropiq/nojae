@@ -25,7 +25,9 @@ import type { ReactNode } from 'react'
 
 import { Box, Divider, Link, Menu, MenuItem, Typography } from '@mui/material'
 
+import { i18n } from '../../../shared/i18n'
 import type { FsSessionFilesPayload } from '../../../shared/api/schema/fs'
+import { useTranslation } from '../../../shared/i18n'
 import { SESSION_FILES_TRUNCATED_NOTE } from '../../../store/session-files'
 import type { SessionFileDestination } from './session-file-destination'
 import {
@@ -55,6 +57,7 @@ export function SessionFilesMenu({
   onOpen: (destination: SessionFileDestination, path: string) => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const newFiles = body?.new ?? []
   const modified = body?.modified ?? []
   const rows = sessionFileRows(body)
@@ -70,7 +73,7 @@ export function SessionFilesMenu({
     >
       <Box sx={{ px: 1.5, py: 0.75 }}>
         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          session files
+          {t('workbench.status.sessionFiles')}
         </Typography>
       </Box>
       <Divider />
@@ -86,9 +89,9 @@ export function SessionFilesMenu({
             {error}
           </Typography>
         ) : null}
-        {!error && !body?.repo ? <Line>this working location is not a git repository</Line> : null}
+        {!error && !body?.repo ? <Line>{t('workbench.status.notARepository')}</Line> : null}
         {!error && body?.repo && !newFiles.length && !modified.length ? (
-          <Line>nothing changed</Line>
+          <Line>{t('workbench.status.nothingChanged')}</Line>
         ) : null}
         {rows.map((line) => (
           <SessionFileRow
@@ -131,15 +134,15 @@ function SessionFileRow({
   onActivate: (destination: SessionFileDestination) => void
 }) {
   const isNew = line.group === 'new'
-  const hint = disabled ? SESSION_FILE_LOT_HINT : line.hint
+  const hint = disabled ? i18n.t(SESSION_FILE_LOT_HINT) : line.hint
   const openable = !disabled && line.destination !== null
   // A deleted row is named: the parenthetical follows the path, in the hint and in
   // the name a screen reader gets, so the amber is never read as an invitation.
   const suffix = line.note ? ` ${line.note}` : ''
   const name = `${line.path}${suffix} — ${line.bullet}`
   const tip = `${line.path}${suffix}\n${line.bullet}`
-  const text = hint ? `${line.path} — ${hint}` : `${line.path}${suffix}`
-  const tipText = hint ? `${line.path} — ${hint}` : tip
+  const text = hint ? i18n.t('workbench.status.rowPathHint', { path: line.path, hint }) : `${line.path}${suffix}`
+  const tipText = hint ? i18n.t('workbench.status.rowPathHint', { path: line.path, hint }) : tip
 
   return (
     <Box

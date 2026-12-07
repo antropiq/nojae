@@ -17,12 +17,13 @@
 
 import { useCallback } from 'react'
 
+import { i18n } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 
 /** The one sentence the row verbs give when they are inert. */
-export const STAGING_LOCKED_TITLE = 'Available when no reply is streaming and no batch runs'
+export const STAGING_LOCKED_TITLE = i18n.t('workbench.composer.stagingLocked')
 
 /** Why the stage verb refuses, or null when it would accept. */
 export function stageRefusal({
@@ -35,7 +36,7 @@ export function stageRefusal({
   pendingImages: readonly ChatImage[]
 }): string | null {
   if (busy) return STAGING_LOCKED_TITLE
-  if (!draft.trim() && pendingImages.length === 0) return 'Write a message to stage it first'
+  if (!draft.trim() && pendingImages.length === 0) return i18n.t('workbench.composer.stageRefusal')
   return null
 }
 
@@ -113,6 +114,6 @@ export function useComposerStaging({ busy }: { busy: boolean }): ComposerStaging
   return {
     stage,
     canStage: refusal === null,
-    stageTitle: refusal ?? 'Stage the draft (Ctrl+Enter)',
+    stageTitle: refusal ?? i18n.t('workbench.composer.stageTitle'),
   }
 }

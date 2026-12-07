@@ -33,14 +33,14 @@ WAL_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
 #:
 #: Bump it **only** together with an entry in :data:`UPGRADES` below: a file at
 #: a level with no step leading out of it is a file boot refuses to touch.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 #: How long a writer waits for the lock before giving up, in milliseconds. The
 #: writer-writer case is two browser tabs saving; a settings save is
 #: milliseconds of work, so this is generous rather than slow.
 BUSY_TIMEOUT_MS = 5000
 
-#: The schema, in creation order, at :data:`SCHEMA_VERSION`: four tables and no
+#: The schema, in creation order, at :data:`SCHEMA_VERSION`: five tables and no
 #: key/value bag.
 #:
 #: What each constraint is for, because each one is a rule the UI relies on:
@@ -110,6 +110,12 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
       content     TEXT NOT NULL DEFAULT ''
     )
     """,
+    """
+    CREATE TABLE preferences (
+      id        INTEGER PRIMARY KEY CHECK (id = 1),
+      language  TEXT NOT NULL DEFAULT 'auto'
+    )
+    """,
 )
 
 #: How to reach :data:`SCHEMA_VERSION` from each older level: ``{level: steps}``,
@@ -123,18 +129,31 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
 #: schema can leave too. Its steps are empty because there is nothing to convert:
 #: :func:`_ensure_schema` creates what is missing and the level is raised.
 #:
+#: ``1`` is the four-table schema: the step adds ``preferences`` beside it.
+#:
 #: Every other level needs its own entry before :data:`SCHEMA_VERSION` may name
 #: it, and a level with no entry is **refused**: an upgrade path invented under
 #: time pressure is how rows are lost, so this app never guesses at a schema it
 #: does not know.
-UPGRADES: dict[int, tuple[str, ...]] = {0: ()}
+UPGRADES: dict[int, tuple[str, ...]] = {
+    0: (),
+    1: (
+        """
+        CREATE TABLE preferences (
+          id        INTEGER PRIMARY KEY CHECK (id = 1),
+          language  TEXT NOT NULL DEFAULT 'auto'
+        )
+        """,
+    ),
+}
 
-#: The four tables, in schema order — the store's whole vocabulary. The tests
+#: The five tables, in schema order — the store's whole vocabulary. The tests
 #: assert the file holds exactly these, and the accessors answer from them. A
-#: fifth table would have to be added here.
+#: sixth table would have to be added here.
 TABLE_NAMES: tuple[str, ...] = (
     "servers",
     "models",
     "agents",
     "prompt_helpers",
+    "preferences",
 )

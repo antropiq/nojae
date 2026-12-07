@@ -24,6 +24,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { describeRefusal } from '../../../shared/api/client'
 import { fsStatusQuery } from '../../../shared/api/fs'
+import { tr } from '../../../shared/i18n'
 import { EMPTY_MARKS, buildGitMarks, type GitMarks } from './git-marks'
 
 /** The marks are asked for once per working location, like the tree's listings.
@@ -49,8 +50,11 @@ export function statusRefusal(exc: unknown): string {
   const detail = (exc as { body?: { detail?: unknown } } | null)?.body?.detail
   if (typeof detail === 'string' && detail) return detail
   const status = (exc as { status?: number } | null)?.status
-  if (typeof status === 'number') return `Could not read the git status (${status})`
-  return describeRefusal((exc as { body?: unknown } | null)?.body, 'Could not read the git status')
+  if (typeof status === 'number') return tr('editor.notices.gitStatusRefused', { status })
+  return describeRefusal(
+    (exc as { body?: unknown } | null)?.body,
+    tr('editor.notices.gitStatusUnreachable'),
+  )
 }
 
 /** Ask for the marks of `folder`. Called once, by the navigator. */

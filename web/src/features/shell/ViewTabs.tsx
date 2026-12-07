@@ -14,13 +14,14 @@
 import { Tab, Tabs } from '@mui/material'
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { density } from '../../app/theme/density'
 import type { ActiveView } from '../../store/session'
 
 const VIEWS = [
-  { view: 'workbench', label: 'WorkBench', Icon: DashboardOutlinedIcon },
-  { view: 'editor', label: 'Editor', Icon: CodeOutlinedIcon },
+  { view: 'workbench', labelKey: 'workbench', Icon: DashboardOutlinedIcon },
+  { view: 'editor', labelKey: 'editor', Icon: CodeOutlinedIcon },
 ] as const
 
 export function ViewTabs({
@@ -32,6 +33,7 @@ export function ViewTabs({
   onSelect: (view: ActiveView) => void
   batchActive?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <Tabs
       value={activeView}
@@ -39,7 +41,7 @@ export function ViewTabs({
       // Two tabs never overflow the bar, so the strip never shows scroll buttons.
       variant="scrollable"
       scrollButtons={false}
-      aria-label="Screens"
+      aria-label={t('appbar.tabs.ariaLabel')}
       sx={{
         // The strip keeps the width of its two labels. `Tabs` clips with
         // `overflow: hidden`, so on a narrow bar the squeeze has to land on the
@@ -51,7 +53,9 @@ export function ViewTabs({
         '& .MuiTabs-list': { gap: 1.5 },
       }}
     >
-      {VIEWS.map(({ view, label, Icon }) => (
+      {VIEWS.map(({ view, labelKey, Icon }) => {
+        const label = t(`appbar.tabs.${labelKey}`)
+        return (
         <Tab
           key={view}
           value={view}
@@ -62,7 +66,7 @@ export function ViewTabs({
           icon={<Icon sx={{ fontSize: density.iconSize }} />}
           iconPosition="start"
           disabled={batchActive}
-          title={batchActive ? 'Unavailable while a batch runs' : label}
+          title={batchActive ? t('appbar.tabs.unavailableBatch') : label}
           sx={{
             minHeight: 0,
             minWidth: 0,
@@ -78,7 +82,8 @@ export function ViewTabs({
             '&:hover': { color: 'text.primary' },
           }}
         />
-      ))}
+        )
+      })}
     </Tabs>
   )
 }

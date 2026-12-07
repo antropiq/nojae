@@ -16,6 +16,10 @@
 //
 // `taken` is checked here because the alternative is a row appearing and then a 409
 // the user could have been told about for free.
+//
+// The sentences live in the catalogue (`editor.tree.names.*`).
+
+import { tr } from '../i18n'
 
 export interface NameShapeOptions {
   /** The names the listing already shows. */
@@ -30,14 +34,14 @@ export function validateTreeName(
   { taken = [], allowPath = false }: NameShapeOptions = {},
 ): string | null {
   const value = (name ?? '').trim()
-  if (!value) return 'A name is needed'
+  if (!value) return tr('editor.tree.names.needed')
   if (!allowPath) {
-    if (value.includes('/')) return 'A name cannot contain a slash — make a folder first'
+    if (value.includes('/')) return tr('editor.tree.names.slash')
   }
-  if (value.includes('\\')) return 'A name cannot contain a backslash'
-  if (value.includes('\0')) return 'A name cannot contain that character'
-  if (value === '.' || value === '..') return `"${value}" is not a name`
-  if (taken.includes(value)) return `${value} is already in this folder`
+  if (value.includes('\\')) return tr('editor.tree.names.backslash')
+  if (value.includes('\0')) return tr('editor.tree.names.nul')
+  if (value === '.' || value === '..') return tr('editor.tree.names.notAName', { value })
+  if (taken.includes(value)) return tr('editor.tree.names.taken', { value })
   return null
 }
 
@@ -67,15 +71,15 @@ export function validateRenameTarget(
   const shape = validateTreeName(text, { allowPath: true })
   if (shape) return shape
   if (text.startsWith('/') || text.startsWith('~')) {
-    return 'The target must be relative to the working location'
+    return tr('editor.tree.names.targetAbsolute')
   }
   if (text.split('/').some((segment) => segment === '.' || segment === '..')) {
-    return 'The target cannot contain . or ..'
+    return tr('editor.tree.names.targetSegments')
   }
   const target = renameTargetOf(text, parent)
-  if (!target) return 'The target cannot be the working location itself'
-  if (target === from) return 'That is already its name'
-  if (target.startsWith(`${from}/`)) return 'A folder cannot be moved inside itself'
+  if (!target) return tr('editor.tree.names.targetRoot')
+  if (target === from) return tr('editor.tree.names.targetSame')
+  if (target.startsWith(`${from}/`)) return tr('editor.tree.names.targetInsideSelf')
   return null
 }
 
@@ -94,15 +98,15 @@ export function validateMoveDestination(
   { parent }: { parent?: string } = {},
 ): string | null {
   const text = (value ?? '').trim()
-  if (!text) return 'A destination folder is needed'
-  if (text.includes('\\')) return 'A folder path cannot contain a backslash'
-  if (text.includes('\0')) return 'A folder path cannot contain that character'
+  if (!text) return tr('editor.tree.names.destinationNeeded')
+  if (text.includes('\\')) return tr('editor.tree.names.destinationBackslash')
+  if (text.includes('\0')) return tr('editor.tree.names.destinationNul')
   if (text.startsWith('/') || text.startsWith('~')) {
-    return 'The destination must be relative to the working location'
+    return tr('editor.tree.names.destinationAbsolute')
   }
   if (text.split('/').some((segment) => segment === '.' || segment === '..')) {
-    return 'The destination cannot contain . or ..'
+    return tr('editor.tree.names.destinationSegments')
   }
-  if (parent !== undefined && text === parent) return 'That is where they already are'
+  if (parent !== undefined && text === parent) return tr('editor.tree.names.destinationSame')
   return null
 }

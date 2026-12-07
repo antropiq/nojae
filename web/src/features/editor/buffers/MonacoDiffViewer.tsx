@@ -37,6 +37,7 @@ import { useEffect, useRef } from 'react'
 import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
+import { i18n } from '../../../shared/i18n'
 import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
 import { ensureTomlLanguage } from '../monaco-toml'
 import {
@@ -111,8 +112,8 @@ function diffOptions(ariaLabel: string): monaco.editor.IStandaloneDiffEditorCons
     ariaLabel,
     // Each side names itself, so a reader (or a screen reader) never has to guess
     // which column is which from the note line alone.
-    originalAriaLabel: `${ariaLabel} — as of the last commit`,
-    modifiedAriaLabel: `${ariaLabel} — as it is on disk`,
+    originalAriaLabel: i18n.t('editor.area.diffOriginalSide', { label: ariaLabel }),
+    modifiedAriaLabel: i18n.t('editor.area.diffModifiedSide', { label: ariaLabel }),
     scrollbar: {
       verticalScrollbarSize: 10,
       horizontalScrollbarSize: 10,

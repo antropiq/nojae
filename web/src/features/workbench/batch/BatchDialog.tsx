@@ -27,7 +27,8 @@ import {
   Typography,
 } from '@mui/material'
 
-import { NO_BATCH_ITEMS_MESSAGE, canLaunchOf, useBatchStore } from '../../../store/batch'
+import { useTranslation } from '../../../shared/i18n'
+import { canLaunchOf, useBatchStore } from '../../../store/batch'
 import {
   DONE_FOLDER_HINT,
   TRUNCATED_HINT,
@@ -40,6 +41,7 @@ import {
 } from './lot-labels'
 
 export function BatchDialog() {
+  const { t } = useTranslation()
   const prefix = useBatchStore((state) => state.prefix)
   const dir = useBatchStore((state) => state.dir)
   const prefixes = useBatchStore((state) => state.prefixes)
@@ -76,23 +78,23 @@ export function BatchDialog() {
         },
       }}
     >
-      <DialogTitle id="batch-dialog-title">Batch mode</DialogTitle>
+      <DialogTitle id="batch-dialog-title">{t('workbench.batch.mode')}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ minWidth: 360 }}>
           {noBatchItems ? (
             <Typography data-testid="batch-no-items" variant="body2" color="text.secondary">
-              {NO_BATCH_ITEMS_MESSAGE}
+              {t('workbench.batch.noItems')}
             </Typography>
           ) : (
             <Box>
               <Typography component="label" variant="body2" htmlFor="batch-prefix">
-                Task lot
+                {t('workbench.batch.lot')}
               </Typography>
               <NativeSelect
                 id="batch-prefix"
                 size="small"
                 fullWidth
-                inputProps={{ 'aria-label': 'Task lot' }}
+                inputProps={{ 'aria-label': t('workbench.batch.lot') }}
                 value={prefix}
                 disabled={active || prefixesLoading}
                 onChange={(event) => {
@@ -103,11 +105,11 @@ export function BatchDialog() {
                 }}
               >
                 <option value="" disabled>
-                  {prefixesLoading ? 'Listing…' : 'Select a prefix'}
+                  {prefixesLoading ? t('workbench.batch.listing') : t('workbench.batch.selectPrefix')}
                 </option>
                 {prefixes.map((item) => (
                   <option key={item.prefix} value={item.prefix}>
-                    {item.prefix} ({item.tasks} {item.tasks === 1 ? 'task' : 'tasks'})
+                    {item.prefix} ({t('workbench.batch.taskCount', { count: item.tasks })})
                   </option>
                 ))}
               </NativeSelect>
@@ -115,14 +117,17 @@ export function BatchDialog() {
           )}
 
           <TextField
-            label="Lot folder (relative to the workspace)"
+            label={t('workbench.batch.lotFolderLabel')}
             size="small"
             value={dir}
             spellCheck={false}
             autoComplete="off"
             disabled={prefixesLoading || loading || active}
             slotProps={{
-              htmlInput: { 'data-testid': 'batch-dir-input', placeholder: 'todos' },
+              htmlInput: {
+                'data-testid': 'batch-dir-input',
+                placeholder: t('workbench.batch.dirPlaceholder'),
+              },
             }}
             onChange={(event) => useBatchStore.setState({ dir: event.target.value })}
             // The folder changed: the option list is the first thing to re-read,
@@ -145,7 +150,7 @@ export function BatchDialog() {
             aria-live="polite"
             color="text.secondary"
           >
-            {`${countLabelOf(listing)}${countHintOf(listing)}${loading ? ' · listing…' : ''}`}
+            {`${countLabelOf(listing)}${countHintOf(listing)}${loading ? ` · ${t('workbench.batch.listingSuffix')}` : ''}`}
           </Typography>
           {skipped ? (
             <Typography component="p" variant="body2" color="text.secondary">
@@ -193,7 +198,7 @@ export function BatchDialog() {
                 }
               />
             }
-            label="Run in background"
+            label={t('workbench.batch.runInBackground')}
           />
 
           {error ? (
@@ -217,7 +222,7 @@ export function BatchDialog() {
           disabled={active}
           onClick={() => useBatchStore.getState().closeDialog({ reset: true })}
         >
-          Cancel
+          {t('workbench.batch.cancel')}
         </Button>
         <Button
           type="submit"
@@ -226,11 +231,11 @@ export function BatchDialog() {
           disabled={!canLaunch}
           title={
             listing && listing.taskCount === 0
-              ? 'No task matches this prefix'
-              : 'Run every task of this lot, one turn each'
+              ? t('workbench.batch.noTaskMatches')
+              : t('workbench.batch.launchTitle')
           }
         >
-          Launch
+          {t('workbench.batch.launch')}
         </Button>
       </DialogActions>
     </Dialog>

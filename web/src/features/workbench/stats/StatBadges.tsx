@@ -14,27 +14,36 @@
 
 import { Box, Tooltip, Typography } from '@mui/material'
 
+import { useTranslation } from '../../../shared/i18n'
+import { formatFillPercent } from '../../../shared/domain/session-stats'
 import { useSessionMeters } from './session-reads'
 import { METER_TONE } from './meter-tone'
 
 export function StatBadges() {
+  const { t } = useTranslation()
   const meters = useSessionMeters()
 
   return (
     <>
       <MeterFigure
         testId="session-rate"
-        label="rate"
+        label={t('workbench.status.rate')}
         text={meters.rateText}
-        title={meters.rateTitle}
+        title={t('workbench.status.rateTitle')}
         tone={METER_TONE[meters.rateBand]}
         width={9}
       />
       <MeterFigure
         testId="session-context"
-        label="ctx"
+        label={t('workbench.status.context')}
         text={meters.context.text}
-        title={meters.context.title}
+        title={
+          meters.context.fill === null
+            ? t('workbench.status.contextTitle')
+            : t('workbench.status.contextTitleFill', {
+                percent: formatFillPercent(meters.context.fill),
+              })
+        }
         tone={METER_TONE[meters.context.band]}
         width={15}
       />

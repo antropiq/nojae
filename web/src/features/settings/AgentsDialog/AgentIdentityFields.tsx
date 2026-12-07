@@ -10,6 +10,7 @@
 // payload's cap, never a number spelled in this file.
 
 import { Box, TextField } from '@mui/material'
+import { tr } from '../../../shared/i18n'
 
 import {
   fieldsDisabledFor,
@@ -39,7 +40,7 @@ export function AgentIdentityFields({
       <Box data-testid="agents-fields-row" sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
         <TextField
           size="small"
-          label="Label"
+          label={tr('agents.label')}
           value={entry.label}
           disabled={disabled}
           spellCheck={false}
@@ -56,7 +57,7 @@ export function AgentIdentityFields({
         <TextField
           size="small"
           type="number"
-          label="Max tool iterations"
+          label={tr('agents.maxIterations')}
           // A cleared number field is `''`, which the rules read as "no value" —
           // never as 0, which is what the store refuses.
           value={entry.maxToolIteration ?? ''}
@@ -77,7 +78,7 @@ export function AgentIdentityFields({
       {idEditableFor(entry) ? (
         <TextField
           size="small"
-          label="Id"
+          label={tr('agents.id')}
           value={entry.id}
           disabled={disabled}
           spellCheck={false}

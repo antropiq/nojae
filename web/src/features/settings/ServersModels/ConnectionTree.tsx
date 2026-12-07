@@ -24,6 +24,8 @@ import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import ExpandMoreOutlinedIcon from '@mui/icons-material/ExpandMoreOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
+
 import { theme } from '../../../app/theme'
 import { roleColor } from '../../../app/theme/roles'
 import type { ConnectionServer } from '../../../shared/api/schema/config'
@@ -93,12 +95,13 @@ export function ConnectionToolbar({
   onCancelDelete: () => void
   onConfirmDelete: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <Stack
       direction="row"
       spacing={0.5}
       role="group"
-      aria-label="Server and model actions"
+      aria-label={t('settings.servers.toolbarAria')}
       sx={{ alignItems: 'center', minHeight: 34, mb: 1 }}
     >
       <VerbButton
@@ -165,6 +168,7 @@ export function ConnectionTree({
   onSelectServer: (id: number) => void
   onSelectModel: (id: number) => void
 }) {
+  const { t } = useTranslation()
   const expanded = useSettingsStore((state) => state.expandedServers)
   const selectedServerId = useSettingsStore((state) => state.selectedServerId)
   const selectedModelId = useSettingsStore((state) => state.selectedModelId)
@@ -174,7 +178,7 @@ export function ConnectionTree({
     <Box
       component="ul"
       data-testid="connection-tree"
-      aria-label="Servers and their models"
+      aria-label={t('settings.servers.treeAria')}
       sx={{
         listStyle: 'none',
         m: 0,
@@ -194,14 +198,14 @@ export function ConnectionTree({
       {loading ? (
         <Box component="li" data-testid="connection-tree-caption" sx={{ p: 0.5 }}>
           <Typography variant="body2" color="text.secondary">
-            Loading servers…
+            {t('settings.servers.loading')}
           </Typography>
         </Box>
       ) : null}
       {!loading && servers.length === 0 ? (
         <Box component="li" data-testid="connection-tree-caption" sx={{ p: 0.5 }}>
           <Typography variant="body2" color="text.secondary">
-            No server configured yet.
+            {t('settings.servers.empty')}
           </Typography>
         </Box>
       ) : null}
@@ -215,10 +219,14 @@ export function ConnectionTree({
                 data-testid="tree-server-disclosure"
                 aria-expanded={open}
                 aria-label={
-                  server.models.length ? 'Show or hide its models' : 'This server has no models yet'
+                  server.models.length
+                    ? t('settings.servers.disclosureWithModels')
+                    : t('settings.servers.disclosureNoModels')
                 }
                 title={
-                  server.models.length ? 'Show or hide its models' : 'This server has no models yet'
+                  server.models.length
+                    ? t('settings.servers.disclosureWithModels')
+                    : t('settings.servers.disclosureNoModels')
                 }
                 sx={DISCLOSURE_RING}
                 onClick={() => toggleServerExpanded(server.id)}

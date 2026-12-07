@@ -17,6 +17,7 @@ import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 
 import { density } from '../../../app/theme/density'
+import { useTranslation } from '../../../shared/i18n'
 import { useTreeStore, type TreeEditing } from '../../../store/tree'
 import { FileIconMarkView } from './FileIconMark'
 import { validateTreeName } from '../../../shared/domain/tree-names'
@@ -31,6 +32,7 @@ export interface TreeNameInputProps {
 }
 
 export function TreeNameInput({ taken = [], onSubmit, onSettled }: TreeNameInputProps) {
+  const { t } = useTranslation()
   const editing = useTreeStore((state) => state.editing)
   const updateEditingValue = useTreeStore((state) => state.updateEditingValue)
   const setEditingError = useTreeStore((state) => state.setEditingError)
@@ -101,17 +103,17 @@ export function TreeNameInput({ taken = [], onSubmit, onSettled }: TreeNameInput
           value={editing.value}
           aria-label={
             isRename
-              ? 'New name — type a folder path to move it'
+              ? t('editor.tree.renameAria')
               : editing.isDir
-                ? 'Name of the new folder'
-                : 'Name of the new file'
+                ? t('editor.tree.folderNameAria')
+                : t('editor.tree.fileNameAria')
           }
           placeholder={
             isRename
-              ? 'New name, or a path to move it'
+              ? t('editor.tree.renamePlaceholder')
               : editing.isDir
-                ? 'New folder name'
-                : 'New file name'
+                ? t('editor.tree.folderPlaceholder')
+                : t('editor.tree.filePlaceholder')
           }
           spellCheck={false}
           onChange={(event) => updateEditingValue(event.target.value)}
@@ -131,8 +133,8 @@ export function TreeNameInput({ taken = [], onSubmit, onSettled }: TreeNameInput
         <IconButton
           size="small"
           data-testid="tree-name-input-submit"
-          aria-label={isRename ? 'Rename it' : 'Create it'}
-          title={isRename ? 'Rename (Enter)' : 'Create (Enter)'}
+          aria-label={t(isRename ? 'editor.tree.renameSubmitAria' : 'editor.tree.createSubmitAria')}
+          title={t(isRename ? 'editor.tree.renameSubmitTitle' : 'editor.tree.createSubmitTitle')}
           onClick={() => void submit()}
         >
           <CheckOutlinedIcon sx={{ fontSize: density.iconSize }} />
@@ -142,10 +144,12 @@ export function TreeNameInput({ taken = [], onSubmit, onSettled }: TreeNameInput
           data-testid="tree-name-input-cancel"
           aria-label={
             isRename
-              ? `Cancel — do not rename ${editing.path ?? ''}`
-              : `Cancel — do not create anything in ${editing.parent || 'the workspace root'}`
+              ? t('editor.tree.cancelRenameAria', { path: editing.path ?? '' })
+              : t('editor.tree.cancelCreateAria', {
+                  parent: editing.parent || t('editor.tree.cancelCreateParent'),
+                })
           }
-          title="Cancel (Escape)"
+          title={t('editor.tree.cancelTitle')}
           onClick={() => {
             cancelEditing()
             onSettled?.()

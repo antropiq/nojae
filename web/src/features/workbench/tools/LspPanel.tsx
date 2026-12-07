@@ -9,6 +9,7 @@
 // running hub answering a status, not a fault.
 
 import { HubPanel } from './HubPanel'
+import { useTranslation } from '../../../shared/i18n'
 import type { LspSlice } from '../../../store/hubs'
 import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
 
@@ -35,19 +36,14 @@ export function LspPanel({
   onToggle,
   onRestart,
 }: LspPanelProps) {
+  const { t } = useTranslation()
   // The same rule as the MCP panel's: the sentence names both paths and invites
   // the click. The template is seeded, the declaration never is.
-  const emptyLine =
-    'No language server is switched on for this conversation — copy the seeded ' +
-    `.nojae/lsp-settings.template.json to .nojae/lsp-settings.json, or press ${SET_ME_UP_LABEL} ` +
-    'and it prepares an entry to paste there, then switch the servers on in Settings.'
+  const emptyLine = t('workbench.toolsDock.emptyLine.lsp', { setup: SET_ME_UP_LABEL })
 
   return (
     <HubPanel
       kind="lsp"
-      title="LSP tools"
-      gateSubject="Language-server tools"
-      statusTitle={(status) => `Language server is ${status} — its tools start on the first call`}
       entries={hub.servers}
       enabled={hub.enabled}
       error={hub.error}
@@ -59,8 +55,6 @@ export function LspPanel({
       agentLabel={agentLabel}
       emptyLine={emptyLine}
       setup={setup}
-      restartTitle="Restart the LSP hub: respawn every server from .nojae/lsp-settings.json"
-      restartingTitle="Restarting language servers…"
       onToggle={onToggle}
       onRestart={onRestart}
     />

@@ -34,6 +34,7 @@ import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
+import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { focusOf, useSessionStore } from '../../../store/session'
 
@@ -56,6 +57,7 @@ const markStyle = {
 } as const
 
 export function FocusGutter() {
+  const { t } = useTranslation()
   const focus = useSessionStore((state) => focusOf(state))
   const leftHidden = useSessionStore((state) => state.leftColumnHidden)
   const toggleFocus = useSessionStore((state) => state.toggleFocus)
@@ -81,9 +83,9 @@ export function FocusGutter() {
         data-testid="workbench-gutter-focus"
         size="small"
         aria-pressed={focus === 'reasoning'}
-        aria-label={focus === 'reasoning' ? 'Restore the tool column' : 'Show the reasoning only'}
+        aria-label={focus === 'reasoning' ? t('workbench.focusGutter.focusRestoreLabel') : t('workbench.focusGutter.focusShowLabel')}
         title={
-          focus === 'reasoning' ? 'Restore the tool column' : 'Show the reasoning timeline alone'
+          focus === 'reasoning' ? t('workbench.focusGutter.focusRestoreTitle') : t('workbench.focusGutter.focusShowTitle')
         }
         onClick={toggleFocus}
         sx={markStyle}
@@ -97,8 +99,8 @@ export function FocusGutter() {
         data-testid="workbench-gutter-hide"
         size="small"
         aria-pressed={leftHidden}
-        aria-label={leftHidden ? 'Show the tool column' : 'Hide the tool column'}
-        title={leftHidden ? 'Show the tool column' : 'Hide the tool column'}
+        aria-label={leftHidden ? t('workbench.focusGutter.hideColumnLabel') : t('workbench.focusGutter.showColumnLabel')}
+        title={leftHidden ? t('workbench.focusGutter.hideColumnLabel') : t('workbench.focusGutter.showColumnLabel')}
         onClick={toggleLeftHidden}
         sx={markStyle}
       >
@@ -120,14 +122,14 @@ export function FocusGutter() {
         disabled={busy}
         aria-pressed={liveView}
         aria-label={
-          liveView ? 'Show the whole reasoning history' : 'Keep only the reasoning on screen'
+          liveView ? t('workbench.focusGutter.liveWholeHistoryLabel') : t('workbench.focusGutter.liveKeepLabel')
         }
         title={
           busy
-            ? 'Locked while the model is replying'
+            ? t('workbench.focusGutter.liveLockedTitle')
             : liveView
-              ? 'Leave the live view: the whole reasoning history comes back on screen'
-              : 'Live view: keep only the reasoning on screen — the history above it is dropped, for speed'
+              ? t('workbench.focusGutter.liveLeaveTitle')
+              : t('workbench.focusGutter.liveOnTitle')
         }
         onClick={() => useChatStore.getState().toggleLiveView()}
         sx={markStyle}

@@ -21,26 +21,25 @@
 // what is still inside the debounce window.
 
 import { Box, Button, Dialog, DialogContent, DialogTitle, Stack, Tab, Tabs } from '@mui/material'
+import { useTranslation } from '../../../shared/i18n'
 
 import { useSettingsStore, type SettingsSection } from '../../../store/settings'
 import { BootFlags } from './BootFlags'
+import { LanguageSection } from './LanguageSection'
 import { WorkspaceNotice } from './Workspace'
 import { ServersModels } from '../ServersModels/ServersModels'
 import { HubSectionPanel } from '../ServersModels/HubSections'
 import { useServersSection } from '../ServersModels/use-servers-section'
 
-/** The four sections, and the strip that chooses between them. The first is named
+/** The five sections, and the strip that chooses between them. The first is named
  * for the tree's root object — a **server**, with its models under it — which is what
- * the toolbar's heading reads too. The last is the pair of things that are not
- * settings at all: the flags this run was started with. */
-const SECTIONS: readonly { id: SettingsSection; label: string }[] = [
-  { id: 'servers', label: 'Servers' },
-  { id: 'mcp', label: 'MCP' },
-  { id: 'lsp', label: 'LSP' },
-  { id: 'boot', label: 'Boot flags' },
-]
+ * the toolbar's heading reads too. `boot` holds the flags this run was started with;
+ * `language` is the app's language choice. The labels live in the catalogue
+ * (`settings.tabs.*`); the ids stay as they are. */
+const SECTIONS: readonly SettingsSection[] = ['servers', 'mcp', 'lsp', 'boot', 'language']
 
 export function SettingsDialog() {
+  const { t } = useTranslation()
   const open = useSettingsStore((state) => state.open)
   const active = useSettingsStore((state) => state.section)
   const setSection = useSettingsStore((state) => state.setSection)
@@ -56,7 +55,7 @@ export function SettingsDialog() {
       fullWidth
     >
       <DialogTitle id="settings-title" data-testid="settings-title">
-        Settings
+        {t('settings.title')}
       </DialogTitle>
       {/* The dialog is **one fixed frame**: the strip, the body and the band are the
           three rows of a column whose height the frame decides, never the content.
@@ -74,15 +73,15 @@ export function SettingsDialog() {
       >
         <Tabs
           value={active}
-          aria-label="Settings sections"
+          aria-label={t('settings.tabsAria')}
           onChange={(_event, id: SettingsSection) => setSection(id)}
         >
-          {SECTIONS.map((entry) => (
+          {SECTIONS.map((id) => (
             <Tab
-              key={entry.id}
-              value={entry.id}
-              label={entry.label}
-              data-testid={`settings-section-${entry.id}`}
+              key={id}
+              value={id}
+              label={t(`settings.tabs.${id}`)}
+              data-testid={`settings-section-${id}`}
             />
           ))}
         </Tabs>
@@ -99,7 +98,7 @@ export function SettingsDialog() {
           {active === 'mcp' ? (
             <HubSectionPanel
               kind="mcp"
-              title="MCP connectors"
+              title={t('settings.hub.title.mcp')}
               section={section.hubSections.mcp}
               rows={section.hubSections.mcp.rows}
               onTick={(id, on) => void section.actions.tick('mcp', id, on)}
@@ -108,13 +107,14 @@ export function SettingsDialog() {
           {active === 'lsp' ? (
             <HubSectionPanel
               kind="lsp"
-              title="LSP language servers"
+              title={t('settings.hub.title.lsp')}
               section={section.hubSections.lsp}
               rows={section.hubSections.lsp.rows}
               onTick={(id, on) => void section.actions.tick('lsp', id, on)}
             />
           ) : null}
           {active === 'boot' ? <BootFlags /> : null}
+          {active === 'language' ? <LanguageSection /> : null}
         </Box>
 
         {/* **The dialog's one message band**, in the shared footer shape: the line
@@ -140,7 +140,7 @@ export function SettingsDialog() {
             color="inherit"
             onClick={section.actions.close}
           >
-            Close
+            {t('settings.close')}
           </Button>
         </Stack>
       </DialogContent>

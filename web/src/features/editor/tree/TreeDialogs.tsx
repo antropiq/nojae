@@ -28,6 +28,7 @@ import {
 } from '@mui/material'
 
 import { TRASH_FOLDER, TRASH_RETENTION_DAYS, useEditorStore } from '../../../store/editor'
+import { useTranslation } from '../../../shared/i18n'
 import { MoveDialog } from './MoveDialog'
 import { deleteScopeLabel, deleteTitleLabel, dirtyBuffersWarning } from './tree-dialog-labels'
 
@@ -44,10 +45,18 @@ export interface TreeDialogsProps {
 }
 
 export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: TreeDialogsProps) {
+  const { t } = useTranslation()
   const prompt = useEditorStore((state) => state.deletePrompt)
   const rows = prompt?.paths ?? []
 
   const warning = dirtyBuffersWarning(prompt?.dirtyBuffers ?? 0)
+  const confirmTitle =
+    rows.length === 1
+      ? t('editor.tree.delete.confirmTitleOne', {
+          path: rows[0]?.path ?? 'it',
+          days: TRASH_RETENTION_DAYS,
+        })
+      : t('editor.tree.delete.confirmTitleMany', { count: rows.length, days: TRASH_RETENTION_DAYS })
   const shown =
     rows.length === 1 && rows[0]?.dir ? shownEntriesOf(rows[0].path) : 0
 
@@ -60,14 +69,17 @@ export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: T
         data-testid="tree-delete-dialog"
       >
         <DialogTitle id="tree-delete-title" data-testid="tree-delete-title">
-          {prompt ? deleteTitleLabel(rows.map((row) => row.name)) : 'Delete this path?'}
+          {prompt
+            ? deleteTitleLabel(rows.map((row) => row.name))
+            : t('editor.tree.delete.titleFallback')}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={1}>
             {prompt ? (
               <Typography variant="body2" data-testid="tree-delete-scope">
-                Deleting {deleteScopeLabel(rows[0]?.dir ?? false, rows.length)}. It is not erased —
-                it is moved to the trash and can be put back from there.
+                {t('editor.tree.delete.scopeLine', {
+                  scope: deleteScopeLabel(rows[0]?.dir ?? false, rows.length),
+                })}
               </Typography>
             ) : null}
             {/* One path per line, the subject verbatim — a set says every path it
@@ -87,7 +99,7 @@ export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: T
             </Box>
             {shown ? (
               <Typography variant="caption" color="text.secondary" data-testid="tree-delete-count">
-                {`at least ${shown} items are shown in this folder — the full count is counted when the delete runs`}
+                {t('editor.tree.delete.shownCount', { count: shown })}
               </Typography>
             ) : null}
             {warning ? (
@@ -101,7 +113,7 @@ export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: T
               </Typography>
             ) : null}
             <Typography variant="caption" color="text.secondary" data-testid="tree-delete-keeps">
-              {`kept in ${TRASH_FOLDER}/ for ${TRASH_RETENTION_DAYS} days — the exact batch is named once it has moved. That folder is reserved, so it is not shown in the tree: put it back with mv in a terminal.`}
+              {t('editor.tree.delete.keeps', { folder: TRASH_FOLDER, days: TRASH_RETENTION_DAYS })}
             </Typography>
           </Stack>
         </DialogContent>
@@ -111,20 +123,16 @@ export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: T
             data-testid="tree-delete-cancel"
             onClick={() => useEditorStore.getState().cancelDelete()}
           >
-            Cancel
+            {t('editor.tree.delete.cancel')}
           </Button>
           <Button
             color="error"
             variant="contained"
             data-testid="tree-delete-confirm"
-            title={
-              rows.length === 1
-                ? `Move ${rows[0]?.path ?? 'it'} to the trash, kept for ${TRASH_RETENTION_DAYS} days`
-                : `Move these ${rows.length} paths to the trash, kept for ${TRASH_RETENTION_DAYS} days`
-            }
+            title={confirmTitle}
             onClick={() => void onConfirmDelete()}
           >
-            Delete
+            {t('editor.tree.delete.delete')}
           </Button>
         </DialogActions>
       </Dialog>

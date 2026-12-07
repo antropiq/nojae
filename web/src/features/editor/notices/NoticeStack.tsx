@@ -23,6 +23,7 @@ import { Box, IconButton, Paper, Stack, Typography, type Theme } from '@mui/mate
 
 import { useNoticesStore, type Notice, type NoticeTone } from '../../../store/notices'
 import { useSessionStore } from '../../../store/session'
+import { useTranslation } from '../../../shared/i18n'
 
 /** Tone to role: a refusal is asserted, a confirmation is not. */
 function roleOf(tone: NoticeTone): 'alert' | 'status' {
@@ -38,6 +39,7 @@ function toneBorder(theme: Theme, tone: NoticeTone): string {
 }
 
 export function NoticeStack() {
+  const { t } = useTranslation()
   const notices = useNoticesStore((state) => state.notices)
   const dismiss = useNoticesStore((state) => state.dismiss)
   const activeView = useSessionStore((state) => state.activeView)
@@ -57,7 +59,7 @@ export function NoticeStack() {
       }}
       data-testid="notice-stack"
       aria-live="polite"
-      aria-label="Editor write feedback"
+      aria-label={t('editor.notices.ariaLabel')}
     >
       <Stack spacing={0.75}>
         {notices.map((item: Notice) => (
@@ -80,8 +82,8 @@ export function NoticeStack() {
               <Typography variant="body2">{item.text}</Typography>
               <IconButton
                 size="small"
-                aria-label="Dismiss this message"
-                title="Dismiss"
+                aria-label={t('editor.notices.dismissAria')}
+                title={t('editor.notices.dismiss')}
                 data-testid="notice-dismiss"
                 onClick={() => dismiss(item.id)}
                 sx={{ ml: 'auto' }}

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/providers'
+import { bootstrapLanguage } from './store/language'
 
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -18,6 +19,11 @@ import './fonts/nerd-fonts.css'
 const container = document.getElementById('root')
 
 if (container) {
+  // The language is resolved and applied before the first render, so there is
+  // no flash of the wrong language; a failed preference read falls back to
+  // the startup rule without ever blocking the app.
+  void bootstrapLanguage()
+
   createRoot(container).render(
     <Providers>
       <App />

@@ -1,6 +1,7 @@
 // The session's file list as the status bar reads it: the one answer, in the three
 // pieces the control draws, plus the idle shape a screen with no folder arms.
 
+import { i18n } from '../../../shared/i18n'
 import type { FsSessionFilesPayload, FsStatusEntry } from '../../../shared/api/schema/fs'
 import {
   sessionFileRowRule,
@@ -31,16 +32,16 @@ export const SESSION_FILE_VISIBLE_ROWS = 10
 /** The bullet's size: a colour, not an icon. */
 export const SESSION_FILE_BULLET_SIZE = 8
 
-/** The label of one bullet, which is also the name a screen reader gets. Colour is
- * never the only signal, so each row says what its bullet means. */
+/** Catalogue key of one bullet's label, which is also the name a screen reader
+ * gets. Colour is never the only signal, so each row says what its bullet means. */
 export const SESSION_FILE_BULLET_LABELS = {
-  isNew: 'new since the last commit',
-  isModified: 'modified since the last commit',
+  isNew: 'workbench.status.bullet.new',
+  isModified: 'workbench.status.bullet.modified',
 } as const
 
-/** What a row's hint says while a lot runs: the same sentence the screen tabs carry
- * in that state. */
-export const SESSION_FILE_LOT_HINT = 'Unavailable while a batch runs'
+/** Catalogue key of what a row's hint says while a lot runs: the same sentence
+ * the screen tabs carry in that state. */
+export const SESSION_FILE_LOT_HINT = 'workbench.status.lotHint'
 
 /** The two bullets' theme roles, the way the tree's git marks read them: green for
  * something new, amber for a modification. */
@@ -75,7 +76,9 @@ export function sessionFileRows(body: FsSessionFilesPayload | undefined): Sessio
       return {
         path: entry.path,
         group: which,
-        bullet: which === 'new' ? SESSION_FILE_BULLET_LABELS.isNew : SESSION_FILE_BULLET_LABELS.isModified,
+        bullet: i18n.t(
+          which === 'new' ? SESSION_FILE_BULLET_LABELS.isNew : SESSION_FILE_BULLET_LABELS.isModified,
+        ),
         hint: rule.hint,
         destination: rule.destination,
         note: entry.kind === 'deleted' ? SESSION_FILE_DELETED_MARKER : null,

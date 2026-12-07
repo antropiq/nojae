@@ -33,6 +33,7 @@ import {
 } from '@mui/material'
 
 import { validateMoveDestination } from '../../../shared/domain/tree-names'
+import { useTranslation } from '../../../shared/i18n'
 import { usePaneEditable } from '../../../store/editor-mode'
 import { useTreeStore } from '../../../store/tree'
 import { moveCountLabel } from './tree-dialog-labels'
@@ -43,6 +44,7 @@ export interface MoveDialogProps {
 }
 
 export function MoveDialog({ onSubmit }: MoveDialogProps) {
+  const { t } = useTranslation()
   const prompt = useTreeStore((state) => state.movePrompt)
   const updateMoveDestination = useTreeStore((state) => state.updateMoveDestination)
   const cancelMove = useTreeStore((state) => state.cancelMove)
@@ -93,8 +95,8 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
   // destination and a taken target name all arrive as a refusal to show.
   const canSubmit = !shapeError && !busy && editable
   const submitTitle = !editable
-    ? 'The pane is read-only right now — the move is refused until it is editable again'
-    : errorLine || 'Move them there (Enter)'
+    ? t('editor.tree.move.readOnlyTitle')
+    : errorLine || t('editor.tree.move.submit')
 
   const submit = async () => {
     if (!canSubmit) return
@@ -155,14 +157,14 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
             slotProps={{
               htmlInput: {
                 'data-testid': 'tree-move-destination',
-                'aria-label': 'Destination folder',
+                'aria-label': t('editor.tree.move.destination'),
               },
             }}
-            label="Destination folder"
+            label={t('editor.tree.move.destination')}
             size="small"
             fullWidth
             value={prompt.value}
-            placeholder="a folder that already exists"
+            placeholder={t('editor.tree.move.placeholder')}
             spellCheck={false}
             autoComplete="off"
             disabled={busy}
@@ -187,7 +189,7 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
             data-testid="tree-move-hint"
             sx={{ mt: -0.5 }}
           >
-            The folder must already exist.
+            {t('editor.tree.move.hint')}
           </Typography>
 
           {errorLine ? (
@@ -204,7 +206,7 @@ export function MoveDialog({ onSubmit }: MoveDialogProps) {
           disabled={busy}
           onClick={() => cancelMove()}
         >
-          Cancel
+          {t('editor.tree.move.cancel')}
         </Button>
         <Button
           type="submit"

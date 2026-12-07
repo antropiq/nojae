@@ -21,6 +21,7 @@ import { useSignInGate } from '../features/shell/use-sign-in'
 import { SignInScreen } from '../features/shell/SignInScreen'
 import { useTabTitle } from '../shared/hooks/use-tab-title'
 import { mintTabSession } from '../shared/api/tab-session'
+import { useTranslation } from '../shared/i18n'
 
 // Lazy on purpose: Monaco and xterm are heavy and the WorkBench is the app's
 // default screen — it must never download them. The Editor's first open pays
@@ -66,6 +67,7 @@ export function App({
   // follow the reply instead of sitting at idle.
   const turnPhase = useChatStore((state) => state.phase)
   const turnState: BarChatState = chat ?? { phase: turnPhase }
+  const { t } = useTranslation()
 
   // A pending open request from the session's file list: switch the screen through
   // the one owner of mounting, exactly as a tab click does. The Editor takes the
@@ -177,7 +179,7 @@ export function App({
               display: activeView === 'editor' ? 'block' : 'none',
             }}
           >
-            <Suspense fallback={<p>Loading Editor…</p>}>
+            <Suspense fallback={<p>{t('editor.loadEditor')}</p>}>
               <EditorView />
             </Suspense>
           </Box>

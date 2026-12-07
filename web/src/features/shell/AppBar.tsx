@@ -26,6 +26,7 @@
 
 import { AppBar as MaterialAppBar, Box, Stack, Toolbar, Typography } from '@mui/material'
 import ShowChartOutlinedIcon from '@mui/icons-material/ShowChartOutlined'
+import { useTranslation } from '../../shared/i18n'
 
 import { inferenceRunning } from '../../shared/domain/inference-state'
 import {
@@ -55,6 +56,7 @@ export function AppBar({
   chat?: BarChatState
   batch?: BarBatchState
 }) {
+  const { t } = useTranslation()
   const config = useConfigRead()
   const running = inferenceRunning({ chat, batch })
 
@@ -74,9 +76,9 @@ export function AppBar({
             <ShowChartOutlinedIcon fontSize="small" aria-hidden="true" />
             <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <Typography variant="h6" component="span" sx={{ letterSpacing: '0.02em' }}>
-                Nojaé
+                {t('appbar.brand')}
               </Typography>
-              <BrandLine storeLine={storeLineOf(config)} />
+              <BrandLine storeLine={storeLineOf(config, t('appbar.noModelConfigured'))} />
             </Box>
           </Stack>
 
