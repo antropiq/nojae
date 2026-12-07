@@ -3,7 +3,7 @@
 ## À quoi ça sert
 
 L'onglet « Editor » est l'atelier des fichiers du dossier de travail.
-On y parcourt l'arborescence, on ouvre des fichiers dans des onglets, on les modifie, on compare les versions et on lance des commandes dans un terminal.
+On y parcourt l'arborescence, on ouvre des fichiers dans des onglets, on les modifie, on prévisualise les documents « .md », on compare les versions et on lance des commandes dans un terminal.
 Chaque fichier ouvert reste ouvert quand on revient sur le WorkBench, avec ses modifications en cours.
 
 ## Comment faire
@@ -62,6 +62,15 @@ Chaque fichier ouvert reste ouvert quand on revient sur le WorkBench, avec ses m
 
 ![La comparaison affichée côte à côte : la version du dernier commit à gauche, la version actuelle à droite.](imgs/editor-tree-diff.png)
 
+### Prévisualiser un fichier Markdown (« Preview »)
+
+1. Cliquer avec le bouton droit sur un fichier « .md », puis choisir « Preview » (prévisualiser) : le fichier s'affiche rendu — titres, listes, tableaux, coloration du code — dans un onglet à part, sans l'ouvrir comme texte brut.
+2. Lire la ligne sous la barre d'onglets : « rendered from the copy read when this tab opened — Preview again to refresh » (rendu d'après la copie lue à l'ouverture de cet onglet — relancer « Preview » pour rafraîchir).
+3. Savoir que ce rendu est une photographie : une modification enregistrée sur le disque n'apparaît pas toute seule. Cliquer de nouveau sur « Preview » relit le fichier et rafraîchit l'affichage — les images comprises.
+4. Insérer une image en la référencant **relativement au fichier Markdown**, avec ou sans le préfixe « ./ » : `![schéma](img/schema.png)`, ou `![schéma](./images/schema.png)` depuis un sous-dossier. Les formats « PNG », « JPEG », « GIF », « WebP », « SVG », « BMP », « ICO » et « AVIF » sont affichés, à leur taille naturelle sans dépasser la largeur de la prévisualisation.
+5. Repérer une image qui ne peut pas s'afficher — absente du dossier, ou supérieure à 10 Mo : à sa place reste un encadré pointillé marqué « image unavailable » (image non disponible), et le reste du document s'affiche normalement.
+6. Fermer l'onglet comme n'importe quel autre : « Ctrl + W ».
+
 ### Utiliser le terminal
 
 1. Repérer le panneau « Terminal » en bas de l'écran : son titre nomme la session et son dossier, et l'état affiche « running » (en cours) à côté d'un point vert.
@@ -93,6 +102,7 @@ Chaque fichier ouvert reste ouvert quand on revient sur le WorkBench, avec ses m
 - « Ctrl + S » enregistre le fichier affiché ; « Ctrl + Maj + S » enregistre tous les fichiers modifiés ; « Ctrl + W » ferme l'onglet affiché (avec confirmation s'il porte des modifications non enregistrées) ; « Ctrl + P » ouvre la recherche rapide de fichier.
 - Le terminal garde le dossier de travail dans lequel il est né : changer de dossier de travail en haut de l'écran ne le déplace pas.
 - Un fichier peut être protégé en lecture seule par la politique du dossier de travail : dans ce cas les boutons et commandes d'écriture refusent, avec un message qui le dit.
+- Seules les images référencées **relativement au fichier** prévisualisé s'affichent : un chemin absolu, un chemin qui sortirait du dossier de travail ou un fichier hors des formats image restent tels quels, sans être chargés.
 
 ## Liens
 

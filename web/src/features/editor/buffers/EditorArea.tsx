@@ -568,6 +568,7 @@ function PreviewSurface({ html, labelledBy }: { html: string; labelledBy: string
     tokenRef.current += 1
     const token = tokenRef.current
     void hydrateMermaid(root, { isValid: () => token === tokenRef.current })
+    markPreviewImages(root)
   }, [html])
 
   return (
@@ -578,8 +579,48 @@ function PreviewSurface({ html, labelledBy }: { html: string; labelledBy: string
       role="tabpanel"
       aria-labelledby={labelledBy}
       data-testid="editor-preview-surface"
-      sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.5, py: 1 }}
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        overflow: 'auto',
+        px: 1.5,
+        py: 1,
+        // A preview image displays at its natural size, within the panel.
+        '& img': { maxWidth: '100%' },
+        // An image the rewrite accepted but that could not be fetched stays in
+        // the document, marked: the attribute alone reserves the element's own
+        // space, so a load or a failure never resizes the panel around it.
+        '& img[data-image-unavailable="true"]': {
+          minHeight: 40,
+          minWidth: 120,
+          boxSizing: 'border-box',
+          border: '1px dashed',
+          borderColor: 'divider',
+          borderRadius: 1,
+          color: 'text.secondary',
+          font: 'var(--mui-caption)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          '&::before': { content: '"image unavailable"' },
+        },
+      }}
       dangerouslySetInnerHTML={{ __html: sanitize(html) }}
     />
   )
+}
+
+// An image whose bytes the app refused (404, 413, a refused format) is marked
+// in place — never removed: the reference is information for whoever writes the
+// document. Images without the marker (untouched references) keep the browser's
+// own behaviour.
+function markPreviewImages(root: HTMLElement): void {
+  for (const image of root.querySelectorAll<HTMLImageElement>('img[data-image-unavailable="false"]')) {
+    const mark = () => image.setAttribute('data-image-unavailable', 'true')
+    if (image.complete) {
+      if (!image.naturalWidth) mark()
+      continue
+    }
+    image.addEventListener('error', mark, { once: true })
+  }
 }

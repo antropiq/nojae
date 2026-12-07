@@ -44,9 +44,11 @@ from typing import TYPE_CHECKING, Any
 
 from . import constants
 from .files import (
+    IMAGE_CONTENT_TYPES,
     WorkspaceSaveConflict,
     backup_for_write,
     read_file,
+    read_image_file,
     stat_paths,
     write_file,
 )
@@ -106,6 +108,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
         BINARY_SNIFF_BYTES,
         GIT_COMMAND_TIMEOUT,
         MAX_EDITOR_BYTES,
+        MAX_IMAGE_BYTES,
         MAX_STATUS_ENTRIES,
         MAX_TREE_ENTRIES_PER_DIR,
         PROJECT_ROOT,

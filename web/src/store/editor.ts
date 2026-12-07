@@ -56,6 +56,7 @@ import {
   type TreeRow,
 } from '../shared/domain/editor-buffers'
 import { renderMarkdown } from '../shared/render/markdown'
+import { nextPreviewImageToken, rewritePreviewImages } from '../shared/render/preview-images'
 import { editorWritesSlice } from './editor-writes'
 import type { EditorSliceGet, EditorSliceSet, EditorSnapshot, EditorStore } from './editor-types'
 import { noticeForPath, useNoticesStore } from './notices'
@@ -165,6 +166,14 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
   function previewRecordFor(path: string): PreviewRecord | null {
     const record = recordForKey(previewKeyFor(path))
     return record?.kind === 'preview' ? record : null
+  }
+
+  // Render for a preview record: the app's one renderer, then the file-preview
+  // image rewrite — the one step that anchors relative image references on the
+  // previewed file. The chat and the tool previews never pass through here.
+  function renderPreviewHtml(text: string, path: string): string {
+    const html = renderMarkdown(text, { mermaid: true })
+    return rewritePreviewImages(html, workspace(), path, nextPreviewImageToken())
   }
 
   // -- opening a buffer -------------------------------------------------------
@@ -289,11 +298,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
         patch({ message: binaryMessage(path, body.size) })
         return null
       }
-      const record = previewRecordFrom(
-        body,
-        path,
-        renderMarkdown(body.text ?? '', { mermaid: true }),
-      )
+      const record = previewRecordFrom(body, path, renderPreviewHtml(body.text ?? '', path))
       set((state) => ({ open: [...state.open, record], active: record.key }))
       return record
     } catch (exc) {
@@ -318,7 +323,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
       const next = previewRecordFrom(
         body,
         record.path,
-        renderMarkdown(body.text ?? '', { mermaid: true }),
+        renderPreviewHtml(body.text ?? '', record.path),
       )
       mutate(next.key, () => next)
       return next

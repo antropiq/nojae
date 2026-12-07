@@ -20,6 +20,11 @@ vi.mock('../src/shared/render/mermaid', async (importOriginal) => {
 // layer's sanitizer (invariant 9), and a diagram hydrates against the node it
 // was rendered into — a render that a newer stream superseded is discarded
 // rather than written into replaced DOM.
+//
+// A third promise this surface guards on behalf of the whole chat: a relative
+// image reference in a reply or in tool-output text is painted as it is, with
+// no workspace image request — the file preview's rewrite must never reach
+// here.
 // ---------------------------------------------------------------------------
 
 const FENCE = '```mermaid\ngraph TD\n  A-->B\n```'
@@ -78,5 +83,37 @@ describe('the markdown surface', () => {
     expect(hydrateMermaid).toHaveBeenCalledTimes(2)
     expect(calls()[1]?.isValid()).toBe(true)
     expect(first?.isValid()).toBe(false)
+  })
+
+  it('paints a reply image reference as-is — no workspace rewrite, no image request', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const { container } = render(<MarkdownStream raw={'![alt](diagram.png)'} mermaid />)
+
+    const image = container.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('diagram.png')
+    // No trace of the file preview's rewrite: no route, no placeholder hook.
+    expect(image?.hasAttribute('data-src')).toBe(false)
+    expect(image?.hasAttribute('data-image-unavailable')).toBe(false)
+    expect(container.innerHTML).not.toContain('/api/fs/raw')
+    const imageRequests = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).includes('/api/fs/raw'),
+    )
+    expect(imageRequests).toHaveLength(0)
+  })
+
+  it('paints tool-output text with a relative image as-is, too', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    // Tool previews go through the same surface as a chat reply.
+    const { container } = render(
+      <MarkdownStream raw={'tool result\n\n![chart](imgs/chart.png)'} mermaid />,
+    )
+
+    const image = container.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('imgs/chart.png')
+    expect(container.innerHTML).not.toContain('/api/fs/raw')
+    const imageRequests = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).includes('/api/fs/raw'),
+    )
+    expect(imageRequests).toHaveLength(0)
   })
 })

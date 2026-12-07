@@ -1,8 +1,10 @@
 """The Editor's file routes: every writer here is guarded, and browser-only."""
 
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from src.api.routes.inputs import (
     FileCreateIn,
@@ -58,6 +60,35 @@ def get_fs_file(request: Request, path: str) -> dict[str, Any]:
         return editorfs.read_file(path)
     except editorfs.WorkspacePathError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.get("/fs/raw")
+def get_fs_raw(request: Request, path: str) -> Response:
+    """One workspace image's raw bytes, with its image content type.
+
+    Web image formats only (``editorfs.files.IMAGE_CONTENT_TYPES``), under the
+    image-specific size cap — an SVG travels as ``image/svg+xml`` from here, so
+    it can never be mistaken for document HTML by this capability. The rules
+    all live in :func:`src.core.editorfs.files.read_image_file` (the same gate
+    as every other read: ``..`` refused, hidden or absent answering 404);
+    this route only turns a :class:`~src.core.editorfs.policy.WorkspacePathError`
+    into its HTTP status and streams the bytes with a safe disposition.
+    """
+    require_workspace(request)
+    try:
+        raw, content_type = editorfs.read_image_file(path)
+    except editorfs.WorkspacePathError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    filename = path.replace("\\", "/").rsplit("/", 1)[-1] or "image"
+    disposition = (
+        f'attachment; filename="{quote(filename, safe="")}"'
+        f"; filename*=UTF-8''{quote(filename)}"
+    )
+    return Response(
+        content=raw,
+        media_type=content_type,
+        headers={"Content-Disposition": disposition},
+    )
 
 
 @router.get("/fs/search")

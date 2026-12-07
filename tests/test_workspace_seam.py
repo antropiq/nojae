@@ -907,6 +907,7 @@ class TestEveryReadRouteRefusesWithTheSeamsSentence:
     READ_ROUTES: ClassVar[dict[str, dict[str, str]]] = {
         "/api/fs/tree": {},
         "/api/fs/file": {"path": "README.md"},
+        "/api/fs/raw": {"path": "README.md"},
         "/api/fs/stat": {"path": "README.md"},
         "/api/fs/search": {"q": "needle"},
         "/api/fs/files": {},
@@ -1222,6 +1223,7 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/workspace"): {},
     ("GET", "/api/fs/tree"): {},
     ("GET", "/api/fs/file"): {"params": {"path": "README.md"}},
+    ("GET", "/api/fs/raw"): {"params": {"path": "README.md"}},
     ("GET", "/api/fs/search"): {"params": {"q": "needle"}},
     ("GET", "/api/fs/files"): {},
     ("PUT", "/api/fs/file"): {

@@ -263,6 +263,38 @@ describe('the preview tab, rendered', () => {
     )
   })
 
+  it('marks an image whose bytes fail to load, and keeps the rest of the document', async () => {
+    calls = stubTreeRoutes({
+      listings: (path) => LISTINGS[path] ?? [],
+      file: () => ({
+        text: '# Heading\n\n![a](diagram.png)\n\nafter\n',
+        mtime: 1000,
+        language: 'markdown',
+      }),
+    })
+    await act(async () => {
+      await store().openPreview('docs/a.md')
+    })
+    // jsdom does not fetch, so the pending rewrite is still unmarked; the
+    // refusal arrives as the load failure asserted below.
+    await act(async () => {})
+
+    const surface = screen.getByTestId('editor-preview-surface')
+    const image = surface.querySelector('img')
+    expect(image).not.toBeNull()
+    // The relative reference was rewritten to the app's image route, so the
+    // bytes the app refuses arrive as a load failure on this element.
+    expect(image?.getAttribute('src')).toContain('/api/fs/raw')
+
+    // A 404/413 refusal lands here: the element stays, marked unavailable.
+    act(() => image?.dispatchEvent(new Event('error')))
+    expect(image?.getAttribute('data-image-unavailable')).toBe('true')
+    // The reference is never removed, and the document around it stands.
+    expect(surface.querySelector('img')).toBe(image)
+    expect(surface.querySelector('h1')?.textContent).toBe('Heading')
+    expect(surface.textContent).toContain('after')
+  })
+
   it('renders a diff tab as a read-only panel that names its two columns', async () => {
     calls = stubTreeRoutes({
       listings: (path) => LISTINGS[path] ?? [],

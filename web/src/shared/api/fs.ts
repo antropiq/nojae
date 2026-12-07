@@ -126,6 +126,53 @@ export async function trashFsPath(root: string, path: string): Promise<FsTrashPa
 // destination *folder* — the server joins each basename, so a client that joined
 // one could hide a target the gate never saw.
 
+// -- the image bytes route's URL --------------------------------------------
+
+/** Image extensions `/api/fs/raw` serves — the client mirrors the server's
+ *  table so a request that could not succeed is never built. */
+const SERVED_IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.bmp',
+  '.ico',
+  '.avif',
+])
+
+/**
+ * The URL a browser must fetch to display one markdown image reference, or
+ * `null` to leave the reference as-is.
+ *
+ * Relative references are anchored on the previewed file's folder and folded
+ * (`./`, `..`); anything else — an absolute path, a scheme-bearing reference
+ * (`https:`, `data:`, ...), a `..` past the workspace root, a non-image
+ * extension — answers `null`. Pure: no store, no fetch.
+ */
+export function fsImageRawUrl(root: string, filePath: string, reference: string): string | null {
+  if (!reference || reference.startsWith('/')) return null
+  // A scheme-bearing reference (`https:`, `data:`, a Windows `C:`) is not
+  // workspace-relative; leading `//` is caught by the check above.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(reference)) return null
+  const segments = filePath ? filePath.split('/').slice(0, -1) : []
+  for (const segment of reference.split('/')) {
+    if (!segment || segment === '.') continue
+    if (segment === '..') {
+      if (!segments.length) return null // would escape the workspace root
+      segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  const joined = segments.join('/')
+  const dot = joined.lastIndexOf('.')
+  const extension = dot === -1 ? '' : joined.slice(dot).toLowerCase()
+  if (!SERVED_IMAGE_EXTENSIONS.has(extension)) return null
+  return withWorkspace(`/api/fs/raw?path=${encodeURIComponent(joined)}`, root)
+}
+
 /** `POST /api/fs/create` — one empty file, or one folder. */
 export async function createFsPath(
   root: string,

@@ -51,6 +51,13 @@ MAX_EDITOR_BYTES = 1_000_000
 # Leading bytes scanned for a NUL when deciding whether a file is binary.
 BINARY_SNIFF_BYTES = 8192
 
+# Largest image file the byte route (``read_image_file``) serves. An
+# image-specific cap of its own — deliberately **not** ``MAX_EDITOR_BYTES``,
+# which protects the model context window: this one only exists so a reference
+# mistake (a ``src`` pointing at a video) does not dump hundreds of megabytes
+# into a browser tab.
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
 # How long one read-only git query may take (``editorfs.gitstatus``). The
 # status of a huge checkout is still a directory scan, and a stale
 # ``.git/index.lock`` must not be able to hang an Editor request.

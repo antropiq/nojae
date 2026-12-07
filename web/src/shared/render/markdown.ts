@@ -3,6 +3,8 @@
 // chat answer, tool previews, a file preview — goes through `renderMarkdown`,
 // which is what makes invariant 9 (no path from model output to the DOM
 // bypasses DOMPurify) a property of one seam rather than of every caller.
+// It rewrites no `src`: the file preview points its relative images at the
+// workspace route afterwards, in `preview-images.ts`.
 
 import { marked } from 'marked'
 import markedKatex from 'marked-katex-extension'

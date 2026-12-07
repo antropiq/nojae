@@ -2,6 +2,8 @@
 
 * :func:`read_file` — one file's whole text (``GET /api/fs/file``), with the size
   cap, the binary sniff and the language guess;
+* :func:`read_image_file` — one workspace file's raw **bytes** for display
+  (``GET /api/fs/raw``), web image formats only and under its own 10 MB cap;
 * :func:`stat_paths` — the cheap ``mtime``/``size`` probe the client polls for
   its open buffers, instead of a watcher or a whole-tree poll;
 * :func:`write_file` — one whole buffer back to disk: the write gate, the
@@ -185,6 +187,71 @@ def read_file(rel: str) -> dict[str, Any]:
         return payload  # no "text" key at all: the pane must not render garbage
     payload["text"] = text
     return payload
+
+
+#: Extension -> image content type, the formats the byte route serves. SVG is
+#: an image, not content: it travels under an ``image/`` type from this route
+#: alone, so it can never be mistaken for document HTML here.
+IMAGE_CONTENT_TYPES: dict[str, str] = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".bmp": "image/bmp",
+    ".ico": "image/x-icon",
+    ".avif": "image/avif",
+}
+
+
+def read_image_file(rel: str) -> tuple[bytes, str]:
+    """One workspace image's bytes, for ``GET /api/fs/raw``.
+
+    * the same gate as every other read (:func:`policy.resolve_in_workspace`):
+      a path with ``..`` is refused, and a hidden or absent path answers
+      **404**, indistinguishable from a plain absence;
+    * only regular files (a directory or a device answers 400), and only the
+      extensions of :data:`IMAGE_CONTENT_TYPES` — a ``.md`` or unknown name is
+      refused whatever its bytes look like;
+    * past ``constants.MAX_IMAGE_BYTES``: 413 naming the size, before the
+      bytes are read — an image-specific cap of its own, not the editor's
+      text cap.
+
+    Returns ``(bytes, content_type)``.
+    """
+    normalised, resolved = resolve_in_workspace(rel)
+    extension = normalised[normalised.rfind("."):] if "." in normalised else ""
+    content_type = IMAGE_CONTENT_TYPES.get(extension.lower())
+    if content_type is None:
+        raise WorkspacePathError(
+            400,
+            f"Not a servable image extension: {normalised or rel} — this route "
+            "serves web image files only",
+        )
+    try:
+        stat = os.stat(resolved)
+    except OSError:
+        raise missing_path_error(normalised or rel) from None
+    mode = stat.st_mode & 0o170000
+    if mode == 0o040000:  # S_ISDIR
+        raise WorkspacePathError(400, f"Path is a directory, not a file: {normalised}")
+    if mode != 0o100000:  # S_ISREG — fifos, sockets, devices are not images
+        raise WorkspacePathError(400, f"Path is not a regular file: {normalised}")
+
+    cap = constants.MAX_IMAGE_BYTES
+    if stat.st_size > cap:
+        raise WorkspacePathError(
+            413,
+            f"Image is {stat.st_size} bytes, over the {cap}-byte image cap",
+        )
+
+    try:
+        with open(resolved, "rb") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        raise WorkspacePathError(404, f"File cannot be read: {exc}") from exc
+    return raw, content_type
 
 
 def _decode_utf8(raw: bytes, *, truncated: bool) -> str | None:

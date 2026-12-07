@@ -203,6 +203,24 @@ describe('a preview tab in the same strip', () => {
     expect(record?.truncatedAt).toBe(4096)
   })
 
+  it('does not change by itself: no request and no record mutation after the snapshot', async () => {
+    // The preview is a snapshot: after the read that opened it, nothing may ask
+    // the server anything (no watcher, no polling, no image re-fetch), and the
+    // record on screen stays the one the snapshot produced. Asserted on the
+    // call log, not on timing.
+    const fetchMock = stubFile(DOC)
+    const opened = await store().openPreview('docs/a.md')
+    expect(opened?.kind).toBe('preview')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await store().probeOpenFiles()
+    // An open preview asks for nothing and changes nothing.
+    const stillOpen = store().previewRecordFor('docs/a.md')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(stillOpen).toBe(opened)
+    expect(stillOpen?.html).toBe(opened?.html)
+  })
+
   it('is not a buffer the freshness probe asks about', async () => {
     // Every other gate open, so the *records* are the only thing that can make this
     // probe worth a request.

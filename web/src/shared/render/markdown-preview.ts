@@ -18,14 +18,13 @@
 //     file literally named `.md` is not previewable;
 //   * uppercase is fine: the server lowercases too.
 //
-// Known and out of scope: a preview renders no relative *images* and navigates
-// away on a relative *link*. `renderMarkdown` rewrites no `src`/`href` and the
-// app has no byte-serving route (`GET /api/fs/file` is text-only and capped), so
-// `<img src="diagram.png">` resolves against the app origin and a relative
-// `<a href="other.md">` leaves the SPA. Fixing either needs a new asset route
-// gated by the same workspace policy or an anchor interceptor inside the preview
-// container — never a global DOMPurify hook in the shared renderer, which the
-// chat also uses.
+// The file preview displays relative *images* — the rewrite is a preview-only
+// step (`shared/render/preview-images`), and `renderMarkdown` itself stays
+// aware of no workspace path, so a chat reply and a tool preview are unchanged.
+// Absolute paths and external URLs are left as they are: only references
+// relative to the previewed file are resolved.
+// A relative *link* still navigates away: intercepting it would need an anchor
+// interceptor inside the preview container.
 // ---------------------------------------------------------------------------
 
 export function isMarkdownPath(path: string | null | undefined): boolean {

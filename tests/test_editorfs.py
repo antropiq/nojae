@@ -1154,6 +1154,7 @@ class TestSurfaceShape:
             "/api/fs/file": ["delete", "get", "put"],
             "/api/fs/create": ["post"],
             "/api/fs/search": ["get"],
+            "/api/fs/raw": ["get"],
             "/api/fs/stat": ["get"],
             "/api/fs/status": ["get"],
             "/api/fs/session-files": ["get"],
