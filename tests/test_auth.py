@@ -131,7 +131,9 @@ class TestTheCookieLetsACallerThrough:
         )
         assert refusal.status_code == 401
 
-    def test_a_restart_asks_every_browser_to_sign_in_again(self):
+    def test_a_restart_asks_every_browser_to_sign_in_again(
+        self, caplog: pytest.LogCaptureFixture
+    ):
         """Deliberate contract (decision D2), not a bug to fix.
 
         The secret lives in memory for the process's life only, so a restart
@@ -143,9 +145,17 @@ class TestTheCookieLetsACallerThrough:
         with TestClient(create_app()) as first:
             sign_in(first)
             token = first.cookies.get(auth.AUTH_COOKIE)
-        with TestClient(create_app()) as second:
-            second.cookies.set(auth.AUTH_COOKIE, token, domain="testserver")
-            assert second.get("/api/config").status_code == 401
+        # The refusal must be instrumented too: it is what proves the stale
+        # cookie was *carried*, so the 401 cannot come from a cookie-less request.
+        with caplog.at_level("INFO", logger="nojae"), TestClient(create_app()) as second:
+            refusal = second.get(
+                "/api/config", headers={"Cookie": f"{auth.AUTH_COOKIE}={token}"}
+            )
+            assert refusal.status_code == 401
+            record = next(
+                r for r in caplog.records if r.getMessage().startswith("refused")
+            )
+            assert "cookie: carried" in record.getMessage()
         config_module.set_boot_flags(config_module.BootFlags())
 
 
