@@ -6,13 +6,13 @@
 
 Nojaé tourne sur une machine du réseau privé ; d'autres appareils du même réseau peuvent l'utiliser depuis leur navigateur.
 Côté utilisateur, rien ne se configure : on ouvre l'adresse de l'application et on travaille normalement.
-Le reste — l'adresse que la machine sert, le chiffrement — est réglé par la personne qui administre l'installation.
+Le reste — l'adresse servie par la machine, le chiffrement — est réglé par la personne qui administre l'installation.
 
 ## Comment faire
 
 ### Ouvrir Nojaé depuis un autre appareil
 
-1. Demander à l'administrateur de l'installation l'adresse de l'application : c'est l'unique geste requis.
+1. Demander à l'administrateur de l'installation l'adresse de l'application : il n'y a qu'une seule chose à faire.
 2. Ouvrir cette adresse dans le navigateur de l'appareil — ordinateur, tablette ou téléphone.
 3. Attendre que l'indicateur en haut à droite affiche « Connected » (connecté) : l'appareil travaille alors sur le dossier de travail qu'il choisit, comme depuis la machine qui sert l'application (voir [le démarrage](../01-demarrage.md)).
 4. Changer de dossier de travail si besoin, avec « Select another workspace... » (choisir un autre dossier de travail) : le dossier se choisit sur la machine qui sert l'application.

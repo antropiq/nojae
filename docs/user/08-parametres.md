@@ -25,7 +25,7 @@ Chaque réglage est enregistré tout seul, dès qu'il ne change plus : aucun bou
    L'onglet « System prompt » (consignes système) de la page porte le persona du modèle.
 6. Quitter le champ : le réglage est enregistré aussitôt, sans bouton « Save ».
 7. Pour ajouter un serveur : cliquer sur « Add » (ajouter), en haut de la liste, remplir son formulaire, puis « Fetch models » pour peupler sa liste de modèles.
-8. Pour supprimer : cliquer sur la ligne visée puis sur « Delete » (supprimer), et répondre à la question « Delete server « nom » ? » (supprimer le serveur ?) avec « Confirm delete » (confirmer la suppression) ou « Cancel delete » (annuler la suppression).
+8. Pour supprimer : cliquer sur la ligne visée puis sur « Delete » (supprimer), et répondre à la question « Delete server "nom" ? » (supprimer le serveur ?) avec « Confirm delete » (confirmer la suppression) ou « Cancel delete » (annuler la suppression).
 
 ![L'onglet « SERVERS » du dialogue « Settings » : la liste des serveurs avec leurs modèles, et la mention « Select a server or a model to edit it. » tant qu'aucune ligne n'est cliquée.](imgs/settings-servers.png)
 

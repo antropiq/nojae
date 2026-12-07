@@ -20,7 +20,7 @@ On règle ces interrupteurs au fil de l'eau, conversation au repos.
 ### Activer ou désactiver un connecteur
 
 1. Repérer la ligne du connecteur à activer ou à désactiver, par exemple « fedit ».
-2. Cliquer sur son interrupteur : éteint, l'agent n'utilise plus ce connecteur ; rallumé, il sert ses outils dans la conversation.
+2. Cliquer sur son interrupteur : éteint, l'agent n'utilise plus ce connecteur ; rallumé, il met ses outils à contribution dans la conversation.
 3. Attendre la suite : pendant que l'agent répond, les interrupteurs sont figés — la liste des outils d'un envoi est décidée avant son départ ; le nouveau réglage s'applique à la conversation suivante.
 4. Au cas où un réglage ne prendrait pas, cliquer sur le bouton de relance du panneau (« Restart MCP hub » ou « Restart LSP hub ») : tous les connecteurs du panneau repartent.
 

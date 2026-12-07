@@ -11,7 +11,7 @@ Le menu du composer propose les agents prêts à répondre ; ce chapitre dit com
 ### Ouvrir le dialogue « Agents »
 
 1. Repérer, à droite du menu « Agent mode » (mode d'agent) du composer, le bouton en forme de crayon « Edit modes » (modifier les modes).
-2. Cliquer dessus : le dialogue « Agents » (Agents) s'ouvre.
+2. Cliquer dessus : le dialogue « Agents » s'ouvre.
    Une liste à gauche nomme les agents ; le formulaire à droite décrit l'agent sélectionné.
 
 ![Le dialogue « Agents » : la liste des agents à gauche, le formulaire de l'agent sélectionné à droite.](imgs/agents-dialog.png)

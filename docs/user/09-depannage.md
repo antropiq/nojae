@@ -3,15 +3,15 @@
 ## À quoi ça sert
 
 Ce chapitre réunit les messages que l'application affiche quand quelque chose ne se passe pas comme prévu, et le geste qui répare dans chaque cas.
-Rien de tout cela ne demande de technique : chaque message nomme ce qui bloque, et la suite est indiquée.
+Aucune compétence technique n'est requise : chaque message nomme ce qui bloque, et la suite est indiquée.
 
 ## Comment faire
 
 ### Lire l'indicateur de connexion
 
 1. Regarder la barre du haut, à droite : l'indicateur de connexion affiche « Connected » (connecté) quand l'application répond.
-2. Constater « Checking… » (vérification en cours) juste après l'ouverture de la page : c'est l'état normal le temps de la première vérification, il ne dure qu'un instant.
-3. Constater « Disconnected » (déconnecté) : l'application ne répond plus.
+2. Constater que « Checking… » (vérification en cours) s'affiche juste après l'ouverture de la page : c'est l'état normal le temps de la première vérification, il ne dure qu'un instant.
+3. Constater que « Disconnected » (déconnecté) s'affiche : l'application ne répond plus.
    Ne rien changer dans les paramètres : recharger la page d'abord. Si l'indicateur reste « Disconnected » après un rechargement, passer à l'administrateur de l'installation.
 
 ### Comprendre « Reconnecting »
@@ -41,7 +41,7 @@ Rien de tout cela ne demande de technique : chaque message nomme ce qui bloque, 
 ### Demander de l'aide
 
 1. Constater que l'indicateur reste « Disconnected » après un rechargement de la page.
-2. Constater qu'un message d'erreur nommé au-dessus de la zone de composition revient à chaque envoi, alors que les réglages sont corrects.
+2. Constater qu'un message d'erreur affiché au-dessus de la zone de composition revient à chaque envoi, alors que les réglages sont corrects.
 3. Dans ces deux cas, demander de l'aide à la personne qui administre l'installation : c'est elle qui configure les serveurs de modèles et les connecteurs.
 4. Joindre au signalement le message affiché, tel quel : il nomme la cause.
 

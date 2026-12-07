@@ -29,7 +29,7 @@ Le panneau « Tools » du WorkBench liste les deux ; ils se déclarent dans les 
 ### Activer et vérifier
 
 1. Regarder le panneau « Tools » du WorkBench : chaque serveur déclaré y a sa ligne, son interrupteur et son point d'état.
-2. Allumer l'interrupteur du serveur : allumé, l'agent sert ses outils dans la conversation (réglage de la conversation en cours ; celui d'un agent se règle dans le dialogue « Agents », pour toutes ses conversations).
+2. Allumer l'interrupteur du serveur : allumé, l'agent met ses outils à contribution dans la conversation (réglage de la conversation en cours ; celui d'un agent se règle dans le dialogue « Agents », pour toutes ses conversations).
 3. Vérifier que le serveur répond : le point d'état passe au vert. Pour un serveur de langage, ouvrir un fichier qu'il couvre dans l'onglet « Editor » : saut à la définition par « Ctrl + clic », diagnostics, coloration fine suivent.
 4. Si le point reste inactif, relire la déclaration : une écriture à la main dans le fichier ne prend effet qu'après une relance du panneau.
 

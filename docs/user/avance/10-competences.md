@@ -57,7 +57,7 @@ already shows.
 
 ### Réutiliser une collection existante
 
-1. Les compétences suivent une convention ouverte, pas un format propriétaire : une collection installée pour un autre produit d'agent est souvent déjà un dossier de compétences valides.
+1. Les compétences suivent une convention ouverte, pas un format propriétaire : une collection installée pour un autre produit d'agent est souvent déjà un dossier de compétences valide.
 2. L'application ne lit que le dossier `.agents/skills` : le pont se fait avec un lien symbolique qui pointe la collection existante vers ce chemin (un lien par emplacement voulu : dossier de travail, ou dossier utilisateur).
 3. Un lien est suivi jusqu'à son aboutissant : c'est à l'endroit où il mène que la compétence compte, avec les règles de lecture de cet endroit.
 

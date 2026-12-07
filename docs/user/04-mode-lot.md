@@ -3,7 +3,7 @@
 ## À quoi ça sert
 
 Le mode lot confie une série de tâches à l'agent, une par une, sans intervention.
-Chaque tâche est un petit fichier texte numéroté dans un dossier du workspace.
+Chaque tâche est un petit fichier texte numéroté dans un dossier du dossier de travail.
 Un dossier complet, un « lot », s'exécute de la première à la dernière tâche.
 C'est utile pour une série de petites demandes indépendantes, du type d'une liste à cocher.
 
@@ -11,7 +11,7 @@ C'est utile pour une série de petites demandes indépendantes, du type d'une li
 
 ### Préparer le lot
 
-1. Créer un dossier de lot dans le workspace, par exemple « todos ».
+1. Créer un dossier de lot dans le dossier de travail, par exemple « todos ».
 2. Y poser un fichier par tâche, nommés avec le même préfixe et un numéro :
    « demo-01-titre.md », « demo-02-notes.md ». Le numéro fixe l'ordre d'exécution.
 3. Écrire dans chaque fichier la demande, comme dans un message de conversation.
@@ -26,7 +26,7 @@ C'est utile pour une série de petites demandes indépendantes, du type d'une li
 2. Choisir le lot dans la liste « Task lot » : chaque entrée indique le préfixe et le
    nombre de tâches trouvées, par exemple « demo- (2 tasks) ».
 3. Vérifier le dossier « Lot folder (relative to the workspace) » (dossier du lot,
-   relatif au workspace) : il contient les fichiers de tâches, préfixe compris.
+   relatif au dossier de travail) : il contient les fichiers de tâches, préfixe compris.
 4. Laisser « Run in background » (lancer en arrière-plan) coché pour garder la main
    sur l'application pendant l'exécution, ou le décocher pour voir chaque tâche se
    dérouler dans la conversation.
@@ -52,7 +52,7 @@ C'est utile pour une série de petites demandes indépendantes, du type d'une li
 
 ![Le dialogue « Background batch » ouvert pendant l'exécution : lot « demo- », tâche 1 sur 2 en cours.](imgs/lot-running.png)
 
-![Le même dialogue une fois le lot terminé : aucun lot en cours sur le workspace.](imgs/lot-ended.png)
+![Le même dialogue une fois le lot terminé : aucun lot en cours sur le dossier de travail.](imgs/lot-ended.png)
 
 ### Entre deux tâches
 

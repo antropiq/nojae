@@ -24,7 +24,7 @@ Le dossier de travail (« workspace ») détermine les fichiers que l'applicatio
 ## Bon à savoir
 
 - Le bouton « Select another workspace... » sert aussi à quitter le dossier de travail courant : le dialogue permet de choisir un autre dossier.
-- Si l'indicateur n'affiche pas « Connected », consultez [le dépannage](09-depannage.md).
+- Si l'indicateur n'affiche pas « Connected », consulter [le dépannage](09-depannage.md).
 - Le thème sombre est disponible via le bouton de bascule de thème en haut à droite ; la documentation l'utilise en thème clair.
 
 ## Liens
