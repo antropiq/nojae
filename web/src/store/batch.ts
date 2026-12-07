@@ -129,6 +129,9 @@ export interface BatchSnapshot {
   loading: boolean
   /** Fetch / validation message inside the dialog. */
   error: string | null
+  /** The launch dialog's "Run in background" checkbox: checked, Launch posts
+   * the server-side runner instead of the foreground loop. */
+  runInBackground: boolean
   // --- run state ---
   /** batch_in_progress — the one flag the UI locks on. */
   active: boolean
@@ -447,18 +450,18 @@ async function ensureWorkspaceToolsAvailable(): Promise<boolean> {
   }
 }
 
-// -- the lot's slot on its folder ---------------------------------------------
+// -- the lot's slot on its workspace -------------------------------------------
 
-// A lot runs its tasks on one folder, and two lots on one folder would read each
-// other's progress as their own — a task is judged finished by its file leaving
-// the lot folder, which a neighbour's turn can do. So the launch takes the
-// folder's lot slot on the server and every ending gives it back.
+// A lot runs its tasks on one workspace, and two lots on one workspace would
+// read each other's progress as their own — a task is judged finished by its
+// file leaving the lot folder, which a neighbour's turn can do. So the launch
+// takes the workspace's lot slot on the server and every ending gives it back.
 //
 // Only a **refusal** refuses: an unreachable API is left to the first task turn,
 // exactly as the pool gate leaves it, so a dead server is explained once.
 async function claimLotSlot(): Promise<boolean> {
-  // Claimed before the pins exist, so the folder is the tab's own: the one the
-  // launch is about to pin.
+  // Claimed before the pins exist, so the workspace is the tab's own: the one
+  // the launch is about to pin.
   const root = lotWorkspace(null)
   try {
     const res = await fetchOnce(lotUrl('/api/batch/lot/claim', null), { method: 'POST' })
@@ -470,7 +473,7 @@ async function claimLotSlot(): Promise<boolean> {
     useBatchStore.setState({
       error: describeRefusal(
         body,
-        'This folder already has a batch lot running on it.',
+        'This workspace already has a batch lot running on it.',
       ),
     })
     return false
@@ -663,6 +666,34 @@ function startNextTaskOnCleanSlate(): void {
   useChatStore.getState().reset({ refetchHubs: false })
 }
 
+// The checkbox's branch: the same client-side gates the foreground flow runs —
+// their sentences are what the user already reads there — then the server-side
+// runner carries the tab's pins. A refusal lands on this dialog's error line
+// while it is still open; acceptance closes it, and a background lot never
+// locks the tab (no chat lock, no lot slot: the server owns those).
+async function launchInBackground(): Promise<void> {
+  if (!ensureFreshChat()) return
+  if (!ensureToolsAvailable()) return
+  if (!ensureSelectedAgentRunnable()) return
+  const { prefix, dir } = useBatchStore.getState()
+  // The slice reads the launch's workspace from the pin: the tab's folder as
+  // this form lists it, frozen for the post. Nothing else is pinned — a
+  // background lot owns neither the conversation nor a folder slot.
+  useBatchStore.setState({ pinnedWorkspace: useWorkspaceStore.getState().workspace })
+  const { useBackgroundStore } = await import('./background')
+  const result = await useBackgroundStore.getState().launchBackground({
+    prefix,
+    dir: dir.trim(),
+  })
+  useBatchStore.setState({ pinnedWorkspace: null })
+  if (!result.ok) {
+    useBatchStore.setState({ error: result.sentence })
+    return
+  }
+  useBatchStore.setState({ open: false })
+  void useBatchStore.getState().refreshLot()
+}
+
 // -- the store ----------------------------------------------------------------
 
 export const useBatchStore = create<BatchStore>()((set, get) => ({
@@ -674,6 +705,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   listing: null,
   loading: false,
   error: null,
+  runInBackground: false,
   active: false,
   total: 0,
   index: 0,
@@ -755,6 +787,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       listing: null,
       loading: false,
       error: null,
+      runInBackground: false,
     })
   },
 
@@ -905,6 +938,10 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     }
     await get().validate()
     if (!canLaunchOf(get())) return
+    if (get().runInBackground) {
+      await launchInBackground()
+      return
+    }
     if (!(await ensureWorkspaceToolsAvailable())) return
     // The **lot slot** question is asked here for the same reason, and it is the
     // one that refuses a second lot on a folder: two lots on one folder read each

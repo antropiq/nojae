@@ -15,10 +15,12 @@
 import {
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   NativeSelect,
   Stack,
   TextField,
@@ -45,6 +47,7 @@ export function BatchDialog() {
   const listing = useBatchStore((state) => state.listing)
   const loading = useBatchStore((state) => state.loading)
   const error = useBatchStore((state) => state.error)
+  const runInBackground = useBatchStore((state) => state.runInBackground)
   const active = useBatchStore((state) => state.active)
   const open = useBatchStore((state) => state.open)
 
@@ -174,6 +177,24 @@ export function BatchDialog() {
               {TRUNCATED_HINT(listing.tasks.length)}
             </Typography>
           ) : null}
+
+          {/* Part of the form's fixed content: toggling it shows nothing new. */}
+          <FormControlLabel
+            data-testid="batch-run-background"
+            control={
+              <Checkbox
+                size="small"
+                checked={runInBackground}
+                // Disabled exactly with Launch: nothing may launch, so the
+                // choice cannot be made either.
+                disabled={!canLaunch}
+                onChange={(event) =>
+                  useBatchStore.setState({ runInBackground: event.target.checked })
+                }
+              />
+            }
+            label="Run in background"
+          />
 
           {error ? (
             <Typography

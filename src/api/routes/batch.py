@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.seam import require_workspace
-from src.api.routes.state import _claim_lot, _release_lot
+from src.api.routes.state import LotMode, _claim_lot, _release_lot
 from src.core import batch as batch_core
 
 router = APIRouter()
@@ -59,26 +59,27 @@ def get_batch_prefixes(request: Request, dir: str = "") -> dict[str, Any]:
 
 @router.post("/batch/lot/claim")
 def post_batch_lot_claim(request: Request) -> dict[str, Any]:
-    """Claim **this request's** folder for one batch lot.
+    """Claim **this request's** workspace for one foreground batch lot.
 
     The launch's own question, asked while the dialog is still open: two lots on
-    one folder read each other's progress — each judges a task finished by its
-    file leaving the lot folder — so the second launch is refused, naming the
-    folder. Per folder, never per tab: a lot on A refuses nothing about B.
+    one workspace read each other's progress — each judges a task finished by
+    its file leaving the lot folder — so the second launch is refused, naming
+    the workspace and what holds it. Per workspace, never per tab or per lot
+    folder: a lot on A refuses nothing about B.
     """
     resolved = require_workspace(request)
-    _claim_lot(resolved.root)
+    _claim_lot(resolved.root, LotMode.FOREGROUND)
     return {"workspace": resolved.root, "claimed": True}
 
 
 @router.post("/batch/lot/release")
 def post_batch_lot_release(request: Request) -> dict[str, Any]:
-    """Let go of **this request's** folder's lot slot.
+    """Let go of **this request's** workspace's lot slot.
 
     Idempotent by design: a lot ends once, but the release reaches here from
-    whichever path ended it, so a folder that holds no claim answers the same
-    way and says nothing was released. Only the folder is named — no token, so
-    a claim can never outlive the lot that held it.
+    whichever path ended it, so a workspace that holds no claim answers the
+    same way and says nothing was released. Only the workspace is named — no
+    token, so a claim can never outlive the lot that held it.
     """
     resolved = require_workspace(request)
     return {"workspace": resolved.root, "released": _release_lot(resolved.root)}

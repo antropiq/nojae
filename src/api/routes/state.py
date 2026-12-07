@@ -1,18 +1,37 @@
-"""The chat replies in flight, the folder's lot slot, and what they hold still."""
+"""The chat replies in flight, the workspace's lot slot, and what they hold still."""
 
 import threading
 import time
+from enum import StrEnum
 from typing import Any
 
 from fastapi import HTTPException
 
-#: How long a lot's claim outlives the last sign of life on its folder. A lot
+from src.core import background_progress
+
+#: The process-wide background progress registry, named here so the veto can
+#: reach it and a test can swap it. One background lot per workspace.
+PROGRESS = background_progress.REGISTRY
+
+#: How long a lot's claim outlives the last sign of life on its workspace. A lot
 #: works one task turn at a time, and each turn's end stamps the claim, so the
 #: window only ever has to cover the gap between two turns — the longest of them
 #: is the retry schedule's 30 s wait. A tab that reloaded mid-lot leaves a claim
-#: nothing will release, and this is what frees the folder. Read at call time, so
-#: a test can patch it rather than wait it out.
+#: nothing will release, and this is what frees the workspace. Read at call time,
+#: so a test can patch it rather than wait it out.
 LOT_CLAIM_IDLE_SECONDS = 120.0
+
+
+class LotMode(StrEnum):
+    """The mode a lot holds the workspace slot in."""
+
+    FOREGROUND = "foreground"
+    BACKGROUND = "background"
+
+
+#: What the background mode's own refusal says, when one background lot refuses
+#: a second on the same workspace.
+BACKGROUND_BUSY_SENTENCE = "A batch is already running in background on this workspace"
 
 
 #: A reply's **slot**: the folder it streams on and the tab session holding it.
@@ -49,16 +68,17 @@ class _InFlight:
     ``arm`` replaces whatever the slot holds; ``claim`` refuses when it holds
     anything, which is how a second reply is kept out of a tab's slot.
 
-    The folder's **lot slot** lives here too, under the same lock: a batch lot
-    runs its task turns on one folder, and two lots on one folder would read
-    each other's progress. Its stamp is the last moment the lot was seen alive.
+    The **workspace's lot slot** lives here too, under the same lock: one lot —
+    foreground or background — runs on a workspace at a time, whatever its lot
+    folder. Its stamp is the last moment the lot was seen alive; its value is
+    the mode that holds it.
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._handles: dict[ReplySlot, ChatHandle] = {}
         self._tasks: dict[Any, ReplySlot] = {}
-        self._lots: dict[str, float] = {}
+        self._lots: dict[str, tuple[LotMode, float]] = {}
 
     def arm(self, slot: ReplySlot, cancel_event: threading.Event,
             pause_event: threading.Event) -> None:
@@ -98,40 +118,63 @@ class _InFlight:
         with self._lock:
             return frozenset(slot[0] for slot in self._tasks.values())
 
-    def claim_lot(self, root: str) -> bool:
-        """Take the folder's lot slot, unless a lot is still live on it."""
+    def claim_lot(self, root: str, mode: LotMode) -> bool:
+        """Take the workspace's lot slot for ``mode``, unless a lot is still live on it.
+
+        Any live lot — either mode — refuses the claim; ``False`` when held.
+        """
         with self._lock:
             if self._lot_is_live(root):
                 return False
-            self._lots[root] = time.monotonic()
+            self._lots[root] = (mode, time.monotonic())
             return True
 
-    def release_lot(self, root: str) -> bool:
-        """Free the folder's lot slot; ``False`` when it held no claim."""
-        with self._lock:
-            return self._lots.pop(root, None) is not None
+    def release_lot(self, root: str, mode: LotMode | None = None) -> bool:
+        """Free the workspace's lot slot; ``False`` when it held no such claim.
 
-    def renew_lot(self, root: str) -> None:
-        """Restamp a held lot's claim: a turn on its folder started or ended."""
+        With ``mode``, only that mode's claim is freed.
+        """
         with self._lock:
-            if root in self._lots:
-                self._lots[root] = time.monotonic()
+            held = self._lots.get(root)
+            if held is None:
+                return False
+            if mode is not None and held[0] is not mode:
+                return False
+            del self._lots[root]
+            return True
+
+    def renew_lot(self, root: str, mode: LotMode | None = None) -> None:
+        """Restamp a held lot's claim: a turn on its workspace started or ended."""
+        with self._lock:
+            held = self._lots.get(root)
+            if held is not None and (mode is None or held[0] is mode):
+                self._lots[root] = (held[0], time.monotonic())
+
+    def lot_holder(self, root: str) -> LotMode | None:
+        """The mode holding the workspace's lot slot, or ``None`` when free."""
+        with self._lock:
+            held = self._lots.get(root)
+            if held is None:
+                return None
+            if not self._lot_is_live(root):
+                return None
+            return held[0]
 
     def _lot_is_live(self, root: str) -> bool:
         """Is a lot still working on ``root``? Read under the lock.
 
-        A lot's task turn is a chat reply on that folder, so a reply in flight
+        A lot's task turn is a chat reply on its workspace, so a reply in flight
         keeps the claim alive however long the model takes, and the idle window
         only has to cover the gap between two turns. Any session's reply counts:
-        the claim follows the folder, not the tab. A claim nobody is behind — the
-        tab reloaded, and a reload discards the lot — simply ages out.
+        the claim follows the workspace, not the tab. A claim nobody is behind —
+        the tab reloaded, and a reload discards the lot — simply ages out.
         """
-        stamp = self._lots.get(root)
-        if stamp is None:
+        held = self._lots.get(root)
+        if held is None:
             return False
         if any(slot[0] == root for slot in self._handles):
             return True
-        return time.monotonic() - stamp < LOT_CLAIM_IDLE_SECONDS
+        return time.monotonic() - held[1] < LOT_CLAIM_IDLE_SECONDS
 
 
 _IN_FLIGHT = _InFlight()
@@ -194,25 +237,42 @@ def _chat_reply_handle(root: str, session: str) -> ChatHandle | None:
     return _IN_FLIGHT.handle((root, session))
 
 
-def _claim_lot(root: str) -> None:
-    """Take this workspace's lot slot, or 409 naming the folder a lot runs on.
+def _claim_lot(root: str, mode: LotMode = LotMode.FOREGROUND) -> None:
+    """Take this workspace's lot slot for ``mode``, or 409 naming what holds it.
 
     Same shape as :func:`_claim_chat_reply`: the owner's register-if-absent under
-    its lock, so two launches racing on one folder cannot both be accepted. A
+    its lock, so two launches racing on one workspace cannot both be accepted. A
     stale claim — a tab that reloaded mid-lot — is dropped here, at the moment
     someone is refused, so nothing has to run in the background.
     """
-    if _IN_FLIGHT.claim_lot(root):
+    if _IN_FLIGHT.claim_lot(root, mode):
         return
+    holder = _IN_FLIGHT.lot_holder(root)
+    if holder is LotMode.BACKGROUND and mode is LotMode.BACKGROUND:
+        # The same mode asking twice gets the mode's own sentence.
+        raise HTTPException(status_code=409, detail=BACKGROUND_BUSY_SENTENCE)
     raise HTTPException(
         status_code=409,
-        detail=f"Cannot start a batch lot: {root} has a batch lot running on it",
+        detail=(
+            f"Cannot start a batch lot: {root} already has a batch lot "
+            f"running in {(holder or mode).value} mode"
+        ),
     )
 
 
-def _release_lot(root: str) -> bool:
+def _release_lot(root: str, mode: LotMode | None = None) -> bool:
     """Free this workspace's lot slot. Idempotent: ``False`` when none was held."""
-    return _IN_FLIGHT.release_lot(root)
+    return _IN_FLIGHT.release_lot(root, mode)
+
+
+def _renew_lot(root: str, mode: LotMode | None = None) -> None:
+    """Restamp the workspace's held lot claim, so it does not age out."""
+    _IN_FLIGHT.renew_lot(root, mode)
+
+
+def _lot_mode_of(root: str) -> LotMode | None:
+    """The mode holding the workspace's lot slot, or ``None`` when free."""
+    return _IN_FLIGHT.lot_holder(root)
 
 
 def _chat_streaming_on(root: str) -> bool:
@@ -240,11 +300,16 @@ def workspace_is_busy(root: str) -> bool:
     seconds' pause between two relaunches of a task, which only costs a rebuild
     of a folder the tab is still pointed at.
 
+    A background lot has no tab's turn spanning its whole run, so its registry
+    entry closes that gap: a workspace whose background lot is **running**
+    answers busy for the whole run, tools kept alive between its turns. An
+    entry that ended — stopped, failed, aborted or finished — answers nothing.
+
     The wider question (``_chat_streaming_on``) is the one to ask, not the armed
     handle: the pool would be tearing down the very hub that reply is about to
     call.
     """
-    return _chat_streaming_on(root)
+    return _chat_streaming_on(root) or PROGRESS.is_running(root)
 
 
 def chat_streaming_sentence(action: str, root: str) -> str:

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from src.api import routes
@@ -1023,6 +1024,118 @@ class TestTheLotOnTopOfTheTabSessions:
 
         reader.join(timeout=15)
         assert "event: pause_ack" in answers["task"].text
+
+
+class TestTheWorkspaceLotSlot:
+    """One slot per workspace, both modes: the unit is never the folder.
+
+    A lot — foreground or background — on a workspace refuses any new lot there
+    whatever its lot folder, and refuses nothing on any other workspace. Within
+    one mode the slot still holds exactly one claim, and a second background
+    launch gets the background mode's own refusal sentence.
+    """
+
+    def _take(self, root: Any, mode: str) -> None:
+        """Plant a live lot of ``mode`` on ``root`` (a runner's launch, in effect)."""
+        routes_state._IN_FLIGHT.claim_lot(str(root), routes_state.LotMode(mode))
+
+    def _free(self, root: Any) -> None:
+        routes_state._IN_FLIGHT.release_lot(str(root))
+
+    def test_a_foreground_claim_is_refused_by_a_background_slot_naming_it(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        self._take(tmp_path, "background")
+
+        refused = claim_lot(batch_client)
+
+        assert refused.status_code == 409
+        detail = refused.json()["detail"]
+        assert str(tmp_path.resolve()) in detail
+        assert "background" in detail
+
+    def test_a_background_claim_is_refused_by_a_foreground_slot_naming_it(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        assert claim_lot(batch_client).status_code == 200
+
+        with pytest.raises(HTTPException) as held:
+            routes_state._claim_lot(
+                str(batch_client.root), routes_state.LotMode.BACKGROUND
+            )
+
+        assert held.value.status_code == 409
+        detail = str(held.value.detail)
+        assert str(tmp_path.resolve()) in detail
+        assert "foreground" in detail
+
+    def test_a_lot_on_one_workspace_refuses_nothing_on_another_both_ways(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        other = tmp_path / "project-b"
+        other.mkdir()
+        self._take(tmp_path, "background")
+
+        assert claim_lot(batch_client, about=other).status_code == 200
+        self._free(other)
+        self._take(other, "background")
+
+        assert claim_lot(batch_client, about=tmp_path).status_code == 409
+
+    def test_a_second_background_claim_gets_the_background_sentence(
+        self, batch_client: TestClient
+    ):
+        self._take(batch_client.root, "background")
+
+        with pytest.raises(HTTPException) as held:
+            routes_state._claim_lot(str(batch_client.root), routes_state.LotMode.BACKGROUND)
+
+        assert held.value.status_code == 409
+        assert held.value.detail == (
+            "A batch is already running in background on this workspace"
+        )
+
+    def test_a_mode_named_release_frees_only_that_modes_claim(
+        self, batch_client: TestClient
+    ):
+        assert claim_lot(batch_client).status_code == 200
+
+        # A background-named release must not let go of the foreground claim...
+        assert routes_state._release_lot(
+            str(batch_client.root), routes_state.LotMode.BACKGROUND
+        ) is False
+        assert routes_state._lot_mode_of(str(batch_client.root)) is (
+            routes_state.LotMode.FOREGROUND
+        )
+        # ...while the unscoped release the route uses still frees it.
+        assert release_lot(batch_client).json()["released"] is True
+        assert routes_state._lot_mode_of(str(batch_client.root)) is None
+
+    def test_the_holder_verbs_read_which_mode_holds_the_slot(
+        self, batch_client: TestClient
+    ):
+        assert routes_state._lot_mode_of(str(batch_client.root)) is None
+
+        routes_state._claim_lot(str(batch_client.root), routes_state.LotMode.BACKGROUND)
+        assert routes_state._lot_mode_of(str(batch_client.root)) is (
+            routes_state.LotMode.BACKGROUND
+        )
+
+        routes_state._renew_lot(str(batch_client.root))
+        assert routes_state._lot_mode_of(str(batch_client.root)) is (
+            routes_state.LotMode.BACKGROUND
+        )
+
+    def test_an_expired_claim_frees_the_workspace_in_both_modes(
+        self, monkeypatch: pytest.MonkeyPatch, batch_client: TestClient
+    ):
+        """A lot nothing is behind — the app restarted, the tab reloaded — ages out."""
+        monkeypatch.setattr(routes_state, "LOT_CLAIM_IDLE_SECONDS", 0.0)
+        for mode in ("foreground", "background"):
+            self._take(batch_client.root, mode)
+
+            assert claim_lot(batch_client).status_code == 200
+            self._free(batch_client.root)
 
 
 def _chat_stream_stub(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]):

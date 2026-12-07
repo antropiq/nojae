@@ -14,6 +14,7 @@ import httpx
 from fastapi import APIRouter, Depends
 
 from src.api.routes.agents import router as agents_router
+from src.api.routes.background_lot import router as background_lot_router
 from src.api.routes.batch import router as batch_router
 from src.api.routes.chat import router as chat_router
 from src.api.routes.config import router as config_router
@@ -75,6 +76,7 @@ from src.api.routes.session import (
 from src.api.routes.session import router as session_router
 from src.api.routes.state import (
     ChatHandle,
+    LotMode,
     _arm_chat_handle,
     _chat_reply_handle,
     _chat_streaming_on,
@@ -82,7 +84,9 @@ from src.api.routes.state import (
     _clear_chat_handle,
     _drop_chat_task,
     _hold_chat_task,
+    _lot_mode_of,
     _release_lot,
+    _renew_lot,
     workspace_is_busy,
 )
 from src.api.routes.terminal import router as terminal_router
@@ -126,6 +130,7 @@ def build_router() -> APIRouter:
     router.include_router(workspace_router)
     router.include_router(terminal_router)
     router.include_router(batch_router)
+    router.include_router(background_lot_router)
     router.include_router(hubs_router)
     router.include_router(wizard_router)
     router.include_router(chat_router)

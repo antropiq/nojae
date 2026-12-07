@@ -796,3 +796,64 @@ class ChatIn(BaseModel):
             )
         return value
 
+
+# -- the background lot launch's body -----------------------------------------
+
+
+class BatchBackgroundLaunchIn(BaseModel):
+    """A background lot launch: the pins only the launching tab knows.
+
+    Exact fields, no tolerant scalar handling — the launch pins are frozen for
+    the whole run, so they are read exactly as sent. The lot's prefix and
+    relative folder ride here; the rules over them (the prefix pattern, the
+    folder locks) are the listing's own and enforced by ``core/batch.py`` when
+    the pins resolve. The workspace travels in the query field, never here.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    # The agent the composer's dropdown shows (same shape rule as ``agentMode``).
+    agentMode: str = ""
+    # The conversation's MCP allowlist; ``None`` is "no filter", exactly as on
+    # a chat turn.
+    mcpEnabled: list[str] | None = None
+    # The same conversation-scoped filter for the language servers.
+    lspEnabled: list[str] | None = None
+    # The chosen lot's big-picture text, when the tab holds one.
+    batchContext: str | None = None
+    prefix: str = ""
+    dir: str = ""
+
+    @field_validator("agentMode")
+    @classmethod
+    def _require_agent_id(cls, value: str) -> str:
+        """The shape rule as :class:`ChatIn` holds it, with the field's own name."""
+        if not value or not value.strip():
+            raise ValueError(
+                "agentMode is required: the agent the lot runs in — nojae has "
+                "no default agent to fall back to"
+            )
+        if len(value) > agent_modes.MAX_MODE_ID_CHARS or re.match(
+            agent_modes.MODE_ID_PATTERN, value
+        ) is None:
+            raise ValueError(
+                "agentMode must be an agent id: a lowercase letter, then "
+                "letters, digits, '_' or '-' (up to "
+                f"{agent_modes.MAX_MODE_ID_CHARS} characters)"
+            )
+        return value
+
+    @field_validator("batchContext")
+    @classmethod
+    def _cap_batch_context(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        # Read through the module so a patch of the cap (the tests) applies.
+        cap = batch_core.MAX_BATCH_LOT_BYTES
+        if len(value.encode("utf-8")) > cap:
+            raise ValueError(
+                f"batchContext is too large ({len(value.encode('utf-8'))} "
+                f"bytes, max {cap})"
+            )
+        return value
+

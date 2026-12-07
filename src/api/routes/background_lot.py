@@ -1,0 +1,193 @@
+"""The background lot's HTTP surface: launch, progress, stop.
+
+The launch answers the moment the run is handed to a worker; the progress read
+is the status dialog's poll; the stop ends the lot through its run and frees
+the workspace's slot. Every gate is evaluated server-side, in order, and a
+refusal holds nothing — the workspace's background slot is taken only after
+the last gate passed.
+"""
+
+import asyncio
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from src.api.routes import background as runner
+from src.api.routes.config import _agent_row_for
+from src.api.routes.hubs import _acquire_hub_set_async
+from src.api.routes.inputs import BatchBackgroundLaunchIn
+from src.api.routes.seam import require_workspace
+from src.api.routes.session import session_of
+from src.api.routes.state import (
+    BACKGROUND_BUSY_SENTENCE,
+    PROGRESS,
+    LotMode,
+    _chat_reply_handle,
+    _release_lot,
+)
+from src.core import agent_modes
+from src.core import batch as batch_core
+from src.core.mcphub import load_externals
+
+router = APIRouter()
+
+#: The MCP connectors a lot needs, and what each one is for — the same pair the
+#: frontend's launch guard requires (``REQUIRED_MCP_CONNECTORS`` in the batch store).
+REQUIRED_MCP_CONNECTORS: list[tuple[str, str]] = [
+    ("fedit", "read and edit the task files"),
+    ("console", "run mv into todos/done"),
+]
+
+#: The live runs, keyed by the workspace they were launched on. The map is
+#: process state (like the slot and the progress registry); the folder a run
+#: works on travels inside its pins, so no scope read is needed to stop it.
+_LIVE_RUNS: dict[str, runner.BackgroundLotRun] = {}
+
+
+@router.post("/batch/background/launch")
+async def post_batch_background_launch(
+    body: BatchBackgroundLaunchIn, request: Request
+) -> dict[str, Any]:
+    """Start ``this request's`` workspace's background lot.
+
+    The gates run in order, server-side, **before anything is held**: the
+    launching tab's conversation idle, the required connectors on and usable by
+    the agent, the agent resolvable with a model, the pool serving the
+    workspace, and the workspace's lot slot free. Each refusal names its
+    subject. On success the pins freeze, the slot is taken, the progress entry
+    armed and the run handed to a worker; the answer names what is running.
+    """
+    resolved = require_workspace(request)
+    # The launching tab's conversation must be idle and empty — judged on the
+    # in-flight bookkeeping, the one thing the server knows about that tab.
+    session = session_of(request)
+    if _chat_reply_handle(resolved.root, session) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Cannot start a batch in background: this tab has a chat reply "
+                f"streaming on {resolved.root}"
+            ),
+        )
+    # The connectors, the agent and its row: resolved here so the connector gate
+    # can judge the agent that would run the lot.
+    connectors, _errors = load_externals()
+    active = {
+        connector["id"] for connector in connectors if connector["enable"]
+    }
+    mode, _findings = agent_modes.resolve_mode(body.agentMode)
+    if mode is None:
+        available = ", ".join(
+            entry.id for entry in agent_modes.resolve_modes()["modes"]
+        )
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown agent mode {body.agentMode!r}. Available: {available}",
+        )
+    agent = _agent_row_for(mode)
+    if agent.get("mcpEnable") is False:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Batch mode needs the agent {mode.label!r} to have MCP tools — "
+                "it has none, so a task could not move its own file"
+            ),
+        )
+    missing = [
+        f"{connector_id} ({what})"
+        for connector_id, what in REQUIRED_MCP_CONNECTORS
+        if connector_id not in active
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Batch mode needs the MCP connectors {', '.join(missing)} — "
+                "activate them (Settings -> MCP) and tick them for this "
+                "conversation, then launch again"
+            ),
+        )
+    # The pool admits the workspace and hands the run its hub set; its refusal
+    # passes through as-is.
+    hub_set, _built = await _acquire_hub_set_async(request)
+    # The pins freeze everything the run is about; an unresolvable agent or lot
+    # answers the refusal that names it, holding nothing.
+    try:
+        pins = runner.build_pins(
+            resolved.root,
+            body.agentMode,
+            body.mcpEnabled,
+            body.lspEnabled,
+            body.batchContext,
+            body.prefix,
+            body.dir,
+            hub_set,
+        )
+    except runner.PinRefusal as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except batch_core.BatchListingError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.detail
+        ) from exc
+    # The last gate: the workspace's slot, taken under its own lock so two
+    # concurrent launches cannot both pass it.
+    _LIVE_RUNS.pop(pins.workspace, None)
+    run = runner.BackgroundLotRun(pins)
+    run.claim_slot()
+    if not PROGRESS.arm(
+        pins.workspace,
+        prefix=pins.prefix,
+        folder=pins.folder,
+        agent=pins.agent_label,
+        task_total=pins.task_total,
+    ):
+        # Only reachable against a run of this process, which the slot gate
+        # above already refused — the refusal keeps the answer honest.
+        _release_lot(pins.workspace, LotMode.BACKGROUND)
+        raise HTTPException(status_code=409, detail=BACKGROUND_BUSY_SENTENCE)
+    _LIVE_RUNS[pins.workspace] = run
+
+    def settle() -> None:
+        """Drop the run once it ended; its own paths freed the slot."""
+        _LIVE_RUNS.pop(pins.workspace, None)
+
+    task = asyncio.create_task(asyncio.to_thread(run.run))
+    task.add_done_callback(lambda _task: settle())
+    return {
+        "workspace": pins.workspace,
+        "prefix": pins.prefix,
+        "folder": pins.folder,
+        "taskCount": pins.task_total,
+        "status": "running",
+    }
+
+
+@router.get("/batch/background/progress")
+def get_batch_background_progress(request: Request) -> dict[str, Any]:
+    """The requested workspace's background lot's progress, or nothing.
+
+    The status dialog's poll: one locked dict read, so it is cheap by design.
+    A workspace whose lot ended answers "nothing running here" — the entry
+    leaves the live table at every ending.
+    """
+    resolved = require_workspace(request)
+    progress = PROGRESS.read(resolved.root)
+    if progress is None:
+        return {"running": False}
+    return {"running": True, **progress.as_dict()}
+
+
+@router.post("/batch/background/stop")
+def post_batch_background_stop(request: Request) -> dict[str, Any]:
+    """End the requested workspace's background lot.
+
+    The current task turn is ended through its cancel handle, no further task
+    starts, and the run frees the workspace's slot and records ``stopped`` on
+    its own ending path. Idempotent: a workspace with nothing running answers
+    cleanly, saying nothing was stopped.
+    """
+    resolved = require_workspace(request)
+    run = _LIVE_RUNS.get(resolved.root)
+    if run is None or not run.stop_now():
+        return {"workspace": resolved.root, "stopped": False}
+    return {"workspace": resolved.root, "stopped": True}

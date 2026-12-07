@@ -5,6 +5,7 @@ import { AppBar } from '../features/shell/AppBar'
 import { agentsQuery, configQuery } from '../shared/api/queries'
 import { type BarBatchState, type BarChatState } from '../shared/domain/bar-state'
 import { BatchDialog } from '../features/workbench/batch/BatchDialog'
+import { BatchBackgroundDialog } from '../features/workbench/batch/BatchBackgroundDialog'
 import { SettingsDialog } from '../features/settings/SettingsDialog/SettingsDialog'
 import { AgentsDialog } from '../features/settings/AgentsDialog/AgentsDialog'
 import { ConnectorWizardDialog } from '../features/settings/ConnectorWizard/ConnectorWizardDialog'
@@ -141,6 +142,11 @@ export function App({
         {/* The lot form is a modal of the app, not of the WorkBench: a tab switch
             never closes it, and no panel owns it. Its state is the batch slice's. */}
         <BatchDialog />
+
+        {/* The background status dialog beside it, for the same reason: it watches a
+            server-side lot, so no panel — and no tab switch — owns it. Its flag is
+            the background slice's. */}
+        <BatchBackgroundDialog />
 
         {/* The Settings dialog is mounted at the shell for the same reason: a tab
             switch must not close it, and the form half-typed in it must survive one.

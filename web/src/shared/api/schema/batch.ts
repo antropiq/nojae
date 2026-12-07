@@ -71,9 +71,61 @@ export const batchPrefixesPayload = z.object({
   prefixes: z.array(batchPrefixEntry),
 })
 
+/** What the launch route answers: the run it started, named. */
+export const batchBackgroundLaunchAnswer = z.object({
+  /** The canonical workspace the run was pinned to. */
+  workspace: z.string(),
+  prefix: z.string(),
+  folder: z.string(),
+  taskCount: z.number(),
+  status: z.literal('running'),
+})
+
+// The vocabulary the server's status field carries — the same five words the
+// progress state uses from the moment it is armed to the moment it ends.
+export const batchBackgroundLotStatus = z.enum([
+  'running',
+  'stopped',
+  'failed',
+  'aborted',
+  'finished',
+])
+
+// The progress read is one answer for the requested workspace: either its
+// running lot's progress, or "nothing running here". The fields are the
+// registry's, kept exactly as the server spells them.
+export const batchBackgroundProgressPayload = z.discriminatedUnion('running', [
+  z.object({
+    running: z.literal(true),
+    prefix: z.string(),
+    folder: z.string(),
+    agent: z.string(),
+    taskTotal: z.number(),
+    /** The task's name, or null before the run opens on its first task. */
+    currentTask: z.string().nullable(),
+    /** The task's number for the counter, or null before the first task. */
+    currentTaskNumber: z.number().nullable(),
+    status: batchBackgroundLotStatus,
+    workspace: z.string(),
+  }),
+  z.object({
+    running: z.literal(false),
+  }),
+])
+
+/** The stop route's answer: whether a lot was actually stopped. */
+export const batchBackgroundStopAnswer = z.object({
+  workspace: z.string(),
+  stopped: z.boolean(),
+})
+
 export type BatchTaskEntry = z.infer<typeof batchTaskEntry>
 export type BatchLotFile = z.infer<typeof batchLotFile>
 export type BatchSkippedEntry = z.infer<typeof batchSkippedEntry>
 export type BatchTaskListing = z.infer<typeof batchTaskListing>
 export type BatchPrefixEntry = z.infer<typeof batchPrefixEntry>
 export type BatchPrefixesPayload = z.infer<typeof batchPrefixesPayload>
+export type BatchBackgroundLaunchAnswer = z.infer<typeof batchBackgroundLaunchAnswer>
+export type BatchBackgroundLotStatus = z.infer<typeof batchBackgroundLotStatus>
+export type BatchBackgroundProgressPayload = z.infer<typeof batchBackgroundProgressPayload>
+export type BatchBackgroundStopAnswer = z.infer<typeof batchBackgroundStopAnswer>

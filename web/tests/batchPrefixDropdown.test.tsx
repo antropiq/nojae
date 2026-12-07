@@ -344,7 +344,7 @@ describe("the dialog lists the tab's folder", () => {
 })
 
 describe('the dialog no longer asks', () => {
-  it('has no big-picture checkbox — a 00 file is always included', async () => {
+  it('never offers the big picture as a choice — a 00 file is always included', async () => {
     stubRoutes({ prefixes: [prefixEntry('doc-', 2, true)] })
     await batch().refreshLot()
     useBatchStore.setState({
@@ -361,9 +361,10 @@ describe('the dialog no longer asks', () => {
     })
 
     renderDialog()
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    // The form's only checkbox is the background launch option, and the big
+    // picture stays reported as a fact rather than a choice.
+    expect(screen.getByRole('checkbox', { name: 'Run in background' })).toBeInTheDocument()
     expect(dialogText()).not.toContain('Include the big picture')
-    // The lot is still reported, as a fact rather than a choice.
     expect(dialogText()).toContain('big picture: doc-00-lot.md')
   })
 

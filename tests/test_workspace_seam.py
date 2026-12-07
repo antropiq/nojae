@@ -1142,11 +1142,20 @@ class TestTheFieldIsSpelledInOnePlace:
         that folder's reserved subfolder (clws-12). It is not a request deciding
         a folder — it is the one boot moment, and it enters the folder the app
         itself is rooted at.
+
+        ``src/api/routes/background.py`` is the fourth: the background lot
+        runner is **not** answering a request — its loop drives a whole lot on
+        the workspace it was launched on, from a worker thread with no request
+        behind it, so every read it makes must happen in the pinned folder's
+        scope or it would answer about whatever folder the thread happened to
+        be in. It enters the folder the run itself is about, which is the
+        runner's own substitution to make, not someone else's request's.
         """
         allowed = {
             str(Path("src/api/routes/seam.py")),
             str(Path("src/api/server.py")),
             str(Path("src/core/hubpool.py")),
+            str(Path("src/api/routes/background.py")),
         }
         offenders: list[str] = []
         for path in scan_roots():
@@ -1236,6 +1245,11 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/batch/prefixes"): {},
     ("POST", "/api/batch/lot/claim"): {},
     ("POST", "/api/batch/lot/release"): {},
+    ("POST", "/api/batch/background/launch"): {
+        "json": {"agentMode": "code", "prefix": "", "dir": ""}
+    },
+    ("GET", "/api/batch/background/progress"): {},
+    ("POST", "/api/batch/background/stop"): {},
     # The connector wizard's workspace-scoped half: the scan about this folder and
     # the two model steps, which answer about *this* folder's facts whatever the
     # dialog's installation-scoped reads said.
