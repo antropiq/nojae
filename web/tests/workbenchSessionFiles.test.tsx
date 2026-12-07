@@ -7,6 +7,7 @@ import { WorkBenchView } from '../src/features/workbench/WorkBenchView'
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { useBatchStore } from '../src/store/batch'
+import { useBackgroundStore } from '../src/store/background'
 import { useChatStore } from '../src/store/chat'
 import { useSessionStore } from '../src/store/session'
 import { useSessionFileOpenStore } from '../src/store/session-file-open'
@@ -82,6 +83,21 @@ let asked: string[] = []
 /** The route's answer; the next read of it picks up whatever this holds. */
 let answer = payload()
 
+/** The background lot the server reports for the tab's folder. */
+function backgroundLot(workspace: string) {
+  return {
+    running: true as const,
+    prefix: 'ed-',
+    folder: 'todos',
+    agent: 'Ed',
+    taskTotal: 8,
+    currentTask: 'do the thing',
+    currentTaskNumber: 2,
+    status: 'running' as const,
+    workspace,
+  }
+}
+
 /** Every route answered empty, with the requests recorded and this one seeded. */
 function stubBackend(): void {
   asked = []
@@ -113,6 +129,7 @@ beforeEach(() => {
   })
   useChatStore.setState({ phase: 'idle', lotActive: false })
   useBatchStore.setState({ active: false })
+  useBackgroundStore.setState({ progressWorkspace: null, progress: null })
   useWorkspaceStore.setState({ workspace: FOLDER, booted: true })
   useSessionFileOpenStore.setState({ request: null })
 })
@@ -525,6 +542,7 @@ describe('the read follows the session', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    useBackgroundStore.getState().stopPolling()
   })
 
   it('asks the route about this tab’s folder', async () => {
@@ -566,6 +584,42 @@ describe('the read follows the session', () => {
     })
 
     expect(sessionFileCalls().length).toBeGreaterThan(1)
+  })
+
+  // A background lot writes to the tree from the server while this tab sits idle,
+  // so the list has to keep up on that workspace alone.
+  it('is re-asked while a lot runs in background on this tab’s folder', async () => {
+    useBackgroundStore.setState({
+      progressWorkspace: FOLDER,
+      progress: backgroundLot(FOLDER),
+    })
+    renderWorkbench()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_FILES_POLL_MS * 2)
+    })
+    expect(sessionFileCalls().length).toBeGreaterThan(1)
+  })
+
+  it('stays still while a lot runs on another folder', async () => {
+    useBackgroundStore.setState({
+      progressWorkspace: '/srv/somewhere-else',
+      progress: backgroundLot('/srv/somewhere-else'),
+    })
+    renderWorkbench()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_FILES_POLL_MS * 2)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
   })
 
   // A workspace-scoped read issued before the tab knows its folder would name none

@@ -41,6 +41,7 @@ import { inferenceRunning } from '../../shared/domain/inference-state'
 import { focusOf, useSessionStore } from '../../store/session'
 import { useChatStore } from '../../store/chat'
 import { useBatchStore } from '../../store/batch'
+import { useBackgroundStore } from '../../store/background'
 import { useWorkspaceStore } from '../../store/workspace'
 import { useSessionFiles } from '../../store/session-files'
 import { Composer } from './composer/Composer'
@@ -118,8 +119,18 @@ export function WorkBenchView() {
   // surface that shows it, and a timer read belongs to one owner rather than to
   // whichever component happens to render. The run flag is the app's one busy rule,
   // so the poll starts and stops with the turn exactly as the tab glyph does.
-  const running = inferenceRunning({ chat: { phase: turnPhase }, batch: { active: lotActive } })
+  //
+  // A background lot writes to the same folder from the server, so a lot running on
+  // this very workspace counts as running here too: the list has to keep up while
+  // the tasks change the tree. It is the tab's folder that decides — an answer that
+  // belongs to another workspace is nobody's.
   const workspace = useWorkspaceStore((state) => state.workspace)
+  const backgroundLot = useBackgroundStore((state) =>
+    state.progressWorkspace === workspace ? state.progress : null,
+  )
+  const running =
+    inferenceRunning({ chat: { phase: turnPhase }, batch: { active: lotActive } }) ||
+    backgroundLot !== null
   const sessionFiles = useSessionFiles(workspace, running)
 
   const leftColRef = useRef<HTMLDivElement>(null)

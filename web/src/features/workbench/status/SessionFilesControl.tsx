@@ -36,7 +36,9 @@ export function SessionFilesControl({
 }: {
   body: FsSessionFilesPayload | undefined
   count: number | null
-  /** A running lot puts the panel's rows out of reach. */
+  /** A running lot puts the panel's rows out of reach — the tab's own foreground
+   * one, which is the flag that also takes the Editor screen out of reach. A
+   * background lot writes to the tree from the server and locks nothing here. */
   batchActive?: boolean
   error: string | null
 }) {
