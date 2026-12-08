@@ -43,6 +43,7 @@ from src.api import routes
 from src.api.server import create_app
 from src.core import editorfs
 from src.core.editorfs import builtin_policy, policy_file, policy_seed
+from src.core.messages import render
 from tests.conftest import (
     WorkspaceClient,
     make_the_install,
@@ -549,7 +550,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_existing_in_workspace("gone.md")
         assert caught.value.status_code == 404
-        assert "does not exist" in caught.value.detail
+        assert "does not exist" in str(caught.value)
 
     def test_the_exists_shape_refuses_a_read_only_leaf(self, workspace: Path):
         """``node_modules`` is ``ro`` in the seeded file — no test rule needed."""
@@ -559,7 +560,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_existing_in_workspace("node_modules/left-pad/index.js")
         assert caught.value.status_code == 422
-        assert '"**/node_modules"' in caught.value.detail
+        assert '"**/node_modules"' in str(caught.value)
 
     def test_the_exists_shape_refuses_a_hidden_leaf_by_name_not_by_absence(
         self, workspace: Path
@@ -574,7 +575,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_existing_in_workspace(".git/config")
         assert caught.value.status_code == 422
-        assert '".git"' in caught.value.detail
+        assert '".git"' in str(caught.value)
 
         # And the read gate of the very same path is the 404 that hides it.
         with pytest.raises(editorfs.WorkspacePathError) as read_gate:
@@ -600,7 +601,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_parent_in_workspace("nope/new.py")
         assert caught.value.status_code == 409
-        assert "Parent folder does not exist" in caught.value.detail
+        assert "Parent folder does not exist" in str(caught.value)
 
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_parent_in_workspace("README.md/new.py")
@@ -619,7 +620,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_parent_in_workspace("mcp_connectors/new.py")
         assert caught.value.status_code == 422
-        assert '"**/mcp_connectors"' in caught.value.detail
+        assert '"**/mcp_connectors"' in str(caught.value)
 
     def test_the_create_shape_refuses_a_hidden_name_before_the_parent_is_statted(
         self, workspace: Path
@@ -633,7 +634,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_parent_in_workspace(".git/HEAD")
         assert caught.value.status_code == 422
-        assert '".git"' in caught.value.detail
+        assert '".git"' in str(caught.value)
         assert not (workspace / ".git" / "HEAD").exists()
 
     def test_the_chain_helper_reports_each_level(self, workspace: Path):
@@ -658,7 +659,7 @@ class TestGateHelpers:
             editorfs.resolve_write_target("secrets\\nested\\k.txt")
         assert caught.value.status_code == 422
         # The ancestor's rule, not the leaf's innocence.
-        assert '"secrets"' in caught.value.detail
+        assert '"secrets"' in str(caught.value)
 
         # The walk and the matcher split the same way, so the chain a ``/``-shaped
         # path reports is the chain the same ``\``-shaped one means.
@@ -684,7 +685,7 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_parent_in_workspace("notes\\sub\\x.md")
         assert caught.value.status_code == 422
-        assert '"notes/sub"' in caught.value.detail
+        assert '"notes/sub"' in str(caught.value)
 
         # And with the folder writable, the create resolves the *parent folder*
         # and the leaf name, not the root plus a name containing a backslash.
@@ -722,14 +723,14 @@ class TestGateHelpers:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.resolve_save_target("node_modules/left-pad/index.js")
         assert caught.value.status_code == 422
-        assert '"**/node_modules"' in caught.value.detail
+        assert '"**/node_modules"' in str(caught.value)
 
         # The listing itself stays locked: adding a name there is refused even
         # though a *file* inside that folder is individually writable.
         with pytest.raises(editorfs.WorkspacePathError) as listing:
             editorfs.resolve_parent_in_workspace("node_modules/left-pad/new.js")
         assert listing.value.status_code == 422
-        assert '"**/node_modules"' in listing.value.detail
+        assert '"**/node_modules"' in str(listing.value)
 
 
 def create(client: TestClient, path: str, *, is_dir: bool = False):
@@ -3180,3 +3181,75 @@ class TestReadSurfaceUnmoved:
         assert write.status_code == 422
         assert '"**/.env**"' in write.json()["detail"]
         assert (workspace / ".env").read_text(encoding="utf-8") == "SECRET=1\n"
+
+
+class TestRefusalsFollowTheRequestLanguage:
+    """Acceptance 1 and 2 on the editor surface: the refusal is answered in the
+    language the request asked for, and an uncovered one falls back to English.
+
+    One refused gesture, two headers apart: the status never moves, only the
+    sentence behind it does — and it is the catalogue's own sentence, never a
+    second spelling.
+    """
+
+    def test_a_french_interface_gets_a_french_policy_refusal(
+        self, workspace: Path, client
+    ):
+        write_policy(workspace, [{"path": "src", "mode": "ro"}])
+        response = client.put(
+            "/api/fs/file",
+            json={"path": "src/config.py", "text": "x = 2\n"},
+            headers={"Accept-Language": "fr"},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == render(
+            "editor.policy_refusal",
+            {
+                "level": render("editor.policy.level.workspace", {}, "fr"),
+                "pattern": '"src"',
+                "mode": render("editor.policy.mode.read_only", {}, "fr"),
+                "tail": " — " + render("editor.policy.tail.ro", {}, "fr"),
+            },
+            "fr",
+        )
+
+    def test_an_uncovered_language_gets_the_english_refusal(
+        self, workspace: Path, client
+    ):
+        write_policy(workspace, [{"path": "src", "mode": "ro"}])
+        response = client.put(
+            "/api/fs/file",
+            json={"path": "src/config.py", "text": "x = 2\n"},
+            headers={"Accept-Language": "it"},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == render(
+            "editor.policy_refusal",
+            {
+                "level": render("editor.policy.level.workspace", {}, None),
+                "pattern": '"src"',
+                "mode": render("editor.policy.mode.read_only", {}, None),
+                "tail": " — " + render("editor.policy.tail.ro", {}, None),
+            },
+            None,
+        )
+
+    def test_a_missing_path_is_refused_in_the_languages_the_request_asked(
+        self, workspace: Path, client
+    ):
+        sentences = {}
+        for language in ("fr", "en", "it"):
+            response = client.get(
+                "/api/fs/file",
+                params={"path": "gone.md"},
+                headers={"Accept-Language": language},
+            )
+            assert response.status_code == 404
+            sentences[language] = response.json()["detail"]
+        assert sentences["fr"] == render(
+            "editor.path_does_not_exist", {"path": "gone.md"}, "fr"
+        )
+        # "it" is not shipped, so it answers the reference wording.
+        assert sentences["it"] == sentences["en"] == render(
+            "editor.path_does_not_exist", {"path": "gone.md"}, None
+        )

@@ -31,7 +31,13 @@ from src.core.mcphub import (
 #: The pool is the only place a hub lives now (clws-06 deleted the
 #: ``app.state.mcp`` read-through), so a hub test hands its double to the
 #: workspace's own set through these two.
-from tests.conftest import NO_HUB, WorkspaceClient, scripted_clock, set_workspace_hubs
+from tests.conftest import (
+    NO_HUB,
+    WorkspaceClient,
+    endpoint_stub,
+    scripted_clock,
+    set_workspace_hubs,
+)
 
 # ---------------------------------------------------------------------------
 # mcp-settings.json loading and write-back
@@ -965,12 +971,15 @@ def mcp_client(monkeypatch, tmp_path):
     monkeypatch.setattr(
         api_config,
         "load_endpoints_config",
-        lambda agent: (
-            SimpleNamespace(
-                serverUrl="http://x/v1", endpoint="m", model_list=lambda: ["m"],
-                to_kwargs=lambda: {}, apiKey="", sysprompt=None,
-            ),
-            None,
+        endpoint_stub(
+            lambda agent: (
+                SimpleNamespace(
+                    serverUrl="http://x/v1", endpoint="m",
+                    model_list=lambda: ["m"],
+                    to_kwargs=lambda: {}, apiKey="", sysprompt=None,
+                ),
+                None,
+            )
         ),
     )
     root = tmp_path / "mcp-workspace"

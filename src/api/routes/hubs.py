@@ -9,12 +9,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.inputs import LspIn, LspQueryIn, McpIn
-from src.api.routes.seam import require_workspace
-from src.api.routes.state import _chat_streaming_on, chat_streaming_sentence
+from src.api.routes.seam import refusal_sentence, request_language, require_workspace
+from src.api.routes.state import _chat_streaming_on
 from src.api.routes.turn import _allowed_server_ids
 from src.core import hubpool
 from src.core.lsphub import all_servers, set_lsp_enabled
 from src.core.mcphub import load_externals, set_externals_enabled
+from src.core.messages import render
 
 # -- the workspace's own tools, reached only through the pool ---------------
 
@@ -52,7 +53,9 @@ def _acquire_hub_set(request: Request) -> tuple[Any | None, bool]:
     pool = _hub_pool(request)
     acquired = pool.acquire_sync(resolved.root)
     if acquired.refusal is not None:
-        raise HTTPException(status_code=429, detail=acquired.refusal)
+        raise HTTPException(
+            status_code=429, detail=refusal_sentence(acquired.refusal, request)
+        )
     return acquired.hub_set, acquired.built
 
 
@@ -64,7 +67,9 @@ async def _acquire_hub_set_async(
     pool = _hub_pool(request)
     acquired = await pool.acquire(resolved.root)
     if acquired.refusal is not None:
-        raise HTTPException(status_code=429, detail=acquired.refusal)
+        raise HTTPException(
+            status_code=429, detail=refusal_sentence(acquired.refusal, request)
+        )
     return acquired.hub_set, acquired.built
 
 
@@ -81,7 +86,7 @@ def _read_hub_set(request: Request) -> tuple[Any | None, bool]:
     pool = _hub_pool(request)
     refusal = pool.admission_refusal(resolved.root)
     if refusal is not None:
-        raise HTTPException(status_code=429, detail=refusal)
+        raise HTTPException(status_code=429, detail=refusal_sentence(refusal, request))
     return pool.live(resolved.root), False
 
 
@@ -160,7 +165,11 @@ def post_mcp(body: McpIn, request: Request) -> dict[str, Any]:
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown MCP connectors: {', '.join(unknown)}",
+            detail=render(
+                "hubs.mcp.unknown_connector",
+                {"names": ", ".join(unknown)},
+                request_language(request),
+            ),
         )
     enabled = set(requested)
     write_errors = (
@@ -204,7 +213,11 @@ async def post_mcp_restart(request: Request) -> dict[str, Any]:
     if _chat_streaming_on(resolved.root):
         raise HTTPException(
             status_code=409,
-            detail=chat_streaming_sentence("restart the MCP hub", resolved.root),
+            detail=render(
+                "hubs.chat_streaming",
+                {"action": "restart the MCP hub", "root": resolved.root},
+                request_language(request),
+            ),
         )
     hub_set, _built = await _acquire_hub_set_async(request)
     manager = hub_set.mcp if hub_set is not None else None
@@ -294,7 +307,11 @@ def post_lsp(body: LspIn, request: Request) -> dict[str, Any]:
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown LSP servers: {', '.join(unknown)}",
+            detail=render(
+                "hubs.lsp.unknown_server",
+                {"names": ", ".join(unknown)},
+                request_language(request),
+            ),
         )
     enabled = set(requested)
     write_errors = (
@@ -345,7 +362,11 @@ async def post_lsp_restart(request: Request) -> dict[str, Any]:
     if _chat_streaming_on(resolved.root):
         raise HTTPException(
             status_code=409,
-            detail=chat_streaming_sentence("restart the LSP hub", resolved.root),
+            detail=render(
+                "hubs.chat_streaming",
+                {"action": "restart the LSP hub", "root": resolved.root},
+                request_language(request),
+            ),
         )
     hub_set, _built = await _acquire_hub_set_async(request)
     manager = hub_set.lsp if hub_set is not None else None
@@ -427,6 +448,9 @@ def get_lsp_log(request: Request, server: str = "") -> dict[str, Any]:
     hub_set, _built = _acquire_hub_set(request)
     manager = hub_set.lsp if hub_set is not None else None
     if manager is None or not server:
-        raise HTTPException(status_code=404, detail="No LSP log available")
+        raise HTTPException(
+            status_code=404,
+            detail=render("hubs.lsp.no_log", {}, request_language(request)),
+        )
     log = manager.log_tail(server) if hasattr(manager, "log_tail") else ""
     return {"server": server, "log": log}

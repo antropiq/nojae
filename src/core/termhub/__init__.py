@@ -67,7 +67,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
         FALLBACK_SHELL,
         MAX_CLOSE_REASON_BYTES,
         MAX_SESSIONS,
-        NO_DRIVER_MESSAGE,
         PTY_READ_BYTES,
         SHELL_KEY,
         STOP_GRACE_SECONDS,

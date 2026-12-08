@@ -45,6 +45,7 @@ from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.server import create_app
 from src.core import lsphub, workspace
+from src.core.messages import render
 from tests.conftest import SESSION_HEADER, workspace_params
 
 REPO_ROOT = Path(config_module.PROJECT_ROOT).resolve()
@@ -255,7 +256,7 @@ def hermetic_deny_list(
     return denied
 
 
-def refusal(raw: str | None) -> str:
+def refusal(raw: str | None, language: str | None = None) -> str:
     """The sentence ``resolve`` answers for a value that is not a workspace.
 
     Fails the test when the value was **accepted**: every caller below is about
@@ -264,7 +265,7 @@ def refusal(raw: str | None) -> str:
     unpacking the pair and narrowing it itself) is what lets the assertions read
     as sentences about the sentence.
     """
-    resolved, sentence = workspace.resolve(raw)
+    resolved, sentence = workspace.resolve(raw, language)
     assert resolved is None, f"{raw!r} was accepted as a workspace"
     assert sentence is not None, f"{raw!r} was refused without a sentence"
     return sentence
@@ -282,10 +283,10 @@ class TestResolveRefusals:
     """Each refusal names the folder and the rule, and answers no answer."""
 
     def test_an_empty_value_is_refused(self):
-        assert refusal("") == workspace.EMPTY_REFUSAL
+        assert refusal("") == render(workspace.EMPTY_KEY, {}, None)
 
     def test_a_whitespace_value_is_refused_like_an_empty_one(self):
-        assert refusal("   ") == workspace.EMPTY_REFUSAL
+        assert refusal("   ") == render(workspace.EMPTY_KEY, {}, None)
 
     def test_a_relative_value_is_refused(self):
         sentence = refusal("somewhere/relative")
@@ -650,6 +651,9 @@ class TestTheResolverEntersNoScopeOnRefusal:
             # default FastAPI needs to inject the right transport: naming the
             # stand-in's type would fight that, and the two real transports are
             # exercised end to end elsewhere.
+            # The stand-in plays a connection, so it carries the one header the
+            # seam reads (the language); no header here means English.
+            connection.headers = {}
             http: Any = None if as_socket else connection
             socket: Any = connection if as_socket else None
             generator = routes._workspace_scope(
@@ -825,7 +829,7 @@ class TestGetWorkspaceReportsTheNamedFolder:
 
         clws-06 filled the placeholder task 01 left: the two hub payloads of
         **this workspace's own** set, and the pool's summary (the live
-        workspaces, the bound, whether it is reached, and its one sentence).
+        workspaces, the bound, whether it is reached).
 
         The read does **not** admit, so a folder whose tools are not alive yet
         is answered with an empty catalogue rather than a started hub — which is
@@ -837,10 +841,9 @@ class TestGetWorkspaceReportsTheNamedFolder:
         params = workspace_params(root)
         body = workspace_client.get("/api/workspace", params=params).json()
         assert set(body["hubs"]) == {"mcp", "lsp", "pool"}
-        # The pool summary is the interface's data (task 11 renders it).
-        assert set(body["hubs"]["pool"]) == {
-            "workspaces", "limit", "atLimit", "sentence",
-        }
+        # The pool summary is the interface's data; the ceiling's sentence is
+        # the API's refusal, rendered per request, never a stored field.
+        assert set(body["hubs"]["pool"]) == {"workspaces", "limit", "atLimit"}
         # A folder nobody admitted is not alive, and says so without a process.
         assert body["hubs"]["mcp"]["installed"] is False
         assert body["hubs"]["mcp"]["connectors"] == []
@@ -1333,7 +1336,7 @@ class TestEveryWorkspaceScopedRouteNeedsTheField:
             assert response.json()["workspace"] == workspace.installation()
             return
         assert response.status_code == 422, (path, response.text)
-        assert response.json()["detail"] == workspace.EMPTY_REFUSAL
+        assert response.json()["detail"] == render(workspace.EMPTY_KEY, {}, None)
 
 
 class TestAChatTurnIsAboutTheFolderItNames:

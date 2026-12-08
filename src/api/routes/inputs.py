@@ -496,16 +496,6 @@ class WorkspaceMkdirIn(BaseModel):
 
 # -- the agents routes' bodies --------------------------------------------------
 
-def _agent_field_sentence(problem: str | None, field: str) -> str:
-    """A core validation problem as the 422 that names the field.
-
-    The core (``core.agent_modes``) owns the rules — the slug pattern, the label
-    and persona caps, the cap's floor — and its sentences already name the field;
-    this only puts the field name in front so the dialog can place the message.
-    """
-    return f"{field}: {problem}"
-
-
 class AgentFieldsMixin(BaseModel):
     """The fields one agent carries, and the strictness they are held to.
 

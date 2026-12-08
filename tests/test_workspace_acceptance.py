@@ -76,8 +76,9 @@ from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.server import create_app
 from src.core import editorfs, workspace
+from src.core.messages import render
 from src.core.models import EndpointsConfig
-from tests.conftest import neutralise_store, workspace_params
+from tests.conftest import endpoint_stub, neutralise_store, workspace_params
 from tests.test_workspace_seam import routes_tree_source
 
 REPO_ROOT = Path(config_module.PROJECT_ROOT).resolve()
@@ -311,7 +312,7 @@ def two_agent_streams(
             }
         )
 
-    monkeypatch.setattr(api_config, "load_endpoints_config", load)
+    monkeypatch.setattr(api_config, "load_endpoints_config", endpoint_stub(load))
     monkeypatch.setattr(api_chat, "stream_chat", fake)
 
     # Two tabs, so two ids: each reply is held by the tab that started it. The
@@ -477,7 +478,7 @@ class TestItemThreeTheWritePerFolder:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -580,7 +581,7 @@ class TestItemFourPause:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -746,7 +747,7 @@ class TestItemSixABatchAndAConversation:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -906,7 +907,7 @@ class TestItemEightAPeerTab:
                 }
             )
 
-        monkeypatch.setattr(api_config, "load_endpoints_config", load)
+        monkeypatch.setattr(api_config, "load_endpoints_config", endpoint_stub(load))
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
         answered_chat = post_chat(client, first, "chat", session=tab_session())
@@ -935,7 +936,7 @@ class TestItemNineANewTab:
         """§10.9: no other tab's folder is ever inferred from an absent field."""
         response = client.get("/api/fs/tree")
         assert response.status_code == 422, response.text
-        assert response.json()["detail"] == workspace.EMPTY_REFUSAL
+        assert response.json()["detail"] == render(workspace.EMPTY_KEY, {}, None)
 
     def test_the_boot_read_lands_on_the_installation_folder(
         self, client: TestClient
@@ -1048,7 +1049,7 @@ def held_turn(
     monkeypatch.setattr(
         api_config,
         "load_endpoints_config",
-        lambda agent: (connection(agent["id"]), None),
+        endpoint_stub(lambda agent: (connection(agent["id"]), None)),
     )
     monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -1300,7 +1301,7 @@ class TestTwoTabsOnOneFolder:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -1387,7 +1388,7 @@ class TestTwoTabsOnOneFolder:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -1459,7 +1460,7 @@ class TestTheSessionIsNotFolderScoped:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -1544,7 +1545,7 @@ class TestTheNeighbouringFolderIsUntouched:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (connection(agent["id"]), None),
+            endpoint_stub(lambda agent: (connection(agent["id"]), None)),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
@@ -1659,7 +1660,7 @@ class TestItemTwelveNothingReachesAnotherTab:
                 }
             )
 
-        monkeypatch.setattr(api_config, "load_endpoints_config", load)
+        monkeypatch.setattr(api_config, "load_endpoints_config", endpoint_stub(load))
         monkeypatch.setattr(api_chat, "stream_chat", fake)
 
         tab_one = [{"role": "user", "content": "from tab one"}]

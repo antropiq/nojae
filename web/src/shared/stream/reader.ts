@@ -23,7 +23,7 @@
 
 import type { ZodError } from 'zod'
 
-import { describeRefusal } from '../api/client'
+import { describeRefusal, languageHeaders } from '../api/client'
 import { routeIdentityRefusal } from '../api/session-seam'
 import { sessionHeaders, tabSessionId } from '../api/tab-session'
 import { isTerminalFrame, serverFrame, type ServerFrame } from './frames'
@@ -255,6 +255,7 @@ export async function readChatStream(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...languageHeaders(),
         ...(session ? sessionHeaders(session) : {}),
       },
       body: JSON.stringify(body),

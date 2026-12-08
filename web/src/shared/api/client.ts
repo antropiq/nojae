@@ -14,6 +14,7 @@
 
 import { z } from 'zod'
 
+import { i18n } from '../i18n'
 import { routeIdentityRefusal } from './session-seam'
 
 /** Attempts after the first one. */
@@ -104,6 +105,22 @@ export function withWorkspace(url: string, root: string | null | undefined): str
   if (!root) return url
   const separator = url.includes('?') ? '&' : '?'
   return `${url}${separator}${WORKSPACE_QUERY_FIELD}=${encodeURIComponent(root)}`
+}
+
+// -- the language the backend answers in ---------------------------------------
+
+/**
+ * The header that says which language the interface is in, so the backend
+ * renders its refusals in it. Read at request time, never at boot: a language
+ * switch in the settings applies to the next request as it is made.
+ */
+export function languageHeaders(): Record<string, string> {
+  return { 'Accept-Language': i18n.language }
+}
+
+/** The caller's own headers merged over the language one (same key, theirs wins). */
+function headersWithLanguage(headers: Record<string, string> = {}): Record<string, string> {
+  return { ...languageHeaders(), ...headers }
 }
 
 // -- the two attempts, and the one budget ------------------------------------
@@ -277,8 +294,7 @@ export async function apiGet<T>(
   url: string,
   options: { acceptStatuses?: readonly number[]; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  const init: RequestInit = {}
-  if (options.headers) init.headers = options.headers
+  const init: RequestInit = { headers: headersWithLanguage(options.headers) }
   return readAnswer<T>(await fetchOnce(url, init), url, options.acceptStatuses)
 }
 
@@ -299,7 +315,10 @@ export async function apiSend<T>(
 ): Promise<T> {
   const options: RequestInit = { method }
   if (body !== undefined) options.body = JSON.stringify(body)
-  const all = body !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers
+  const all =
+    body !== undefined
+      ? { 'Content-Type': 'application/json', ...headersWithLanguage(headers) }
+      : headersWithLanguage(headers)
   if (Object.keys(all).length) options.headers = all
   const res = await fetchOnce(url, options)
   return readAnswer<T>(res, url)

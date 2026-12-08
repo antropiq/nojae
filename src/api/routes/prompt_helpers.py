@@ -2,20 +2,25 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.inputs import (
     PromptHelperCreateIn,
     PromptHelperDeleteIn,
     PromptHelperUpdateIn,
 )
+from src.api.routes.seam import request_language
 from src.core import prompt_helpers
+from src.core.messages import render
 
 router = APIRouter()
 
 
 def _helper_write(
-    slots: list[dict[str, Any]] | None, what: str, helper_id: int | None
+    request: Request,
+    slots: list[dict[str, Any]] | None,
+    what: str,
+    helper_id: int | None,
 ) -> dict[str, Any]:
     """One addressed prompt-helper write's answer, mapped to its status.
 
@@ -30,9 +35,10 @@ def _helper_write(
     if slots is None:
         raise HTTPException(
             status_code=404,
-            detail=(
-                f"no prompt helper with id {helper_id} — it cannot be {what}; "
-                "reload the bullets."
+            detail=render(
+                "helpers.row_missing",
+                {"id": helper_id, "what": what},
+                request_language(request),
             ),
         )
     return {"slots": slots}
@@ -81,7 +87,7 @@ def post_prompt_helpers_add(body: PromptHelperCreateIn) -> dict[str, Any]:
 
 
 @router.post("/prompt-helpers/save")
-def post_prompt_helpers_save(body: PromptHelperUpdateIn) -> dict[str, Any]:
+def post_prompt_helpers_save(body: PromptHelperUpdateIn, request: Request) -> dict[str, Any]:
     """Rewrite one bullet and return the whole list.
 
     Addressed by ``id`` — the handle the read hands out — because a slot
@@ -94,11 +100,11 @@ def post_prompt_helpers_save(body: PromptHelperUpdateIn) -> dict[str, Any]:
         )
     except prompt_helpers.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _helper_write(slots, "saved", body.id)
+    return _helper_write(request, slots, "saved", body.id)
 
 
 @router.post("/prompt-helpers/delete")
-def post_prompt_helpers_delete(body: PromptHelperDeleteIn) -> dict[str, Any]:
+def post_prompt_helpers_delete(body: PromptHelperDeleteIn, request: Request) -> dict[str, Any]:
     """Remove one bullet and return what is left.
 
     The destructive write of the three, so the whole settings store lands in
@@ -110,4 +116,4 @@ def post_prompt_helpers_delete(body: PromptHelperDeleteIn) -> dict[str, Any]:
         slots = prompt_helpers.delete_prompt_helper(body.id)
     except prompt_helpers.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _helper_write(slots, "deleted", body.id)
+    return _helper_write(request, slots, "deleted", body.id)

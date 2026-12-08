@@ -28,9 +28,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.core.messages import Refusal
+
 from . import constants
 from .policy import (
     WorkspacePathError,
+    _render,
     missing_path_error,
     normalise_rel,
     resolve_in_workspace,
@@ -48,16 +51,18 @@ class WorkspaceSaveConflict(WorkspacePathError):
     """
 
     def __init__(self, path: str, disk_mtime: float, buffer_mtime: float) -> None:
-        super().__init__(
-            409,
-            f"{path} changed on disk since it was read "
-            f"(disk {disk_mtime}, buffer {buffer_mtime})",
-        )
+        params = {
+            "path": path,
+            "disk": disk_mtime,
+            "buffer": buffer_mtime,
+        }
+        super().__init__(409, Refusal("editor.save_conflict", params))
         self.detail_object: dict[str, Any] = {
             "reason": "stale",
             "path": path,
             "diskMtime": disk_mtime,
             "bufferMtime": buffer_mtime,
+            "detail": _render("editor.save_conflict", params),
         }
 
 
@@ -123,21 +128,20 @@ def read_file(rel: str) -> dict[str, Any]:
         stat = os.stat(resolved)
     except OSError:
         raise WorkspacePathError(
-            404, f"File does not exist: {normalised or rel}"
+            404, Refusal("editor.path_does_not_exist", {"path": normalised or rel}),
         ) from None
     mode = stat.st_mode & 0o170000
     if mode == 0o040000:  # S_ISDIR
-        raise WorkspacePathError(400, f"Path is a directory, not a file: {normalised}")
+        raise WorkspacePathError(400, Refusal("editor.path_is_a_directory", {"path": normalised}))
     if mode != 0o100000:  # S_ISREG — fifos, sockets, devices are not buffers
-        raise WorkspacePathError(400, f"Path is not a regular file: {normalised}")
+        raise WorkspacePathError(
+            400, Refusal("editor.path_not_a_regular_file", {"path": normalised}),
+        )
 
     size = stat.st_size
     cap = constants.MAX_EDITOR_BYTES
     if size > cap:
-        raise WorkspacePathError(
-            413,
-            f"File is {size} bytes, over the {cap}-byte cap the editor loads",
-        )
+        raise WorkspacePathError(413, Refusal("editor.file_cap", {"size": size, "cap": cap}))
 
     try:
         with open(resolved, "rb") as handle:
@@ -145,7 +149,9 @@ def read_file(rel: str) -> dict[str, Any]:
             # detectable rather than silently short.
             raw = handle.read(cap + 1)
     except OSError as exc:
-        raise WorkspacePathError(404, f"File cannot be read: {exc}") from exc
+        raise WorkspacePathError(
+            404, Refusal("editor.file_unreadable", {"error": str(exc)}),
+        ) from exc
 
     truncated = len(raw) > cap
     if truncated:
@@ -225,9 +231,7 @@ def read_image_file(rel: str) -> tuple[bytes, str]:
     content_type = IMAGE_CONTENT_TYPES.get(extension.lower())
     if content_type is None:
         raise WorkspacePathError(
-            400,
-            f"Not a servable image extension: {normalised or rel} — this route "
-            "serves web image files only",
+            400, Refusal("editor.image_extension", {"path": normalised or rel}),
         )
     try:
         stat = os.stat(resolved)
@@ -235,22 +239,25 @@ def read_image_file(rel: str) -> tuple[bytes, str]:
         raise missing_path_error(normalised or rel) from None
     mode = stat.st_mode & 0o170000
     if mode == 0o040000:  # S_ISDIR
-        raise WorkspacePathError(400, f"Path is a directory, not a file: {normalised}")
+        raise WorkspacePathError(400, Refusal("editor.path_is_a_directory", {"path": normalised}))
     if mode != 0o100000:  # S_ISREG — fifos, sockets, devices are not images
-        raise WorkspacePathError(400, f"Path is not a regular file: {normalised}")
+        raise WorkspacePathError(
+            400, Refusal("editor.path_not_a_regular_file", {"path": normalised}),
+        )
 
     cap = constants.MAX_IMAGE_BYTES
     if stat.st_size > cap:
         raise WorkspacePathError(
-            413,
-            f"Image is {stat.st_size} bytes, over the {cap}-byte image cap",
+            413, Refusal("editor.image_cap", {"size": stat.st_size, "cap": cap}),
         )
 
     try:
         with open(resolved, "rb") as handle:
             raw = handle.read()
     except OSError as exc:
-        raise WorkspacePathError(404, f"File cannot be read: {exc}") from exc
+        raise WorkspacePathError(
+            404, Refusal("editor.file_unreadable", {"error": str(exc)}),
+        ) from exc
     return raw, content_type
 
 
@@ -511,9 +518,11 @@ def write_file(
         raise missing_path_error(normalised or rel) from None
     mode = stat.st_mode & 0o170000
     if mode == 0o040000:  # S_ISDIR
-        raise WorkspacePathError(400, f"Path is a directory, not a file: {normalised}")
+        raise WorkspacePathError(400, Refusal("editor.path_is_a_directory", {"path": normalised}))
     if mode != 0o100000:  # S_ISREG — fifos, sockets, devices are not buffers
-        raise WorkspacePathError(400, f"Path is not a regular file: {normalised}")
+        raise WorkspacePathError(
+            400, Refusal("editor.path_not_a_regular_file", {"path": normalised}),
+        )
 
     if if_unmodified_since is None:
         # The client always sends the token; a save without one is the shape of
@@ -527,15 +536,13 @@ def write_file(
     cap = constants.MAX_EDITOR_BYTES
     if stat.st_size > cap:
         raise WorkspacePathError(
-            413,
-            f"File is {stat.st_size} bytes, over the {cap}-byte cap the editor loads",
+            413, Refusal("editor.file_cap", {"size": stat.st_size, "cap": cap}),
         )
 
     payload = text.encode("utf-8")
     if len(payload) > cap:
         raise WorkspacePathError(
-            413,
-            f"Buffer is {len(payload)} bytes, over the {cap}-byte cap the editor writes",
+            413, Refusal("editor.buffer_cap", {"size": len(payload), "cap": cap}),
         )
 
     backup_for_write(resolved)

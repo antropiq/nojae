@@ -24,6 +24,7 @@ import {
 } from '../src/shared/api/client'
 import { createQueryClient } from '../src/app/query-client'
 import { useSessionStore } from '../src/shared/api/session-seam'
+import { i18n } from '../src/shared/i18n'
 import { queryKeys } from '../src/shared/api/keys'
 
 // A Response with only what the client reads: a body can be consumed once, and
@@ -320,6 +321,50 @@ describe('the workspace field', () => {
   it('adds nothing for a tab that has not resolved its folder', () => {
     expect(withWorkspace('/api/workspace', '')).toBe('/api/workspace')
     expect(withWorkspace('/api/workspace', null)).toBe('/api/workspace')
+  })
+})
+
+describe('the language the backend answers in', () => {
+  // The header must ride with every request and carry the *active* language at
+  // request time: a switch in the settings has to reach the next refusal.
+  it('carries the active language on a read', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit): Promise<Response> =>
+        answer(200, {}),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await apiGet('/api/config')
+    const [, init] = fetchMock.mock.calls[0] ?? []
+    expect((init?.headers as Record<string, string>)['Accept-Language']).toBe(i18n.language)
+  })
+
+  it('carries it on a write, beside the content type', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit): Promise<Response> =>
+        answer(200, {}),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await apiSend('/api/fs/file', { path: 'a.ts', text: 'x' })
+    const [, init] = fetchMock.mock.calls[0] ?? []
+    const headers = init?.headers as Record<string, string>
+    expect(headers['Accept-Language']).toBe(i18n.language)
+    expect(headers['Content-Type']).toBe('application/json')
+  })
+
+  it('follows a language switch immediately', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit): Promise<Response> =>
+        answer(200, {}),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await i18n.changeLanguage('fr')
+    await apiGet('/api/config')
+    const [, init] = fetchMock.mock.calls[0] ?? []
+    expect((init?.headers as Record<string, string>)['Accept-Language']).toBe('fr')
+    await i18n.changeLanguage('en')
   })
 })
 

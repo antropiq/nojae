@@ -178,6 +178,8 @@ export const SOCKET_CLOSED = 3
 
 export interface FakeSocket {
   url: string
+  /** The constructor's options bag, as `terminal-socket.ts` passes it. */
+  options: unknown
   sent: string[]
   readyState: number
   onopen: (() => void) | null
@@ -203,6 +205,7 @@ export function createFakeSocket() {
     static CLOSED = SOCKET_CLOSED
 
     url: string
+    options: unknown
     sent: string[] = []
     readyState = SOCKET_OPEN
     onopen: (() => void) | null = null
@@ -210,8 +213,9 @@ export function createFakeSocket() {
     onerror: (() => void) | null = null
     onclose: ((event: { code: number; reason: string }) => void) | null = null
 
-    constructor(url: string) {
+    constructor(url: string, _protocols?: unknown, options?: unknown) {
       this.url = url
+      this.options = options
       opened.push(this)
     }
 

@@ -17,8 +17,9 @@ from src.api import routes
 from src.api.routes import config as api_config
 from src.api.routes import session as api_session
 from src.api.server import create_app
+from src.core.messages import render
 from src.core.models import EndpointsConfig
-from tests.conftest import workspace_params
+from tests.conftest import endpoint_stub, workspace_params
 
 
 @pytest.fixture
@@ -114,9 +115,13 @@ def chat_client(
     monkeypatch.setattr(
         api_config,
         "load_endpoints_config",
-        lambda agent: (
-            EndpointsConfig(serverUrl="http://localhost:8080/v1", endpoint="model-a"),
-            None,
+        endpoint_stub(
+            lambda agent: (
+                EndpointsConfig(
+                    serverUrl="http://localhost:8080/v1", endpoint="model-a"
+                ),
+                None,
+            )
         ),
     )
     return client
@@ -163,6 +168,29 @@ class TestTheHeaderAtTheRoutes:
             headers={routes.SESSION_HEADER: "tab-1"},
         )
         assert absent.json()["detail"] == garbled.json()["detail"]
+
+    def test_the_header_refusal_follows_the_request_language(
+        self, chat_client: TestClient, tmp_path: Path
+    ):
+        """Acceptance 1 and 2 on the session header: French in, French refusal;
+        a language not shipped, the reference wording."""
+        french = chat_client.post(
+            "/api/chat/pause",
+            params=workspace_params(tmp_path),
+            headers={"Accept-Language": "fr"},
+        )
+        uncovered = chat_client.post(
+            "/api/chat/pause",
+            params=workspace_params(tmp_path),
+            headers={"Accept-Language": "it"},
+        )
+        assert french.status_code == 422
+        assert french.json()["detail"] == render(
+            "session.id_required", {"header": routes.SESSION_HEADER}, "fr"
+        )
+        assert uncovered.json()["detail"] == render(
+            "session.id_required", {"header": routes.SESSION_HEADER}, None
+        )
 
     def test_a_pair_holding_no_reply_is_still_a_409(
         self, chat_client: TestClient, tmp_path: Path

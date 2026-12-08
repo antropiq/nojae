@@ -19,6 +19,7 @@ from src.api.routes import state as routes_state
 from src.api.server import create_app
 from src.core import workspace as workspace_seam
 from src.core.background_progress import LotStatus
+from src.core.messages import render
 from tests.conftest import WorkspaceClient, neutralise_store, scoped
 
 LOT_AGENT = "code"
@@ -463,7 +464,11 @@ class TestThePins:
         with pytest.raises(runner.PinRefusal) as refused:
             build_pins(tmp_path, agent_id="no-such-agent")
 
-        assert "no-such-agent" in str(refused.value)
+        # The refusal is a catalogue **code**; the sentence it renders names the
+        # agent that was asked for.
+        assert "no-such-agent" in render(
+            refused.value.refusal.key, refused.value.refusal.params, None
+        )
 
     def test_an_agent_with_no_model_refuses_the_launch(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
@@ -478,7 +483,9 @@ class TestThePins:
         with pytest.raises(runner.PinRefusal) as refused:
             build_pins(tmp_path)
 
-        assert "no model" in str(refused.value)
+        assert "no model" in render(
+            refused.value.refusal.key, refused.value.refusal.params, None
+        )
 
     def test_every_task_turn_carries_the_pinned_big_picture_and_instruction(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client,

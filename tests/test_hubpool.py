@@ -47,7 +47,8 @@ from fastapi.testclient import TestClient
 from src import config as config_module
 from src.api.server import create_app
 from src.core import hubpool, lsphub, mcphub, workspace
-from src.core.hubpool import HubPool, ceiling_sentence
+from src.core.hubpool import HubPool, ceiling_refusal
+from src.core.messages import render
 
 #: The one way a test names a folder on a request (clws-01): the hub routes are
 #: workspace-scoped, so every case below asks about a ``tmp_path`` folder.
@@ -541,12 +542,13 @@ class TestTheCeiling:
         assert refused.hub_set is None
         assert refused.built is False
         assert refused.refusal is not None
-        # The sentence names the bound, and the workspaces that hold it.
-        assert "2" in refused.refusal
-        assert str(roots[0]) in refused.refusal
-        assert str(roots[1]) in refused.refusal
-        # ... and says what to do about it.
-        assert "Point another tab away" in refused.refusal
+        # The refusal is a **code**, and the sentence it renders names the
+        # bound, the workspaces that hold it, and what to do about it.
+        sentence = render(refused.refusal.key, refused.refusal.params, None)
+        assert "2" in sentence
+        assert str(roots[0]) in sentence
+        assert str(roots[1]) in sentence
+        assert "Point another tab away" in sentence
         # The refused folder is the one that was asked for: nothing was built for
         # it, and nothing was written into it.
         assert reserved_files(roots[2]) == []
@@ -578,11 +580,15 @@ class TestTheCeiling:
         assert admitted.built is True
         assert pool.roots() == [str(roots[1])]
 
-    def test_the_sentence_is_the_pools_one_builder(self):
-        """The API raises this text as a 429; it must not re-word it."""
-        sentence = ceiling_sentence(["/a", "/b"], 3)
+    def test_the_refusal_is_the_pools_one_code(self):
+        """The API renders this code as a 429; it must not re-word it."""
+        refusal = ceiling_refusal(["/a", "/b"], 3)
+        sentence = render(refusal.key, refusal.params, None)
         assert "3" in sentence and "/a" in sentence and "/b" in sentence
-        assert ceiling_sentence([], 3) == sentence.replace("/a, /b", "none")
+        assert render(ceiling_refusal([], 3).key,
+                     ceiling_refusal([], 3).params, None) == sentence.replace(
+            "/a, /b", "none"
+        )
 
     def test_the_installation_slot_is_named_as_the_installation(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -595,7 +601,8 @@ class TestTheCeiling:
         mine.mkdir()
         holders = [workspace.canonical(str(install)), workspace.canonical(str(mine))]
 
-        sentence = ceiling_sentence(holders, 3)
+        refusal = ceiling_refusal(holders, 3)
+        sentence = render(refusal.key, refusal.params, None)
 
         # The user's own tab is named as itself; the boot's slot is named for what
         # it is, and the count is explained so it adds up.
@@ -616,7 +623,8 @@ class TestTheCeiling:
         mine = tmp_path / "my-project"
         mine.mkdir()
 
-        sentence = ceiling_sentence([workspace.canonical(str(mine))], 3)
+        refusal = ceiling_refusal([workspace.canonical(str(mine))], 3)
+        sentence = render(refusal.key, refusal.params, None)
 
         assert str(mine) in sentence
         assert "installation" not in sentence
@@ -1434,14 +1442,13 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         ).json()["detail"] == detail
         # And a live workspace is still served: the refusal is the new folder's.
         assert client.get("/api/mcp", params=workspace_params(boot)).status_code == 200
-        # The pool's summary carries the same sentence, so a tab that is *not*
-        # refused can still be told the bound has been reached (task 11 renders
-        # this line; nothing renders it yet).
+        # The pool's summary says the bound has been reached, so a tab that is
+        # *not* refused can still be told; the sentence itself is the API's,
+        # rendered in the request's language like every refusal.
         pool = client.get(
             "/api/workspace", params=workspace_params(boot)
         ).json()["hubs"]["pool"]
         assert pool["atLimit"] is True
-        assert pool["sentence"] == detail
 
     def test_the_workspace_read_reports_the_live_workspaces_and_the_bound(
         self, route_client, tmp_path: Path
@@ -1458,10 +1465,9 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         hubs = client.get("/api/workspace", params=workspace_params(first)).json()["hubs"]
         pool = hubs["pool"]
 
-        assert set(pool) == {"workspaces", "limit", "atLimit", "sentence"}
+        assert set(pool) == {"workspaces", "limit", "atLimit"}
         assert pool["limit"] == hubpool.MAX_LIVE_WORKSPACES
         assert pool["atLimit"] is False
-        assert pool["sentence"] is None
         assert set(str(root) for root in (boot, first, second)) <= {
             row["root"] for row in pool["workspaces"]
         }

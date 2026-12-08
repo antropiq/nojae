@@ -49,8 +49,9 @@ from src.api.server import create_app
 from src.config import agent_connection_refusal
 from src.core import appdb
 from src.core.mcphub import constants as mcp_constants
+from src.core.messages import render
 from src.core.wizard import modelstep
-from tests.conftest import neutralise_store, workspace_params
+from tests.conftest import endpoint_stub, neutralise_store, workspace_params
 from tests.test_workspace_seam import routes_tree_source
 
 #: The one canonical spelling of "fill this in" (§8) — written as a literal so the
@@ -337,7 +338,9 @@ class TestTheConnectionIsResolvedOncePerRequest:
             calls.append(dict(agent))
             return real(agent)
 
-        monkeypatch.setattr(api_config, "load_endpoints_config", counting)
+        monkeypatch.setattr(
+            api_config, "load_endpoints_config", endpoint_stub(counting)
+        )
         root = a_project(tmp_path / "project", "main.py")
         seam.answer = {"servers": [a_proposal()]}
 
@@ -388,6 +391,60 @@ class TestTheConnectionIsResolvedOncePerRequest:
         assert response.status_code == 422
         assert response.json()["detail"].startswith("family:")
         assert seam.calls == []
+
+
+class TestTheRefusalsAreInTheLanguageTheRequestAskedFor:
+    """Acceptance 1 and 2 on the wizard's refusals: codes + parameters, not English.
+
+    The same refusal asked in ``fr`` and in a language the backend does not
+    ship: the first answers the French sentence of the catalogue, the second
+    the English reference — never a half-translated sentence.
+    """
+
+    def test_an_unknown_family_answers_in_the_language_asked_for(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        root = a_project(tmp_path / "project", "main.py")
+        from src.core.wizard.prompts import FAMILIES
+
+        expected = ", ".join(FAMILIES)
+        for language, code in (("fr", "fr"), ("it", None)):
+            response = client.post(
+                "/api/wizard/prepare",
+                params=locate(root),
+                json={"agentMode": AGENT, "family": "css", "candidate": {}},
+                headers={"Accept-Language": language},
+            )
+            assert response.status_code == 422, language
+            assert response.json()["detail"] == render(
+                "wizard.unknown_family",
+                {"family": "css", "expected": expected},
+                code,
+            )
+
+    def test_the_connection_refusal_is_translated_for_a_french_interface(
+        self, client: TestClient, tmp_path: Path
+    ):
+        """The gate's own sentence follows the header, like every other refusal."""
+        from tests.conftest import clear_store_connection
+
+        clear_store_connection()
+        root = a_project(tmp_path / "project", "main.py")
+        agent = appdb.resolve_agent(AGENT)[0]
+
+        french = client.get(
+            "/api/wizard/connection",
+            params={**locate(root), "agentMode": AGENT},
+            headers={"Accept-Language": "fr"},
+        ).json()["refusal"]
+        english = client.get(
+            "/api/wizard/connection",
+            params={**locate(root), "agentMode": AGENT},
+        ).json()["refusal"]
+
+        assert french == agent_connection_refusal(agent, "fr")
+        assert english == agent_connection_refusal(agent)
+        assert french != english
 
 
 # -- workspace scope: the folder the request names -----------------------------

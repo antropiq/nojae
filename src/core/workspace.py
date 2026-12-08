@@ -42,6 +42,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from src import config
+from src.core.messages import Refusal, render
 
 
 class WorkspaceNotScoped(RuntimeError):
@@ -174,55 +175,30 @@ def provided_path_location() -> str:
 
 # --- the one validator ---------------------------------------------------------
 
-#: The four refusals, in the order they are asked. Each names the folder and the
-#: rule that fired, and never what the refusal stopped itself from looking at.
-#: The deny-list wording is the one the tree already emits, because the same
-#: wrong folder asks for **one** sentence wherever it is asked about.
-EMPTY_REFUSAL = "Working location must not be empty"
+#: The four refusals, in the order they are asked, as catalogue **codes**. Each
+#: names the folder and the rule that fired, and never what the refusal stopped
+#: itself from looking at. The deny-list is the same key the tree's gate raises
+#: with, because the same wrong folder asks for **one** refusal wherever it is
+#: asked about. The sentence behind a code is rendered in the request's language
+#: (:mod:`src.core.messages`).
+EMPTY_KEY = "workspace.empty"
+NOT_ABSOLUTE_KEY = "workspace.not_absolute"
+NOT_A_DIRECTORY_KEY = "workspace.not_a_directory"
+DENIED_KEY = "workspace.denied"
+
+#: The folder picker's browse and create refusals, as codes.
+BROWSE_NOT_ABSOLUTE_KEY = "browse.not_absolute"
+BROWSE_IS_A_FILE_KEY = "browse.is_a_file"
+BROWSE_NOT_FOUND_KEY = "browse.not_found"
+BROWSE_UNREADABLE_KEY = "browse.unreadable"
+MKDIR_NOT_A_NAME_KEY = "mkdir.not_a_name"
+MKDIR_HIDDEN_NAME_KEY = "mkdir.hidden_name"
+MKDIR_EXISTS_KEY = "mkdir.exists"
+MKDIR_FAILED_KEY = "mkdir.failed"
 
 
-def _not_absolute_refusal(raw: str) -> str:
-    return f"Working location must be an absolute path: {raw}"
-
-
-def _not_a_directory_refusal(raw: str) -> str:
-    return f"Working location is not an existing directory: {raw}"
-
-
-def _deny_list_refusal(denied: str) -> str:
-    return f"Working location is on the deny-list: {denied}"
-
-
-def resolve(raw: str | None) -> tuple[Workspace | None, str | None]:
-    """``(Workspace, None)`` for a folder a request may work on, else ``(None, sentence)``.
-
-    Four questions, in this order, each with its own sentence: is anything named
-    at all, is it **absolute** once ``~`` is expanded (a relative name would mean
-    a folder chosen by the server's working directory), does it name an existing
-    **directory**, and is it on the restricted-roots deny-list — the same list the
-    tree refuses by, so a folder cannot be admitted as a workspace and then
-    refused as a tree root.
-
-    Answers a **sentence**, never a status: the route decides what the refusal
-    costs, and a caller that got one must not also try a folder of its own.
-    """
-    text = (raw or "").strip()
-    if not text:
-        return None, EMPTY_REFUSAL
-    expanded = os.path.expanduser(text)
-    if not os.path.isabs(expanded):
-        return None, _not_absolute_refusal(text)
-    root = canonical(text)
-    if not os.path.isdir(root):
-        return None, _not_a_directory_refusal(text)
-    denied = _restricted_refusal(root)
-    if denied is not None:
-        return None, denied
-    return Workspace(root), None
-
-
-def _restricted_refusal(root: str) -> str | None:
-    """The deny-list sentence for ``root``, or ``None`` when it is not denied.
+def _restricted_refusal(root: str) -> Refusal | None:
+    """The deny-list refusal for ``root``, or ``None`` when it is not denied.
 
     The entries are realpaths, containment is the shared component-wise rule, and
     the **case** answer comes from the probe of the workspace being admitted — one
@@ -241,8 +217,40 @@ def _restricted_refusal(root: str) -> str | None:
     fold = fscase.case_folded(root) if entries else False
     for denied in entries:
         if _is_within(os.path.realpath(denied), root, fold=fold):
-            return _deny_list_refusal(denied)
+            return Refusal(DENIED_KEY, {"path": denied})
     return None
+
+
+def resolve(
+    raw: str | None, language: str | None = None
+) -> tuple[Workspace | None, str | None]:
+    """``(Workspace, None)`` for a folder a request may work on, else ``(None, sentence)``.
+
+    Four questions, in this order, each with its own code: is anything named at
+    all, is it **absolute** once ``~`` is expanded (a relative name would mean a
+    folder chosen by the server's working directory), does it name an existing
+    **directory**, and is it on the restricted-roots deny-list — the same list the
+    tree refuses by, so a folder cannot be admitted as a workspace and then
+    refused as a tree root.
+
+    Answers a **sentence**, never a status: the route decides what the refusal
+    costs, and a caller that got one must not also try a folder of its own.
+    ``language`` is the request's base code (see
+    :func:`src.api.routes.seam.request_language`); ``None`` answers English.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None, render(EMPTY_KEY, {}, language)
+    expanded = os.path.expanduser(text)
+    if not os.path.isabs(expanded):
+        return None, render(NOT_ABSOLUTE_KEY, {"path": text}, language)
+    root = canonical(text)
+    if not os.path.isdir(root):
+        return None, render(NOT_A_DIRECTORY_KEY, {"path": text}, language)
+    denied = _restricted_refusal(root)
+    if denied is not None:
+        return None, render(denied.key, denied.params, language)
+    return Workspace(root), None
 
 
 # --- the folder picker's one level ------------------------------------------------
@@ -253,7 +261,7 @@ def _is_hidden(name: str) -> bool:
     return name.startswith(".")
 
 
-def _restricted_child_refusal(child: str) -> str | None:
+def _restricted_child_refusal(child: str) -> Refusal | None:
     """The deny-list refusal for a browsed candidate ``child``, else ``None``.
 
     Same list, same containment rule and same fold answer as
@@ -268,7 +276,7 @@ def _restricted_child_refusal(child: str) -> str | None:
     fold = fscase.case_folded(child) if entries else False
     for denied in entries:
         if _is_within(os.path.realpath(denied), child, fold=fold):
-            return _deny_list_refusal(denied)
+            return Refusal(DENIED_KEY, {"path": denied})
     return None
 
 
@@ -286,7 +294,9 @@ def _has_visible_subfolders(path: str) -> bool:
         return False
 
 
-def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
+def list_subfolders(
+    raw: str, language: str | None = None
+) -> tuple[dict[str, Any] | None, Refusal | None]:
     """``({"folder", "parent", "folders", "empty"}, None)`` for one browsable level.
 
     The picker's one request per view: the **immediate sub-folders** of an
@@ -307,20 +317,22 @@ def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
     Workspace eligibility beyond that (empty, absolute, a directory) stays
     :func:`resolve`'s answer, asked at Apply — this read does not decide it.
 
-    ``(None, sentence)`` for a name that is not absolute, or names a file, or is
-    not there, or is refused by the deny-list.
+    ``(None, refusal)`` for a name that is not absolute, or names a file, or is
+    not there, or is refused by the deny-list — a refusal is a code and its
+    parameters, so the route chooses the status from the **key**. ``language`` is
+    the request's base code; ``None`` answers English.
     """
     text = (raw or "").strip()
     if not text:
-        return None, EMPTY_REFUSAL
+        return None, Refusal(EMPTY_KEY, {})
     expanded = os.path.expanduser(text)
     if not os.path.isabs(expanded):
-        return None, f"Folder must be an absolute path: {text}"
+        return None, Refusal(BROWSE_NOT_ABSOLUTE_KEY, {"path": text})
     root = canonical(text)
     if os.path.isfile(root):
-        return None, f"Path is a file, not a directory: {text}"
+        return None, Refusal(BROWSE_IS_A_FILE_KEY, {"path": text})
     if not os.path.isdir(root):
-        return None, f"Directory does not exist: {text}"
+        return None, Refusal(BROWSE_NOT_FOUND_KEY, {"path": text})
     denied = _restricted_refusal(root)
     if denied is not None:
         return None, denied
@@ -350,7 +362,7 @@ def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
                     }
                 )
     except OSError as exc:
-        return None, f"Directory cannot be read: {exc}"
+        return None, Refusal(BROWSE_UNREADABLE_KEY, {"error": str(exc)})
 
     folders.sort(key=lambda entry: (entry["name"].lower(), entry["name"]))
     parent = os.path.dirname(root)
@@ -364,8 +376,10 @@ def list_subfolders(raw: str) -> tuple[dict[str, Any] | None, str | None]:
     }, None
 
 
-def create_subfolder(raw: str, name: str) -> tuple[dict[str, Any] | None, str | None]:
-    """``({"folder"}, None)`` after one new sub-folder lands, else ``(None, sentence)``.
+def create_subfolder(
+    raw: str, name: str, language: str | None = None
+) -> tuple[dict[str, Any] | None, Refusal | None]:
+    """``({"folder"}, None)`` after one new sub-folder lands, else ``(None, refusal)``.
 
     The picker's **Create folder** half: a single-level ``mkdir`` inside one
     browsed absolute folder. The same rules the browse step answers by — the
@@ -375,23 +389,25 @@ def create_subfolder(raw: str, name: str) -> tuple[dict[str, Any] | None, str | 
     * **never overwrite**: an occupied name — a folder, a file, or a dangling
       link — is refused before the disk is touched, and the race is closed by
       ``os.mkdir`` itself, so two creators of one name cannot clobber.
+
+    The refusal is a code and its parameters, as :func:`list_subfolders`'s is.
     """
-    parent_payload, refusal = list_subfolders(raw)
+    parent_payload, refusal = list_subfolders(raw, language)
     if parent_payload is None:
         return None, refusal
     parent = parent_payload["folder"]
 
     text = (name or "").strip()
     if not text or text in (os.sep, "/") or os.sep in text or (os.altsep and os.altsep in text):
-        return None, f"Folder name must be a single name, not a path: {name}"
+        return None, Refusal(MKDIR_NOT_A_NAME_KEY, {"name": name})
     if _is_hidden(text):
-        return None, f"Folder name must not start with a dot: {name}"
+        return None, Refusal(MKDIR_HIDDEN_NAME_KEY, {"name": name})
 
     target = os.path.join(parent, text)
     try:
         os.mkdir(target)
     except FileExistsError:
-        return None, f"Folder already exists: {text}"
+        return None, Refusal(MKDIR_EXISTS_KEY, {"name": text})
     except OSError as exc:
-        return None, f"Folder cannot be created: {exc}"
+        return None, Refusal(MKDIR_FAILED_KEY, {"error": str(exc)})
     return {"folder": target}, None

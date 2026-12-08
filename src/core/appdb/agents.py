@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import src.core.appdb as appdb
+from src.core.messages import Refusal
 
 from .errors import AppStoreError
 
@@ -246,43 +247,42 @@ def agent_max_tool_iteration(agent: Mapping[str, Any]) -> int:
 # model names are: the ``UNIQUE`` constraint is the last line for two tabs saving
 # at once, and the dialog's own mistake gets the dialog's own sentence.
 
-#: The refusal sentence a **``readonly``** agent answers a *field* write with. It
-#: is a property of the agent, not of the field someone tried to change, so it
-#: does not name one — and it is the *same* sentence wherever an edit is reached
-#: from: the update route and any future writer. Deletion is *not* this sentence;
-#: it is :data:`BUILT_IN_AGENT_REFUSAL`'s, because the two rules cover different
-#: sets — see the note on it.
-READONLY_AGENT_REFUSAL = (
-    "This agent is nojae's own: its fields cannot be edited or deleted. Its model "
-    "is the one thing you can set."
-)
+#: The two refusal **codes** this module raises, one per rule. The sentence is
+#: the catalogue's, in the request's language; the rule — and therefore the code
+#: — is this module's. Deletion is *not* the readonly code: the two rules cover
+#: different sets. Only the app-owned agent is ``readonly`` (the other three are
+#: personas the user may edit), while every built-in is undeletable, because the
+#: seeder owns those ids and a dropdown that could lose `code` would turn the
+#: lot's pin into a mystery. The one agent that is both answers the delete code
+#: to a delete and the readonly one to an edit — two rules for two operations,
+#: not one rule reached two ways.
+READONLY_AGENT_REFUSAL_KEY = "agents.readonly_write"
+BUILT_IN_AGENT_REFUSAL_KEY = "agents.built_in_delete"
 
-#: The refusal a **built-in** agent answers *deletion* with. It is a second
-#: sentence because the two rules cover different sets: only the app-owned agent
-#: is ``readonly`` (the other three are personas the user may edit), while every
-#: built-in is undeletable, because the seeder owns those ids and a dropdown
-#: that could lose `code` would turn the lot's pin into a mystery. The one agent
-#: that is both answers this sentence to a delete and
-#: :data:`READONLY_AGENT_REFUSAL` to an edit — two rules for two operations, not
-#: one rule reached two ways.
-BUILT_IN_AGENT_REFUSAL = (
-    "This agent is one of nojae's own and cannot be deleted — you can edit it "
-    "instead."
-)
+
+def _refusal_error(refusal: Refusal) -> AppStoreError:
+    """The store's error type, carrying the refusal itself as its only argument.
+
+    ``args[0]`` is the :class:`Refusal`, so ``str(exc)`` still names the rule
+    for a log while the route reads the code off the error.
+    """
+    return AppStoreError(refusal)
 
 
 def readonly_refusal(agent_id: str) -> AppStoreError:
-    """The error a write to a ``readonly`` agent raises, naming the agent."""
-    return AppStoreError(
-        f"Cannot change agent {agent_id!r}. {READONLY_AGENT_REFUSAL}"
+    """The error a write to a ``readonly`` agent raises, naming the agent.
+
+    The error **carries** the refusal — the catalogue code and its parameters —
+    so the route renders it in the request's language and never re-words it.
+    """
+    return _refusal_error(
+        Refusal(READONLY_AGENT_REFUSAL_KEY, {"id": agent_id})
     )
 
 
 def built_in_refusal(agent_id: str) -> AppStoreError:
     """The error deleting a **built-in** agent raises, naming the agent."""
-    return AppStoreError(
-        f"Cannot delete agent {agent_id!r}. {BUILT_IN_AGENT_REFUSAL}"
-    )
+    return _refusal_error(Refusal(BUILT_IN_AGENT_REFUSAL_KEY, {"id": agent_id}))
 
 
 def built_in_agent_ids() -> tuple[str, ...]:

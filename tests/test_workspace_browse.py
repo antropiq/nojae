@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from src.api.server import create_app
 from src.core import lsphub, workspace
+from src.core.messages import render
 from tests.conftest import neutralise_store, workspace_params
 
 
@@ -205,7 +206,7 @@ class TestRefusalsAreTheAppsSentences:
     def test_an_empty_name_is_refused(self, picker_client: TestClient):
         response = browse(picker_client, "")
         assert response.status_code == 422
-        assert response.json()["detail"] == workspace.EMPTY_REFUSAL
+        assert response.json()["detail"] == render(workspace.EMPTY_KEY, {}, None)
 
 
 class TestTheReadWritesNothing:

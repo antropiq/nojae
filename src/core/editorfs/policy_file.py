@@ -35,6 +35,8 @@ supposed to protect a folder demonstrably did not load.
 import os
 from typing import Any
 
+from src.core.messages import Refusal
+
 from . import builtin_policy, constants
 from .constants import policy_glob
 from .constants import policy_shared as shared
@@ -246,11 +248,7 @@ def policy_blocking_error() -> WorkspacePathError | None:
     if not errors:
         return None
     detail = " ".join(finding.message for finding in errors)
-    return WorkspacePathError(
-        422,
-        "The workspace policy did not load, so nothing in this workspace can be "
-        f"changed until it does: {detail}",
-    )
+    return WorkspacePathError(422, Refusal("editor.policy.file_blocked", {"detail": detail}))
 
 
 # -- shadowing by level A --------------------------------------------------------

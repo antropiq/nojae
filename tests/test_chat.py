@@ -22,6 +22,7 @@ from src.core import agent_modes, skills, workspace
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import chat as chat_core
 from src.core.llmkit import LLMRequestError
+from src.core.messages import render
 from src.core.models import DEFAULT_LLM_SYSPROMPT, EndpointsConfig
 
 #: ``workspace_params`` builds the field every workspace-scoped request names;
@@ -30,6 +31,7 @@ from src.core.models import DEFAULT_LLM_SYSPROMPT, EndpointsConfig
 from tests.conftest import (
     NO_HUB,
     WorkspaceClient,
+    endpoint_stub,
     scripted_clock,
     set_workspace_hubs,
     workspace_params,
@@ -1535,7 +1537,9 @@ class _ChatClient:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     app = create_app()
-    monkeypatch.setattr(api_config, "load_endpoints_config", lambda agent: (_config(), None))
+    monkeypatch.setattr(
+        api_config, "load_endpoints_config", endpoint_stub(lambda agent: (_config(), None))
+    )
     with TestClient(app) as test_client:
         # Every route is answered about the folder its request names (clws-02),
         # so the suite's client names the test's own ``tmp_path`` on every call.
@@ -2006,13 +2010,15 @@ class TestStreamedDisplayIsSanitized:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (
-                EndpointsConfig(
-                    serverUrl="http://localhost:8080/v1",
-                    apiKey="sk-42",
-                    endpoint="model-a",
-                ),
-                None,
+            endpoint_stub(
+                lambda agent: (
+                    EndpointsConfig(
+                        serverUrl="http://localhost:8080/v1",
+                        apiKey="sk-42",
+                        endpoint="model-a",
+                    ),
+                    None,
+                )
             ),
         )
         monkeypatch.setattr(api_chat, "stream_chat", fake)
@@ -2166,7 +2172,9 @@ class TestStreamedDisplayIsSanitized:
 
     def test_no_model_configured_returns_400(self, client, monkeypatch):
         monkeypatch.setattr(
-            api_config, "load_endpoints_config", lambda agent: (_config(None), None)
+            api_config,
+            "load_endpoints_config",
+            endpoint_stub(lambda agent: (_config(None), None)),
         )
         response = client.post(
             "/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}
@@ -2483,7 +2491,7 @@ def _model_per_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         api_config,
         "load_endpoints_config",
-        lambda agent: (_config(f"model-{agent['id']}"), None),
+        endpoint_stub(lambda agent: (_config(f"model-{agent['id']}"), None)),
     )
 
 
@@ -2718,11 +2726,15 @@ class TestTwoTurnsAtOnce:
         assert started.wait(timeout=10), "B's turn never started"
 
         refused = client.post(
-            "/api/chat/pause", params=workspace_params(alpha)
+            "/api/chat/pause",
+            params=workspace_params(alpha),
+            headers={"nojae-session-id": client.session, "Accept-Language": "fr"},
         )
         assert refused.status_code == 409, refused.text
         detail = refused.json()["detail"]
-        assert detail == f"No chat reply is streaming on {alpha.resolve()}"
+        # Acceptance 1 on this refusal: the folder is a parameter, the frame
+        # around it is the catalogue's, in the language the request asked for.
+        assert detail == render("chat.no_reply", {"root": str(alpha.resolve())}, "fr")
         assert str(beta.resolve()) not in detail
 
         release.set()

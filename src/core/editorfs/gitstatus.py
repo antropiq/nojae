@@ -59,6 +59,8 @@ import os
 import subprocess
 from typing import Any
 
+from src.core.messages import Refusal
+
 from . import constants
 from .constants import policy_shared as shared
 from .files import language_for, read_file
@@ -87,11 +89,15 @@ def _git(args: list[str], cwd: str) -> subprocess.CompletedProcess:
         )
     except FileNotFoundError as exc:  # no git on this machine
         raise WorkspacePathError(
-            504, "git is not available, so file status cannot be reported"
+            504, Refusal("editor.git.unavailable", {})
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise WorkspacePathError(
-            504, f"git timed out after {constants.GIT_COMMAND_TIMEOUT}s"
+            504,
+            Refusal(
+                "editor.git.timed_out",
+                {"seconds": constants.GIT_COMMAND_TIMEOUT},
+            ),
         ) from exc
 
 
@@ -277,7 +283,11 @@ def _status_records(workspace: str, scope: str) -> list[list[str]]:
     )
     if proc.returncode != 0:
         raise WorkspacePathError(
-            504, f"git status failed: {_stderr(proc) or f'exit {proc.returncode}'}"
+            504,
+            Refusal(
+                "editor.git.status_failed",
+                {"error": _stderr(proc) or f"exit {proc.returncode}"},
+            ),
         )
     chunks = _records(proc.stdout)
     records: list[list[str]] = []
@@ -438,7 +448,9 @@ def file_diff(rel: str) -> dict[str, Any]:
     normalised, _resolved = resolve_in_workspace(rel)
     repo = repo_info()
     if repo is None:
-        raise WorkspacePathError(504, "The working location is not a git repository")
+        raise WorkspacePathError(
+            504, Refusal("editor.git.not_a_repository", {})
+        )
 
     prefix = repo["prefix"]
     repo_path = f"{prefix}/{normalised}" if prefix else normalised

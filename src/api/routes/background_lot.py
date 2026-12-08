@@ -16,18 +16,19 @@ from src.api.routes import background as runner
 from src.api.routes.config import _agent_row_for
 from src.api.routes.hubs import _acquire_hub_set_async
 from src.api.routes.inputs import BatchBackgroundLaunchIn
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import refusal_detail, refusal_from, request_language, require_workspace
 from src.api.routes.session import session_of
 from src.api.routes.state import (
-    BACKGROUND_BUSY_SENTENCE,
     PROGRESS,
     LotMode,
     _chat_reply_handle,
     _release_lot,
+    background_busy_detail,
 )
 from src.core import agent_modes
 from src.core import batch as batch_core
 from src.core.mcphub import load_externals
+from src.core.messages import render
 
 router = APIRouter()
 
@@ -58,15 +59,15 @@ async def post_batch_background_launch(
     armed and the run handed to a worker; the answer names what is running.
     """
     resolved = require_workspace(request)
+    language = request_language(request)
     # The launching tab's conversation must be idle and empty — judged on the
     # in-flight bookkeeping, the one thing the server knows about that tab.
     session = session_of(request)
     if _chat_reply_handle(resolved.root, session) is not None:
         raise HTTPException(
             status_code=409,
-            detail=(
-                f"Cannot start a batch in background: this tab has a chat reply "
-                f"streaming on {resolved.root}"
+            detail=render(
+                "batches.tab_streaming", {"root": resolved.root}, language
             ),
         )
     # The connectors, the agent and its row: resolved here so the connector gate
@@ -82,15 +83,18 @@ async def post_batch_background_launch(
         )
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown agent mode {body.agentMode!r}. Available: {available}",
+            detail=render(
+                "agents.unknown_mode",
+                {"mode": body.agentMode, "available": available},
+                language,
+            ),
         )
     agent = _agent_row_for(mode)
     if agent.get("mcpEnable") is False:
         raise HTTPException(
             status_code=422,
-            detail=(
-                f"Batch mode needs the agent {mode.label!r} to have MCP tools — "
-                "it has none, so a task could not move its own file"
+            detail=render(
+                "batches.needs_mcp_agent", {"label": mode.label}, language
             ),
         )
     missing = [
@@ -101,10 +105,10 @@ async def post_batch_background_launch(
     if missing:
         raise HTTPException(
             status_code=422,
-            detail=(
-                f"Batch mode needs the MCP connectors {', '.join(missing)} — "
-                "activate them (Settings -> MCP) and tick them for this "
-                "conversation, then launch again"
+            detail=render(
+                "batches.needs_connectors",
+                {"names": ", ".join(missing)},
+                language,
             ),
         )
     # The pool admits the workspace and hands the run its hub set; its refusal
@@ -124,10 +128,12 @@ async def post_batch_background_launch(
             hub_set,
         )
     except runner.PinRefusal as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # The pins' refusal, rendered in the launch's own language.
+        refusal_from(exc.refusal, request)  # always raises
     except batch_core.BatchListingError as exc:
         raise HTTPException(
-            status_code=exc.status_code, detail=exc.detail
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.refusal, request),
         ) from exc
     # The last gate: the workspace's slot, taken under its own lock so two
     # concurrent launches cannot both pass it.
@@ -144,7 +150,7 @@ async def post_batch_background_launch(
         # Only reachable against a run of this process, which the slot gate
         # above already refused — the refusal keeps the answer honest.
         _release_lot(pins.workspace, LotMode.BACKGROUND)
-        raise HTTPException(status_code=409, detail=BACKGROUND_BUSY_SENTENCE)
+        raise HTTPException(status_code=409, detail=background_busy_detail(request))
     _LIVE_RUNS[pins.workspace] = run
 
     def settle() -> None:

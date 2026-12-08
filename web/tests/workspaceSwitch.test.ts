@@ -97,7 +97,6 @@ function stubRoots(asked: string[]) {
               workspaces: [{ root: NEW_ROOT, state: 'live' }],
               limit: 4,
               atLimit: false,
-              sentence: null,
             },
           },
         })

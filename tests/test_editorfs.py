@@ -319,7 +319,7 @@ class TestPathLocks:
         with pytest.raises(editorfs.WorkspacePathError) as caught:
             editorfs.normalise_rel("\\Users\\vgr")
         assert caught.value.status_code == 422
-        assert "absolute path" in caught.value.detail
+        assert "absolute path" in str(caught.value)
 
     def test_traversal_inside_the_workspace_stays_legal(self, client):
         payload = tree(client, "src/../src").json()

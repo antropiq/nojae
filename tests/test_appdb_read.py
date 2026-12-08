@@ -1031,7 +1031,7 @@ class TestTheTurnResolvesThroughTheStore:
         assert "appdb.server_row(" in config_source
         assert "EndpointsConfig.from_store(" in config_source
         # The routes ask the seam *per agent*, and the chat route resolves one.
-        assert "load_endpoints_config(agent)" in routes_source
+        assert "load_endpoints_config(agent, language)" in routes_source
         assert "appdb.resolve_agent(" in routes_source
 
     def test_the_file_based_reader_is_gone(self):

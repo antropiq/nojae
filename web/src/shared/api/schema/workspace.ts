@@ -23,7 +23,7 @@ export const reservedFileState = z.object({
   error: z.string().nullable(),
 })
 
-/** The pool's line: which workspaces are live, and the ceiling's sentence when it is reached. */
+/** The pool's line: which workspaces are live, and whether the ceiling is reached. */
 export const hubPoolSummary = z.object({
   workspaces: z.array(
     z.object({
@@ -33,7 +33,6 @@ export const hubPoolSummary = z.object({
   ),
   limit: z.number(),
   atLimit: z.boolean(),
-  sentence: z.string().nullable(),
 })
 
 /** One hub half of the workspace read: is anything running here, and was it just built? */

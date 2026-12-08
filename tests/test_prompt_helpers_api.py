@@ -32,6 +32,7 @@ from fastapi.testclient import TestClient
 from src.api import routes
 from src.api.server import create_app
 from src.core import appdb, editorfs, prompt_helpers
+from src.core.messages import render
 
 
 @pytest.fixture
@@ -204,6 +205,30 @@ class TestSave:
         assert response.status_code == 404
         assert "999" in response.json()["detail"]
         assert len(client.get("/api/prompt-helpers").json()["slots"]) == 9
+
+    def test_the_stale_id_refusal_follows_the_request_language(
+        self, client: TestClient
+    ):
+        """i18nb-05: the bullet's stale-id refusal is catalogue wording."""
+        french = client.post(
+            "/api/prompt-helpers/save",
+            json={"id": 999, "color": "#ff0000", "content": "x"},
+            headers={"Accept-Language": "fr"},
+        )
+        assert french.status_code == 404
+        assert french.json()["detail"] == render(
+            "helpers.row_missing", {"id": 999, "what": "saved"}, "fr"
+        )
+        # A language the backend does not ship falls back to the English wording.
+        italian = client.post(
+            "/api/prompt-helpers/save",
+            json={"id": 999, "color": "#ff0000", "content": "x"},
+            headers={"Accept-Language": "it"},
+        )
+        assert italian.status_code == 404
+        assert italian.json()["detail"] == render(
+            "helpers.row_missing", {"id": 999, "what": "saved"}, None
+        )
 
 
 class TestDelete:

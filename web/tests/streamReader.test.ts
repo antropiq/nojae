@@ -9,6 +9,7 @@ import {
 } from '../src/shared/stream/reader'
 import type { ServerFrame } from '../src/shared/stream/frames'
 import { SESSION_HEADER, resetTabSession, tabSessionId } from '../src/shared/api/tab-session'
+import { i18n } from '../src/shared/i18n'
 
 // The wire, as `src/api/events.py` writes it: id, event, then one JSON data line.
 function sse(seq: number, event: string, payload: unknown): string {
@@ -277,9 +278,11 @@ describe('the chat stream request', () => {
     expect(url).toBe('/api/chat')
     expect(options?.method).toBe('POST')
     expect(options?.body).toBe(JSON.stringify({ messages: [] }))
-    // The one header that addresses this tab's reply rides with the body.
+    // The header that addresses this tab's reply and the one that names the
+    // interface's language both ride with the body.
     expect(options?.headers).toEqual({
       'Content-Type': 'application/json',
+      'Accept-Language': i18n.language,
       [SESSION_HEADER]: SESSION_ID,
     })
   })

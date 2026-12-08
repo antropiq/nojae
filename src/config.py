@@ -13,6 +13,7 @@ from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 
+from src.core.messages import render
 from src.core.models import EndpointsConfig
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -552,7 +553,9 @@ def agent_instructions_block(text: str | None = None) -> str:
     )
 
 
-def agent_connection_refusal(agent: Mapping[str, Any] | None) -> str | None:
+def agent_connection_refusal(
+    agent: Mapping[str, Any] | None, language: str | None = None
+) -> str | None:
     """The one sentence naming why this agent cannot reach a model, else ``None``.
 
     It covers three states and no others — there is no ladder behind it, because
@@ -575,12 +578,16 @@ def agent_connection_refusal(agent: Mapping[str, Any] | None) -> str | None:
     A caller building the connection from the same agent uses
     :func:`load_endpoints_config`, which reads the rows **once**, so the sentence
     and the configuration can never be about two different reads.
+
+    ``language`` is the request's base code (see
+    :func:`src.api.routes.seam.request_language`); ``None`` answers English.
     """
-    return _resolve_agent_rows(agent)[2]
+    return _resolve_agent_rows(agent, language)[2]
 
 
 def _resolve_agent_rows(
     agent: Mapping[str, Any] | None,
+    language: str | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
     """``(model_row, server_row, sentence)`` — the seam's one read of the store.
 
@@ -610,8 +617,7 @@ def _resolve_agent_rows(
         return (
             None,
             None,
-            f"Agent {who} has no model to run with. Please assign a model in "
-            "the Agent modes dialog.",
+            render("agents.no_model", {"who": who}, language),
         )
 
     try:
@@ -626,23 +632,28 @@ def _resolve_agent_rows(
         return (
             None,
             None,
-            f"Agent {who} has no model to run with: the model it names is not in "
-            f"nojae's settings store at {appdb.database_path()}. Please assign a "
-            "model in the Agent modes dialog.",
+            render(
+                "agents.model_row_missing",
+                {"who": who, "path": appdb.database_path()},
+                language,
+            ),
         )
     if server is None:
         return (
             None,
             None,
-            f"Agent {who} has no model to run with: the model it names "
-            f"({model['name']!r}) belongs to a server that is not in nojae's "
-            f"settings store at {appdb.database_path()}.",
+            render(
+                "agents.server_row_missing",
+                {"who": who, "model": model["name"], "path": appdb.database_path()},
+                language,
+            ),
         )
     return (model, server, None)
 
 
 def load_endpoints_config(
     agent: Mapping[str, Any] | None,
+    language: str | None = None,
 ) -> tuple[EndpointsConfig | None, ValidationError | str | None]:
     """The model connection **one agent** runs on, or the sentence why it cannot.
 
@@ -662,8 +673,11 @@ def load_endpoints_config(
     A missing agent — no id, or an id the store does not hold — is the caller's to
     refuse before this is reached: there is no server-side default here, so an
     agent with no model refuses rather than dialling one nobody chose for it.
+
+    ``language`` is the request's base code for the refusal's sentence;
+    ``None`` answers English.
     """
-    model, server, refusal = _resolve_agent_rows(agent)
+    model, server, refusal = _resolve_agent_rows(agent, language)
     if refusal is not None:
         return None, refusal
     try:

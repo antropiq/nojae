@@ -62,15 +62,6 @@ CLOSE_CODE_POLICY = 4403
 CLOSE_CODE_CAPACITY = 4429
 CLOSE_CODE_UNSUPPORTED = 4501
 
-# The one sentence for "no driver", said by :meth:`TerminalSession.spawn` and
-# by the WebSocket route alike (it is also the close *reason*, which is what
-# the pane shows for 4501). It names the missing dependency rather than
-# "POSIX-only", and stays inside the 123-byte limit a WebSocket close reason has.
-NO_DRIVER_MESSAGE = (
-    "The terminal has no pseudo-console driver available "
-    "(on Windows: install the 'windows' extra, pywinpty)"
-)
-
 # RFC 6455 caps a close frame's *reason* at 123 bytes. A reason over it is not
 # truncated by the protocol, the close frame fails to serialize and the peer
 # sees an abnormal 1006 close with nothing to show — so every reason this app

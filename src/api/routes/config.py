@@ -29,7 +29,9 @@ def _agent_row_for(mode: agent_modes.AgentMode) -> dict[str, Any]:
     return row or {"id": mode.id, "label": mode.label, "modelId": None}
 
 
-def _load_config(agent: dict[str, Any]) -> EndpointsConfig:
+def _load_config(
+    agent: dict[str, Any], language: str | None = None
+) -> EndpointsConfig:
     """The connection **one agent** runs on, or the refusal a turn answers with.
 
     Two kinds of refusal, in the shape the client already renders: a
@@ -42,8 +44,11 @@ def _load_config(agent: dict[str, Any]) -> EndpointsConfig:
     the whole turn, so a settings save that lands mid-turn cannot split the
     reply that is streaming. That invariant is why the store's write routes
     are not gated on a streaming reply.
+
+    ``language`` is the request's base code for the refusal's sentence;
+    ``None`` answers English.
     """
-    config, error = load_endpoints_config(agent)
+    config, error = load_endpoints_config(agent, language)
     if isinstance(error, str):
         raise HTTPException(status_code=422, detail=error)
     if error is not None:

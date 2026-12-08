@@ -49,6 +49,7 @@ from src.core.background_progress import REGISTRY, LotStatus
 from src.core.chat import stream_chat
 from src.core.llm import TRUNCATION_EVENT_FLAG
 from src.core.llmkit import CONTEXT_OVERFLOW_EVENT_FLAG
+from src.core.messages import Refusal
 
 # A turn the endpoint refused for exceeding the model's context window: not a
 # failed lot (the oversized prompt goes with the wiped conversation), it
@@ -208,7 +209,15 @@ class LotPins:
 
 
 class PinRefusal(Exception):
-    """A launch whose pins could not be resolved: the reason names its subject."""
+    """A launch whose pins could not be resolved: the reason names its subject.
+
+    The reason is a catalogue **code** plus its parameters, so the route renders
+    it in the request's language.
+    """
+
+    def __init__(self, refusal: Refusal) -> None:
+        super().__init__(refusal.key)
+        self.refusal = refusal
 
 
 def build_pins(
@@ -239,18 +248,23 @@ def build_pins(
             entry.id for entry in agent_modes.resolve_modes()["modes"]
         )
         raise PinRefusal(
-            f"Unknown agent mode {agent_id!r}. Available: {available}"
+            Refusal(
+                "agents.unknown_mode", {"mode": agent_id, "available": available}
+            )
         )
     agent = _agent_row_for(mode)
     try:
+        # No language: a run's pins are frozen once, so the connection refusal
+        # renders in the reference wording.
         config = _load_config(agent)
     except HTTPException as exc:
         # The agent's connection refusal, in the launch's own vocabulary.
-        raise PinRefusal(str(exc.detail)) from exc
+        detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+        raise PinRefusal(Refusal("pins.connection", {"who": mode.label, "error": detail})) from exc
     models = config.model_list()
     if not models:
         raise PinRefusal(
-            f"Agent {mode.label!r} has no model: it cannot run a task turn"
+            Refusal("agents.no_model", {"who": mode.label})
         )
     listing = batch_core.task_lot(prefix, folder)
     tasks = [

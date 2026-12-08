@@ -22,6 +22,7 @@ from src.api.server import create_app
 from src.core import editorfs
 from src.core import workspace as workspace_seam
 from src.core.editorfs import policy_file, policy_seed
+from src.core.messages import render
 from tests.conftest import WorkspaceClient
 
 # 1x1 PNG — the route serves bytes, so the content is whatever the fixture
@@ -188,4 +189,4 @@ class TestSeamContract:
             assert refused.json()["detail"] == other.json()["detail"]
             absent = plain.get("/api/fs/raw", params={"path": "imgs/logo.png"})
             assert absent.status_code == 422
-            assert absent.json()["detail"] == workspace_seam.EMPTY_REFUSAL
+            assert absent.json()["detail"] == render(workspace_seam.EMPTY_KEY, {}, None)

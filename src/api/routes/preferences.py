@@ -5,18 +5,33 @@ of the install rather than of one tree, so no workspace field is needed and the
 route keeps answering even while a tab's folder has gone away.
 """
 
-from typing import Any
+from typing import Any, NoReturn
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Request
 
 from src.api.routes.inputs import LanguageIn
+from src.api.routes.seam import refusal_from
 from src.core import appdb
+from src.core.messages import Refusal
 
 router = APIRouter()
 
 
+def _store_unusable(exc: appdb.AppStoreError, request: Request) -> NoReturn:
+    """An unusable store as the route's 422 — the store's own sentence, verbatim.
+
+    The sentence names a path and the failure the driver reported; it is a
+    named state, not catalogue wording, and it goes through the seam's one
+    refusal writer so every store route answers it the same way. The key is
+    the sentence itself with the detail interpolated — a key no catalogue
+    holds passes through the renderer untouched.
+    """
+    refusal_from(Refusal("appdb.unusable {detail}", {"detail": str(exc)}), request)
+    raise AssertionError("refusal_from always raises")  # pragma: no cover
+
+
 @router.get("/preferences/language")
-def get_language() -> dict[str, Any]:
+def get_language(request: Request) -> dict[str, Any]:
     """The stored language preference, and the values it may hold.
 
     ``{"language": "auto" | base code, "options": [...]}``. The read never
@@ -27,12 +42,12 @@ def get_language() -> dict[str, Any]:
     try:
         language = appdb.load_language()
     except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        _store_unusable(exc, request)
     return {"language": language, "options": list(appdb.LANGUAGES)}
 
 
 @router.put("/preferences/language")
-def put_language(body: LanguageIn) -> dict[str, Any]:
+def put_language(body: LanguageIn, request: Request) -> dict[str, Any]:
     """Write the preference and answer the value now stored.
 
     The vocabulary is refused by the request model, in a message naming the
@@ -41,5 +56,5 @@ def put_language(body: LanguageIn) -> dict[str, Any]:
     try:
         language = appdb.save_language(body.language)
     except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        _store_unusable(exc, request)
     return {"language": language, "options": list(appdb.LANGUAGES)}

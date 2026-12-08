@@ -68,6 +68,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.core.messages import Refusal
+
 from . import constants, gitstatus, tree
 from .constants import path_norm
 from .constants import policy_shared as shared
@@ -124,15 +126,17 @@ class SearchQueryError(Exception):
 
     The shape of :class:`~src.core.editorfs.policy.WorkspacePathError`: the
     status belongs to the core because these rules *are* the endpoint's contract
-    — 400 is "the pattern you wrote is not a pattern", and :attr:`detail` is what
-    the dialog shows inline under the field. ``routes`` only re-raises this as an
-    ``HTTPException``.
+    — 400 is "the pattern you wrote is not a pattern". The refusal is a
+    :class:`~src.core.messages.Refusal` like the sibling's, which
+    :func:`src.api.routes.seam.refusal_detail` renders in the request's
+    language — except where the detail is the user's own text and goes back as
+    written (an invalid pattern's ``re`` message, carried as a string).
     """
 
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
+    def __init__(self, status_code: int, detail: Refusal | str) -> None:
         self.status_code = status_code
         self.detail = detail
+        super().__init__(detail if isinstance(detail, str) else detail.key)
 
 
 def iter_scope_text(rel: str, *, counts: ScanCounts) -> Iterator[tuple[str, str]]:
@@ -184,7 +188,7 @@ def iter_resolved_scope(
 
     if not resolved.is_dir():
         raise WorkspacePathError(
-            404, f"Directory does not exist: {normalised or '.'}"
+            404, Refusal("editor.no_such_directory", {"path": normalised or "."}),
         )
     yield from _Scanner(counts, ignored).walk(normalised, resolved)
 
@@ -356,7 +360,7 @@ def _compile(query: str, *, case_sensitive: bool, regex: bool) -> "re.Pattern[st
     of the workspace and read like a bug.
     """
     if not query:
-        raise SearchQueryError(400, "Search query must not be empty")
+        raise SearchQueryError(400, Refusal("search.empty_query", {}))
     pattern_src = query if regex else re.escape(query)
     try:
         return re.compile(pattern_src, 0 if case_sensitive else re.IGNORECASE)

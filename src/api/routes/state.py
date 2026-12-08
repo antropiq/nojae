@@ -5,9 +5,11 @@ import time
 from enum import StrEnum
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
+from src.api.routes.seam import request_language
 from src.core import background_progress
+from src.core.messages import render
 
 #: The process-wide background progress registry, named here so the veto can
 #: reach it and a test can swap it. One background lot per workspace.
@@ -29,9 +31,14 @@ class LotMode(StrEnum):
     BACKGROUND = "background"
 
 
-#: What the background mode's own refusal says, when one background lot refuses
-#: a second on the same workspace.
-BACKGROUND_BUSY_SENTENCE = "A batch is already running in background on this workspace"
+#: The catalogue key the background mode's own refusal renders, when one
+#: background lot refuses a second on the same workspace.
+BACKGROUND_BUSY_KEY = "batches.background_busy"
+
+
+def background_busy_detail(request: Request) -> str:
+    """The background mode's busy sentence, in the request's language."""
+    return render(BACKGROUND_BUSY_KEY, {}, request_language(request))
 
 
 #: A reply's **slot**: the folder it streams on and the tab session holding it.
@@ -190,7 +197,7 @@ def _arm_chat_handle(
 
 def _claim_chat_reply(
     root: str, cancel_event: threading.Event, pause_event: threading.Event,
-    session: str,
+    session: str, request: Request,
 ) -> None:
     """Take this tab's reply slot on ``root``, or 409 saying what holds it.
 
@@ -203,9 +210,8 @@ def _claim_chat_reply(
         return
     raise HTTPException(
         status_code=409,
-        detail=(
-            f"Cannot start a chat reply: this tab already has a chat reply "
-            f"streaming on {root}"
+        detail=render(
+            "batches.chat_busy", {"root": root}, request_language(request)
         ),
     )
 
@@ -237,25 +243,33 @@ def _chat_reply_handle(root: str, session: str) -> ChatHandle | None:
     return _IN_FLIGHT.handle((root, session))
 
 
-def _claim_lot(root: str, mode: LotMode = LotMode.FOREGROUND) -> None:
+def _claim_lot(root: str, mode: LotMode = LotMode.FOREGROUND,
+               request: Request | None = None) -> None:
     """Take this workspace's lot slot for ``mode``, or 409 naming what holds it.
 
     Same shape as :func:`_claim_chat_reply`: the owner's register-if-absent under
     its lock, so two launches racing on one workspace cannot both be accepted. A
     stale claim — a tab that reloaded mid-lot — is dropped here, at the moment
     someone is refused, so nothing has to run in the background.
+
+    The refusal is rendered in the request's language; ``None`` (a caller with no
+    request, like the run's own claim) answers the reference language.
     """
+    language = request_language(request) if request is not None else None
     if _IN_FLIGHT.claim_lot(root, mode):
         return
     holder = _IN_FLIGHT.lot_holder(root)
     if holder is LotMode.BACKGROUND and mode is LotMode.BACKGROUND:
         # The same mode asking twice gets the mode's own sentence.
-        raise HTTPException(status_code=409, detail=BACKGROUND_BUSY_SENTENCE)
+        raise HTTPException(status_code=409, detail=render(
+            BACKGROUND_BUSY_KEY, {}, language
+        ))
     raise HTTPException(
         status_code=409,
-        detail=(
-            f"Cannot start a batch lot: {root} already has a batch lot "
-            f"running in {(holder or mode).value} mode"
+        detail=render(
+            "batches.lot_busy",
+            {"root": root, "holder": (holder or mode).value},
+            language,
         ),
     )
 
@@ -310,13 +324,4 @@ def workspace_is_busy(root: str) -> bool:
     call.
     """
     return _chat_streaming_on(root) or PROGRESS.is_running(root)
-
-
-def chat_streaming_sentence(action: str, root: str) -> str:
-    """The hub-restart refusal's words: ``root`` has a reply streaming in it.
-
-    The subject is the folder and its state, never the tab that asked: those
-    routes tear down a hub every reply on that folder is using.
-    """
-    return f"Cannot {action}: {root} has a chat reply streaming in it"
 

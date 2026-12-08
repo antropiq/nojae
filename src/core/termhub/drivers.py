@@ -11,9 +11,8 @@ The answer comes from trying what a driver needs, never from ``os.name`` or
 imported, ``pty_conpty`` exactly while its module *and* its dependency import.
 Where a probe is impossible the difference sits behind the one named seam, so the
 other platform's tests keep running unchanged. On a box without the console
-driver the answer is "none", and the refusal says
-:data:`termhub.constants.NO_DRIVER_MESSAGE` — written once, naming what was
-looked for.
+driver the answer is "none", and the refusal is the catalogue's
+``terminal.no_driver`` — named once, in the request's language.
 
 One branch is answered here too, because it is a property of the *pair* and not
 of a platform's name: :func:`pair_starts_the_child` — does the selected driver's

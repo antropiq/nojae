@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 
 from src.api.routes.seam import require_workspace, workspace_refusal
 from src.core import termhub
+from src.core.messages import render
 from src.core.termhub import drivers as term_drivers
 from src.core.termhub import policy as term_policy
 
@@ -56,17 +57,25 @@ async def terminal_ws(websocket: WebSocket) -> None:
     the tab's current folder. The frame stream still carries no path: ``cd``
     inside the shell is the user's own business. The session owns the
     framing and teardown, this route only adapts the socket to it.
+
+    Its refusals are in the **reference language** (English): a WebSocket
+    handshake carries no ``Accept-Language`` a browser can be made to send, and
+    injecting one breaks the upgrade outright. See :func:`seam.request_language`.
     """
     hub = getattr(websocket.app.state, "terminal", None)
     if hub is None:  # pragma: no cover - lifespan always sets it
-        await websocket.close(termhub.CLOSE_CODE_UNSUPPORTED, "Terminal unavailable")
+        await websocket.close(
+            termhub.CLOSE_CODE_UNSUPPORTED,
+            render("terminal.no_hub", {}, None),
+        )
         return
 
     headers = {k.lower(): v for k, v in websocket.headers.raw}
     allowed, reason = term_policy.origin_allowed(headers)
     if not allowed:
         await websocket.close(
-            termhub.CLOSE_CODE_POLICY, f"Origin refused: {reason}"
+            termhub.CLOSE_CODE_POLICY,
+            render("terminal.origin_refused", {"origin": reason}, None),
         )
         return
 
@@ -88,22 +97,16 @@ async def terminal_ws(websocket: WebSocket) -> None:
         return
 
     if not term_drivers.driver_available():
+        message = render("terminal.no_driver", {}, None)
         await websocket.accept()
-        await websocket.send_json(
-            {
-                "type": "error",
-                "message": termhub.NO_DRIVER_MESSAGE,
-            }
-        )
-        await websocket.close(
-            termhub.CLOSE_CODE_UNSUPPORTED, termhub.NO_DRIVER_MESSAGE
-        )
+        await websocket.send_json({"type": "error", "message": message})
+        await websocket.close(termhub.CLOSE_CODE_UNSUPPORTED, message)
         return
 
     if hub.is_full():
         await websocket.close(
             termhub.CLOSE_CODE_CAPACITY,
-            f"Too many terminal sessions (cap {hub.capacity()})",
+            render("terminal.capacity", {"cap": hub.capacity()}, None),
         )
         return
 
@@ -126,18 +129,28 @@ async def terminal_ws(websocket: WebSocket) -> None:
 
     try:
         session = hub.create(emit)
-    except termhub.SessionCapacity as exc:
-        await websocket.close(termhub.CLOSE_CODE_CAPACITY, str(exc))
+    except termhub.SessionCapacity:
+        await websocket.close(
+            termhub.CLOSE_CODE_CAPACITY,
+            render("terminal.session_cap", {"count": hub.count(), "cap": hub.capacity()}, None),
+        )
         return
 
     await websocket.accept()
     try:
         # One session per connection: no attach, no reuse.
         session.spawn(cols=termhub.DEFAULT_COLS, rows=termhub.DEFAULT_ROWS)
-    except (termhub.TerminalUnsupported, OSError) as exc:
+    except termhub.TerminalUnsupported as exc:
         hub.drop(session.id)
-        await websocket.send_json({"type": "error", "message": str(exc)})
-        await websocket.close(termhub.CLOSE_CODE_UNSUPPORTED, "Could not spawn shell")
+        message = render(exc.refusal.key, exc.refusal.params, None)
+        await websocket.send_json({"type": "error", "message": message})
+        await websocket.close(termhub.CLOSE_CODE_UNSUPPORTED, message)
+        return
+    except OSError:
+        hub.drop(session.id)
+        message = render("terminal.spawn_failed", {}, None)
+        await websocket.send_json({"type": "error", "message": message})
+        await websocket.close(termhub.CLOSE_CODE_UNSUPPORTED, message)
         return
 
     try:

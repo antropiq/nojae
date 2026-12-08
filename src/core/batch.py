@@ -31,6 +31,7 @@ from src.core import workspace as workspace_seam
 # filesystem, the same probe the verdict reads.
 from src.core.editorfs import fscase
 from src.core.editorfs.policy import _is_within
+from src.core.messages import Refusal, render
 
 # ``path_norm`` lives outside ``src`` so the two stdio connectors can read it too,
 # so it is imported the way :func:`_path_policy` imports the deny-list: the
@@ -72,17 +73,23 @@ DONE_SUBFOLDER = "done"
 
 
 class BatchListingError(Exception):
-    """A listing request that must be refused, carrying the status to answer with.
+    """A listing request that must be refused, carrying the refusal to answer with.
 
     The status belongs to the core because the rules below *are* the endpoint's
     contract -- 404 for "folder missing" versus 422 for "not a folder / not
     allowed" are two different user messages, which ``routes`` only re-raises.
+
+    The refusal is a :class:`~src.core.messages.Refusal` — a code and its
+    parameters, never an assembled sentence — which ``routes`` renders in the
+    request's language. ``args[0]`` is that sentence (English), so ``str(exc)``
+    still reads for a log.
     """
 
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
+    def __init__(self, status_code: int, refusal: Refusal) -> None:
+        super().__init__(render(refusal.key, refusal.params, None))
         self.status_code = status_code
-        self.detail = detail
+        self.refusal = refusal
+        self.detail = self.args[0]
 
 
 # The number may only be followed by the usual slug separator (or the end of
@@ -236,8 +243,10 @@ def resolve_lot_dir(raw: str | None) -> tuple[str, Path]:
     if path_norm.is_qualified(text) or text.startswith("~"):
         raise BatchListingError(
             422,
-            f"Batch folder must be relative to the workspace: {raw} "
-            f"(workspace {workspace_seam.current_root()})",
+            Refusal(
+                "batches.dir_qualified",
+                {"path": raw, "root": workspace_seam.current_root()},
+            ),
         )
     # Both separators in, ``/`` out: a Windows user typing ``todos\drafts`` gets
     # the same folder as ``todos/drafts``, and every ``taskLocation`` handed to the
@@ -249,13 +258,13 @@ def resolve_lot_dir(raw: str | None) -> tuple[str, Path]:
     # is about: a traversal that cancels itself away (``a/../b`` -> ``b``) stays
     # legal, and only a ``..`` that survives is refused.
     if ".." in path_norm.path_parts(normalised):
-        raise BatchListingError(422, f"Batch folder must not contain '..': {raw}")
+        raise BatchListingError(422, Refusal("batches.dir_traversal", {"path": raw}))
     if normalised in ("", ".", "..") or os.path.isabs(normalised):
         # A named folder, so every taskLocation handed to the model (and shown
         # in the dialog) is a clean root-relative path rather than "./x.md".
         raise BatchListingError(
             422,
-            f"Batch folder must be a named folder inside the workspace: {raw}",
+            Refusal("batches.dir_not_named", {"path": raw}),
         )
 
     workspace = Path(workspace_seam.current_root()).resolve()
@@ -265,23 +274,22 @@ def resolve_lot_dir(raw: str | None) -> tuple[str, Path]:
     ):
         raise BatchListingError(
             422,
-            f"Batch folder is outside the working location: {raw} "
-            f"(workspace {workspace})",
+            Refusal("batches.dir_outside", {"path": raw, "root": workspace}),
         )
     deny = _path_policy().deny_reason(Path(resolved), for_write=False)
     if deny is not None:
         raise BatchListingError(
             422,
-            f"Batch folder is refused by the connector path policy: {deny}",
+            Refusal("batches.dir_denied", {"reason": deny}),
         )
     if os.path.isfile(resolved):
         # A file is a naming mistake, not an absent lot: the dialog has to be
         # able to say "that is not a folder" rather than "create the folder".
-        raise BatchListingError(422, f"Batch folder is not a directory: {raw}")
+        raise BatchListingError(422, Refusal("batches.dir_not_a_directory", {"path": raw}))
     if not os.path.isdir(resolved):
         raise BatchListingError(
             404,
-            f"Batch folder does not exist: {text}",
+            Refusal("batches.dir_missing", {"path": text}),
         )
     return normalised, Path(resolved)
 
@@ -318,7 +326,8 @@ def task_prefixes(raw_dir: str | None = None) -> dict[str, Any]:
             entries = sorted(scan, key=lambda item: item.name)
     except OSError as exc:
         raise BatchListingError(
-            404, f"Batch folder does not exist: {raw_dir or DEFAULT_LOT_DIR}"
+            404,
+            Refusal("batches.dir_missing", {"path": raw_dir or DEFAULT_LOT_DIR}),
         ) from exc
 
     found: dict[str, dict[str, Any]] = {}
@@ -388,9 +397,7 @@ def task_lot(prefix: str, raw_dir: str | None = None) -> dict[str, Any]:
     if not prefix or not _PREFIX_RE.match(prefix):
         raise BatchListingError(
             422,
-            "prefix must match ^[A-Za-z0-9][A-Za-z0-9_-]*$ -- a leading letter "
-            "or digit, then letters, digits, '_' or '-'; no path or glob "
-            "characters",
+            Refusal("batches.prefix_invalid", {"pattern": PREFIX_PATTERN}),
         )
     normalised, folder = resolve_lot_dir(raw_dir)
 
@@ -399,7 +406,8 @@ def task_lot(prefix: str, raw_dir: str | None = None) -> dict[str, Any]:
             entries = sorted(scan, key=lambda item: item.name)
     except OSError as exc:
         raise BatchListingError(
-            404, f"Batch folder does not exist: {raw_dir or DEFAULT_LOT_DIR}"
+            404,
+            Refusal("batches.dir_missing", {"path": raw_dir or DEFAULT_LOT_DIR}),
         ) from exc
 
     tasks: list[dict[str, Any]] = []

@@ -77,6 +77,17 @@ describe('the socket names the tab’s folder', () => {
     // which is the same installation folder a new tab lands on.
     expect(workspaceOf(sockets.last().url)).toBe('')
   })
+
+  it('opens the socket with no options at all', () => {
+    pointTabAt('/w/a')
+    connect()
+
+    // The standard has no way to put a header on a WebSocket handshake, and the
+    // options bag the proposal sketches breaks the upgrade in the browser and in
+    // the dev proxy alike. The folder therefore rides the URL and this socket's
+    // refusals come back in English.
+    expect(sockets.last().options).toBeUndefined()
+  })
 })
 
 describe('a folder change never moves an open shell', () => {

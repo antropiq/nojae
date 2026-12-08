@@ -55,7 +55,6 @@ from src.api.routes.inputs import (
     SettingsFieldsMixin,
     WizardPrepareIn,
     WizardProposeIn,
-    _agent_field_sentence,
     _model_columns,
     _sampler_range_sentence,
 )

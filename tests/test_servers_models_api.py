@@ -40,6 +40,7 @@ from fastapi.testclient import TestClient
 
 from src.api.server import create_app
 from src.core import appdb, editorfs
+from src.core.messages import render
 
 
 @pytest.fixture
@@ -834,3 +835,73 @@ class TestTheWindowIsClosed:
         response = client.get("/api/settings")
 
         assert response.status_code in (404, 405)
+
+
+# -- the refusals follow the language of the request -----------------------------
+
+class TestTheRefusalsFollowTheLanguageOfTheRequest:
+    """Acceptance 1 and 2 on the connection's refusals: codes + parameters.
+
+    The same refusal asked with ``Accept-Language: fr`` and with a language
+    the backend does not ship: the first answers the French sentence of the
+    catalogue, the second the English reference — never a raw key, never a
+    half-translated sentence.
+    """
+
+    def test_a_duplicate_server_name_is_refused_in_the_language_asked_for(
+        self, client: TestClient
+    ):
+        add_server(client, "Local")
+
+        for language, code in (("fr", "fr"), ("it", None)):
+            response = client.post(
+                "/api/servers/add",
+                json={"name": "Local", "url": "http://y/v1", "apiKey": ""},
+                headers={"Accept-Language": language},
+            )
+
+            assert response.status_code == 422, language
+            assert response.json()["detail"] == render(
+                "servers.duplicate_name", {"name": "Local"}, code
+            )
+
+    def test_a_missing_server_url_is_refused_in_the_language_asked_for(
+        self, client: TestClient
+    ):
+        for language, code in (("fr", "fr"), ("it", None)):
+            response = client.get(
+                "/api/models", headers={"Accept-Language": language}
+            )
+
+            assert response.status_code == 422, language
+            assert response.json()["detail"] == render(
+                "models.empty_url", {}, code
+            )
+
+    def test_a_missing_row_is_404_in_the_language_asked_for(self, client: TestClient):
+        for language, code in (("fr", "fr"), ("de", "de")):
+            response = client.post(
+                "/api/servers/save",
+                json={"id": 999, "name": "Ghost", "url": "http://x/v1", "apiKey": ""},
+                headers={"Accept-Language": language},
+            )
+
+            assert response.status_code == 404, language
+            assert response.json()["detail"] == render(
+                "servers.row_missing", {"id": 999, "what": "saved"}, code
+            )
+
+    def test_the_live_listing_refuses_a_bad_scheme_in_the_language_asked_for(
+        self, client: TestClient
+    ):
+        for language, code in (("fr", "fr"), ("it", None)):
+            response = client.get(
+                "/api/models",
+                params={"serverUrl": "ftp://nowhere/v1"},
+                headers={"Accept-Language": language},
+            )
+
+            assert response.status_code == 422, language
+            assert response.json()["detail"] == render(
+                "models.bad_scheme", {}, code
+            )

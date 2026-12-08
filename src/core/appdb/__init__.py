@@ -84,8 +84,8 @@ from .seeding import (
 from .agents import (
     _AGENT_INTEGER_COLUMNS,
     AGENT_MODES_MODULE_NAME,
-    BUILT_IN_AGENT_REFUSAL,
-    READONLY_AGENT_REFUSAL,
+    BUILT_IN_AGENT_REFUSAL_KEY,
+    READONLY_AGENT_REFUSAL_KEY,
     RESERVED_AGENT_IDS_FALLBACK,
     _agent_problem,
     _agent_row,

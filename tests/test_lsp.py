@@ -51,6 +51,7 @@ from src.core.mcphub.validation import expand_env_list, expand_env_map
 from tests.conftest import (
     NO_HUB,
     WorkspaceClient,
+    endpoint_stub,
     proc_fs_probe,
     scoped,
     set_workspace_hubs,
@@ -551,11 +552,21 @@ class TestLoadLspServers:
         deny.write_text("${LSP_TEST_DENIED_TREE}\n", encoding="utf-8")
         monkeypatch.setattr(lsp_constants, "LSP_RESTRICTED_PATHS", deny)
 
+        from src.core import workspace as workspace_seam
+        from src.core.messages import render
+
         assert restricted_lsp_roots() == [os.path.realpath(tmp_path)]
         with scoped(workspace), pytest.raises(WorkspacePathError) as caught:
             _check_workspace_root()
         assert caught.value.status_code == 422
-        assert "deny-list" in caught.value.detail
+        # The gate carries the seam's refusal code, not a sentence: the wording
+        # is the catalogue's, rendered per request's language.
+        assert caught.value.detail == workspace_seam.Refusal(
+            workspace_seam.DENIED_KEY, {"path": os.path.realpath(tmp_path)}
+        )
+        assert "deny-list" in render(
+            workspace_seam.DENIED_KEY, {"path": os.path.realpath(tmp_path)}, None
+        )
 
     def test_env_references_are_expanded_everywhere(self, tmp_path, monkeypatch):
         """command, env, workspaceRoot and the option objects all expand.
@@ -2166,12 +2177,15 @@ class TestLocalReachRefusal:
         monkeypatch.setattr(
             api_config,
             "load_endpoints_config",
-            lambda agent: (
-                SimpleNamespace(
-                    serverUrl="http://x/v1", endpoint="m", model_list=lambda: ["m"],
-                    to_kwargs=lambda: {}, apiKey="", sysprompt=None,
-                ),
-                None,
+            endpoint_stub(
+                lambda agent: (
+                    SimpleNamespace(
+                        serverUrl="http://x/v1", endpoint="m",
+                        model_list=lambda: ["m"],
+                        to_kwargs=lambda: {}, apiKey="", sysprompt=None,
+                    ),
+                    None,
+                )
             ),
         )
         app = create_app()
@@ -2557,12 +2571,15 @@ def lsp_client(monkeypatch, tmp_path):
     monkeypatch.setattr(
         api_config,
         "load_endpoints_config",
-        lambda agent: (
-            SimpleNamespace(
-                serverUrl="http://x/v1", endpoint="m", model_list=lambda: ["m"],
-                to_kwargs=lambda: {}, apiKey="", sysprompt=None,
-            ),
-            None,
+        endpoint_stub(
+            lambda agent: (
+                SimpleNamespace(
+                    serverUrl="http://x/v1", endpoint="m",
+                    model_list=lambda: ["m"],
+                    to_kwargs=lambda: {}, apiKey="", sysprompt=None,
+                ),
+                None,
+            )
         ),
     )
     root = tmp_path / "lsp-workspace"

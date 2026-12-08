@@ -25,6 +25,7 @@ from src.config import PROJECT_ROOT, max_tool_iteration
 from src.core import agent_modes, appdb, editorfs, tls
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import workspace as workspace_seam
+from src.core.messages import render
 from src.core.models import EndpointsConfig
 from tests.conftest import make_the_install, workspace_params
 
@@ -1636,7 +1637,11 @@ class TestAgentUpdate:
             "systemMessage": "my own lot rules",
         })
         assert refused.status_code == 422
-        assert appdb.READONLY_AGENT_REFUSAL in refused.json()["detail"]
+        assert render(
+            appdb.READONLY_AGENT_REFUSAL_KEY,
+            {"id": modes_defaults.TODO_BUILDER_MODE_ID},
+            None,
+        ) == refused.json()["detail"]
         assert _agent_rows(client)[modes_defaults.TODO_BUILDER_MODE_ID] == before
 
         # ...and the model association is the one field that lands.
@@ -1661,14 +1666,22 @@ class TestAgentUpdate:
             "id": modes_defaults.TODO_BUILDER_MODE_ID, "label": row["label"],
         })
         assert refused.status_code == 422
-        assert appdb.READONLY_AGENT_REFUSAL in refused.json()["detail"]
+        assert render(
+            appdb.READONLY_AGENT_REFUSAL_KEY,
+            {"id": modes_defaults.TODO_BUILDER_MODE_ID},
+            None,
+        ) == refused.json()["detail"]
 
     def test_a_readonly_agent_refuses_deletion_with_one_sentence(self, client):
         response = client.post("/api/agents/delete", json={
             "id": modes_defaults.TODO_BUILDER_MODE_ID,
         })
         assert response.status_code == 422
-        assert appdb.BUILT_IN_AGENT_REFUSAL in response.json()["detail"]
+        assert render(
+            appdb.BUILT_IN_AGENT_REFUSAL_KEY,
+            {"id": modes_defaults.TODO_BUILDER_MODE_ID},
+            None,
+        ) == response.json()["detail"]
         assert modes_defaults.TODO_BUILDER_MODE_ID in _agent_rows(client)
 
     def test_a_duplicate_label_on_an_update_is_refused(self, client):
@@ -1729,7 +1742,9 @@ class TestAgentDelete:
         """D4: nojae's own rows cannot be deleted, from the dialog or the route."""
         response = client.post("/api/agents/delete", json={"id": built_in})
         assert response.status_code == 422
-        assert appdb.BUILT_IN_AGENT_REFUSAL in response.json()["detail"]
+        assert render(
+            appdb.BUILT_IN_AGENT_REFUSAL_KEY, {"id": built_in}, None
+        ) == response.json()["detail"]
         assert built_in in _agent_rows(client)
 
     def test_a_delete_is_preceded_by_a_copy_of_the_database(

@@ -592,7 +592,7 @@ class TestQueryIsAQuery:
         with pytest.raises(SearchQueryError) as excinfo:
             search_workspace("", query="")
         assert excinfo.value.status_code == 400
-        assert "empty" in excinfo.value.detail
+        assert "empty" in str(excinfo.value)
 
 
 class TestRows:

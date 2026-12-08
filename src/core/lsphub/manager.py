@@ -795,7 +795,8 @@ class LspManager:
         try:
             _normalised, resolved = resolve_in_workspace(path)
         except WorkspacePathError as exc:
-            return _editor_envelope(action, reason=exc.detail)
+            # ``args[0]`` is the sentence; ``detail`` is the code the routes render.
+            return _editor_envelope(action, reason=str(exc))
 
         info = self._servers[server_id]
         if info["status"] == "error":
@@ -973,7 +974,8 @@ class LspManager:
         try:
             normalised = normalise_rel(path)
         except WorkspacePathError as exc:
-            return None, exc.detail
+            # ``args[0]`` is the sentence; ``detail`` is the code the routes render.
+            return None, str(exc)
         suffix = Path(normalised).suffix.lower()
         root = workspace_root()
         candidate = os.path.realpath(os.path.join(root, normalised))

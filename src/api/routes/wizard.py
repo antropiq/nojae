@@ -7,13 +7,14 @@ from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.inputs import WizardPrepareIn, WizardProposeIn
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import request_language, require_workspace
 from src.config import agent_connection_refusal
 from src.core import agent_modes, appdb, editorfs
 from src.core import wizard as wizard_core
 from src.core.lsphub import all_servers
 from src.core.mcphub import catalogue as mcp_catalogue
 from src.core.mcphub import load_externals
+from src.core.messages import render
 
 # -- the connector wizard's routes ------------------------------------------
 #
@@ -33,31 +34,36 @@ from src.core.mcphub import load_externals
 router = APIRouter()
 
 
-def _wizard_agent(agent_id: str) -> dict[str, Any]:
+def _wizard_agent(agent_id: str, language: str | None) -> dict[str, Any]:
     """The store's row for the agent the panel is showing, or a 422 naming it.
 
     Never a silent default agent: an id that names no row is a typo, and
     answering it with another agent would answer the user's question with the
-    wrong one. The detail lists what *is* available, in the chat route's own
-    words, with the field's name in front so the client can place it.
+    wrong one. The detail lists what *is* available, with the field's name in
+    front so the client can place it.
     """
     raw = (agent_id or "").strip()
     mode, _mode_findings = agent_modes.resolve_mode(raw)
     if mode is None:
-        available = ", ".join(
-            entry.id for entry in agent_modes.resolve_modes()["modes"]
-        )
         raise HTTPException(
             status_code=422,
-            detail=(
-                f"agentMode: unknown agent mode {raw!r}. "
-                f"Available: {available}"
+            detail=render(
+                "wizard.unknown_mode",
+                {"mode": raw, "available": _available_agent_modes()},
+                language,
             ),
         )
     return _agent_row_for(mode)
 
 
-def _wizard_connection(agent: dict[str, Any]) -> wizard_core.modelstep.Connection:
+def _available_agent_modes() -> str:
+    """The ids of every agent that exists, comma-joined — the fix, in the refusal."""
+    return ", ".join(entry.id for entry in agent_modes.resolve_modes()["modes"])
+
+
+def _wizard_connection(
+    agent: dict[str, Any], language: str | None
+) -> wizard_core.modelstep.Connection:
     """The connection **this request** runs on, resolved once and held.
 
     Exactly the chat turn's rule: one resolution at the step's start, so a
@@ -65,12 +71,15 @@ def _wizard_connection(agent: dict[str, Any]) -> wizard_core.modelstep.Connectio
     :func:`src.config.agent_connection_refusal`'s sentence, reused verbatim,
     and it costs 422 here because a dialog opened on a live button must not
     then answer with a model the user never chose.
+
+    ``language`` is the request's base code: it flows into the resolution, so
+    the refusal is rendered in the language the request asked for.
     """
-    config = _load_config(agent)
+    config = _load_config(agent, language)
     models = config.model_list()
     if not models:
         raise HTTPException(
-            status_code=400, detail="No models configured (ENDPOINT)"
+            status_code=400, detail=render("models.none_configured", {}, language)
         )
     return wizard_core.modelstep.Connection(
         model=models[0],
@@ -146,7 +155,7 @@ def _wizard_declaration_path(family: str) -> Path:
     return wizard_core.snippet.declaration_file(family)
 
 
-def _catalogue_entry(entry_id: Any) -> dict[str, Any]:
+def _catalogue_entry(entry_id: Any, language: str | None) -> dict[str, Any]:
     """One catalogue entry by id, or a 422 naming ``candidate``.
 
     The catalogue is the **only** source of a package name, so the entry is
@@ -161,7 +170,9 @@ def _catalogue_entry(entry_id: Any) -> dict[str, Any]:
     reason = notes[0] if notes else "the catalogue holds no entry of that id"
     raise HTTPException(
         status_code=422,
-        detail=f"candidate: unknown catalogue entry {entry_id!r} — {reason}",
+        detail=render(
+            "wizard.unknown_entry", {"entry": entry_id, "reason": reason}, language
+        ),
     )
 
 
@@ -194,7 +205,7 @@ def get_wizard_catalogue() -> dict[str, Any]:
 
 
 @router.get("/wizard/connection")
-def get_wizard_connection(agentMode: str = "") -> dict[str, Any]:
+def get_wizard_connection(request: Request, agentMode: str = "") -> dict[str, Any]:
     """What the dialog's header line and the buttons' gate are built from.
 
     **Installation-scoped**, like the catalogue above: a tab whose folder has
@@ -205,8 +216,9 @@ def get_wizard_connection(agentMode: str = "") -> dict[str, Any]:
     false carries :func:`src.config.agent_connection_refusal`'s sentence
     verbatim — the chat route's and the app bar's own words, reused.
     """
-    agent = _wizard_agent(agentMode)
-    refusal = agent_connection_refusal(agent)
+    language = request_language(request)
+    agent = _wizard_agent(agentMode, language)
+    refusal = agent_connection_refusal(agent, language)
     model, server = _wizard_names(agent)
     return {
         "agentMode": agent["id"],
@@ -251,7 +263,8 @@ def post_wizard_propose(body: WizardProposeIn, request: Request) -> dict[str, An
     that was refused) is a 4xx.
     """
     require_workspace(request)
-    connection = _wizard_connection(_wizard_agent(body.agentMode))
+    language = request_language(request)
+    connection = _wizard_connection(_wizard_agent(body.agentMode, language), language)
     declaration_path = _wizard_declaration_path("lsp")
     answer = wizard_core.modelstep.propose(
         connection, _wizard_facts(), str(declaration_path)
@@ -272,23 +285,28 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, An
     path) and never touched, and no connector or language server is started.
     """
     resolved = require_workspace(request)
+    language = request_language(request)
     family = (body.family or "").strip()
     if family not in wizard_core.prompts.FAMILIES:
         raise HTTPException(
             status_code=422,
-            detail=(
-                f"family: unknown wizard family {body.family!r} — expected "
-                f"one of {', '.join(wizard_core.prompts.FAMILIES)}"
+            detail=render(
+                "wizard.unknown_family",
+                {
+                    "family": body.family,
+                    "expected": ", ".join(wizard_core.prompts.FAMILIES),
+                },
+                language,
             ),
         )
-    connection = _wizard_connection(_wizard_agent(body.agentMode))
+    connection = _wizard_connection(_wizard_agent(body.agentMode, language), language)
     declaration_path = _wizard_declaration_path(family)
     install: dict[str, str] = {}
     if family == "mcp":
         # Which connector this is comes from the catalogue and nowhere else,
         # so the candidate is looked up here and the model is handed the
         # reviewed entry's own member group.
-        entry = _catalogue_entry((body.candidate or {}).get("id"))
+        entry = _catalogue_entry((body.candidate or {}).get("id"), language)
         candidate: dict[str, Any] = dict(entry["member"])
         install = _catalogue_install(entry)
     else:

@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import refusal_detail, require_workspace
 from src.api.routes.state import LotMode, _claim_lot, _release_lot
 from src.core import batch as batch_core
 
@@ -34,7 +34,9 @@ def get_batch_tasks(
     try:
         return batch_core.task_lot(prefix, dir)
     except batch_core.BatchListingError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
+        ) from exc
 
 
 @router.get("/batch/prefixes")
@@ -54,7 +56,9 @@ def get_batch_prefixes(request: Request, dir: str = "") -> dict[str, Any]:
     try:
         return batch_core.task_prefixes(dir)
     except batch_core.BatchListingError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
+        ) from exc
 
 
 @router.post("/batch/lot/claim")
@@ -68,7 +72,7 @@ def post_batch_lot_claim(request: Request) -> dict[str, Any]:
     folder: a lot on A refuses nothing about B.
     """
     resolved = require_workspace(request)
-    _claim_lot(resolved.root, LotMode.FOREGROUND)
+    _claim_lot(resolved.root, LotMode.FOREGROUND, request)
     return {"workspace": resolved.root, "claimed": True}
 
 

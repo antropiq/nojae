@@ -17,6 +17,12 @@
 // `open`/`output`/`exit`/`error` in, all JSON text. The server owns the shell, the
 // PTY and the process-tree teardown; this layer only relays frames.
 //
+// The socket carries **no** language, and that is deliberate: a browser cannot
+// put a header on a WebSocket handshake, and the dev proxy drops one added there
+// — the upgrade then fails outright, shell and pane included. So the server
+// answers this socket's refusals in English; every other surface still renders
+// them in the interface's language, through the requests.
+//
 // The xterm instance is *not* held here: it belongs to the pane that draws it, and
 // the pane is the only thing that may import xterm (invariant 7). What crosses
 // between them is the bridge below — installed while the pane's host is mounted, so
@@ -143,6 +149,11 @@ export function connect(): void {
   sendQueue = []
   state().beginConnect()
 
+  // The constructor takes **no** options bag on purpose: the standard has no
+  // way to put a header on a WebSocket handshake, and adding one through the
+  // (non-standard) options breaks the upgrade in the browser and in the dev
+  // proxy alike. The workspace therefore rides the URL, and this socket's
+  // refusals come back in English.
   socket = new WebSocket(terminalSocketUrl(useWorkspaceStore.getState().workspace))
 
   // The socket being up is not a shell: the status stays `connecting` until the

@@ -41,6 +41,7 @@ from typing import Any
 import anyio
 
 from src.core import proctree, proctree_jobs, workspace
+from src.core.messages import Refusal, current_language, render
 
 from . import constants, drivers, shells
 
@@ -59,11 +60,17 @@ KILL = "kill"
 
 
 class TerminalUnsupported(RuntimeError):
-    """No pseudo-terminal driver is available (see :mod:`termhub.drivers`).
+    """A refusal the pane renders: an ``error`` frame plus a close code.
 
-    The refusal every caller already renders: an ``error`` frame plus close
-    code 4501 — never a crash, never a degraded pipe pair.
+    Never a crash, never a degraded pipe pair. The refusal is a
+    :class:`src.core.messages.Refusal` — a catalogue code and its parameters —
+    which the route renders in the socket's language; ``args[0]`` is its
+    sentence in the request's language, so a log still reads.
     """
+
+    def __init__(self, refusal: Refusal) -> None:
+        super().__init__(render(refusal.key, refusal.params, current_language()))
+        self.refusal = refusal
 
 
 class SessionCapacity(Exception):
@@ -143,7 +150,7 @@ class TerminalSession:
         """
         driver_module = drivers.selected_driver()
         if driver_module is None:
-            raise TerminalUnsupported(constants.NO_DRIVER_MESSAGE)
+            raise TerminalUnsupported(Refusal("terminal.no_driver", {}))
         # Which shell, and what it is handed: both are the platform's answer, in
         # :mod:`termhub.shells`. A runner with no usable shell raises the same
         # ``TerminalUnsupported`` the driver absence does — one refusal shape, and

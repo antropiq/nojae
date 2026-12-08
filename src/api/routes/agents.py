@@ -2,16 +2,13 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from src.api.routes.inputs import (
-    AgentCreateIn,
-    AgentDeleteIn,
-    AgentUpdateIn,
-    _agent_field_sentence,
-)
+from src.api.routes.inputs import AgentCreateIn, AgentDeleteIn, AgentUpdateIn
+from src.api.routes.seam import refusal_from, request_language
 from src.core import agent_modes, appdb
+from src.core.messages import render
 
 router = APIRouter()
 
@@ -50,27 +47,32 @@ def _agent_payload() -> dict[str, Any]:
 
 
 def _agent_write(
-    agents: list[dict[str, Any]] | None, what: str, agent_id: str
+    agents: list[dict[str, Any]] | None, what: str, agent_id: str,
+    request: Request,
 ) -> dict[str, Any]:
     """One addressed agent write's answer, mapped to its status.
 
     ``None`` from the store means the id named no row — the browser was working
-    from a list that has since changed — which is a 404 naming it. A list is
-    the new truth and is returned whole, so the dialog re-baselines on the
-    server's rows rather than splicing the one it sent.
+    from a list that has since changed — which is a 404 naming it, in the
+    request's language. A list is the new truth and is returned whole, so the
+    dialog re-baselines on the server's rows rather than splicing the one it
+    sent.
     """
     if agents is None:
         raise HTTPException(
             status_code=404,
-            detail=(
-                f"no agent with id {agent_id!r} — it cannot be {what}; "
-                "reload the agents."
+            detail=render(
+                "agents.row_missing",
+                {"id": agent_id, "what": what},
+                request_language(request),
             ),
         )
     return _agent_payload()
 
 
-def _require_usable_agent_fields(body: BaseModel, *, creating: bool) -> None:
+def _require_usable_agent_fields(
+    body: BaseModel, *, creating: bool, language: str | None
+) -> None:
     """422 naming the first field the core's rules refuse.
 
     The bounds live in :mod:`core.agent_modes`; this is the transport half, so
@@ -80,45 +82,41 @@ def _require_usable_agent_fields(body: BaseModel, *, creating: bool) -> None:
     """
     agent_id = getattr(body, "id", "") or ""
     label = getattr(body, "label", None)
-    if creating or agent_id:
-        problem = agent_modes._mode_id_problem(agent_id)
-        if problem is not None:
-            raise HTTPException(
-                status_code=422,
-                detail=_agent_field_sentence(problem, "id"),
-            )
-    if label is not None:
-        problem = agent_modes._label_problem(label)
-        if problem is not None:
-            raise HTTPException(
-                status_code=422,
-                detail=_agent_field_sentence(problem, "label"),
-            )
-    elif creating:
-        raise HTTPException(
-            status_code=422, detail=_agent_field_sentence(
-                "label must not be empty", "label"),
-        )
     persona = getattr(body, "systemMessage", None)
-    if persona is not None:
-        problem = agent_modes._persona_problem(persona)
-        if problem is not None:
-            raise HTTPException(
-                status_code=422,
-                detail=_agent_field_sentence(problem, "systemMessage"),
-            )
     cap = getattr(body, "maxToolIteration", None)
-    if cap is not None:
-        problem = agent_modes._tool_iteration_problem(cap)
-        if problem is not None:
-            raise HTTPException(
-                status_code=422,
-                detail=_agent_field_sentence(problem, "maxToolIteration"),
-            )
+    # An **omitted** field is "leave it alone": pydantic answers it as the
+    # field's ``None`` default, so a value only reaches the rule when the body
+    # states one — which is how a persona of "" (a value: "the model's own
+    # prompt") stays legal while an absent cap does not refuse a save.
+    given = getattr(body, "model_fields_set", set())
+
+    def named(key: str, problem: str | None, field: str) -> None:
+        """The 422 the core's rule drew: the field, then the catalogue's words."""
+        if problem is None:
+            return
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field}: {render(key, {'problem': problem}, language)}",
+        )
+
+    if creating or agent_id:
+        named("agents.id_problem", agent_modes._mode_id_problem(agent_id), "id")
+    if label is not None:
+        named("agents.label_problem", agent_modes._label_problem(label), "label")
+    elif creating:
+        named("agents.label_problem", "label must not be empty", "label")
+    if persona is not None:
+        named("agents.persona_problem", agent_modes._persona_problem(persona), "systemMessage")
+    if "maxToolIteration" in given:
+        named(
+            "agents.iteration_problem",
+            agent_modes._tool_iteration_problem(cap),
+            "maxToolIteration",
+        )
 
 
 def _require_free_agent_label(label: str, agents: list[dict[str, Any]],
-                              keep_id: str | None = None) -> None:
+                              keep_id: str | None, request: Request) -> None:
     """422 naming ``label`` when another agent already answers to it.
 
     The app refuses before the database does, in words: the dialog creates an
@@ -132,10 +130,10 @@ def _require_free_agent_label(label: str, agents: list[dict[str, Any]],
         if agent["id"] != keep_id and agent["label"].strip() == wanted:
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    f"label: an agent labelled {wanted!r} already exists — the "
-                    "id is derived from the label, so this would collide with "
-                    f"the existing agent {agent['id']!r}."
+                detail=render(
+                    "agents.duplicate_label",
+                    {"label": wanted, "id": agent["id"]},
+                    request_language(request),
                 ),
             )
 
@@ -161,7 +159,7 @@ def get_agents() -> dict[str, Any]:
 
 
 @router.post("/agents/add")
-def post_agents_add(body: AgentCreateIn) -> dict[str, Any]:
+def post_agents_add(body: AgentCreateIn, request: Request) -> dict[str, Any]:
     """Create one agent and return the whole list.
 
     Refused with a 422 naming the field for: an id outside the slug pattern, a
@@ -176,7 +174,8 @@ def post_agents_add(body: AgentCreateIn) -> dict[str, Any]:
     agent and connection once, at its start, so an agent saved mid-turn cannot
     change what that turn says.
     """
-    _require_usable_agent_fields(body, creating=True)
+    language = request_language(request)
+    _require_usable_agent_fields(body, creating=True, language=language)
     # A create refuses an absent label in words just above, so one is stated
     # by here: this is that invariant made readable, not a second refusal.
     label = body.label
@@ -186,12 +185,11 @@ def post_agents_add(body: AgentCreateIn) -> dict[str, Any]:
         if any(agent["id"] == body.id for agent in agents):
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    f"id: an agent with the id {body.id!r} already exists — "
-                    "the id is derived from the label, so pick another label."
+                detail=render(
+                    "agents.duplicate_id", {"id": body.id}, language
                 ),
             )
-        _require_free_agent_label(label, agents)
+        _require_free_agent_label(label, agents, None, request)
         written = appdb.add_agent(
             body.id,
             label,
@@ -206,12 +204,13 @@ def post_agents_add(body: AgentCreateIn) -> dict[str, Any]:
             model_id=body.modelId,
         )
     except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _agent_write(written, "added", body.id)
+        # The store's refusals carry the refusal as their only argument.
+        refusal_from(exc.args[0], request)  # always raises
+    return _agent_write(written, "added", body.id, request)
 
 
 @router.post("/agents/save")
-def post_agents_save(body: AgentUpdateIn) -> dict[str, Any]:
+def post_agents_save(body: AgentUpdateIn, request: Request) -> dict[str, Any]:
     """Rewrite one agent and return the whole list.
 
     A **``readonly``** agent refuses every field but its model association,
@@ -227,13 +226,15 @@ def post_agents_save(body: AgentUpdateIn) -> dict[str, Any]:
 
     No copy is kept: an ``UPDATE`` replaces a field the user can retype.
     """
-    _require_usable_agent_fields(body, creating=False)
+    _require_usable_agent_fields(
+        body, creating=False, language=request_language(request)
+    )
     model_given = "modelId" in body.model_fields_set
     try:
         agents = _agent_payload()["agents"]
         label = body.label
         if label is not None:
-            _require_free_agent_label(label, agents, keep_id=body.id)
+            _require_free_agent_label(label, agents, body.id, request)
         written = appdb.update_agent(
             body.id,
             label=label,
@@ -244,12 +245,12 @@ def post_agents_save(body: AgentUpdateIn) -> dict[str, Any]:
             **({"model_id": body.modelId} if model_given else {}),
         )
     except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _agent_write(written, "saved", body.id)
+        refusal_from(exc.args[0], request)  # always raises
+    return _agent_write(written, "saved", body.id, request)
 
 
 @router.post("/agents/delete")
-def post_agents_delete(body: AgentDeleteIn) -> dict[str, Any]:
+def post_agents_delete(body: AgentDeleteIn, request: Request) -> dict[str, Any]:
     """Remove one agent and return what is left.
 
     A **built-in** agent refuses deletion: nojae's own rows cannot be deleted,
@@ -264,5 +265,5 @@ def post_agents_delete(body: AgentDeleteIn) -> dict[str, Any]:
     try:
         written = appdb.delete_agent(body.id)
     except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _agent_write(written, "deleted", body.id)
+        refusal_from(exc.args[0], request)  # always raises
+    return _agent_write(written, "deleted", body.id, request)

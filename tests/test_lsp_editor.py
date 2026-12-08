@@ -881,7 +881,8 @@ class TestEditorWorkspacePolicy:
         assert answer["status"] == "no_server"
         assert answer["server"] is None
         assert answer["result"] is None
-        assert answer["reason"] == tree_verdict.value.detail
+        # The sentence (``args[0]``), not the refusal code ``detail`` carries.
+        assert answer["reason"] == str(tree_verdict.value)
         assert "hidden" not in answer["reason"]
 
     @pytest.mark.anyio
@@ -1270,7 +1271,8 @@ class TestEditorDiagnosticsQuietAnswers:
 
         assert answer["status"] == "no_server"
         assert answer["result"] is None
-        assert answer["reason"] == tree_verdict.value.detail
+        # The sentence (``args[0]``), not the refusal code ``detail`` carries.
+        assert answer["reason"] == str(tree_verdict.value)
         assert "hidden" not in answer["reason"]
 
 

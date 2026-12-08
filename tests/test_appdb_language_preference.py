@@ -144,3 +144,14 @@ class TestTheRoute:
         assert any("language" in str(item.get("loc")) for item in detail), detail
         # The refusal changed nothing: the preference is still the default.
         assert client.get("/api/preferences/language").json()["language"] == "auto"
+
+    def test_an_unusable_store_is_422_naming_the_path(self, client: TestClient):
+        """i18nb-05: the route's last hard sentences ride the seam's refusal writer."""
+        target = appdb.database_path()
+        target.write_bytes(b"not a database at all")
+        appdb.close_thread_connection()
+
+        response = client.get("/api/preferences/language")
+
+        assert response.status_code == 422
+        assert str(target) in response.json()["detail"]

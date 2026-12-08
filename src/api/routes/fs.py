@@ -12,7 +12,7 @@ from src.api.routes.inputs import (
     FileRenameIn,
     FileSaveIn,
 )
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import refusal_detail, require_workspace
 from src.core import editorfs
 
 # -- the guarded write surface (browser-only) ------------------------------
@@ -38,7 +38,10 @@ def get_fs_tree(request: Request, path: str = "") -> dict[str, Any]:
     try:
         return editorfs.list_dir(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/file")
@@ -59,7 +62,10 @@ def get_fs_file(request: Request, path: str) -> dict[str, Any]:
     try:
         return editorfs.read_file(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/raw")
@@ -78,7 +84,10 @@ def get_fs_raw(request: Request, path: str) -> Response:
     try:
         raw, content_type = editorfs.read_image_file(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
     filename = path.replace("\\", "/").rsplit("/", 1)[-1] or "image"
     disposition = (
         f'attachment; filename="{quote(filename, safe="")}"'
@@ -118,9 +127,15 @@ def get_fs_search(
             path, query=q, case_sensitive=caseSensitive, regex=regex
         )
     except editorfs.SearchQueryError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/files")
@@ -163,7 +178,10 @@ def put_fs_file(request: Request, body: FileSaveIn) -> dict[str, Any]:
         # overwrite, and that choice needs both numbers, not prose.
         raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.post("/fs/create")
@@ -187,7 +205,10 @@ def post_fs_create(request: Request, body: FileCreateIn) -> dict[str, Any]:
     except editorfs.WorkspacePathExists as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.delete("/fs/file")
@@ -213,7 +234,10 @@ def delete_fs_file(request: Request, path: str) -> dict[str, Any]:
     try:
         return editorfs.trash_path(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.post("/fs/rename")
@@ -239,7 +263,10 @@ def post_fs_rename(request: Request, body: FileRenameIn) -> dict[str, Any]:
     except editorfs.WorkspacePathExists as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.post("/fs/move-batch")
@@ -269,7 +296,10 @@ def post_fs_move_batch(request: Request, body: FileMoveBatchIn) -> dict[str, Any
     except editorfs.WorkspacePathExists as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail_object) from exc
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/stat")
@@ -288,7 +318,10 @@ def get_fs_stat(
     try:
         return {"paths": editorfs.stat_paths(path)}
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/status")
@@ -306,7 +339,10 @@ def get_fs_status(request: Request) -> dict[str, Any]:
     try:
         return editorfs.git_status()
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/session-files")
@@ -325,7 +361,10 @@ def get_fs_session_files(request: Request) -> dict[str, Any]:
     try:
         return editorfs.session_files()
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc
 
 
 @router.get("/fs/diff")
@@ -343,4 +382,7 @@ def get_fs_diff(request: Request, path: str) -> dict[str, Any]:
     try:
         return editorfs.file_diff(path)
     except editorfs.WorkspacePathError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.detail, request),
+        ) from exc

@@ -17,6 +17,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from src.api.routes.seam import request_language
+from src.core.messages import render
+
 #: The cookie the signed-in browser carries, and its one spelling.
 AUTH_COOKIE = "nojae_auth"
 
@@ -28,9 +31,18 @@ SESSION_TTL_SECONDS = 30 * 24 * 3600
 MAX_ATTEMPTS = 3
 LOCKOUT_SECONDS = 15 * 60
 
-#: The one sentence every failure answers with: whether the name or the
-#: password was wrong is information the caller gets none of.
-_REFUSAL = "Invalid credentials"
+#: The one sentence every failure answers with, rendered from the catalogue in
+#: the request's own language: whether the name or the password was wrong is
+#: information the caller gets none of.
+_REFUSAL_KEY = "auth.invalid_credentials"
+
+
+def _refusal(connection: Request | None) -> str:
+    """The one refusal sentence, in the language the connection asked for."""
+    return render(
+        _REFUSAL_KEY, {}, request_language(connection) if connection else None
+    )
+
 
 _log = logging.getLogger("nojae")
 
@@ -104,7 +116,7 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, bool
 
     client = request.client.host if request.client else "?"
     if _blocked(client):
-        raise HTTPException(status_code=429, detail=_REFUSAL)
+        raise HTTPException(status_code=429, detail=_refusal(request))
     flags = boot_flags()
     if (
         flags.user is None
@@ -113,7 +125,7 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, bool
         or not hmac.compare_digest(body.password, flags.password)
     ):
         _record_failure(client)
-        raise HTTPException(status_code=401, detail=_REFUSAL)
+        raise HTTPException(status_code=401, detail=_refusal(request))
     _attempts.pop(client, None)
     _issue_cookie(response, https=flags.https)
     return {"ok": True}
@@ -213,5 +225,7 @@ async def _refuse(scope: Scope, receive: Receive, send: Send) -> None:
         # A socket is refused before it opens: no upgrade, no session.
         await send({"type": "websocket.close", "code": 4401, "reason": "sign in first"})
         return
-    response = JSONResponse(status_code=401, content={"detail": _REFUSAL})
+    response = JSONResponse(
+        status_code=401, content={"detail": _refusal(Request(scope))}
+    )
     await response(scope, receive, send)

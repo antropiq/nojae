@@ -342,8 +342,8 @@ class TestMalformedFile:
         error = policy_file.policy_blocking_error()
         assert error is not None
         assert error.status_code == 422
-        assert "read-write-policy.json" in error.detail
-        assert "policies[0]" in error.detail
+        assert "read-write-policy.json" in str(error)
+        assert "policies[0]" in str(error)
 
 
 class TestReservedFolder:
@@ -568,7 +568,7 @@ class TestLevelAShadowing:
         assert mode(".env") == shared.HIDDEN
         assert policy_modes.mode_for(".env").level == shared.LEVEL_BUILTIN
         error = policy_file.policy_blocking_error()
-        assert error is not None and "line" in error.detail
+        assert error is not None and "line" in str(error)
 
     def test_a_workspace_rule_may_still_tighten_an_app_path(self, self_workspace: Path):
         (self_workspace / "logs" / "keep").mkdir(parents=True)
@@ -684,7 +684,7 @@ class TestModeForNeverRaisesAboutTheFile:
         write_policy(workspace, '{"version": 1, "policies": [')
         error = policy_file.policy_blocking_error()
         assert error is not None
-        assert str(workspace / constants.POLICY_DIRNAME) in error.detail
+        assert str(workspace / constants.POLICY_DIRNAME) in str(error)
 
 
 class TestTheTwoHalvesStayApart:

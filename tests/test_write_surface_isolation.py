@@ -691,9 +691,12 @@ class TestTheAgentRoutesStayPinnedToTheirPaths:
         for entry in registered:
             if entry["verb"] == "get":
                 continue
-            args = entry["handler"].args.args
-            assert [arg.arg for arg in args] == ["body"], entry["path"]
-            assert len(args) == 1, entry["path"]
+            args = [arg.arg for arg in entry["handler"].args.args]
+            # One body, and the connection it is answered on: the request is
+            # how a refusal is rendered in the request's language, never a
+            # second way to reach the store.
+            assert args[:1] == ["body"], entry["path"]
+            assert args[1:] in ([], ["request"]), entry["path"]
 
     def test_the_store_accessors_are_called_from_the_routes_and_nowhere_else(self):
         """Nothing under ``src/core`` but the store names an agent write.
@@ -765,12 +768,17 @@ class TestThePromptHelperRoutesStayPinnedToTheirPaths:
         way to reach the database.
         """
         for entry in self._registered():
-            args = entry["handler"].args.args
+            # ``request`` is the connection itself, not an addressable value:
+            # the refusals are rendered in the request's language from it.
+            args = [
+                arg.arg
+                for arg in entry["handler"].args.args
+                if arg.arg != "request"
+            ]
             if entry["verb"] == "get":
                 assert args == [], entry["path"]
             else:
-                assert [arg.arg for arg in args] == ["body"], entry["path"]
-                assert len(args) == 1, entry["path"]
+                assert args == ["body"], entry["path"]
 
     def test_no_tool_advertises_a_prompt_helper_write(self):
         offenders: list[str] = []
@@ -905,16 +913,21 @@ class TestTheServerAndModelRoutesStayPinnedToTheirPaths:
     def test_no_route_under_either_prefix_takes_a_path_or_an_id(self):
         """The arity is what pins "no ``?path=``", because a signature cannot hide one."""
         for entry in self._registered():
-            args = entry["handler"].args.args
+            # ``request`` is the connection itself, not an addressable value:
+            # the refusals are rendered in the request's language from it.
+            args = [
+                arg.arg
+                for arg in entry["handler"].args.args
+                if arg.arg != "request"
+            ]
             if entry["verb"] == "get":
                 # ``GET /api/models`` takes the URL and key to dial; the store's
                 # reader takes nothing at all.
                 assert all(
-                    arg.arg in ("serverUrl", "apiKey") for arg in args
+                    arg in ("serverUrl", "apiKey") for arg in args
                 ), entry["path"]
             else:
-                assert [arg.arg for arg in args] == ["body"], entry["path"]
-                assert len(args) == 1, entry["path"]
+                assert args == ["body"], entry["path"]
 
     def test_no_tool_advertises_a_connection_write(self):
         offenders: list[str] = []

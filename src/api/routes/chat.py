@@ -12,7 +12,7 @@ from src.api.events import sse_format
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.hubs import _acquire_hub_set_async
 from src.api.routes.inputs import ChatIn
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import request_language, require_workspace
 from src.api.routes.session import session_of
 from src.api.routes.state import (
     _chat_reply_handle,
@@ -30,10 +30,23 @@ from src.config import agent_instructions_block, network_fail_budget
 from src.core import agent_modes
 from src.core import skills as skills_core
 from src.core.chat import stream_chat
+from src.core.messages import render
 
 # -- the chat routes ---------------------------------------------------------
 
 router = APIRouter()
+
+
+def _unknown_agent_mode_detail(agent_id: str, language: str | None) -> str:
+    """The sentence naming an unknown ``agentMode``, with the available list in it.
+
+    The wizard route refuses the same wrong id: both render the **same key**,
+    so the two refusals keep the same words in every language.
+    """
+    available = ", ".join(entry.id for entry in agent_modes.resolve_modes()["modes"])
+    return render(
+        "agents.unknown_mode", {"mode": agent_id, "available": available}, language
+    )
 
 
 @router.post("/chat")
@@ -82,6 +95,7 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     # so a change lands on the *next* turn of an existing conversation, the
     # same way an AGENTS.md edit does.
     mode, _mode_findings = agent_modes.resolve_mode(body.agentMode)
+    language = request_language(request)
     if mode is None:
         # Unknown id → 422 naming it, never a silent fall back to another
         # agent: the only way to reach here is a typo — in a stale tab after
@@ -93,23 +107,21 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         # before the pause handle is armed and before the SSE generator
         # exists — a request that never streams must not own the handle a
         # later request needs.
-        available = ", ".join(
-            entry.id for entry in agent_modes.resolve_modes()["modes"]
-        )
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown agent mode {body.agentMode!r}. "
-                   f"Available: {available}",
+            detail=_unknown_agent_mode_detail(body.agentMode, language),
         )
     # The **agent's row** is what says which model answers this turn: the mode
     # names the persona, and the store's row of the same id carries the
     # `model_id` and the cap — one table, so one lookup answers everything the
     # turn needs.
     agent = _agent_row_for(mode)
-    config = _load_config(agent)
+    config = _load_config(agent, language)
     models = config.model_list()
     if not models:
-        raise HTTPException(status_code=400, detail="No models configured (ENDPOINT)")
+        raise HTTPException(
+            status_code=400, detail=render("models.none_configured", {}, language)
+        )
     # An empty persona means "use the configured prompt" — the escape hatch
     # for an agent that wants the model's own prompt back.
     persona = mode.system_message or config.sysprompt
@@ -125,7 +137,7 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     # One reply per tab per folder: the slot is taken **before** anything is
     # owned, so a second turn of this tab is refused instead of silently taking
     # over the first reply's cues.
-    _claim_chat_reply(resolved.root, cancel_event, pause_event, session)
+    _claim_chat_reply(resolved.root, cancel_event, pause_event, session, request)
     # **The turn's tools are resolved once, at its start**, beside its agent
     # and its connection: the workspace's own set, admitted by this request
     # because a turn is the clearest possible sign that a tab is working on
@@ -289,7 +301,9 @@ async def post_chat_pause(request: Request) -> dict[str, Any]:
         # is streaming" false for the folder but never for this tab's slot.
         raise HTTPException(
             status_code=409,
-            detail=f"No chat reply is streaming on {resolved.root}",
+            detail=render(
+                "chat.no_reply", {"root": resolved.root}, request_language(request)
+            ),
         )
     if handle.pause_event.is_set():
         return {"paused": "pending"}

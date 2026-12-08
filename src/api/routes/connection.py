@@ -3,7 +3,7 @@
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 
 from src.api.routes.inputs import (
     REASONING_LEVELS,
@@ -16,9 +16,11 @@ from src.api.routes.inputs import (
     ServerUpdateIn,
     _model_columns,
 )
+from src.api.routes.seam import request_language
 from src.api.routes.turn import _model_ids
 from src.core import appdb
 from src.core.llmkit.client import models_url
+from src.core.messages import render
 
 router = APIRouter()
 
@@ -49,8 +51,10 @@ def _connection_envelope(servers: list[dict[str, Any]]) -> dict[str, Any]:
     """
     try:
         agents = appdb.resolve_agents()["agents"]
-    except appdb.AppStoreError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except appdb.AppStoreError:
+        # The envelope only answers once the reads before it proved the store
+        # usable; a failure here is the install's state, logged not shown.
+        agents = []
     return {
         "servers": servers,
         "caps": _connection_caps(),
@@ -64,7 +68,8 @@ def _connection_envelope(servers: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _connection_write(
-    servers: list[dict[str, Any]] | None, what: str, row_id: int | None
+    servers: list[dict[str, Any]] | None, what: str, row_id: int | None,
+    request: Request,
 ) -> dict[str, Any]:
     """One addressed server/model write's answer, mapped to its status.
 
@@ -77,15 +82,17 @@ def _connection_write(
     if servers is None:
         raise HTTPException(
             status_code=404,
-            detail=(
-                f"no row with id {row_id} — it cannot be {what}; "
-                "reload the servers."
+            detail=render(
+                "servers.row_missing",
+                {"id": row_id, "what": what},
+                request_language(request),
             ),
         )
     return _connection_envelope(servers)
 
 
 def _require_free_server_name(name: str, servers: list[dict[str, Any]],
+                              request: Request,
                               keep_id: int | None = None) -> None:
     """422 naming ``name`` when another server already answers to it.
 
@@ -98,23 +105,25 @@ def _require_free_server_name(name: str, servers: list[dict[str, Any]],
         if server["id"] != keep_id and server["name"] == name:
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    f"name: a server named {name!r} already exists — server "
-                    "names are how the dialog tells them apart."
+                detail=render(
+                    "servers.duplicate_name",
+                    {"name": name},
+                    request_language(request),
                 ),
             )
 
 
-def _require_free_model_name(server: dict[str, Any], name: str,
+def _require_free_model_name(server: dict[str, Any], name: str, request: Request,
                              keep_id: int | None = None) -> None:
     """422 naming ``name`` when that server already holds a model of it."""
     for model in server["models"]:
         if model["id"] != keep_id and model["name"] == name:
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    f"name: {server['name']!r} already has a model named "
-                    f"{name!r} — a model is chosen from its own server's list."
+                detail=render(
+                    "models.duplicate_name",
+                    {"server": server["name"], "name": name},
+                    request_language(request),
                 ),
             )
 
@@ -150,7 +159,7 @@ def get_servers() -> dict[str, Any]:
 
 
 @router.post("/servers/add")
-def post_servers_add(body: ServerCreateIn) -> dict[str, Any]:
+def post_servers_add(body: ServerCreateIn, request: Request) -> dict[str, Any]:
     """Append one server and return the whole read.
 
     An **add**, not a fill: the new row's id is the store's to assign and
@@ -160,7 +169,7 @@ def post_servers_add(body: ServerCreateIn) -> dict[str, Any]:
     its start, so a server saved mid-turn cannot change what it says.
     """
     try:
-        _require_free_server_name(body.name, appdb.load_servers())
+        _require_free_server_name(body.name, appdb.load_servers(), request)
         servers = appdb.add_server(body.name, body.url, body.apiKey)
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -168,7 +177,7 @@ def post_servers_add(body: ServerCreateIn) -> dict[str, Any]:
 
 
 @router.post("/servers/save")
-def post_servers_save(body: ServerUpdateIn) -> dict[str, Any]:
+def post_servers_save(body: ServerUpdateIn, request: Request) -> dict[str, Any]:
     """Rewrite one server and return the whole list.
 
     Addressed by ``id`` — the handle the read hands out. Every field is
@@ -177,15 +186,15 @@ def post_servers_save(body: ServerUpdateIn) -> dict[str, Any]:
     """
     try:
         servers = appdb.load_servers()
-        _require_free_server_name(body.name, servers, keep_id=body.id)
+        _require_free_server_name(body.name, servers, request, keep_id=body.id)
         written = appdb.update_server(body.id, body.name, body.url, body.apiKey)
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _connection_write(written, "saved", body.id)
+    return _connection_write(written, "saved", body.id, request)
 
 
 @router.post("/servers/delete")
-def post_servers_delete(body: ServerDeleteIn) -> dict[str, Any]:
+def post_servers_delete(body: ServerDeleteIn, request: Request) -> dict[str, Any]:
     """Remove one server **and its models**, and return what is left.
 
     The cascade is the schema's, which is why this is the destructive write
@@ -199,11 +208,11 @@ def post_servers_delete(body: ServerDeleteIn) -> dict[str, Any]:
         servers = appdb.delete_server(body.id)
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _connection_write(servers, "deleted", body.id)
+    return _connection_write(servers, "deleted", body.id, request)
 
 
 @router.post("/models/add")
-def post_models_add(body: ModelCreateIn) -> dict[str, Any]:
+def post_models_add(body: ModelCreateIn, request: Request) -> dict[str, Any]:
     """Append one model under its server and return the whole list.
 
     A ``serverId`` naming no row is a 404 naming it — the browser was adding
@@ -216,22 +225,23 @@ def post_models_add(body: ModelCreateIn) -> dict[str, Any]:
         if server is None:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    f"no server with id {body.serverId} — a model belongs to "
-                    "one; reload the servers."
+                detail=render(
+                    "models.server_missing",
+                    {"id": body.serverId},
+                    request_language(request),
                 ),
             )
-        _require_free_model_name(server, body.name)
+        _require_free_model_name(server, body.name, request)
         written = appdb.add_model(
             body.serverId, body.name, **_model_columns(body)
         )
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _connection_write(written, "added", body.serverId)
+    return _connection_write(written, "added", body.serverId, request)
 
 
 @router.post("/models/save")
-def post_models_save(body: ModelUpdateIn) -> dict[str, Any]:
+def post_models_save(body: ModelUpdateIn, request: Request) -> dict[str, Any]:
     """Rewrite one model and return the whole list.
 
     Every column but its server is written, so a cleared sampler clears to
@@ -254,21 +264,22 @@ def post_models_save(body: ModelUpdateIn) -> dict[str, Any]:
         if row is None:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    f"no model with id {body.id} — it cannot be saved; "
-                    "reload the servers."
+                detail=render(
+                    "models.row_missing",
+                    {"id": body.id},
+                    request_language(request),
                 ),
             )
         server = next(s for s in servers if s["id"] == row["serverId"])
-        _require_free_model_name(server, body.name, keep_id=body.id)
+        _require_free_model_name(server, body.name, request, keep_id=body.id)
         written = appdb.update_model(body.id, body.name, **_model_columns(body))
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _connection_write(written, "saved", body.id)
+    return _connection_write(written, "saved", body.id, request)
 
 
 @router.post("/models/delete")
-def post_models_delete(body: ModelDeleteIn) -> dict[str, Any]:
+def post_models_delete(body: ModelDeleteIn, request: Request) -> dict[str, Any]:
     """Remove one model and return what is left.
 
     The agents pointing at it are **not** deleted: the schema nulls their
@@ -281,7 +292,7 @@ def post_models_delete(body: ModelDeleteIn) -> dict[str, Any]:
         servers = appdb.delete_model(body.id)
     except appdb.AppStoreError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _connection_write(servers, "deleted", body.id)
+    return _connection_write(servers, "deleted", body.id, request)
 
 
 #: The header the API key travels in, and the one place it is spelled. The key
@@ -292,6 +303,7 @@ MODEL_API_KEY_HEADER = "nojae-model-api-key"
 
 @router.get("/models")
 async def get_models(
+    request: Request,
     serverUrl: str = "",
     apiKey: str | None = Header(default=None, alias=MODEL_API_KEY_HEADER),
 ) -> dict[str, Any]:
@@ -303,12 +315,15 @@ async def get_models(
     string when it is present but blank — the same rule the store's own reader
     holds.
     """
+    language = request_language(request)
     url = serverUrl.strip()
     if not url:
-        raise HTTPException(status_code=422, detail="No server URL provided")
+        raise HTTPException(
+            status_code=422, detail=render("models.empty_url", {}, language)
+        )
     if not url.lower().startswith(("http://", "https://")):
         raise HTTPException(
-            status_code=422, detail="Server URL must start with http:// or https://"
+            status_code=422, detail=render("models.bad_scheme", {}, language)
         )
     url = models_url(url)
     headers = {}
@@ -323,6 +338,6 @@ async def get_models(
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Could not fetch models from {url}: {exc}",
+            detail=render("models.fetch_failed", {"url": url, "error": exc}, language),
         ) from exc
     return {"models": _model_ids(payload)}

@@ -1291,6 +1291,20 @@ def neutralise_store(
     return root
 
 
+def endpoint_stub(real: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap a fake ``load_endpoints_config`` so it also answers a language argument.
+
+    The seam takes the request's base code so its refusal sentence can be
+    translated; a double that only knows the agent keeps working untouched by
+    absorbing the extra argument.
+    """
+
+    def stub(agent: Any, language: Any = None) -> Any:
+        return real(agent)
+
+    return stub
+
+
 @pytest.fixture(autouse=True)
 def _pane_shell_is_the_apps_default(_hermetic: pytest.MonkeyPatch) -> None:
     """Pin the terminal pane's shell to the app's own default for every test.

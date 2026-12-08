@@ -58,6 +58,7 @@ from collections.abc import Mapping
 # Never fork its logic.
 from mcp_connectors import gitbash
 from mcp_connectors.path_norm import is_qualified
+from src.core.messages import Refusal
 
 from . import constants
 
@@ -165,11 +166,14 @@ def _select_windows(env: Mapping[str, str]) -> ShellSpec:
         program, why = _windows_shell_program(configured)
         if program is None:
             raise TerminalUnsupported(
-                "the configured shell is not usable on Windows: "
-                f"{constants.TERMINAL_SHELL_KEY}='{configured}' {why}. Set it to "
-                "a full Windows path (a drive-qualified one such as "
-                "C:\\Program Files\\Git\\bin\\bash.exe), or leave it unset to "
-                "use Git Bash."
+                Refusal(
+                    "terminal.configured_shell",
+                    {
+                        "key": constants.TERMINAL_SHELL_KEY,
+                        "value": configured,
+                        "why": why,
+                    },
+                )
             )
         return (program, "-i")
 
@@ -241,22 +245,20 @@ def _git_root_of(program: str) -> str | None:
     return gitbash.has_git_toolset(root)
 
 
-def _no_shell_refusal(env: Mapping[str, str]) -> str:
-    """The sentence for "no shell here", naming what was looked for.
+def _no_shell_refusal(env: Mapping[str, str]) -> Refusal:
+    """The refusal for "no shell here", naming what was looked for.
 
-    It also names the two things that are **not** and will not be tried, so the
-    absence is not mistaken for an unfinished lookup: ``%COMSPEC%``/``cmd.exe``
-    (one working location, one tool vocabulary) and ``pwsh``/``powershell`` (the
-    app does not decide a user's shell).
+    ``env`` is the environment the selection read, so a future lookup can name
+    what it checked there; today's sentence is the catalogue's, and the two
+    things that are **not** and will not be tried are in it: ``%COMSPEC%``/
+    ``cmd.exe`` (one working location, one tool vocabulary) and
+    ``pwsh``/``powershell`` (the app does not decide a user's shell).
     """
-    searched = ", ".join(GIT_INSTALL_CANDIDATES)
-    shell_key = constants.TERMINAL_SHELL_KEY
-    return (
-        f"the terminal found no shell to run: {shell_key} is not set, `git` was "
-        "not on PATH, none of the Git install candidates "
-        f"({searched}) carries usr\\bin\\ls.exe, and {GIT_ENV_OVERRIDE} names no "
-        "usable install. This pane runs Git Bash; install Git for Windows, point "
-        f"{GIT_ENV_OVERRIDE} at its install root, or set {shell_key} to a "
-        "drive-qualified shell path. cmd.exe and pwsh/powershell are not "
-        "started here."
+    return Refusal(
+        "terminal.no_shell",
+        {
+            "searched": ", ".join(GIT_INSTALL_CANDIDATES),
+            "key": constants.TERMINAL_SHELL_KEY,
+            "override": GIT_ENV_OVERRIDE,
+        },
     )

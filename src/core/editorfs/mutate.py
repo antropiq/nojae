@@ -38,6 +38,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.core.messages import Refusal
+
 from . import constants, fscase
 from .constants import policy_shared as shared
 from .files import fsync_dir
@@ -45,6 +47,8 @@ from .policy import (
     WorkspacePathError,
     _absolute_parts,
     _is_within,
+    _refusal_code,
+    _render,
     missing_path_error,
     normalise_rel,
     resolve_existing_in_workspace,
@@ -52,22 +56,25 @@ from .policy import (
     resolve_write_target,
     workspace_root,
 )
-from .policy_modes import mode_for, refusal_message
+from .policy_modes import mode_for
 
 
 class WorkspacePathExists(WorkspacePathError):
     """The 409 a create answers when the name is taken — carrying the path.
 
-    ``detail`` is the sentence for a log; :attr:`detail_object` is what goes on
+    ``detail`` is the code for a log; :attr:`detail_object` is what goes on
     the wire, because the client's answer to "already there" is a *re-action*
     (re-list the folder, select the row that exists), not a message to read.
     """
 
     def __init__(self, path: str, *, is_dir: bool) -> None:
+        kind = "editor.exists_kind.dir" if is_dir else "editor.exists_kind.file"
         super().__init__(
             409,
-            f"{path} already exists "
-            f"({'a folder' if is_dir else 'a file'}), and a create never replaces it",
+            Refusal(
+                "editor.path_exists",
+                {"path": path, "kind": _render(kind, {})},
+            ),
         )
         self.detail_object: dict[str, Any] = {
             "reason": "exists",
@@ -94,9 +101,7 @@ def _exists_answer(normalised: str, target: str) -> WorkspacePathExists:
 def _missing_parent_error(normalised: str) -> WorkspacePathError:
     """The gate's own sentence, for a folder that went away mid-create."""
     parent_rel = normalised.rpartition("/")[0]
-    return WorkspacePathError(
-        409, f"Parent folder does not exist: {parent_rel or '.'}"
-    )
+    return WorkspacePathError(409, Refusal("editor.parent_missing", {"path": parent_rel or "."}))
 
 
 def create_path(rel: str, *, is_dir: bool) -> dict[str, Any]:
@@ -138,7 +143,11 @@ def create_path(rel: str, *, is_dir: bool) -> dict[str, Any]:
         raise _exists_answer(normalised, str(target)) from exc
     except PermissionError as exc:
         raise WorkspacePathError(
-            403, f"Cannot create {normalised}: {exc.strerror or exc}"
+            403,
+            Refusal(
+                "editor.create_permission",
+                {"path": normalised, "error": exc.strerror or str(exc)},
+            ),
         ) from exc
     except OSError as exc:
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
@@ -170,9 +179,7 @@ def create_path(rel: str, *, is_dir: bool) -> dict[str, Any]:
 
 def _parent_missing_error(parent_rel: str) -> WorkspacePathError:
     """The create's sentence, for the folder a rename target asked for."""
-    return WorkspacePathError(
-        409, f"Parent folder does not exist: {parent_rel or '.'}"
-    )
+    return WorkspacePathError(409, Refusal("editor.parent_missing", {"path": parent_rel or "."}))
 
 
 def _rename_oserror(
@@ -188,10 +195,8 @@ def _rename_oserror(
     check gives. Anything else is a 500 with both paths in the sentence.
     """
     if exc.errno == errno.EXDEV:
-        return WorkspacePathError(
-            409,
-            f"Cannot move {from_rel} to {to_rel}: they are on different "
-            "filesystems, and a copy-then-delete would not be atomic",
+        raise WorkspacePathError(
+            409, Refusal("editor.move_cross_device", {"frm": from_rel, "to": to_rel}),
         )
     if exc.errno in (errno.ENOENT, errno.ENOTDIR):
         return _parent_missing_error(to_rel.rpartition("/")[0])
@@ -246,9 +251,7 @@ def rename_path(frm: str, to: str) -> dict[str, Any]:
     from_rel = normalise_rel(frm)
     to_rel = normalise_rel(to)
     if from_rel == "":
-        raise WorkspacePathError(
-            400, "The working location itself cannot be renamed"
-        )
+        raise WorkspacePathError(400, Refusal("editor.rename_root", {}))
 
     # ``from`` first: it exists on disk, so the whole realpath chain is checked,
     # and a missing source is the plain 404 every other mutation answers.
@@ -258,12 +261,7 @@ def rename_path(frm: str, to: str) -> dict[str, Any]:
 
     spelled = Path(os.path.join(workspace_root(), from_rel))
     if spelled.is_symlink():
-        raise WorkspacePathError(
-            400,
-            f"Path is a symbolic link, not a file to rename: {from_rel} "
-            f"(its target may be outside the working location, and renaming "
-            f"the link would move it without moving what it points at)",
-        )
+        raise WorkspacePathError(400, Refusal("editor.rename_symlink", {"path": from_rel}))
 
     # ``to`` and its whole ancestor chain. The leaf name is not on disk, so it
     # is judged by its own verdict rather than through the realpath locks — the
@@ -271,12 +269,11 @@ def rename_path(frm: str, to: str) -> dict[str, Any]:
     _, to_parent, to_name = resolve_parent_in_workspace(to_rel)
 
     if to_rel == from_rel:
-        raise WorkspacePathError(400, "Source and target are the same path")
+        raise WorkspacePathError(400, Refusal("editor.rename_same_path", {}))
 
     if to_rel.startswith(f"{from_rel}/"):
         raise WorkspacePathError(
-            409,
-            f"Cannot move {from_rel} inside itself: {to_rel} is under it",
+            409, Refusal("editor.move_into_itself", {"frm": from_rel, "to": to_rel}),
         )
 
     target = to_parent / to_name
@@ -369,13 +366,9 @@ def move_paths_batch(paths: list[str], to_parent: str) -> dict[str, Any]:
     """
     cap = constants.MAX_MOVE_BATCH
     if not paths:
-        raise WorkspacePathError(400, "A move needs at least one file")
+        raise WorkspacePathError(400, Refusal("editor.move_needs_files", {}))
     if len(paths) > cap:
-        raise WorkspacePathError(
-            400,
-            f"A move names at most {cap} files at once, and this names "
-            f"{len(paths)}",
-        )
+        raise WorkspacePathError(400, Refusal("editor.move_cap", {"cap": cap, "count": len(paths)}))
 
     parent_rel = normalise_rel(to_parent)
 
@@ -385,30 +378,18 @@ def move_paths_batch(paths: list[str], to_parent: str) -> dict[str, Any]:
     for raw in paths:
         from_rel = normalise_rel(raw)
         if from_rel == "":
-            raise WorkspacePathError(
-                400, "The working location itself cannot be moved"
-            )
+            raise WorkspacePathError(400, Refusal("editor.move_root", {}))
         from_path = resolve_write_target(from_rel)[-1][1]
         if not from_path.exists():
             raise missing_path_error(from_rel)
         if from_path.is_dir():
-            raise WorkspacePathError(
-                400,
-                f"Path is a folder, not a file to move: {from_rel} "
-                f"(a batch moves files into one folder; moving a whole tree "
-                f"is what Rename does)",
-            )
+            raise WorkspacePathError(400, Refusal("editor.move_folder_source", {"path": from_rel}))
         # The **spelled** path, not the resolved one: the gate hands back the
         # realpath, which is a link's target and never a link itself, so
         # symlink-ness has to be judged one level up.
         spelled = Path(os.path.join(workspace_root(), from_rel))
         if spelled.is_symlink():
-            raise WorkspacePathError(
-                400,
-                f"Path is a symbolic link, not a file to rename: {from_rel} "
-                f"(its target may be outside the working location, and renaming "
-                f"the link would move it without moving what it points at)",
-            )
+            raise WorkspacePathError(400, Refusal("editor.rename_symlink", {"path": from_rel}))
 
         # The target is joined **here**: the client never sends one, so the
         # ancestor gate cannot be shown one folder and landed in another.
@@ -441,11 +422,11 @@ def move_paths_batch(paths: list[str], to_parent: str) -> dict[str, Any]:
     for entry in entries:
         target = targets[entry["to"]][0] / targets[entry["to"]][1]
         if entry["to"] in seen:
-            raise WorkspacePathError(
-                400,
-                f"Two moved files would land on the same name: "
-                f"{seen[entry['to']]} and {entry['from']} both to {entry['to']}",
-            )
+            raise WorkspacePathError(400, Refusal("editor.move_two_to_one", {
+                        "first": seen[entry["to"]],
+                        "second": entry["from"],
+                        "to": entry["to"],
+                    }))
         seen[entry["to"]] = entry["from"]
         if os.path.lexists(str(target)):
             raise _exists_answer(entry["to"], str(target))
@@ -669,21 +650,29 @@ def _subtree_refusal(
                 target = Path(os.path.realpath(str(candidate)))
             else:
                 target = candidate
-        except OSError:  # pragma: no cover - realpath does not raise here
-            return WorkspacePathError(
-                422, f"Cannot check the subtree under {root.name}: {candidate}"
-            )
+        except OSError as exc:  # pragma: no cover - realpath does not raise here
+            raise WorkspacePathError(
+                422,
+                Refusal(
+                    "editor.subtree_uncheckable",
+                    {"folder": root.name, "path": str(candidate)},
+                ),
+            ) from exc
         rel = _rel_in_workspace(target)
         if rel is None:
-            return WorkspacePathError(
-                422,
-                f"Path is outside the working location: {target} "
-                f"(a link under {root.name}) — no policy can vouch for it",
+            raise WorkspacePathError(
+                422, Refusal("editor.subtree_outside", {"path": str(target), "folder": root.name}),
             )
         verdict = mode_for(rel)
         if verdict.mode in (shared.HIDDEN, shared.READ_ONLY):
-            message = refusal_message(verdict, for_write=True)
-            return WorkspacePathError(422, f"{message} — inside {root.name}")
+            refusal = _refusal_code(verdict)
+            return WorkspacePathError(
+                422,
+                Refusal(
+                    "editor.policy_refusal.subtree",
+                    {**refusal.params, "folder": root.name},
+                ),
+            )
     return None
 
 
@@ -754,9 +743,7 @@ def trash_path(rel: str) -> dict[str, Any]:
     """
     normalised = normalise_rel(rel)
     if normalised == "":
-        raise WorkspacePathError(
-            400, "The working location itself cannot be deleted"
-        )
+        raise WorkspacePathError(400, Refusal("editor.delete_root", {}))
     _, resolved = resolve_existing_in_workspace(normalised)
 
     # The **spelled** path, not the resolved one: the gate hands back the
@@ -764,12 +751,7 @@ def trash_path(rel: str) -> dict[str, Any]:
     # itself. Judging symlink-ness has to happen one level up.
     spelled = Path(os.path.join(workspace_root(), normalised))
     if spelled.is_symlink():
-        raise WorkspacePathError(
-            400,
-            f"Path is a symbolic link, not a file to delete: {normalised} "
-            f"(its target may be outside the working location, and moving the "
-            f"link to the trash would break it)",
-        )
+        raise WorkspacePathError(400, Refusal("editor.delete_symlink", {"path": normalised}))
 
     # One walk, used twice: the subtree check has to see every descendant, and
     # the answer's ``entries`` is that same count — so the number the

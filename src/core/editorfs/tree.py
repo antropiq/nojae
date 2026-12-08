@@ -30,6 +30,9 @@ import os
 from pathlib import Path
 from typing import Any
 
+from src.core import workspace as workspace_seam
+from src.core.messages import Refusal
+
 from . import constants
 from .constants import policy_shared as shared
 from .policy import WorkspacePathError, resolve_in_workspace, workspace_root
@@ -82,9 +85,11 @@ def list_dir(rel: str | None = None) -> dict[str, Any]:
     """
     normalised, resolved = resolve_in_workspace(rel)
     if resolved.is_file():
-        raise WorkspacePathError(400, f"Path is a file, not a directory: {rel}")
+        raise WorkspacePathError(400, Refusal("editor.path_is_a_file", {"path": rel}))
     if not resolved.is_dir():
-        raise WorkspacePathError(404, f"Directory does not exist: {normalised or '.'}")
+        raise WorkspacePathError(
+            404, Refusal("editor.no_such_directory", {"path": normalised or "."}),
+        )
 
     dirs: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
@@ -119,7 +124,15 @@ def list_dir(rel: str | None = None) -> dict[str, Any]:
                     entry["size"] = stat.st_size
                     files.append(entry)
     except OSError as exc:
-        raise WorkspacePathError(404, f"Directory cannot be read: {exc}") from exc
+        # The one wording the picker's unreadable folder shares: the same
+        # wrong folder asks for **one** refusal wherever it is asked about.
+        raise WorkspacePathError(
+            404,
+            (
+                workspace_seam.BROWSE_UNREADABLE_KEY,
+                {"error": str(exc)},
+            ),
+        ) from exc
 
     dirs.sort(key=_name_key)
     files.sort(key=_name_key)

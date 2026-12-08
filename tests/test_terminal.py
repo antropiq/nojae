@@ -36,6 +36,7 @@ from starlette.websockets import WebSocketDisconnect
 from src.api.server import create_app
 from src.core import proctree_jobs, termhub
 from src.core import workspace as workspace_seam
+from src.core.messages import render
 from src.core.termhub import drivers as termhub_drivers
 from src.core.termhub import pty_posix
 from tests.conftest import (
@@ -506,13 +507,13 @@ class TestARefusedFolderSpawnsNothing:
         with client.http.websocket_connect(WS_URL) as socket:
             assert socket.receive_json() == {
                 "type": "error",
-                "message": workspace_seam.EMPTY_REFUSAL,
+                "message": render(workspace_seam.EMPTY_KEY, {}, None),
             }
             with pytest.raises(WebSocketDisconnect) as caught:
                 socket.receive_json()
         assert caught.value.code == termhub.CLOSE_CODE_POLICY
         assert caught.value.reason == termhub.close_reason(
-            workspace_seam.EMPTY_REFUSAL
+            render(workspace_seam.EMPTY_KEY, {}, None)
         )
 
     def test_a_missing_folder_closes_with_the_seams_sentence(
@@ -617,6 +618,33 @@ class TestARefusedFolderSpawnsNothing:
         assert response.status_code == 422
         assert response.json()["detail"] == self._refusal(ghost)
 
+    def test_a_socket_is_refused_in_the_reference_language_whatsoever_asked(
+        self, client, tmp_path: Path
+    ):
+        """The one surface that answers English, and it is a deliberate limit.
+
+        A WebSocket handshake carries no ``Accept-Language`` a browser can be
+        made to send — and the one a client injects breaks the upgrade outright —
+        so a socket's refusals are the reference wording, whatever language the
+        interface is in. Asserted with a header a client *could* send, so the
+        rule is that it is ignored rather than that it is never received.
+        """
+        ghost = tmp_path / "not-a-project"
+        with client.websocket_connect(
+            WS_URL,
+            params=workspace_params(ghost),
+            headers={"Accept-Language": "fr"},
+        ) as socket:
+            assert socket.receive_json() == {
+                "type": "error",
+                "message": self._refusal(ghost),
+            }
+        # The French sentence exists and differs: the rule is that this surface
+        # ignores the language, not that no other one was ever rendered.
+        assert render(
+            workspace_seam.NOT_A_DIRECTORY_KEY, {"path": str(ghost)}, "fr"
+        ) != self._refusal(ghost)
+
 
 class TestTheCloseReasonStaysInsideTheProtocol:
     """A refusal sentence names a folder, and the protocol caps a close reason.
@@ -667,13 +695,14 @@ class TestDriverSeam:
         tail re-answers the probe, and the session tests that follow spawn a
         real shell, which is the proof the seam came back."""
         assert termhub_drivers.selected_driver() is None
+        sentence = render("terminal.no_driver", {}, None)
         with client.websocket_connect(WS_URL) as ws:
             frame = ws.receive_json()
-            assert frame == {"type": "error", "message": termhub.NO_DRIVER_MESSAGE}
+            assert frame == {"type": "error", "message": sentence}
             with pytest.raises(WebSocketDisconnect) as caught:
                 ws.receive_json()
         assert caught.value.code == termhub.CLOSE_CODE_UNSUPPORTED
-        assert caught.value.reason == termhub.NO_DRIVER_MESSAGE
+        assert caught.value.reason == sentence
         assert client.get(WS_URL).json() == {"sessions": []}
 
     def test_spawn_refuses_without_a_driver(self, monkeypatch):
@@ -685,22 +714,24 @@ class TestDriverSeam:
         session = termhub.TerminalSession(emit)
         with pytest.raises(termhub.TerminalUnsupported) as caught:
             session.spawn(cols=termhub.DEFAULT_COLS, rows=termhub.DEFAULT_ROWS)
-        # The sentence is written once (termhub.constants) and names what was
-        # looked for; nothing was left behind.
-        assert str(caught.value) == termhub.NO_DRIVER_MESSAGE
+        # The refusal is the catalogue's code, rendered in the request's
+        # language; nothing was left behind.
+        assert caught.value.refusal.key == "terminal.no_driver"
+        assert str(caught.value) == render("terminal.no_driver", {}, None)
         assert session.process is None and session.pty is None
 
     def test_websocket_answers_the_sentence_then_closes_4501(self, client, monkeypatch):
         monkeypatch.setattr(termhub.constants, "DRIVER_ABSENT_FORCED", True)
         # The refusal is accept → one ``error`` frame → 4501, the shape the
         # pane already renders (useTerminal.js needs no change).
+        sentence = render("terminal.no_driver", {}, None)
         with client.websocket_connect(WS_URL) as ws:
             frame = ws.receive_json()
-            assert frame == {"type": "error", "message": termhub.NO_DRIVER_MESSAGE}
+            assert frame == {"type": "error", "message": sentence}
             with pytest.raises(WebSocketDisconnect) as caught:
                 ws.receive_json()
         assert caught.value.code == termhub.CLOSE_CODE_UNSUPPORTED
-        assert caught.value.reason == termhub.NO_DRIVER_MESSAGE
+        assert caught.value.reason == sentence
         # The refusal happened before any process: nothing to name.
         assert client.get(WS_URL).json() == {"sessions": []}
 

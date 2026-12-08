@@ -59,10 +59,29 @@ import os
 from pathlib import Path
 
 from src.core import workspace
+from src.core.messages import Refusal, current_language, render
 
 from . import fscase
 from .constants import path_norm
 from .constants import policy_shared as shared
+
+#: The vocabulary's modes and levels keyed to their catalogue codes — the
+#: shared module holds the vocabulary, the catalogue holds the words.
+_MODE_KEYS = {
+    shared.READ_WRITE: "editor.policy.mode.read_write",
+    shared.READ_ONLY: "editor.policy.mode.read_only",
+    shared.HIDDEN: "editor.policy.mode.hidden",
+}
+_LEVEL_KEYS = {
+    shared.LEVEL_BUILTIN: "editor.policy.level.app",
+    shared.LEVEL_WORKSPACE: "editor.policy.level.workspace",
+}
+
+
+def _render(key: str, params: dict) -> str:
+    """One catalogue code in the request's language — for the few refusal
+    parameters (a mode label, a level label) that are themselves sentences."""
+    return render(key, params, current_language())
 
 
 class WorkspacePathError(Exception):
@@ -72,12 +91,23 @@ class WorkspacePathError(Exception):
     core's contract (422 "you asked outside the workspace" versus 404 "that is
     not there" are two different messages in the browser), and ``routes`` only
     re-raises it as an ``HTTPException``.
+
+    The refusal is a :class:`~src.core.messages.Refusal` — a code and its
+    parameters, never an assembled sentence — which
+    :func:`src.api.routes.seam.refusal_detail` renders in the request's
+    language. ``args[0]`` is that sentence, so ``str(exc)`` still reads for a
+    log.
     """
 
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
+    def __init__(self, status_code: int, refusal: Refusal) -> None:
+        # ``args[0]`` is the sentence in the request's language, so ``str(exc)``
+        # still reads for a log; ``refusal`` is the code the route renders.
+        super().__init__(render(refusal.key, refusal.params, current_language()))
         self.status_code = status_code
-        self.detail = detail
+        self.refusal = refusal
+        # The wire's shape: the route passes ``detail`` to
+        # :func:`src.api.routes.seam.refusal_detail`, which renders a Refusal.
+        self.detail = refusal
 
 
 def _verdict(normalised: str) -> shared.Verdict:
@@ -112,15 +142,36 @@ def policy_blocking_error() -> WorkspacePathError | None:
     return findings_block_writes()
 
 
-def _refusal(verdict: shared.Verdict, *, for_write: bool) -> str:
-    """One sentence naming the level, the mode and the rule that matched.
+def _refusal_code(verdict: shared.Verdict) -> Refusal:
+    """The refusal naming the level, the mode and the rule that matched.
 
-    Written by :func:`editorfs.policy_modes.refusal_message`, not here, so the
-    pane, the connectors and the policy panel refuse in the same words.
+    The sentence behind the code is the catalogue's, in the request's language,
+    and the rule's own ``reason`` is dropped in as a parameter verbatim — the
+    author's words about their own folder. The mode and level labels are
+    rendered here because the catalogue's frame carries them as parameters.
+    Only a mutation ever reaches this, so the sentence is the one that names a
+    refusal (the read gate answers a hidden path with absence instead).
     """
-    from .policy_modes import refusal_message
-
-    return refusal_message(verdict, for_write=for_write)
+    reason = (verdict.reason or "").strip()
+    tail = ""
+    if reason:
+        tail = f" — {reason}"
+    elif verdict.mode == shared.READ_ONLY:
+        tail = " — " + _render("editor.policy.tail.ro", {})
+    return Refusal(
+        "editor.policy_refusal",
+        {
+            # An unknown level falls back to the workspace's label rather than
+            # raising: the rule's own words still reach the user.
+            "level": _render(
+                _LEVEL_KEYS.get(verdict.level or "", _LEVEL_KEYS[shared.LEVEL_WORKSPACE]),
+                {},
+            ),
+            "pattern": f'"{verdict.pattern or ""}"',
+            "mode": _render(_MODE_KEYS[verdict.mode], {}),
+            "tail": tail,
+        },
+    )
 
 
 def hidden_error(normalised: str, *, for_write: bool) -> WorkspacePathError:
@@ -139,7 +190,7 @@ def hidden_error(normalised: str, *, for_write: bool) -> WorkspacePathError:
     """
     verdict = _verdict(normalised)
     if for_write:
-        return WorkspacePathError(422, _refusal(verdict, for_write=True))
+        return WorkspacePathError(422, _refusal_code(verdict))
     return missing_path_error(normalised)
 
 
@@ -237,9 +288,10 @@ def _check_workspace_root() -> str:
     for denied in denied_entries:
         entry = os.path.realpath(denied)
         if _is_within(entry, root, fold=fold):
+            # The same key the seam refuses a denied folder with: one wrong
+            # folder asks for **one** refusal wherever it is asked about.
             raise WorkspacePathError(
-                422,
-                f"Working location is on the deny-list: {denied}",
+                422, Refusal(workspace.DENIED_KEY, {"path": denied})
             )
     return root
 
@@ -268,28 +320,25 @@ def _qualified_refusal(text: str, rel: str | None) -> WorkspacePathError:
     if text[:2] in ("//", backslash * 2):
         # ``\\srv\share`` / ``//srv/share`` — a share root, whose first name is
         # a server rather than a component of this workspace.
-        reason = "it is a UNC share root"
+        reason = _render("editor.qualified.unc", {})
     elif text[:1] in ("/", backslash):
         # ``/etc/x``: on Windows ``os.path.isabs`` calls this *relative*, so it
         # used to reach ``os.path.join`` and escape through it.
-        reason = "it is an absolute path, rooted at the machine rather than here"
+        reason = _render("editor.qualified.absolute", {})
     elif canonical[2:3] in ("/", backslash):
         # ``C:\x`` — absolute on a drive the workspace is not on.
-        reason = f"it names a drive ({canonical[:2]}), not the workspace"
+        reason = _render("editor.qualified.drive", {"drive": canonical[:2]})
     else:
         # ``C:x`` names that drive's *current* directory, so
         # ``ntpath.join(workspace, "C:x")`` answers a path on another drive.
         # ``a:b`` is the residue of the same rule: a legal POSIX name, and no rule
         # refuses ``C:x`` without refusing it too, so the sentence names the shape
         # rather than the letter.
-        reason = (
-            f"it names a drive ({canonical[:2]}), not the workspace "
-            "(a drive-relative path)"
+        reason = _render(
+            "editor.qualified.drive_relative", {"drive": canonical[:2]}
         )
-    return WorkspacePathError(
-        422,
-        f"Path must be relative to the workspace: {rel!r} — {reason} "
-        f"(workspace {root})",
+    raise WorkspacePathError(
+        422, Refusal("editor.qualified", {"path": rel, "reason": reason, "root": root}),
     )
 
 
@@ -319,21 +368,18 @@ def normalise_rel(rel: str | None) -> str:
     """
     text = (rel or "").strip()
     if "\0" in text:
-        raise WorkspacePathError(422, "Path must not contain a NUL byte")
+        raise WorkspacePathError(422, Refusal("editor.nul_byte", {}))
     if path_norm.is_qualified(text):
         raise _qualified_refusal(text, rel)
     if text.startswith("~"):
         raise WorkspacePathError(
-            422,
-            f"Path must be relative to the workspace: {rel} — a leading '~' is "
-            f"a home directory the workspace does not own, and it is not expanded "
-            f"(workspace {workspace_root()})",
+            422, Refusal("editor.home", {"path": rel, "root": workspace_root()}),
         )
     normalised = path_norm.canonical_rel(text)
     if normalised in ("", "."):
         return ""
     if normalised == ".." or ".." in Path(normalised).parts:
-        raise WorkspacePathError(422, f"Path must not contain '..': {rel}")
+        raise WorkspacePathError(422, Refusal("editor.parent_traversal", {"path": rel}))
     return normalised
 
 
@@ -350,16 +396,12 @@ def _resolve(normalised: str, *, for_write: bool) -> Path:
     root = _check_workspace_root()
     candidate = os.path.realpath(os.path.join(root, normalised))
     if not _is_within(root, candidate, fold=fscase.case_folded(root)):
-        raise WorkspacePathError(
-            422,
-            f"Path is outside the working location: {normalised} "
-            f"(workspace {root})",
-        )
+        raise WorkspacePathError(422, Refusal("editor.outside", {"path": normalised, "root": root}))
     verdict = _verdict(normalised)
     if verdict.mode == shared.HIDDEN:
         raise hidden_error(normalised, for_write=for_write)
     if for_write and verdict.mode == shared.READ_ONLY:
-        raise WorkspacePathError(422, _refusal(verdict, for_write=True))
+        raise WorkspacePathError(422, _refusal_code(verdict))
     return Path(candidate)
 
 
@@ -431,7 +473,7 @@ def missing_path_error(rel: str | None) -> WorkspacePathError:
     client needs to tell "not there" from "refused", so the sentence is written
     once here rather than per route.
     """
-    return WorkspacePathError(404, f"Path does not exist: {rel or ''}")
+    return WorkspacePathError(404, Refusal("editor.path_does_not_exist", {"path": rel or ""}))
 
 
 def resolve_save_target(rel: str | None) -> tuple[str, Path]:
@@ -503,9 +545,7 @@ def resolve_parent_in_workspace(rel: str | None) -> tuple[str, Path, str]:
     """
     normalised = normalise_rel(rel)
     if not normalised:
-        raise WorkspacePathError(
-            400, "A new file or folder needs a name inside the workspace"
-        )
+        raise WorkspacePathError(400, Refusal("editor.name_needs_workspace", {}))
     # One splitter again: on a ``\``-shaped input a split on the platform
     # separator finds no separator and hands back an empty parent, so a create
     # would *name* the workspace root. The parent is everything but the last
@@ -526,14 +566,10 @@ def resolve_parent_in_workspace(rel: str | None) -> tuple[str, Path, str]:
     if leaf.mode == shared.READ_ONLY:
         # A name the policy marks read-only may not be made, either: ``ro`` says
         # nothing at that path changes, and a create is a change.
-        raise WorkspacePathError(422, _refusal(leaf, for_write=True))
+        raise WorkspacePathError(422, _refusal_code(leaf))
     if not parent.is_dir():
         if parent.exists():
-            raise WorkspacePathError(
-                400, f"Parent path is a file, not a folder: {parent_rel}"
-            )
-        raise WorkspacePathError(
-            409, f"Parent folder does not exist: {parent_rel or '.'}"
-        )
+            raise WorkspacePathError(400, Refusal("editor.parent_is_a_file", {"path": parent_rel}))
+        raise WorkspacePathError(409, Refusal("editor.parent_missing", {"path": parent_rel or "."}))
     return (normalised, parent, name)
 

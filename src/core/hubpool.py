@@ -18,10 +18,10 @@ something other than a single request owns the object.
 Four rules bound the set, and all four are this module's, not the routes':
 
 * **the ceiling** — at most :data:`MAX_LIVE_WORKSPACES` workspaces are alive at
-  once, and the ``N+1``th is refused with :func:`ceiling_sentence`, which names
-  the bound and the folders that hold it, calling out the installation folder
-  when it is one of them. Never a silent eviction of the tab that just asked, and
-  never a live one evicted to make room;
+  once, and the ``N+1``th is refused with :func:`ceiling_refusal`, whose code
+  names the bound and the folders that hold it, calling out the installation
+  folder when it is one of them. Never a silent eviction of the tab that just
+  asked, and never a live one evicted to make room;
 * **the idle rule** — a workspace nobody has asked anything about for
   :data:`IDLE_RELEASE_SECONDS` is stopped and removed, freeing its slot. One
   reaper on the app's own event loop (the LSP hub keeps one on its own thread:
@@ -66,6 +66,7 @@ from src.core.editorfs import mutate as editorfs_mutate
 from src.core.editorfs import policy_seed
 from src.core.lsphub import LspManager, all_servers, ensure_lsp_settings_template
 from src.core.mcphub import McpManager, ensure_mcp_settings_file, load_externals
+from src.core.messages import Refusal
 
 logger = logging.getLogger("nojae.hubpool")
 
@@ -94,31 +95,42 @@ DISABLE_MCP_ENV = "NOJAE_DISABLE_MCP"
 DISABLE_LSP_ENV = "NOJAE_DISABLE_LSP"
 
 
-def ceiling_sentence(live_roots: Sequence[str], limit: int = MAX_LIVE_WORKSPACES) -> str:
-    """The one sentence the ceiling answers with.
+#: The ceiling's refusal **code**: one code for the whole ceiling, wherever it
+#: is reached, so every surface describes it the same way — the rule the seam's
+#: workspace refusals follow, made a catalogue key.
+CEILING_KEY = "hubs.ceiling"
+
+#: What the holders list answers with when nothing holds a slot.
+CEILING_NONE = "none"
+
+
+def ceiling_refusal(
+    live_roots: Sequence[str], limit: int = MAX_LIVE_WORKSPACES
+) -> Refusal:
+    """The ceiling's refusal as a **code**: the bound, the holders, the way out.
 
     It names the bound, names the workspaces that hold it, and says what to do —
     point another tab away, or wait for an idle one to be let go. The
-    installation folder is admitted at boot, so when it holds a slot it is called
-    out as the installation: the count then adds up against the tabs the user
-    opened. Built here so every surface that hits the ceiling describes it the
-    same way, which is the same rule the seam's workspace refusals follow.
+    installation folder is admitted at boot, so when it holds a slot it is
+    called out as the installation: the count then adds up against the tabs the
+    user opened. One code, so every surface that hits the ceiling answers the
+    same refusal, in the request's language.
     """
     installation = workspace.installation()
     named = [
         f"{root} (the installation folder)" if root == installation else root
         for root in live_roots
     ]
-    live = ", ".join(named) if named else "none"
-    counted = (
-        " The count includes the installation folder, which nojae keeps open at boot."
-        if installation in live_roots
-        else ""
-    )
-    return (
-        f"Too many workspaces are open at once: nojae keeps at most {limit} "
-        f"alive, and these are the live ones — {live}.{counted} Point another tab "
-        "away from one of them, or wait for an idle one to be let go."
+    return Refusal(
+        CEILING_KEY,
+        {
+            "limit": limit,
+            "live": ", ".join(named) if named else CEILING_NONE,
+            "counted": (
+                " The count includes the installation folder, which nojae keeps "
+                "open at boot." if installation in live_roots else ""
+            ),
+        },
     )
 
 
@@ -264,14 +276,14 @@ class Acquisition(NamedTuple):
     ``built`` is the visible-restart flag: true when this call is the one that
     admitted the workspace, so the API can carry "this workspace's tools are
     starting" into its payload instead of leaving the tab to find out.
-    ``refusal`` is the ceiling's sentence — and when it is set there is **no**
+    ``refusal`` is the ceiling's **code** — and when it is set there is **no**
     set, because the workspace refused is the one that was asked for, never a
     live one.
     """
 
     hub_set: HubSet | None
     built: bool
-    refusal: str | None
+    refusal: Refusal | None
 
 
 class HubPool:
@@ -357,7 +369,7 @@ class HubPool:
                 return Acquisition(
                     None,
                     built=False,
-                    refusal=ceiling_sentence(self._slot_holders(), limit),
+                    refusal=ceiling_refusal(self._slot_holders(), limit),
                 )
             self._admitting.append(resolved)
             try:
@@ -467,42 +479,39 @@ class HubPool:
             raise RuntimeError("HubPool is not running: no event loop to admit on")
         return asyncio.run_coroutine_threadsafe(self.acquire(root), loop).result()
 
-    def admission_refusal(self, root: str) -> str | None:
-        """The ceiling's sentence if ``root`` could **not** be admitted now.
+    def admission_refusal(self, root: str) -> Refusal | None:
+        """The ceiling's **code** if ``root`` could **not** be admitted now.
 
         The question a **read** asks instead of :meth:`acquire`: a folder someone
         only meant to browse must be left as it was (no seeding, no processes),
         yet a folder the pool could not serve must not be answered with a silent
         empty catalogue. So the read asks whether admission *would* be refused,
-        and answers the same sentence the refusal would have carried — one
-        sentence, built by :func:`ceiling_sentence`, wherever the ceiling is
-        reached.
+        and answers the same code the refusal would have carried — one code,
+        built by :func:`ceiling_refusal`, wherever the ceiling is reached.
         """
         resolved = workspace.canonical(root)
         if resolved in self._entries:
             return None
         limit = MAX_LIVE_WORKSPACES
         if len(self._slot_holders()) >= limit:
-            return ceiling_sentence(self._slot_holders(), limit)
+            return ceiling_refusal(self._slot_holders(), limit)
         return None
 
     def summary(self) -> dict[str, Any]:
         """The pool's own line, for the interface to render.
 
         Which workspaces are live (with the state each one is in), the bound,
-        whether it has been reached, and the one sentence for when it has. The
-        ``GET /api/workspace`` read carries this beside the two hub payloads so a
-        tab can tell "your tools are not running here" from "too many workspaces
-        are open".
+        and whether it has been reached. The ``GET /api/workspace`` read carries
+        this beside the two hub payloads so a tab can tell "your tools are not
+        running here" from "too many workspaces are open" — the sentence itself
+        is the API's, rendered in the request's language, like every refusal.
         """
         limit = MAX_LIVE_WORKSPACES
         holders = self._slot_holders()
-        at_limit = len(holders) >= limit
         return {
             "workspaces": self.status(),
             "limit": limit,
-            "atLimit": at_limit,
-            "sentence": ceiling_sentence(holders, limit) if at_limit else None,
+            "atLimit": len(holders) >= limit,
         }
 
     async def reap_once(self) -> list[str]:

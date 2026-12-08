@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.hubs import _hub_pool, _lsp_payload, _mcp_payload, _read_hub_set
 from src.api.routes.inputs import WorkspaceMkdirIn
-from src.api.routes.seam import require_workspace
+from src.api.routes.seam import refusal_sentence, require_workspace
 from src.core import workspace as workspace_seam
 from src.core.editorfs import policy_seed
 from src.core.lsphub import lsp_settings_file_state, lsp_settings_template_state
@@ -123,18 +123,24 @@ def browse_workspace_folder(request: Request, folder: str) -> dict[str, Any]:
     drew a refusal must still be able to browse to a valid one. All the rules
     live in :func:`src.core.workspace.list_subfolders` (one level per call,
     folders only, dot-folders pruned, the restricted-path rules enforced at the
-    browse step); this route only turns the core's sentence into its status:
-    422 for a name that is not absolute, 404 for a path that is a file or is
-    not there, 422 for a denied one. It is a **read**: it reports and changes
-    nothing, for any folder, including one only meant to look at.
+    browse step); this route only turns the core's refusal **code** into its
+    status: 422 for a name that is not absolute, 404 for a path that is a file
+    or is not there, 422 for a denied one. It is a **read**: it reports and
+    changes nothing, for any folder, including one only meant to look at.
     """
     payload, refusal = workspace_seam.list_subfolders(folder)
     if payload is None:
-        sentence = refusal or ""
-        status = 404 if sentence.startswith(
-            ("Path is a file", "Directory does not exist")
-        ) else 422
-        raise HTTPException(status_code=status, detail=sentence)
+        assert refusal is not None
+        # The status follows the **key**, so it never depends on the language.
+        status = (
+            404
+            if refusal.key
+            in (workspace_seam.BROWSE_IS_A_FILE_KEY, workspace_seam.BROWSE_NOT_FOUND_KEY)
+            else 422
+        )
+        raise HTTPException(
+            status_code=status, detail=refusal_sentence(refusal, request)
+        )
     return payload
 
 
@@ -147,16 +153,22 @@ def create_workspace_folder(request: Request, body: WorkspaceMkdirIn) -> dict[st
     :func:`src.core.workspace.create_subfolder` — the parent answers the browse
     step's refusals, the name must be one plain name, and an occupied name is
     refused rather than overwritten. 409 for an occupied name, 422 for any other
-    refusal, carrying the core's sentence.
+    refusal, carrying the core's sentence — in the request's language.
     """
     payload, refusal = workspace_seam.create_subfolder(body.folder, body.name)
     if payload is None:
-        sentence = refusal or ""
-        if sentence.startswith("Folder already exists"):
+        assert refusal is not None
+        # The statuses follow the **key**, so they never depend on the language.
+        if refusal.key == workspace_seam.MKDIR_EXISTS_KEY:
             status = 409
-        elif sentence.startswith(("Path is a file", "Directory does not exist")):
+        elif refusal.key in (
+            workspace_seam.BROWSE_IS_A_FILE_KEY,
+            workspace_seam.BROWSE_NOT_FOUND_KEY,
+        ):
             status = 404
         else:
             status = 422
-        raise HTTPException(status_code=status, detail=sentence)
+        raise HTTPException(
+            status_code=status, detail=refusal_sentence(refusal, request)
+        )
     return payload

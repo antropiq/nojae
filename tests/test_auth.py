@@ -14,6 +14,10 @@ from starlette.testclient import WebSocketDisconnect
 from src import config as config_module
 from src.api import auth
 from src.api.server import create_app
+from src.core.messages import render
+
+# The sign-in gate's refusal sentence, from the catalogue: one code, one wording.
+INVALID = render("auth.invalid_credentials", {}, None)
 
 
 def _client_from(address: str) -> TestClient:
@@ -50,7 +54,7 @@ class TestTheGateFollowsTheBootFlags:
     def test_with_a_credential_an_api_call_is_refused(self, gated: TestClient):
         refusal = gated.get("/api/config")
         assert refusal.status_code == 401
-        assert refusal.json()["detail"] == "Invalid credentials"
+        assert refusal.json()["detail"] == INVALID
 
     def test_the_health_probe_answers_whether_the_gate_is_on(self, gated: TestClient):
         payload = gated.get("/api/health").json()
@@ -85,12 +89,12 @@ class TestTheLogin:
     def test_a_wrong_pair_is_refused_in_one_sentence(self, gated: TestClient):
         refusal = gated.post("/api/login", json={"user": "admin", "password": "nope"})
         assert refusal.status_code == 401
-        assert refusal.json()["detail"] == "Invalid credentials"
+        assert refusal.json()["detail"] == INVALID
 
     def test_the_right_name_with_a_wrong_password_leaks_nothing(self, gated: TestClient):
         """The refusal names neither half: which one was wrong is not answered."""
         refusal = gated.post("/api/login", json={"user": "nobody", "password": "foo"})
-        assert refusal.json()["detail"] == "Invalid credentials"
+        assert refusal.json()["detail"] == INVALID
 
     def test_three_failures_lock_the_client_out_silently(self, gated: TestClient):
         """The lockout answers the *same* sentence as a wrong pair."""
@@ -99,7 +103,7 @@ class TestTheLogin:
         # Even the right pair now: how many attempts were left is not told.
         locked = gated.post("/api/login", json={"user": "admin", "password": "foo"})
         assert locked.status_code == 429
-        assert locked.json()["detail"] == "Invalid credentials"
+        assert locked.json()["detail"] == INVALID
 
     def test_the_lockout_costs_the_locked_address_only(self, gated: TestClient):
         """The lockout is per remote address (decision D3): another address pays nothing."""
@@ -108,7 +112,7 @@ class TestTheLogin:
         # The locked address, right pair included: refused, one sentence, no hint.
         locked = gated.post("/api/login", json={"user": "admin", "password": "foo"})
         assert locked.status_code == 429
-        assert locked.json()["detail"] == "Invalid credentials"
+        assert locked.json()["detail"] == INVALID
         # A different remote address: the very same right pair is answered normally.
         elsewhere = _client_from("192.0.2.44")
         from_elsewhere = elsewhere.post(
@@ -220,7 +224,7 @@ class TestEveryGatedRouteIsRefused:
     ):
         refusal = gated.request(method, path, **extra)
         assert refusal.status_code == 401
-        assert refusal.json()["detail"] == "Invalid credentials"
+        assert refusal.json()["detail"] == INVALID
         # The credential travels in no part of the answer, body or headers.
         assert "foo" not in refusal.text
         assert "admin" not in refusal.text
@@ -234,6 +238,52 @@ class TestEveryGatedRouteIsRefused:
         ):
             pass
         assert denial.value.code == 4401
+
+
+class TestTheRefusalFollowsTheRequest:
+    """i18nb-05: the gate's one sentence is catalogue wording, like every refusal."""
+
+    def test_a_french_interface_gets_a_french_wrong_pair_refusal(self, gated: TestClient):
+        refusal = gated.post(
+            "/api/login",
+            json={"user": "admin", "password": "nope"},
+            headers={"Accept-Language": "fr"},
+        )
+        assert refusal.status_code == 401
+        assert refusal.json()["detail"] == render("auth.invalid_credentials", {}, "fr")
+
+    def test_an_uncovered_language_gets_the_english_refusal(self, gated: TestClient):
+        refusal = gated.post(
+            "/api/login",
+            json={"user": "admin", "password": "nope"},
+            headers={"Accept-Language": "it"},
+        )
+        assert refusal.status_code == 401
+        assert refusal.json()["detail"] == INVALID
+
+    def test_the_middleware_refusal_follows_the_request_too(self, gated: TestClient):
+        """The gate's 401 — the same one sentence, in the refused request's language."""
+        refusal = gated.get(
+            "/api/config", headers={"Accept-Language": "de"}
+        )
+        assert refusal.status_code == 401
+        assert refusal.json()["detail"] == render(
+            "auth.invalid_credentials", {}, "de"
+        )
+        # A lockout answers the same sentence, in the same language.
+        for _ in range(auth.MAX_ATTEMPTS):
+            gated.post(
+                "/api/login",
+                json={"user": "admin", "password": "nope"},
+                headers={"Accept-Language": "fr"},
+            )
+        locked = gated.post(
+            "/api/login",
+            json={"user": "admin", "password": "foo"},
+            headers={"Accept-Language": "fr"},
+        )
+        assert locked.status_code == 429
+        assert locked.json()["detail"] == render("auth.invalid_credentials", {}, "fr")
 
 
 class TestSignOutLeavesNoServerState:

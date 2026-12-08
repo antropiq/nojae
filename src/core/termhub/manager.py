@@ -55,10 +55,7 @@ class TerminalHub:
         so a spawn failure still lands in :meth:`drop`.
         """
         if self.is_full():
-            raise SessionCapacity(
-                f"Too many terminal sessions ({len(self._sessions)} of "
-                f"{self.capacity()}); close one before opening another"
-            )
+            raise SessionCapacity
         session = TerminalSession(emit)
         self._sessions[session.id] = session
         return session

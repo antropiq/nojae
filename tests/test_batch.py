@@ -30,7 +30,7 @@ from src.core import agent_modes_defaults as modes_defaults
 from src.core import batch as batch_core
 from src.core import chat as chat_core
 from src.core import workspace as workspace_seam
-from tests.conftest import WorkspaceClient, workspace_params
+from tests.conftest import WorkspaceClient, endpoint_stub, workspace_params
 from tests.test_workspace_seam import routes_tree_source
 
 #: The checkout, for the one structural case below: it reads the API's sources as
@@ -1201,7 +1201,9 @@ def chat_client(batch_client, tmp_path, monkeypatch):
                                         encoding="utf-8")
     config = EndpointsConfig(serverUrl="http://localhost:8080/v1",
                              endpoint="model-a", sysprompt="Base prompt.")
-    monkeypatch.setattr(api_config, "load_endpoints_config", lambda agent: (config, None))
+    monkeypatch.setattr(
+        api_config, "load_endpoints_config", endpoint_stub(lambda agent: (config, None))
+    )
     return batch_client
 
 
