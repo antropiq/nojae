@@ -108,6 +108,11 @@ CATALOG: dict[str, str] = {
     "refusal.unnamed": "Die Anfrage wurde abgelehnt",
     # --- the sign-in gate --------------------------------------------------------
     "auth.invalid_credentials": "Ungültige Anmeldedaten",
+    # --- the run's own restart verb ----------------------------------------------
+    "restart.not_console_boot": (
+        "Dieser Lauf wurde nicht mit dem nojae-Befehl gestartet, daher können "
+        "die Flags nicht übernommen werden. Starten Sie ihn über die Konsole neu."
+    ),
     # --- the MCP and LSP hubs --------------------------------------------------
     "hubs.ceiling": (
         "Es sind zu viele Arbeitsbereiche gleichzeitig geöffnet: nojae hält "

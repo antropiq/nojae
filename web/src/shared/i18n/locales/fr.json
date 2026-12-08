@@ -660,6 +660,9 @@
     },
     "boot": {
       "note": "Voici les indicateurs avec lesquels cette exécution a été démarrée. Ils ne sont stockés nulle part, donc rien ici ne peut les modifier : redémarrer l'application avec ou sans un indicateur est le seul moyen, et tous les autres réglages de cette boîte de dialogue sont actifs dès qu'ils sont enregistrés.",
+      "restart": "Redémarrer le serveur",
+      "restartHint": "Relance ce processus avec les mêmes indicateurs, afin que les modifications du code source soient prises en compte sans console. L'application se reconnecte d'elle-même.",
+      "restartPending": "Redémarrage…",
       "flagOn": "activé",
       "flagOff": "désactivé"
     },

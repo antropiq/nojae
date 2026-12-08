@@ -104,6 +104,11 @@ CATALOG: dict[str, str] = {
     "refusal.unnamed": "The request was refused",
     # --- the sign-in gate --------------------------------------------------------
     "auth.invalid_credentials": "Invalid credentials",
+    # --- the run's own restart verb ----------------------------------------------
+    "restart.not_console_boot": (
+        "This run was not started with the nojae command, so its flags cannot be "
+        "carried back. Restart it from your console."
+    ),
     # --- the MCP and LSP hubs --------------------------------------------------
     "hubs.ceiling": (
         "Too many workspaces are open at once: nojae keeps at most {limit} "

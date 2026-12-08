@@ -109,6 +109,12 @@ CATALOG: dict[str, str] = {
     "refusal.unnamed": "La requête a été refusée",
     # --- the sign-in gate --------------------------------------------------------
     "auth.invalid_credentials": "Identifiants invalides",
+    # --- the run's own restart verb ----------------------------------------------
+    "restart.not_console_boot": (
+        "Cette exécution n'a pas été démarrée avec la commande nojae : ses "
+        "indicateurs ne peuvent pas être reportés. Redémarrez-la depuis votre "
+        "console."
+    ),
     # --- the MCP and LSP hubs --------------------------------------------------
     "hubs.ceiling": (
         "Trop d'espaces de travail sont ouverts à la fois : nojae en garde au "

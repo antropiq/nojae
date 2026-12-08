@@ -808,13 +808,14 @@ def _no_debug_switch_leak(_hermetic: pytest.MonkeyPatch) -> Iterator[None]:
 
     So the flags are pinned to their defaults up front (the whole
     :class:`~src.config.BootFlags` value, never one field of it — the same
-    "replace the whole thing" rule :func:`src.config.set_boot_flags` holds), and
-    the logger and the hook are handed back as they were found — except the
-    handler the switch itself attaches, which is the switch's own state to
-    rebuild and must not come back bound to a stream that has since gone (and
-    never without the ``propagate`` off that belongs to it). Without this, a test
-    asserting the client's hook defaults to off would pass or fail on the order
-    the settings tests ran in.
+    "replace the whole thing" rule :func:`src.config.set_boot_flags` holds)
+    together with the "this run parsed a command line" fact that pinning them
+    sets as a side effect. The logger and the hook are handed back as they were
+    found — except the handler the switch itself attaches, which is the switch's
+    own state to rebuild and must not come back bound to a stream that has since
+    gone (and never without the ``propagate`` off that belongs to it). Without
+    this, a test asserting the client's hook defaults to off would pass or fail
+    on the order the settings tests ran in.
     """
     from src import config as config_module
     from src.core.llmkit import client as llmkit_client
@@ -828,10 +829,17 @@ def _no_debug_switch_leak(_hermetic: pytest.MonkeyPatch) -> Iterator[None]:
         llmkit_client.debug_enabled,
     )
     saved_flags = config_module.boot_flags()
+    saved_parsed = config_module.boot_parsed()
+    # Pinning the flags also records "this run parsed a command line", so the
+    # restart precondition is cleared by hand: a test run is never a
+    # console-script boot, and leaving that set would let ``POST /api/restart``
+    # answer as restartable and replace the process running the suite.
     config_module.set_boot_flags(config_module.BootFlags())
+    config_module._boot_parsed = False
     yield
     level, handlers, propagate, hook = saved
     config_module.set_boot_flags(saved_flags)
+    config_module._boot_parsed = saved_parsed
     kept = [
         handler
         for handler in handlers

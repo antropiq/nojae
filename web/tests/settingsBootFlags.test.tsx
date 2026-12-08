@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
@@ -10,6 +10,7 @@ import { useSettingsStore } from '../src/store/settings'
 import {
   healthBody,
   jsonResponse,
+  postCount,
   resetSettings,
   stubSettingsRoutes,
   type RecordedCall,
@@ -161,11 +162,49 @@ describe('the flags this run was started with, as the read answered them', () =>
     expect(values()['--port']).toBe('9137')
   })
 
-  it('is not a form: nothing in the section can be changed from here', async () => {
+  it('is not a form: the only control is the restart gesture', async () => {
     mountDialog()
     await flush()
 
-    expect(section().querySelectorAll('input, select, textarea, button')).toHaveLength(0)
+    // The flags themselves stay read-only; the section's one verb is the restart.
+    const controls = section().querySelectorAll('input, select, textarea, button')
+    expect(controls).toHaveLength(1)
+    expect(controls[0]).toHaveAttribute('data-testid', 'settings-boot-restart-button')
+  })
+})
+
+describe('the restart gesture', () => {
+  /** A click without userEvent: its delays are timers the suite froze. */
+  async function clickRestart(): Promise<void> {
+    await act(async () => {
+      screen.getByTestId('settings-boot-restart-button').click()
+    })
+    await flush()
+  }
+
+  it('posts the restart once', async () => {
+    mountDialog()
+    await flush()
+
+    await clickRestart()
+
+    expect(postCount(calls, '/api/restart')).toBe(1)
+  })
+
+  it('shows the sentence the route refused with', async () => {
+    const SENTENCE = 'This run was not started with the nojae command.'
+    calls = stubSettingsRoutes({
+      restart: () =>
+        Promise.resolve(jsonResponse({ detail: SENTENCE }, false, 422)),
+    })
+    mountDialog()
+    await flush()
+
+    await clickRestart()
+
+    expect(screen.getByTestId('settings-boot-restart-error')).toHaveTextContent(SENTENCE)
+    // A refusal frees the gesture again: another run may be restartable.
+    expect(screen.getByTestId('settings-boot-restart-button')).toBeEnabled()
   })
 })
 

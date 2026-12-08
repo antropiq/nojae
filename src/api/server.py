@@ -2,6 +2,7 @@
 
 import ipaddress
 import logging
+import os
 import sys
 import tomllib
 from collections.abc import Sequence
@@ -9,13 +10,15 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
 from src.api import auth
 from src.api import boot as boot_certificate
+from src.api import restart as restart_module
 from src.api import routes as api_routes
 from src.api.routes import build_router
+from src.api.routes.seam import request_language
 from src.config import (
     PROJECT_ROOT,
     BootFlags,
@@ -28,9 +31,13 @@ from src.core import appdb
 from src.core import tls as certificate
 from src.core import workspace as workspace_seam
 from src.core.hubpool import HubPool
+from src.core.messages import render
 from src.core.termhub import TerminalHub
 
 WEB_DIST = PROJECT_ROOT / "web" / "dist"
+
+#: The refusal of the run's own restart verb, rendered in the request's language.
+_RESTART_REFUSAL = "restart.not_console_boot"
 
 
 def app_version() -> str:
@@ -206,6 +213,23 @@ def create_app() -> FastAPI:
         app.add_middleware(auth.AuthMiddleware)
     app.include_router(build_router())
 
+    @app.post("/api/restart")
+    def restart(request: Request) -> dict[str, bool]:
+        """Re-execute this process on itself, once the answer is out.
+
+        The run's own verb from the Settings dialog's boot section: the new
+        process carries this run's flags, so source changes land without a
+        console. Refused on a run that never parsed a boot command line (a
+        ``uvicorn`` dev server, a test), which has no flags to carry back.
+        """
+        if not restart_module.restartable():
+            raise HTTPException(
+                status_code=422,
+                detail=render(_RESTART_REFUSAL, {}, request_language(request)),
+            )
+        restart_module.restart()
+        return {"ok": True}
+
     @app.get("/api/health")
     def health(request: Request) -> dict:
         """Reachability probe, and what this process was booted with.
@@ -285,7 +309,19 @@ def run(argv: Sequence[str] | None = None) -> None:
     of about whatever arguments reached the process. It defaults to the
     process's own.
     """
-    set_boot_flags(parse_boot_args(argv))
+    parsed = parse_boot_args(argv)
+    # A restart re-executes this command **without** the credential in argv:
+    # the password travels in the hand-off environment instead. A restarted
+    # run reads it back here — consumed, so it lives in memory only — and a
+    # gated run puts it back for a restart of its own to carry further.
+    carried = restart_module.take_restart_credential()
+    if carried is not None:
+        parsed = parsed._replace(user=carried[0], password=carried[1])
+    if parsed.user is not None and parsed.password is not None:
+        os.environ[restart_module.RESTART_CREDENTIAL_ENV] = (
+            f"{parsed.user}:{parsed.password}"
+        )
+    set_boot_flags(parsed)
     flags = boot_flags()
     # Re-apply here, not only in ``create_app``: the module-level app that
     # ``uvicorn.run`` imports below was already created — before this parse — so
@@ -359,3 +395,9 @@ def _is_loopback(host: str) -> bool:
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    # The console script calls ``run`` directly; ``python -m src.api.server``
+    # (the restart's re-exec) lands here instead, so the module boots itself.
+    run()

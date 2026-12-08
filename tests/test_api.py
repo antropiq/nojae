@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import shutil
 import ssl
@@ -515,6 +516,150 @@ def _expiring_soon(folder: Path) -> tls.CertificateReport:
             "port": 9123,
         }
         assert boot["port"] == config_module.boot_flags().port
+
+
+class TestTheRestartRoute:
+    """``POST /api/restart``: the run's own verb, refused off the console script.
+
+    A test run is never a console-script boot, so the route's honest answer is
+    the refusal — which is also what keeps the suite from replacing itself. The
+    restartable check and the command rebuild are the two facts worth pinning;
+    the re-exec itself is the OS's job, not this suite's.
+    """
+
+    def test_a_run_that_never_parsed_a_command_line_is_refused(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        from src import config as config_module
+        from src.api import restart as restart_module
+
+        scheduled: list[Any] = []
+        monkeypatch.setattr(
+            restart_module, "restart", lambda: scheduled.append(True)
+        )
+        # A process that never went through the console script's entry.
+        monkeypatch.setattr(config_module, "_boot_parsed", False)
+
+        answer = client.post("/api/restart")
+
+        # The refusal is the catalogue's own sentence, in the request's language.
+        assert answer.status_code == 422
+        assert answer.json()["detail"] == render("restart.not_console_boot", {}, "en")
+        assert not scheduled
+
+    def test_the_refusal_answers_in_the_language_the_request_asked_for(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The sentence is the backend's, so it must be the reader's language too."""
+        from src import config as config_module
+        from src.api import restart as restart_module
+
+        monkeypatch.setattr(restart_module, "restart", lambda: None)
+        monkeypatch.setattr(config_module, "_boot_parsed", False)
+
+        answer = client.post("/api/restart", headers={"Accept-Language": "fr"})
+
+        assert answer.status_code == 422
+        assert answer.json()["detail"] == render("restart.not_console_boot", {}, "fr")
+        # The two catalogues do not agree, so the sentence names the language it came from.
+        assert answer.json()["detail"] != render("restart.not_console_boot", {}, "en")
+
+    def test_a_test_run_is_never_restartable(self, client: TestClient):
+        """The suite's own state guard, asserted rather than assumed.
+
+        The autouse fixture pins the boot flags, and pinning them records "this
+        run parsed a command line" as a side effect. Left set, the route would
+        answer as restartable here and replace the very process running the
+        suite. This pins that the fixture clears the fact, so the guarantee the
+        class docstring rests on holds without each test monkeypatching it.
+        """
+        from src import config as config_module
+        from src.api import restart as restart_module
+
+        assert config_module.boot_parsed() is False
+        assert restart_module.restartable() is False
+
+    def test_a_console_script_boot_is_restartable(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The check is "did the console script's entry parse a command line".
+
+        The ``nojae`` command's first argument names the wrapper, never
+        ``server.py`` — so the check must not compare ``argv[0]`` against the
+        module's path or every real console run would be refused.
+        """
+        from src import config as config_module
+        from src.api import restart as restart_module
+
+        monkeypatch.setattr(config_module, "_boot_parsed", True)
+        assert restart_module.restartable() is True
+
+    def test_a_console_script_boot_answers_ok_and_schedules(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        from src.api import restart as restart_module
+
+        scheduled: list[Any] = []
+        monkeypatch.setattr(restart_module, "restartable", lambda: True)
+        monkeypatch.setattr(restart_module, "restart", lambda: scheduled.append(True))
+
+        answer = client.post("/api/restart")
+
+        assert answer.status_code == 200
+        assert answer.json() == {"ok": True}
+        assert scheduled == [True]
+
+    def test_the_command_carries_this_runs_flags(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The restart is the run's own flags, not the defaults.
+
+        The password is the one member that travels no argv: it rides in the
+        environment hand-off instead, and never in the command.
+        """
+        from src import config as config_module
+        from src.api import restart as restart_module
+
+        monkeypatch.setattr(
+            config_module,
+            "_boot_flags",
+            config_module.BootFlags(
+                host="192.168.1.9",
+                port=9137,
+                https=True,
+                llm_debug=True,
+                user="admin",
+                password="s3cret",
+            ),
+        )
+
+        command = restart_module.restart_command()
+
+        assert command[:3] == [sys.executable, "-m", "src.api.server"]
+        assert "--host" in command and "192.168.1.9" in command
+        assert "--port" in command and "9137" in command
+        assert "--https" in command
+        assert "--llm-debug" in command
+        # The user travels, the password does not: it is in the environment.
+        assert "--user" in command and "admin" in command
+        assert "s3cret" not in " ".join(command)
+        env = restart_module.restart_environment()
+        assert env[restart_module.RESTART_CREDENTIAL_ENV] == "admin:s3cret"
+
+    def test_the_credential_handoff_is_consumed_on_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The password lives in the process's memory only, never left in the env."""
+        from src.api import restart as restart_module
+
+        monkeypatch.setenv(
+            restart_module.RESTART_CREDENTIAL_ENV, "admin:s3cret"
+        )
+
+        assert restart_module.take_restart_credential() == ("admin", "s3cret")
+        # Consumed: a second read answers none, and the variable is gone.
+        assert restart_module.take_restart_credential() is None
+        assert restart_module.RESTART_CREDENTIAL_ENV not in os.environ
 
 
 class TestTheCertificateLifecycleAtBoot:

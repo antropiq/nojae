@@ -163,6 +163,8 @@ export interface StubOptions {
   config?: () => Response | Promise<Response>
   /** The answer of `GET /api/health` — reachability and this run's boot flags. */
   health?: () => Response | Promise<Response>
+  /** The answer of `POST /api/restart` — a case swaps it for a refusal. */
+  restart?: () => Response | Promise<Response>
   /** The rows the fake store keeps. A write mutates this array. */
   store?: ConnectionServer[]
   mcp?: unknown
@@ -175,6 +177,7 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
   const serversAnswer = options.servers ?? (() => jsonResponse(envelope(store)))
   const configAnswer = options.config ?? (() => jsonResponse(configBody(store)))
   const healthAnswer = options.health ?? (() => jsonResponse(healthBody()))
+  const restartAnswer = options.restart ?? (() => jsonResponse({ ok: true }))
   const calls: RecordedCall[] = []
 
   const writeServer = (body: Record<string, unknown>) => {
@@ -217,6 +220,7 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
       if (method === 'GET' && route === '/api/servers') return serversAnswer()
       if (method === 'GET' && route === '/api/config') return configAnswer()
       if (method === 'GET' && route === '/api/health') return healthAnswer()
+      if (method === 'POST' && route === '/api/restart') return restartAnswer()
       if (method === 'GET' && route === '/api/models') return jsonResponse({ models: [] })
       if (route === '/api/mcp' || route === '/api/lsp') {
         const kind = route === '/api/mcp' ? 'mcp' : 'lsp'

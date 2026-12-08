@@ -109,6 +109,9 @@ class BootFlags(NamedTuple):
 # constant, so consumers read at call time through a function and can never hold
 # a stale value, and a test can move the whole thing with one patch.
 _boot_flags = BootFlags()
+#: The console script's parse happened — the restart's precondition, set here.
+#: It travels with the flags so one call marks "this run owns its command line".
+_boot_parsed = False
 
 
 def boot_flags() -> BootFlags:
@@ -121,6 +124,16 @@ def boot_flags() -> BootFlags:
     return _boot_flags
 
 
+def boot_parsed() -> bool:
+    """True once this process parsed a boot command line (:func:`set_boot_flags`).
+
+    The restart's precondition: a run that went through the console script's
+    entry has flags to carry back; one that did not (a ``uvicorn`` dev server,
+    a test) must be refused instead of guessing.
+    """
+    return _boot_parsed
+
+
 def set_boot_flags(flags: BootFlags) -> None:
     """Record what this process was booted with — the console script's call.
 
@@ -131,8 +144,9 @@ def set_boot_flags(flags: BootFlags) -> None:
 
     A test that wants specific flags patches :data:`_boot_flags` (or calls this).
     """
-    global _boot_flags
+    global _boot_flags, _boot_parsed
     _boot_flags = flags
+    _boot_parsed = True
 
 
 def _non_negative_int_arg(text: str) -> int:
