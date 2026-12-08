@@ -303,7 +303,7 @@
     "noModelConfigured": "aucun modèle configuré",
     "tabs": {
       "ariaLabel": "Écrans",
-      "workbench": "WorkBench",
+      "workbench": "Atelier",
       "editor": "Éditeur",
       "unavailableBatch": "Indisponible pendant l'exécution d'un lot"
     },
@@ -362,7 +362,7 @@
     }
   },
   "workbench": {
-    "ariaLabel": "WorkBench",
+    "ariaLabel": "Atelier",
     "splitter": {
       "toolsAria": "Redimensionner les volets d'outils (glisser, touches fléchées, double-clic pour réinitialiser)",
       "composerAria": "Redimensionner la zone de saisie (glisser, touches fléchées, double-clic pour réinitialiser)"
@@ -455,9 +455,9 @@
       "placeholderBatch": "Un lot est en cours — seuls Stop et Redémarrer sont actifs.",
       "placeholderEnterSends": "Posez une question au modèle… (Entrée pour envoyer, Maj+Entrée pour un saut de ligne, Ctrl+Entrée pour mettre en attente)",
       "placeholderShiftSends": "Posez une question au modèle… (Maj+Entrée pour envoyer, Entrée pour un saut de ligne, Ctrl+Entrée pour mettre en attente)",
-      "input": "Saisie du WorkBench",
-      "inputBatch": "Saisie du WorkBench (indisponible pendant l'exécution d'un lot)",
-      "inputStreaming": "Saisie du WorkBench (réponse en streaming)",
+      "input": "Saisie de l'Atelier",
+      "inputBatch": "Saisie de l'Atelier (indisponible pendant l'exécution d'un lot)",
+      "inputStreaming": "Saisie de l'Atelier (réponse en streaming)",
       "attachedImage": "Image jointe : {{name}} (pas encore envoyée)",
       "removeImageAria": "Retirer l'image jointe {{name}}",
       "removeImage": "Retirer {{name}}",
@@ -560,7 +560,7 @@
       "close": "Fermer"
     },
     "conversation": {
-      "panelLabel": "Conversation du WorkBench",
+      "panelLabel": "Conversation de l'Atelier",
       "editLastLabel": "Modifier les derniers messages sans réponse",
       "editLastTitle": "Remettre les derniers messages sans réponse dans la barre",
       "viewImage": "Voir {{name}} en taille réelle",
@@ -616,14 +616,14 @@
         }
       },
       "clock": {
-        "labelRunning": "Temps écoulé de la session WorkBench",
+        "labelRunning": "Temps écoulé de la session Atelier",
         "labelIdle": "Temps total passé par cette conversation (aucune réponse en cours)",
-        "titleRunning": "Temps écoulé de la session WorkBench — l'application n'a qu'une session à la fois. Il exclut le temps qu'un tour a passé à attendre le point d'accès du modèle.",
+        "titleRunning": "Temps écoulé de la session Atelier — l'application n'a qu'une session à la fois. Il exclut le temps qu'un tour a passé à attendre le point d'accès du modèle.",
         "titleIdle": "Temps total passé par cette conversation (aucune réponse en cours) — redémarrez la conversation pour le remettre à zéro. Il exclut le temps qu'un tour a passé à attendre le point d'accès du modèle."
       },
       "rate": "débit",
       "context": "ctx",
-      "rateTitle": "Vitesse de génération de la dernière réponse WorkBench mesurée (temps de décodage uniquement — exécution des outils exclue). Conservée jusqu'au redémarrage de la conversation.",
+      "rateTitle": "Vitesse de génération de la dernière réponse de l'Atelier mesurée (temps de décodage uniquement — exécution des outils exclue). Conservée jusqu'au redémarrage de la conversation.",
       "contextTitle": "Jetons dans la fenêtre de contexte du modèle (dernier tour : prompt + génération, schémas d'outils compris). Conservée jusqu'au redémarrage de la conversation.",
       "contextTitleFill": "Jetons dans la fenêtre de contexte du modèle (dernier tour : prompt + génération, schémas d'outils compris). Conservée jusqu'au redémarrage de la conversation. {{percent}} de la fenêtre utilisée."
     }
