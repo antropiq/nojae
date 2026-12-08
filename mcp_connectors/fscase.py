@@ -61,7 +61,15 @@ import uuid
 _CACHE_MAX_ROOTS = 32
 
 _CACHE: dict[str, bool] = {}
+# One probe *in flight* per root, so a second asker waits for the first answer
+# instead of opening the root again.
+_PROBING: dict[str, threading.Event] = {}
 _LOCK = threading.Lock()
+
+# A waiter never blocks on a probe longer than this. macOS can stall the first
+# open in a folder for as long as a privacy consent dialog is unanswered; an
+# answer not delivered in time is "cannot prove", which is already ``False``.
+_PROBE_WAIT_SECONDS = 1.0
 
 # The probe file's own prefix. It is deliberately *not* the reserved folder name
 # (that one is unreachable by design) and it is not policy-checked: one call
@@ -82,13 +90,31 @@ def case_folded(root: str) -> bool:
         cached = _CACHE.get(root)
         if cached is not None:
             return cached
+        flight = _PROBING.get(root)
+        if flight is None:
+            flight = threading.Event()
+            _PROBING[root] = flight
+            leader = True
+        else:
+            leader = False
+    if not leader:
+        # Another thread is already probing this root: wait for its answer
+        # instead of opening the root a second time. A wait that runs out is
+        # "cannot prove", the same ``False`` an unwritable root gets.
+        flight.wait(_PROBE_WAIT_SECONDS)
+        with _LOCK:
+            cached = _CACHE.get(root)
+        return cached if cached is not None else False
 
-    answer = _probe(root)
-
-    with _LOCK:
-        if len(_CACHE) >= _CACHE_MAX_ROOTS:
-            _CACHE.clear()
-        _CACHE[root] = answer
+    try:
+        answer = _probe(root)
+    finally:
+        with _LOCK:
+            if len(_CACHE) >= _CACHE_MAX_ROOTS:
+                _CACHE.clear()
+            _CACHE[root] = answer
+            _PROBING.pop(root, None)
+        flight.set()
     return answer
 
 

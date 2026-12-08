@@ -30,6 +30,7 @@ module, because that is where ``case_folded`` looks them up.
 
 import json
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -241,6 +242,34 @@ class TestTheCache:
         for root in roots:
             fscase.case_folded(root)
         assert len(fscase._CACHE) <= fscase._CACHE_MAX_ROOTS
+
+    def test_concurrent_askers_share_one_probe(self, tmp_path: Path,
+                                               monkeypatch: pytest.MonkeyPatch):
+        """While a probe is in flight, another thread waits instead of opening
+        the root again — one probe per root however many threads ask.
+        """
+        started = threading.Event()
+        release = threading.Event()
+        probes: list[str] = []
+
+        def slow_probe(root: str) -> bool:
+            probes.append(root)
+            started.set()
+            release.wait(5)
+            return True
+
+        monkeypatch.setattr(probe_shared, "_probe", slow_probe)
+        first = threading.Thread(target=fscase.case_folded, args=(str(tmp_path),))
+        first.start()
+        assert started.wait(5)
+        second = threading.Thread(target=fscase.case_folded, args=(str(tmp_path),))
+        second.start()
+        release.set()
+        first.join(5)
+        second.join(5)
+        assert not first.is_alive() and not second.is_alive()
+        assert probes == [str(tmp_path)]
+        assert probe_shared._PROBING == {}
 
 
 class TestTheSwitchForgetsIt:
