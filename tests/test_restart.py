@@ -7,14 +7,21 @@ builds the app, and exits without ever serving, which is the bug these cases
 guard against.
 """
 
+import os
+import socket
 import subprocess
 import sys
+import time
 
 import pytest
 
 from src import config as config_module
 from src.api import restart as restart_module
 from src.config import BootFlags
+from src.core.appdb import TEST_SETTINGS_KEY
+
+#: How long a booting child gets to announce itself before the case gives up.
+_BOOT_TIMEOUT = 30.0
 
 
 def test_module_has_main_guard_that_calls_run() -> None:
@@ -89,28 +96,87 @@ def test_take_restart_credential_consumes_and_drops(
     assert restart_module.take_restart_credential() is None
 
 
+def _free_port() -> int:
+    """A port the OS just released — close enough for a child to grab next."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _isolated_env() -> dict[str, str]:
+    """The child's environment: a boot that cannot reach this developer's machine.
+
+    A child inherits ``os.environ`` and would otherwise boot the **install's own**
+    store — the developer's configured servers and API keys — because the suite's
+    hermeticity guards patch ``appdb.PROJECT_ROOT`` in *this* process and no patch
+    crosses into a subprocess. ``TEST_SETTINGS_KEY`` moves the child's store to a
+    throw-away root instead; ``PROJECT_ROOT`` is a computed constant never read
+    from the environment, so that move cannot be talked out of it. The two
+    ``DISABLE`` keys are belt-and-braces against the lifespan spawning connectors.
+    """
+    env = dict(os.environ)
+    env[TEST_SETTINGS_KEY] = "1"
+    env.setdefault("NOJAE_DISABLE_MCP", "1")
+    env.setdefault("NOJAE_DISABLE_LSP", "1")
+    return env
+
+
+def _wait_for_banner(proc: subprocess.Popen[str]) -> str:
+    """The child's boot log, waited for; raises rather than hanging or misreading.
+
+    Read whole and against a deadline: a single ``readline`` cannot tell "slow to
+    boot" from "died before booting", and reports the death as a missing banner.
+    """
+    if proc.stderr is None:
+        raise AssertionError("the child was started without a stderr to read")
+    deadline = time.monotonic() + _BOOT_TIMEOUT
+    collected: list[str] = []
+    while time.monotonic() < deadline:
+        line = proc.stderr.readline()
+        if not line:
+            break
+        collected.append(line)
+        if "nojae is serving on" in line:
+            return "".join(collected)
+        # An early exit surfaces the rest of the stream, which is where the
+        # traceback of a boot that never reached the announcement lives.
+        if proc.poll() is not None:
+            break
+    tail = proc.stderr.read()
+    raise AssertionError(
+        f"the child never announced a served address (exit {proc.poll()}, "
+        f"gave up after {_BOOT_TIMEOUT:g}s); it said:\n"
+        f"{''.join(collected)}{tail}"
+    )
+
+
 def test_module_main_boots_the_server() -> None:
     """Running the module as ``__main__`` calls ``run`` and serves.
 
     This is the end-to-end proof of the fix: a fresh interpreter executes
-    ``python -m src.api.server`` and must reach the point of binding a port —
-    i.e. ``run()`` is called. We point it at an unusable port-free setup by
-    passing ``--port 0`` is not enough (uvicorn would still bind), so instead
-    we let it boot, wait for the "serving on" line, then terminate it.
+    ``python -m src.api.server`` and must reach the point of announcing a bound
+    address — i.e. ``run()`` is called. Without the ``__main__`` guard the child
+    imports, builds the app and exits, and the whole restart is dead.
+
+    The child boots **isolated** (:func:`_isolated_env`) so the proof costs
+    nothing: not this developer's store, not their connectors. The port is the
+    OS's choice, so the case cannot fail because something else holds a number.
     """
+    port = _free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "src.api.server", "--port", "8765"],
+        [sys.executable, "-m", "src.api.server", "--port", str(port)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        env=_isolated_env(),
     )
     try:
-        # The boot log ends on what to open; that line is printed by run().
-        line = proc.stderr.readline() if proc.stderr else ""
-        # Readline blocks until the server announces itself or the process dies.
-        assert "nojae is serving on" in line, (
-            f"the module did not boot the server; stderr said: {line!r}"
-        )
+        # The announcement is printed by run(); its presence is the contract.
+        assert "nojae is serving on" in _wait_for_banner(proc)
     finally:
         proc.terminate()
-        proc.wait(timeout=10)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover - a wedged child
+            proc.kill()
+            proc.wait(timeout=10)
