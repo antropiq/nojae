@@ -6,6 +6,7 @@ import { Composer } from '../src/features/workbench/composer/Composer'
 import { stageDraft } from '../src/features/workbench/composer/use-composer-staging'
 import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { flushGateReason } from '../src/shared/domain/chat-message'
+import { tr } from '../src/shared/i18n'
 import { emptyAssistant } from '../src/store/chat'
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
@@ -571,8 +572,14 @@ describe('one flush, one turn, one connection', () => {
     fireEvent.click(sendButton())
 
     const line = await screen.findByTestId('composer-error')
-    expect(line.textContent).toContain('Nothing was sent')
-    expect(line.textContent).toContain('message 2')
+    expect(line.textContent).toBe(
+      tr('workbench.composer.nothingSent', {
+        rows: tr('workbench.composer.refusedRow', {
+          number: 2,
+          reason: tr('workbench.composer.emptyMessage'),
+        }),
+      }),
+    )
     // All-or-nothing: nothing moved, and the row is still marked off the same verdict.
     expect(chatPosts(calls)).toHaveLength(0)
     expect(rowContents()).toHaveLength(3)

@@ -6,6 +6,8 @@ import { footerNoteOf, searchResultOf, useSearchStore } from '../src/store/searc
 import { useEditorStore, type FileRecord } from '../src/store/editor'
 import { useTreeStore } from '../src/store/tree'
 import { setWorkspace, useWorkspaceStore } from '../src/store/workspace'
+import { describeTransportError } from '../src/shared/api/client'
+import { tr } from '../src/shared/i18n'
 
 // ---------------------------------------------------------------------------
 // The search store's state, driven through its own functions.
@@ -354,7 +356,11 @@ describe('run: one request, and the answer it keeps', () => {
 
     expect(state().status).toBe('error')
     expect(state().error?.status).toBe(0)
-    expect(state().error?.detail).toContain('Could not reach the API')
+    expect(state().error?.detail).toBe(
+      tr('editor.notices.apiUnreachable', {
+        error: 'TransportFailure: ' + describeTransportError(new TypeError('Failed to fetch')),
+      }),
+    )
   })
 
   it('the footer sentence is the payload’s, read once', async () => {

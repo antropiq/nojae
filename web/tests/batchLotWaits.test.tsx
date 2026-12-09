@@ -2,7 +2,13 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
-import { nextBatchAction, taskCountedForProgress, type TurnOutcome } from '../src/store/batch'
+import {
+  MAX_TASK_RETRIES,
+  nextBatchAction,
+  taskCountedForProgress,
+  type TurnOutcome,
+} from '../src/store/batch'
+import { tr } from '../src/shared/i18n'
 import { BatchProgressBar } from '../src/features/workbench/batch/BatchProgressBar'
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
@@ -216,7 +222,15 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
     expect(run.error).toContain('the model endpoint answered HTTP 502')
     expect(run.error).toContain('Bad Gateway')
     expect(run.error).toContain('3 further attempts')
-    expect(run.error).not.toContain('Batch aborted')
+    expect(run.error).not.toBe(
+      tr('workbench.batch.abortUnmoved', { task: 'todos/ed-01-a.md', retries: MAX_TASK_RETRIES }),
+    )
+    expect(run.error).not.toBe(
+      tr('workbench.batch.abortContextOverflow', {
+        task: 'todos/ed-01-a.md',
+        retries: MAX_TASK_RETRIES,
+      }),
+    )
   })
 
   // The same lot over a bare error frame — no wait at all — leaves the identical

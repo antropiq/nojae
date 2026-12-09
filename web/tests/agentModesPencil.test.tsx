@@ -7,6 +7,7 @@ import { Composer } from '../src/features/workbench/composer/Composer'
 import { AgentsDialog } from '../src/features/settings/AgentsDialog/AgentsDialog'
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
+import { tr } from '../src/shared/i18n'
 import { resetChat } from './support/chat-harness'
 import {
   agentsBody,
@@ -261,14 +262,15 @@ describe('the pencil beside the mode dropdown', () => {
     calls = stubAgentRoutes({ agents: null })
     useAgentsStore.setState({
       current: null,
-      notice:
-        'The saved session asked for agent mode "gone", which this installation does not have — using Code.',
+      notice: tr('agents.sessionAgentUnknown', { id: 'gone', label: 'Code' }),
     })
     mountComposer({ listFailed: true })
     await flush()
 
     expect(select()).toBeNull()
-    expect(document.body.textContent).toContain('does not have')
+    expect(document.body.textContent).toContain(
+      tr('agents.sessionAgentUnknown', { id: 'gone', label: 'Code' }),
+    )
     expect(pencil()).toBeInTheDocument()
   })
 })

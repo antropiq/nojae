@@ -37,6 +37,7 @@ import { create } from 'zustand'
 import { queryClient } from '../app/query-client'
 import { describeRefusal, EndpointRefusal } from '../shared/api/client'
 import { fsSearchQuery } from '../shared/api/fs'
+import { tr } from '../shared/i18n'
 import { queryKeys } from '../shared/api/keys'
 import type { FsSearchMatch, FsSearchPayload, FsTreeEntry } from '../shared/api/schema/fs'
 import { nameOf, parentOf, type TreeRow } from '../shared/domain/editor-buffers'
@@ -153,10 +154,10 @@ function searchFailure(exc: unknown): SearchError {
   if (exc instanceof EndpointRefusal) {
     return {
       status: exc.status,
-      detail: describeRefusal(exc.body, `The search was refused (${exc.status})`),
+      detail: describeRefusal(exc.body, tr('editor.notices.searchRefused', { status: exc.status })),
     }
   }
-  return { status: 0, detail: `Could not reach the API: ${String(exc)}` }
+  return { status: 0, detail: tr('editor.notices.apiUnreachable', { error: String(exc) }) }
 }
 
 /** The row a hit names, as the tree would draw it — read from the cached listing of the

@@ -26,6 +26,7 @@ import { create } from 'zustand'
 import { queryClient } from '../app/query-client'
 import { describeRefusal, EndpointRefusal } from '../shared/api/client'
 import { fsFilesQuery } from '../shared/api/fs'
+import { tr } from '../shared/i18n'
 import { queryKeys } from '../shared/api/keys'
 import type { FsTreeEntry } from '../shared/api/schema/fs'
 import { nameOf, parentOf } from '../shared/domain/editor-buffers'
@@ -88,7 +89,7 @@ function filesFailure(exc: unknown): QuickOpenError {
       detail: describeRefusal(exc.body, `The file listing was refused (${exc.status})`),
     }
   }
-  return { status: 0, detail: `Could not reach the API: ${String(exc)}` }
+  return { status: 0, detail: tr('editor.notices.apiUnreachable', { error: String(exc) }) }
 }
 
 export const useQuickOpenStore = create<QuickOpenState>()((set) => ({

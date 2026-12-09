@@ -18,15 +18,24 @@ import { tr } from '../i18n'
 export type { AgentCaps } from '../api/schema/agents'
 
 /**
- * The composer's warning. One wording for the icon's tooltip, its accessible name
- * and the Send button's disabled reason, so the user cannot read two different
- * explanations of the same state.
+ * The composer's warning, read at call time from the catalogue. One wording for
+ * the icon's tooltip, its accessible name and the Send button's disabled reason,
+ * so the user cannot read two different explanations of the same state.
  */
-export const NO_MODEL_WARNING = 'Agent has no model to run with. Please assign a model'
+export function noModelWarning(): string {
+  return tr('agents.noModelWarning')
+}
 
-/** What a composer whose list never arrived says: it cannot name an agent it has not read. */
-export const AGENT_LIST_WARNING =
-  'The agent list could not be read — Send is unavailable until it loads'
+/** The module-level warning tests and static callers compare against. */
+export const NO_MODEL_WARNING = noModelWarning()
+
+/** What a composer whose list never arrived says: it cannot name an agent it has
+ * not read. Read at call time from the catalogue. */
+export function agentListWarning(): string {
+  return tr('agents.agentListWarning')
+}
+
+export const AGENT_LIST_WARNING = agentListWarning()
 
 /** The row fields the composer's sentences read. A payload row and a dialog
  * entry answer the same way, so no caller has to convert one into the other. */
@@ -72,9 +81,9 @@ export function selectedAgentGateReason(
   read: { data: AgentsPayload | undefined },
   row: AgentRunFacts | null,
 ): string | null {
-  if (!agentListLoaded(read)) return AGENT_LIST_WARNING
-  if (!row) return AGENT_LIST_WARNING
-  if (!agentCanRun(row)) return NO_MODEL_WARNING
+  if (!agentListLoaded(read)) return agentListWarning()
+  if (!row) return agentListWarning()
+  if (!agentCanRun(row)) return noModelWarning()
   return null
 }
 
@@ -84,17 +93,21 @@ export function selectedAgentGateReason(
  * can see, and must never name an agent id.
  */
 export function agentNoModelSentence(row: AgentRunFacts | null): string {
-  const who = String(row?.label ?? '').trim() || 'the selected agent'
-  return `Agent ${who} has no model to run with. Please assign a model in the Agent modes dialog.`
+  const who = String(row?.label ?? '').trim() || tr('agents.theSelectedAgent')
+  return tr('agents.noModelSentence', { who })
 }
 
 /** The per-option tooltip: what this agent's turn may reach. */
 export function modeHint(row: AgentRunFacts): string {
-  const hubs: string[] = []
-  if (row.mcpEnable !== false) hubs.push('MCP')
-  if (row.lspEnable !== false) hubs.push('language servers')
-  const tools = hubs.length ? `${hubs.join(' and ')} available` : 'no tools'
-  return `${row.label} — ${tools}`
+  const mcp = row.mcpEnable !== false
+  const lsp = row.lspEnable !== false
+  // Three shapes, so the join reads as prose in every shipped language.
+  let tools: string
+  if (mcp && lsp) tools = tr('agents.toolsAvailableBoth')
+  else if (mcp) tools = tr('agents.toolsAvailableMcp')
+  else if (lsp) tools = tr('agents.toolsAvailableLsp')
+  else tools = tr('agents.noTools')
+  return tr('agents.modeHintLine', { label: row.label, tools })
 }
 
 /**
@@ -119,11 +132,13 @@ export function modeSelectTitle({
   const modelName = String(entry?.name ?? row.modelName ?? '').trim()
   const serverName = String(entry?.serverName ?? '').trim()
   const lines = [serverName ? `${row.label}: ${serverName}` : row.label]
-  if (modelName) lines.push(`model: ${modelName}`)
+  if (modelName) lines.push(tr('agents.modeTitleModel', { model: modelName }))
+  const on = tr('agents.hubOn')
+  const off = tr('agents.hubOff')
   lines.push(
-    `MCP: ${row.mcpEnable !== false ? 'On' : 'Off'}, LSP: ${row.lspEnable !== false ? 'On' : 'Off'}`,
+    `MCP: ${row.mcpEnable !== false ? on : off}, LSP: ${row.lspEnable !== false ? on : off}`,
   )
-  if (batchActive) lines.push('a running lot keeps the agent it launched with')
+  if (batchActive) lines.push(tr('agents.modeTitleLotPinned'))
   return lines.join('\n')
 }
 
@@ -145,7 +160,7 @@ export function modeSelectDisabled(batchActive = false): boolean {
 export function findingsLine(findings: readonly AgentFinding[] | undefined): string | null {
   const count = findings?.length ?? 0
   if (!count) return null
-  return `${count} problem${count === 1 ? '' : 's'} in nojae's settings store — see the Agent modes dialog`
+  return tr('agents.findingsLine', { count })
 }
 
 /** What a loaded session's agent answers: the row to use, and what to say about it. */
@@ -180,16 +195,16 @@ export function sessionAgentMode(
     // nothing reads as a bug.
     return {
       current: null,
-      notice: `The saved session asked for agent mode "${wanted}", but the agent list could not be read — the composer cannot send until it is.`,
+      notice: tr('agents.sessionAgentListUnread', { id: wanted }),
     }
   }
   const found = rows.find((row) => row.id === wanted)
   if (found) return { current: found.id, notice: null }
   const fallback = rows[0] ?? null
-  const label = fallback?.label ?? 'the first agent'
+  const label = fallback?.label ?? tr('agents.firstAgent')
   return {
     current: fallback?.id ?? null,
-    notice: `The saved session asked for agent mode "${wanted}", which this installation does not have — using ${label}.`,
+    notice: tr('agents.sessionAgentUnknown', { id: wanted, label }),
   }
 }
 

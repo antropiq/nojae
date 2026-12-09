@@ -46,6 +46,7 @@ import { create } from 'zustand'
 
 import { postLspQuery } from '../../../shared/api/lsp'
 import { EndpointRefusal } from '../../../shared/api/client'
+import { tr } from '../../../shared/i18n'
 import {
   lspQueryEnvelope,
   type LspQueryEnvelope,
@@ -138,7 +139,7 @@ async function post(body: LspQueryInput): Promise<LspQueryEnvelope> {
   try {
     const payload = await postLspQuery(useWorkspaceStore.getState().workspace, body)
     const parsed = lspQueryEnvelope.safeParse(payload)
-    if (!parsed.success) return quietAnswer(action, 'the query answered nothing')
+    if (!parsed.success) return quietAnswer(action, tr('editor.notices.queryAnsweredNothing'))
     return parsed.data
   } catch (exc) {
     if (exc instanceof EndpointRefusal) {
@@ -147,10 +148,12 @@ async function post(body: LspQueryInput): Promise<LspQueryEnvelope> {
       const detail = (exc.body as { detail?: unknown } | null)?.detail
       return quietAnswer(
         action,
-        typeof detail === 'string' && detail ? detail : `the query was refused (${exc.status})`,
+        typeof detail === 'string' && detail
+          ? detail
+          : tr('editor.notices.requestRefused', { status: exc.status }),
       )
     }
-    return quietAnswer(action, 'the API could not be reached')
+    return quietAnswer(action, tr('editor.notices.apiUnreachableLower'))
   }
 }
 

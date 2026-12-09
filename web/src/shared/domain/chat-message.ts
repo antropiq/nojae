@@ -14,6 +14,7 @@
 // * `contextTokens` is the occupancy of the **final** round, never a sum, which
 //   is what makes it comparable against the endpoint's context window.
 
+import { tr } from '../i18n'
 import { TOOL_LINE_MARKER, neutralizeControlTokenRuns } from '../render/markdown'
 
 /** An image attached to a user turn, as the composer holds it. */
@@ -270,11 +271,13 @@ export function flushGateReason(
 ): string | null {
   if ((message?.images ?? []).length) return null
   if (neutralizeControlTokenRuns(message?.raw ?? '').trim()) return null
-  return 'This message would arrive empty, and the server rejects a blank user turn as a whole request.'
+  return tr('workbench.composer.emptyMessage')
 }
 
-/** "a", "a and b", "a, b and c" — so a sentence naming refused rows reads as prose. */
+/** "a", "a and b", "a, b and c" — so a sentence naming refused rows reads as prose.
+ * The join word is the active catalogue's, so the sentence reads as prose in the
+ * interface's language. */
 export function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `${names.slice(0, -1).join(', ')} ${tr('shared.and')} ${names[names.length - 1]}`
 }

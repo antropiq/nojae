@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   SESSION_HEADER,
-  SESSION_REFUSAL,
   mintTabSession,
   resetTabSession,
+  sessionRefusal,
   tabSessionId,
 } from '../src/shared/api/tab-session'
 import { useChatStore } from '../src/store/chat'
@@ -195,6 +195,6 @@ describe('the header on the two requests that address a reply', () => {
 
     expect(chatPosts(calls).filter((call) => !call.url.startsWith('/api/chat/pause'))).toHaveLength(0)
     expect(chat().phase).toBe('idle')
-    expect(chat().error).toBe(SESSION_REFUSAL)
+    expect(chat().error).toBe(sessionRefusal())
   })
 })

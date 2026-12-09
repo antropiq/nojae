@@ -45,6 +45,7 @@ import {
   withWorkspace,
 } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
+import { tr } from '../shared/i18n'
 import { useSessionStore } from '../shared/api/session-seam'
 import {
   batchPrefixesPayload,
@@ -310,11 +311,11 @@ function fail(message: string): void {
 function ensureFreshChat(): boolean {
   const chat = useChatStore.getState()
   if (chat.phase !== 'idle') {
-    fail('Cannot start a batch while a reply is streaming.')
+    fail(tr('workbench.batch.replyStreaming'))
     return false
   }
   if (chat.messages.length > 0) {
-    fail('Restart the conversation first — a batch starts on an empty thread.')
+    fail(tr('workbench.batch.restartFirst'))
     return false
   }
   return true
@@ -348,25 +349,19 @@ export function launchGuardSentence(facts: LaunchGuardFacts): string | null {
     )
     if (missing.length) {
       const names = missing.map((connector) => `${connector.id} (${connector.what})`)
-      needs.push(`the MCP connectors ${names.join(' and ')}`)
-      fixes.push(
-        'activate them (Settings → MCP), then tick them in the WorkBench MCP panel ' +
-          'for this conversation',
-      )
+      needs.push(tr('workbench.batch.needConnectors', { names: names.join(' and ') }))
+      fixes.push(tr('workbench.batch.fixConnectors'))
     }
   }
   if (facts.agent && facts.agent.mcpEnable === false) {
-    needs.push(
-      `agent ${facts.agent.label} to have MCP tools — it has none, so a task could ` +
-        'not move its own file',
-    )
-    fixes.push('switch the WorkBench dropdown to an agent that has tools')
+    needs.push(tr('workbench.batch.needAgent', { label: facts.agent.label }))
+    fixes.push(tr('workbench.batch.fixAgent'))
   }
   if (!needs.length) return null
-  return (
-    `Batch mode needs ${needs.join(' and ')} — ${fixes.join('; ')} and launch ` +
-    'again. Neither can change mid-lot.'
-  )
+  return tr('workbench.batch.guardSentence', {
+    needs: needs.join(' and '),
+    fixes: fixes.join('; '),
+  })
 }
 
 // The agent a lot runs its tasks in — the composer's dropdown selection — or null
@@ -411,13 +406,9 @@ function ensureSelectedAgentRunnable(): boolean {
     return false
   }
   const why = queryClient.getQueryData(queryKeys.agents())
-    ? 'the agent selected in the WorkBench dropdown is not one this installation has'
-    : 'the agent list could not be read'
-  fail(
-    'Batch mode runs in the agent selected in the WorkBench dropdown, but ' +
-      `${why} — the lot cannot launch without an agent to run it. Fix that, ` +
-      'then launch again.',
-  )
+    ? tr('workbench.batch.whyUnknownAgent')
+    : tr('workbench.batch.whyListUnread')
+  fail(tr('workbench.batch.agentUnrunnable', { why }))
   return false
 }
 
@@ -439,10 +430,7 @@ async function ensureWorkspaceToolsAvailable(): Promise<boolean> {
     if (res.status !== 429) return true
     const body: unknown = await res.json().catch(() => null)
     useBatchStore.setState({
-      error: describeRefusal(
-        body,
-        'The workspace hub pool refused this folder, so its tools are not running.',
-      ),
+      error: describeRefusal(body, tr('workbench.batch.poolRefused')),
     })
     return false
   } catch {
@@ -471,10 +459,7 @@ async function claimLotSlot(): Promise<boolean> {
     }
     const body: unknown = await res.json().catch(() => null)
     useBatchStore.setState({
-      error: describeRefusal(
-        body,
-        'This workspace already has a batch lot running on it.',
-      ),
+      error: describeRefusal(body, tr('workbench.batch.lotSlotTaken')),
     })
     return false
   } catch {
@@ -742,9 +727,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     }
     if (!PREFIX_PATTERN.test(prefix)) {
       set({
-        error:
-          "Prefix must start with a letter or digit, then letters, digits, '_' " +
-          'or "-" — no path or glob characters.',
+        error: tr('workbench.batch.prefixInvalid'),
         listing: null,
       })
       return false

@@ -51,6 +51,7 @@ import {
   type AgentEntry,
 } from '../src/shared/domain/agent-rules'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
+import { tr } from '../src/shared/i18n'
 
 // ---------------------------------------------------------------------------
 // The agent list's rules, as plain functions and as the store's state machine.
@@ -118,7 +119,9 @@ describe('the read: seeding and degrading', () => {
     expect(useAgentsStore.getState().current).toBe('architect')
     expect(agentInPlay(read(undefined), 'architect')).toBeNull()
     expect(selectedAgentGateReason(read(undefined), null)).toBe(AGENT_LIST_WARNING)
-    expect(modeHint(rowOf(payload, 'architect'))).toBe('Architect — MCP available')
+    expect(modeHint(rowOf(payload, 'architect'))).toBe(
+      `${tr('agents.modeHintLine', { label: 'Architect', tools: tr('agents.toolsAvailableMcp') })}`,
+    )
   })
 
   it('a plain refresh keeps a choice the list still offers', () => {
@@ -136,7 +139,7 @@ describe('the read: seeding and degrading', () => {
         { kind: 'error', message: "The agent 'y' names model 9, which the store does not hold" },
       ],
     })
-    expect(findingsLine(payload.findings)).toContain('2 problems')
+    expect(findingsLine(payload.findings)).toContain(tr('agents.findingsLine', { count: 2 }))
     expect(findingsLine([])).toBeNull()
     expect(findingsLine(undefined)).toBeNull()
   })
@@ -259,7 +262,7 @@ describe('the agent a turn carries', () => {
     select('chat', payload)
     const row = agentInPlay(read(payload), 'chat')
     expect(selectedAgentGateReason(read(payload), row)).toBe(NO_MODEL_WARNING)
-    expect(agentNoModelSentence(row)).toContain('Chat has no model to run with')
+    expect(agentNoModelSentence(row)).toBe(tr('agents.noModelSentence', { who: 'Chat' }))
   })
 
   // Two tabs, each answering as its own agent. **The second tab is simulated by
@@ -393,9 +396,18 @@ describe('the mode hint', () => {
 
   it('names the hubs the agent can reach — the UI sentence about gating', () => {
     const payload = agentsBody()
-    expect(modeHint(rowOf(payload, 'code'))).toBe('Code — MCP and language servers available')
-    expect(modeHint(rowOf(payload, 'chat'))).toBe('Chat — no tools')
-    expect(modeHint(rowOf(payload, 'architect'))).toBe('Architect — MCP available')
+    expect(modeHint(rowOf(payload, 'code'))).toBe(
+      tr('agents.modeHintLine', {
+        label: 'Code',
+        tools: tr('agents.toolsAvailableBoth'),
+      }),
+    )
+    expect(modeHint(rowOf(payload, 'chat'))).toBe(
+      tr('agents.modeHintLine', { label: 'Chat', tools: tr('agents.noTools') }),
+    )
+    expect(modeHint(rowOf(payload, 'architect'))).toBe(
+      tr('agents.modeHintLine', { label: 'Architect', tools: tr('agents.toolsAvailableMcp') }),
+    )
   })
 
   it('the select names the agent, its server, its model and its hubs', () => {
@@ -405,10 +417,10 @@ describe('the mode hint', () => {
       { id: 4, name: 'model-4', serverId: 1, serverName: 'hpz' },
     ]
     expect(modeSelectTitle({ row: rowOf(payload, 'code'), models })).toBe(
-      'Code: hpz\nmodel: qwen3.8-flash-next\nMCP: On, LSP: On',
+      `Code: hpz\n${tr('agents.modeTitleModel', { model: 'qwen3.8-flash-next' })}\nMCP: ${tr('agents.hubOn')}, LSP: ${tr('agents.hubOn')}`,
     )
     expect(modeSelectTitle({ row: rowOf(payload, APP_OWNED_ID), models, batchActive: false })).toBe(
-      'Reserved: hpz\nmodel: model-4\nMCP: On, LSP: Off',
+      `Reserved: hpz\n${tr('agents.modeTitleModel', { model: 'model-4' })}\nMCP: ${tr('agents.hubOn')}, LSP: ${tr('agents.hubOff')}`,
     )
   })
 
@@ -417,7 +429,7 @@ describe('the mode hint', () => {
     // The catalogue is the only source of a server name, so with none loaded the
     // line is the label alone and the model is the row's own name.
     expect(modeSelectTitle({ row: rowOf(payload, 'code') })).toBe(
-      'Code\nmodel: model-1\nMCP: On, LSP: On',
+      `Code\n${tr('agents.modeTitleModel', { model: 'model-1' })}\nMCP: ${tr('agents.hubOn')}, LSP: ${tr('agents.hubOn')}`,
     )
     // An agent whose row points at a model the catalogue does not hold keeps the
     // model it carries but drops the server half.
@@ -426,7 +438,9 @@ describe('the mode hint', () => {
         row: rowOf(payload, 'code'),
         models: [{ id: 7, name: 'other', serverId: 9, serverName: 'elsewhere' }],
       }),
-    ).toBe('Code\nmodel: model-1\nMCP: On, LSP: On')
+    ).toBe(
+      `Code\n${tr('agents.modeTitleModel', { model: 'model-1' })}\nMCP: ${tr('agents.hubOn')}, LSP: ${tr('agents.hubOn')}`,
+    )
     // An agent with no model has no model line: the composer's warning icon says
     // that, and the tooltip must not invent a name for it.
     const noModel = agentsBody({ models: { code: null } })
@@ -435,13 +449,13 @@ describe('the mode hint', () => {
         row: rowOf(noModel, 'code'),
         models: [{ id: 2, name: 'm', serverId: 1, serverName: 's' }],
       }),
-    ).toBe('Code\nMCP: On, LSP: On')
+    ).toBe(`Code\nMCP: ${tr('agents.hubOn')}, LSP: ${tr('agents.hubOn')}`)
   })
 
   it('the select explains a running lot, and says nothing about a fixed mode', () => {
     const payload = agentsBody()
     expect(modeSelectTitle({ row: rowOf(payload, 'code'), batchActive: true })).toContain(
-      'a running lot keeps the agent it launched with',
+      tr('agents.modeTitleLotPinned'),
     )
     // No agent locks any more, so the tooltip has no fixed-mode sentence to add:
     // "a message describing behaviour that no longer happens is worse than no
@@ -476,13 +490,15 @@ describe('the session envelope', () => {
     const payload = agentsBody()
     const resolved = sessionAgentMode(payload.agents, 'reviewer', true)
     expect(resolved.current).toBe('code')
-    expect(resolved.notice).toContain('"reviewer"')
+    expect(resolved.notice).toBe(
+      tr('agents.sessionAgentUnknown', { id: 'reviewer', label: 'Code' }),
+    )
   })
 
   it('a saved agent with no list to judge it against is still said out loud', () => {
     const resolved = sessionAgentMode([], 'code', false)
     expect(resolved.current).toBeNull()
-    expect(resolved.notice).toContain('could not be read')
+    expect(resolved.notice).toBe(tr('agents.sessionAgentListUnread', { id: 'code' }))
     // And the payload keeps omitting the key, so the server would 422 — which is
     // why the composer refuses the send instead.
     expect(agentInPlay(read(undefined), resolved.current)).toBeNull()

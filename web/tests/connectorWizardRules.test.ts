@@ -47,6 +47,7 @@ import {
   tokenRate,
 } from '../src/shared/domain/session-stats'
 import { emptyAssistant } from '../src/shared/domain/chat-message'
+import { tr } from '../src/shared/i18n'
 import { agentNoModelSentence } from '../src/shared/domain/agent-rules'
 import { wizardGateContext } from '../src/shared/hooks/use-wizard-entry'
 import { useChatStore } from '../src/store/chat'
@@ -415,12 +416,14 @@ describe('the sentences the wizard owns', () => {
 
 describe('the header line names three names and no number', () => {
   it('names the agent, the server and the model', () => {
-    expect(headerLine(CONNECTION)).toBe('Wizard is running with Chat on Local server — a-model')
+    expect(headerLine(CONNECTION)).toBe(
+      `${tr('settings.wizard.headerLead')} Chat on Local server — a-model`,
+    )
   })
 
   it('drops a half it cannot name rather than guessing it', () => {
     expect(headerLine({ agent: 'Chat', server: null, model: null })).toBe(
-      'Wizard is running with Chat',
+      `${tr('settings.wizard.headerLead')} Chat`,
     )
     expect(headerLine(null)).toBeNull()
     expect(headerLine({ agent: '' })).toBeNull()
@@ -683,7 +686,7 @@ describe('the copy action', () => {
     await walkToApply()
 
     expect(await useWizardStore.getState().copyMember()).toBe(false)
-    expect(copyConfirmation(state().copied)).toBe('Copy failed')
+    expect(copyConfirmation(state().copied)).toBe(tr('settings.wizard.copyFailed'))
   })
 
   it('is inert when there is no member to copy', () => {
@@ -1028,7 +1031,7 @@ describe('the walk', () => {
     expect(state().failure).toBe('The model call failed: boom')
     expect(state().empty).toBe(false)
     expect(message().text).toBe('The model call failed: boom')
-    expect(message().text).not.toContain('Nothing offered fits')
+    expect(message().text).not.toBe(stopSentence(null))
   })
 
   it('reports a prepare that answered no member as a failure of its own', async () => {

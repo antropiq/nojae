@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { describeRefusal } from '../shared/api/client'
 import { fsSessionFilesQuery } from '../shared/api/fs'
+import { tr } from '../shared/i18n'
 import { type FsSessionFilesPayload } from '../shared/api/schema/fs'
 
 /** How often the list is re-asked while a session runs.
@@ -41,11 +42,8 @@ export function sessionFilesRefusal(exc: unknown): string {
   const detail = (exc as { body?: { detail?: unknown } } | null)?.body?.detail
   if (typeof detail === 'string' && detail) return detail
   const status = (exc as { status?: number } | null)?.status
-  if (typeof status === 'number') return `Could not read the session files (${status})`
-  return describeRefusal(
-    (exc as { body?: unknown } | null)?.body,
-    'Could not read the session files',
-  )
+  if (typeof status === 'number') return tr('workbench.status.sessionFilesFailed', { status })
+  return describeRefusal((exc as { body?: unknown } | null)?.body, tr('workbench.status.sessionFilesFailedNoStatus'))
 }
 
 /**
@@ -75,5 +73,8 @@ export function useSessionFiles(folder: string, running: boolean) {
 }
 
 /** The server's cap on the list, in words: some changed files have no row, and a
- * reader has to be able to tell that from a session that touched nothing. */
-export const SESSION_FILES_TRUNCATED_NOTE = 'more changed files are not listed'
+ * reader has to be able to tell that from a session that touched nothing. Read at
+ * call time from the catalogue. */
+export function sessionFilesTruncatedNote(): string {
+  return tr('workbench.status.truncatedNote')
+}

@@ -14,7 +14,7 @@
 
 import { z } from 'zod'
 
-import { i18n } from '../i18n'
+import { i18n, tr } from '../i18n'
 import { routeIdentityRefusal } from './session-seam'
 
 /** Attempts after the first one. */
@@ -82,7 +82,7 @@ export function isIdentityRefusal(error: unknown): boolean {
  */
 export function describeTransportError(exc: unknown): string {
   const raw = exc instanceof Error ? `${exc.name}: ${exc.message}` : String(exc)
-  return `Network unavailable — could not reach the server. Check the connection and try again. [${raw}]`
+  return `${tr('shared.networkUnavailable')} [${raw}]`
 }
 
 // -- the one spelling of the workspace ---------------------------------------
@@ -231,7 +231,7 @@ export class IdentityRefusal extends Error {
   readonly url: string
 
   constructor(url: string) {
-    super('This tab is not signed in; the request was dropped.')
+    super(tr('shared.identityRefusal'))
     this.name = 'IdentityRefusal'
     this.url = url
   }

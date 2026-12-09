@@ -67,6 +67,7 @@ import {
   textOf,
   type WizardPage,
 } from '../shared/domain/wizard-rules'
+import { tr } from '../shared/i18n'
 import { useAgentsStore } from './agents'
 import { useComposerStore } from './composer'
 import { useWorkspaceStore } from './workspace'
@@ -246,7 +247,7 @@ export const useWizardStore = create<WizardStore>()((set, get) => {
         connection: null,
         connectionFailure:
           exc instanceof EndpointRefusal
-            ? ofRefusal(exc, () => "Could not read the wizard's connection.")
+            ? ofRefusal(exc, () => tr('settings.wizard.connectionReadFailed'))
             : describeTransportError(exc),
       })
     }
@@ -267,9 +268,7 @@ export const useWizardStore = create<WizardStore>()((set, get) => {
     } catch (exc) {
       set({ candidates: [], notes: [] })
       if (exc instanceof EndpointRefusal) {
-        return fail(
-          ofRefusal(exc, (status) => `Could not read the connector catalogue (${status}).`),
-        )
+        return fail(ofRefusal(exc, (status) => tr('settings.wizard.catalogueReadFailed', { status })))
       }
       return fail(describeTransportError(exc))
     }
@@ -293,7 +292,7 @@ export const useWizardStore = create<WizardStore>()((set, get) => {
       return parseResponse(wizardPreparePayload, answer)
     } catch (exc) {
       if (exc instanceof EndpointRefusal) {
-        return fail(ofRefusal(exc, (status) => `The wizard's request was refused (${status}).`))
+        return fail(ofRefusal(exc, (status) => tr('settings.wizard.stepRefused', { status })))
       }
       if (exc instanceof Error && exc.name === 'ResponseShapeError') {
         return fail(failureSentence(FAILURE_UNREADABLE))
@@ -453,7 +452,7 @@ export const useWizardStore = create<WizardStore>()((set, get) => {
       } catch (exc) {
         const sentence =
           exc instanceof EndpointRefusal
-            ? ofRefusal(exc, (status) => `Could not scan this folder (${status}).`)
+            ? ofRefusal(exc, (status) => tr('settings.wizard.scanFailed', { status }))
             : describeTransportError(exc)
         set({ scan: { facts: null, failure: sentence }, failure: sentence })
         return null

@@ -225,15 +225,17 @@ async function post(path: string, text: string | undefined): Promise<LspQueryEnv
   try {
     const payload = await postLspQuery(useWorkspaceStore.getState().workspace, body)
     const parsed = lspQueryEnvelope.safeParse(payload)
-    return parsed.success ? parsed.data : quietAnswer('the query answered nothing')
+    return parsed.success
+      ? parsed.data
+      : quietAnswer(tr('editor.notices.queryAnsweredNothing'))
   } catch (exc) {
     if (exc instanceof EndpointRefusal) {
       const detail = (exc.body as { detail?: unknown } | null)?.detail
       return quietAnswer(
-        typeof detail === 'string' && detail ? detail : `the query was refused (${exc.status})`,
+        typeof detail === 'string' && detail ? detail : tr('editor.notices.requestRefused', { status: exc.status }),
       )
     }
-    return quietAnswer('the API could not be reached')
+    return quietAnswer(tr('editor.notices.apiUnreachableLower'))
   }
 }
 

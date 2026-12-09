@@ -14,6 +14,7 @@ import {
 import { withWorkspace } from '../src/shared/api/client'
 import { queryKeys, workspaceKeyPrefixes } from '../src/shared/api/keys'
 import type { ReservedFileState } from '../src/shared/api/schema/workspace'
+import { tr } from '../src/shared/i18n'
 import { queryClient } from '../src/app/query-client'
 
 // ---------------------------------------------------------------------------
@@ -407,8 +408,12 @@ describe('the one gesture: point this tab at a folder', () => {
     await setWorkspace('/srv/proj')
 
     expect(state().error).toBeNull()
-    expect(state().policyNote).toContain('could not create its policy file')
-    expect(state().policyNote).toContain('Read-only file system')
+    expect(state().policyNote).toBe(
+      tr('appbar.policy.failed', {
+        path: '/srv/proj/.nojae/read-write-policy.json',
+        error: 'Read-only file system',
+      }),
+    )
   })
 
   it('clears a stale note on the next attempt', async () => {

@@ -1,7 +1,11 @@
 {
   "shared": {
     "errorBoundary": "The interface failed to render. Reload the tab.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "and": "and",
+    "networkUnavailable": "Network unavailable — could not reach the server. Check the connection and try again.",
+    "identityRefusal": "This tab is not signed in; the request was dropped.",
+    "sessionRefusal": "this tab has no session id — reload the page to mint one"
   },
   "editor": {
     "ariaLabel": "Editor",
@@ -346,6 +350,12 @@
       "lockedTooltip": "Unavailable while a session is running",
       "ariaLabel": "Working location"
     },
+    "policy": {
+      "created": "Created this project's read-write policy: {{path}}. It is edited outside the app, and it decides what the Editor hides or locks.",
+      "absent": "This project has no read-write policy file, so its tree is not filtered by any workspace rules.",
+      "failed": "Working location is set, but nojae could not create its policy file ({{path}}): {{error}}. That project's tree is not filtered by any workspace rules yet.",
+      "unknownError": "unknown error"
+    },
     "browseFolder": {
       "title": "Browse for folder",
       "upTooltip": "Up one level",
@@ -430,6 +440,7 @@
     "reasoning": {
       "panelLabel": "Model reasoning and MCP tool calls",
       "iterationTitle": "Tool-loop iterations of the current reply vs MAX_TOOL_ITERATION — MCP tool rounds only; language-server tool rounds are not counted. One iteration may run several calls (badges count individual calls)",
+      "iterationCaption": "tool loop — {{title}}",
       "badToolCall": "bad tool call · {{tool}}"
     },
     "composer": {
@@ -437,6 +448,19 @@
       "attachAnother": "Add another image",
       "attachUnsupported": "Image input not supported",
       "attachUnsupportedTitle": "The configured model does not support image input (enable it in Settings → LLM)",
+      "emptyMessage": "This message would arrive empty, and the server rejects a blank user turn as a whole request.",
+      "unsupportedImageType": "Unsupported image type: {{type}} (png, jpeg, webp or gif).",
+      "selectedFile": "the selected file",
+      "imageTooLarge": "Image too large ({{size}}, max {{max}}).",
+      "notImageDataUrl": "an image must be a base64 data URL (data:image/png|jpeg|webp|gif;base64,…)",
+      "notBase64": "image data is not valid base64",
+      "imageOverBytes": "image is too large ({{bytes}} bytes, max {{max}})",
+      "imageBudget": "This image would make {{wouldBe}} images in this message set; at most {{max}} fit in one turn.",
+      "nothingSent": "Nothing was sent: {{rows}}.",
+      "unusableImage": "Nothing was sent: {{name}} is not an image the server would take ({{reason}}).",
+      "unusable": "unusable",
+      "refusedRow": "message {{number}} ({{reason}})",
+      "refusedDraft": "the draft ({{reason}})",
       "batchRunning": "A batch is already running",
       "batchReason": "Available when no reply is streaming",
       "restart": "Restart conversation",
@@ -545,7 +569,24 @@
       "cancel": "Cancel",
       "launch": "Launch",
       "launchTitle": "Run every task of this lot, one turn each",
-      "noTaskMatches": "No task matches this prefix"
+      "noTaskMatches": "No task matches this prefix",
+      "replyStreaming": "Cannot start a batch while a reply is streaming.",
+      "restartFirst": "Restart the conversation first — a batch starts on an empty thread.",
+      "needConnectors": "the MCP connectors {{names}}",
+      "fixConnectors": "activate them (Settings → MCP), then tick them in the WorkBench MCP panel for this conversation",
+      "needAgent": "agent {{label}} to have MCP tools — it has none, so a task could not move its own file",
+      "fixAgent": "switch the WorkBench dropdown to an agent that has tools",
+      "guardSentence": "Batch mode needs {{needs}} — {{fixes}} and launch again. Neither can change mid-lot.",
+      "agentUnrunnableBackground": "Batch mode runs in the agent selected in the WorkBench dropdown, but the agent list could not be read or the selection names a row the list no longer holds — the lot cannot launch without an agent to run it.",
+      "whyUnknownAgent": "the agent selected in the WorkBench dropdown is not one this installation has",
+      "whyListUnread": "the agent list could not be read",
+      "agentUnrunnable": "Batch mode runs in the agent selected in the WorkBench dropdown, but {{why}} — the lot cannot launch without an agent to run it. Fix that, then launch again.",
+      "poolRefused": "The workspace hub pool refused this folder, so its tools are not running.",
+      "lotSlotTaken": "This workspace already has a batch lot running on it.",
+      "prefixInvalid": "Prefix must start with a letter or digit, then letters, digits, '_' or \"-\" — no path or glob characters.",
+      "abortContextOverflow": "Batch aborted: {{task}} was relaunched {{retries}} times and every attempt exceeded the model context window, so the remaining tasks were not started.",
+      "abortUnmoved": "Batch aborted: {{task}} was still in the lot folder after {{retries}} retries — its file never reached the done folder, so the remaining tasks were not started.",
+      "signOut": "Batch stopped: the sign-in was lost during {{task}}, so the lot stopped and its remaining tasks were not started. Sign in and launch the lot again to continue."
     },
     "batchEnding": {
       "title": "Background batch",
@@ -625,7 +666,9 @@
       "context": "ctx",
       "rateTitle": "Generation speed of the last measured WorkBench reply (decode time only — tool execution excluded). Kept until the conversation is restarted.",
       "contextTitle": "Tokens in the model context window (last round: prompt + generation, tool schemas included). Kept until the conversation is restarted.",
-      "contextTitleFill": "Tokens in the model context window (last round: prompt + generation, tool schemas included). Kept until the conversation is restarted. {{percent}} of the window used."
+      "contextTitleFill": "Tokens in the model context window (last round: prompt + generation, tool schemas included). Kept until the conversation is restarted. {{percent}} of the window used.",
+      "sessionFilesFailed": "Could not read the session files ({{status}})",
+      "sessionFilesFailedNoStatus": "Could not read the session files"
     }
   },
   "settings": {
@@ -776,7 +819,16 @@
       "entryNotReady": "The entry is not ready yet.",
       "nothingLeft": "There is nothing left to do on this page.",
       "installNothing": "This entry installs nothing.",
-      "handOver": "Write the install line in the composer"
+      "handOver": "Write the install line in the composer",
+      "connectionReadFailed": "Could not read the wizard's connection.",
+      "catalogueReadFailed": "Could not read the connector catalogue ({{status}}).",
+      "stepRefused": "The wizard's request was refused ({{status}}).",
+      "scanFailed": "Could not scan this folder ({{status}})."
+    },
+    "writes": {
+      "saveRowFailed": "Could not save the row ({{route}}): the server answered with something unexpected.",
+      "saveAgentFailed": "Could not save the agent ({{route}}): the server answered with something unexpected.",
+      "writeRefused": "The write was refused ({{status}})"
     }
   },
   "agents": {
@@ -819,6 +871,25 @@
     "idTaken": "The id “{{id}}” is already used by another agent.",
     "personaOverCap": "The system prompt is {{count}} bytes, over the {{max}}-byte cap — this text is re-sent on every turn of the conversation.",
     "maxIterationsWhole": "Max tool iterations must be a whole number.",
-    "maxIterationsFloor": "Max tool iterations must be at least {{floor}}."
+    "maxIterationsFloor": "Max tool iterations must be at least {{floor}}.",
+    "noModelWarning": "Agent has no model to run with. Please assign a model",
+    "agentListWarning": "The agent list could not be read — Send is unavailable until it loads",
+    "theSelectedAgent": "the selected agent",
+    "noModelSentence": "Agent {{who}} has no model to run with. Please assign a model in the Agent modes dialog.",
+    "toolsAvailableBoth": "MCP and language servers available",
+    "toolsAvailableMcp": "MCP available",
+    "toolsAvailableLsp": "language servers available",
+    "noTools": "no tools",
+    "modeHintLine": "{{label}} — {{tools}}",
+    "hubLsp": "language servers",
+    "modeTitleModel": "model: {{model}}",
+    "hubOn": "On",
+    "hubOff": "Off",
+    "modeTitleLotPinned": "a running lot keeps the agent it launched with",
+    "findingsLine_one": "{{count}} problem in nojae's settings store — see the Agent modes dialog",
+    "findingsLine_other": "{{count}} problems in nojae's settings store — see the Agent modes dialog",
+    "firstAgent": "the first agent",
+    "sessionAgentListUnread": "The saved session asked for agent mode \"{{id}}\", but the agent list could not be read — the composer cannot send until it is.",
+    "sessionAgentUnknown": "The saved session asked for agent mode \"{{id}}\", which this installation does not have — using {{label}}."
   }
 }

@@ -5,6 +5,7 @@ import {
   describePolicy,
   type PolicyBlock,
 } from '../src/shared/domain/path-location-policy'
+import { tr } from '../src/shared/i18n'
 
 // ---------------------------------------------------------------------------
 // What the working-location payload's `policy` block becomes on screen.
@@ -39,6 +40,9 @@ describe('describePolicy — the tone of each state', () => {
     const described = describePolicy({ state: 'created', path: policyPath, error: null })
     expect(described?.tone).toBe('plain')
     expect(described?.text).toContain(policyPath)
+    expect(described?.text).toBe(
+      tr('appbar.policy.created', { path: policyPath }),
+    )
     // The bar has room for a warning, not for a caption: a plain line is not one.
     expect(warnLine({ state: 'created', path: policyPath, error: null })).toBeNull()
   })
@@ -50,9 +54,9 @@ describe('describePolicy — the tone of each state', () => {
       error: 'Read-only file system',
     })
     expect(described?.tone).toBe('warn')
-    expect(described?.text).toContain('could not create its policy file')
-    expect(described?.text).toContain('Read-only file system')
-    expect(described?.text).toContain(policyPath)
+    expect(described?.text).toBe(
+      tr('appbar.policy.failed', { path: policyPath, error: 'Read-only file system' }),
+    )
   })
 
   it('words an absent file as a plain fact', () => {
@@ -86,8 +90,9 @@ describe('describePolicy — a block that is not there', () => {
   it('still warns when the failed block carries no path and no error', () => {
     const described = describePolicy({ state: 'failed' })
     expect(described?.tone).toBe('warn')
-    expect(described?.text).toContain('(?)')
-    expect(described?.text).toContain('unknown error')
+    expect(described?.text).toBe(
+      tr('appbar.policy.failed', { path: '?', error: tr('appbar.policy.unknownError') }),
+    )
   })
 })
 

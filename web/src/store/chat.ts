@@ -32,7 +32,8 @@
 import { create } from 'zustand'
 
 import { apiSend, withWorkspace } from '../shared/api/client'
-import { SESSION_REFUSAL, sessionHeaders, tabSessionId } from '../shared/api/tab-session'
+import { tr } from '../shared/i18n'
+import { sessionHeaders, sessionRefusal, tabSessionId } from '../shared/api/tab-session'
 import {
   emptyAssistant,
   flushGateReason,
@@ -423,7 +424,7 @@ async function runTurn(options: SendOptions): Promise<void> {
         break
       case 'transport':
         // The browser's own link broke. Nothing is retried here.
-        useChatStore.setState({ error: `Could not reach the API: ${String(outcome.error)}` })
+        useChatStore.setState({ error: tr('editor.notices.apiUnreachable', { error: String(outcome.error) }) })
         break
       case 'incomplete':
         // A body that ended with no terminal frame is an unfinished turn: the
@@ -453,7 +454,7 @@ async function pauseChatTurn(workspace: string): Promise<void> {
   // No body: the server keys its in-flight reply by the pair. The workspace
   // field and the session header together name **this tab's** reply.
   const session = await tabSessionId()
-  if (!session) throw new Error(SESSION_REFUSAL)
+  if (!session) throw new Error(sessionRefusal())
   await apiSend(
     withWorkspace('/api/chat/pause', workspace),
     undefined,
@@ -495,7 +496,7 @@ export const useChatStore = create<ChatStore>()((set, get) => ({
     // mint definitively failed has no id: refused here, visibly, rather than
     // posted unaddressed.
     if (!(await tabSessionId())) {
-      set({ error: SESSION_REFUSAL })
+      set({ error: sessionRefusal() })
       return false
     }
     await runTurn(options)

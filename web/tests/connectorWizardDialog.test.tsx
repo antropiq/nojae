@@ -8,7 +8,14 @@ import { queryClient } from '../src/app/query-client'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
 import { useWizardStore, wizardSnippet } from '../src/store/wizard'
-import { NOT_INSTALLED, READY, SET_ME_UP_LABEL } from '../src/shared/domain/wizard-rules'
+import {
+  NOT_INSTALLED,
+  READY,
+  SET_ME_UP_LABEL,
+  failureNothingSentence,
+  stopSentence,
+} from '../src/shared/domain/wizard-rules'
+import { tr } from '../src/shared/i18n'
 import {
   PREPARED,
   SNIPPET,
@@ -227,7 +234,7 @@ describe('the header line, and no number on any page', () => {
     else await walkToApply()
 
     expect(screen.getByTestId('wizard-header').textContent).toBe(
-      'Wizard is running with Chat on Local server — a-model',
+      `${tr('settings.wizard.headerLead')} Chat on Local server — a-model`,
     )
   })
 
@@ -337,8 +344,9 @@ describe('an empty candidate answer is a stop', () => {
 
     expect(candidateRows()).toHaveLength(0)
     const message = screen.getByTestId('wizard-message')
-    expect(message.textContent).toContain('Nothing offered fits this need')
-    expect(message.textContent).toContain('/w/.nojae/lsp-settings.json')
+    expect(message.textContent).toBe(
+      `${stopSentence('/w/.nojae/lsp-settings.json')}`,
+    )
     // The road ends here: no "continue", no entry, no field, no link to the JSON.
     expect(screen.queryByTestId('wizard-continue')).not.toBeInTheDocument()
     expect(textControls()).toBe(0)
@@ -384,7 +392,7 @@ describe('a failure is a named sentence, not an empty page', () => {
     expect(message.textContent).toContain('Connection refused')
     expect(message).toHaveAttribute('role', 'alert')
     // Not the empty list's sentence: the two renderings differ.
-    expect(message.textContent).not.toContain('Nothing offered fits')
+    expect(message.textContent).not.toBe(failureNothingSentence())
 
     await act(async () => {
       press('wizard-retry')
@@ -481,7 +489,7 @@ describe('page 2 prepares the entry', () => {
     // alert, because nothing has failed.
     expect(screen.getByTestId('wizard-page-prepare')).toBeInTheDocument()
     const line = screen.getByTestId('wizard-waiting')
-    expect(line.textContent).toContain('Preparing the entry')
+    expect(line.textContent).toBe(tr('settings.wizard.waitingPrepare'))
     expect(line).toHaveAttribute('role', 'status')
 
     release()
@@ -562,19 +570,21 @@ describe('page 3 applies the member', () => {
     // The primary button: the only filled one on the page, inside the primary band,
     // while every footer verb is secondary.
     expect(within(screen.getByTestId('wizard-primary')).getByTestId('wizard-copy')).toBe(copy)
-    expect(copy).toHaveAttribute('aria-label', 'Copy the member')
+    expect(copy).toHaveAttribute('aria-label', tr('settings.wizard.copyMember'))
     // Nothing is confirmed before the click.
-    expect(copy.textContent).toBe('Copy the member')
+    expect(copy.textContent).toBe(tr('settings.wizard.copyMember'))
 
     await act(async () => {
       press('wizard-copy')
     })
     // The helper has not answered yet, so nothing is confirmed.
     expect(writeText).toHaveBeenCalledWith(SNIPPET)
-    expect(screen.getByTestId('wizard-copy').textContent).toBe('Copy the member')
+    expect(screen.getByTestId('wizard-copy').textContent).toBe(tr('settings.wizard.copyMember'))
 
     release()
-    await waitFor(() => expect(screen.getByTestId('wizard-copy').textContent).toBe('Copied'))
+    await waitFor(() =>
+      expect(screen.getByTestId('wizard-copy').textContent).toBe(tr('settings.wizard.copied')),
+    )
   })
 
   it('names the declaration file’s absolute path and the restart sentence', async () => {
@@ -583,9 +593,7 @@ describe('page 3 applies the member', () => {
 
     expect(screen.getByTestId('wizard-path').textContent).toContain('/w/.nojae/mcp-settings.json')
     const restart = screen.getByTestId('wizard-restart').textContent ?? ''
-    expect(restart).toContain("panel's restart button")
-    // The wizard has no restart control of its own.
-    expect(restart).not.toContain('press this button')
+    expect(restart).toBe(tr('settings.wizard.restart'))
   })
 
   // A missing declaration file prints the path to create, and the block is still a
@@ -601,7 +609,9 @@ describe('page 3 applies the member', () => {
 
     const missing = screen.getByTestId('wizard-missing').textContent ?? ''
     expect(missing).toContain('/w/.nojae/lsp-settings.json')
-    expect(missing).toContain('top level')
+    expect(missing).toBe(
+      tr('settings.wizard.missingFile', { path: '/w/.nojae/lsp-settings.json' }),
+    )
     // The block still opens with the entry's id, not with a file's outer braces.
     expect(screen.getByTestId('wizard-snippet').textContent).toBe(SNIPPET)
   })

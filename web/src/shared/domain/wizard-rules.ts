@@ -71,9 +71,15 @@ export function setMeUpLabel(): string {
  * already resolved. */
 export const SET_ME_UP_LABEL = setMeUpLabel()
 
-/** The header line's lead. The names after it are the connection read's; this
- * module invents none of them and adds no number. */
-export const HEADER_LEAD = 'Wizard is running with'
+/** The header line's lead. Read at call time so a language switch re-renders it.
+ * The names after it are the connection read's; this module invents none of them
+ * and adds no number. */
+export function headerLead(): string {
+  return tr('settings.wizard.headerLead')
+}
+
+/** The module-level lead tests and panels read without a render. */
+export const HEADER_LEAD = headerLead()
 
 /** The readiness pair — the two answers the resolution check gives. Spelled once
  * here so the dialog compares nothing; the *words* are the server's, because the
@@ -98,39 +104,58 @@ export const FAILURE_NOTHING = 'nothing'
 export type WizardFailureKind =
   typeof FAILURE_ENDPOINT | typeof FAILURE_UNREADABLE | typeof FAILURE_NOTHING
 
-export const FAILURE_ENDPOINT_SENTENCE =
-  'The model could not be reached: the wizard makes one attempt and stops here, ' +
-  'so press the button again to retry.'
+export function failureEndpointSentence(): string {
+  return tr('settings.wizard.failureEndpoint')
+}
 
-export const FAILURE_UNREADABLE_SENTENCE =
-  "The model's answer could not be read: it did not carry the shape the wizard " +
-  'asked for, so press the button again to retry.'
+export function failureUnreadableSentence(): string {
+  return tr('settings.wizard.failureUnreadable')
+}
 
 /** The third failure, hardest to keep apart from the stop: the model answered and
  * was readable, and what it answered offers no entry this need can be built
  * from. It is a *failure* — a press may ask again — where the stop is the end of
  * the road, so the two never share a sentence. */
-export const FAILURE_NOTHING_SENTENCE =
-  "The model's answer offered no entry that fits this need: nothing was " +
-  'prepared, so press the button again to ask it again.'
+export function failureNothingSentence(): string {
+  return tr('settings.wizard.failureNothing')
+}
+
+/** The module-level sentences tests read without a render. */
+export const FAILURE_ENDPOINT_SENTENCE = failureEndpointSentence()
+export const FAILURE_UNREADABLE_SENTENCE = failureUnreadableSentence()
+export const FAILURE_NOTHING_SENTENCE = failureNothingSentence()
 
 /** The one sentence the "none of these" road ends on: it names the declaration
  * file the entry would have belonged in and stops there. There is no entry, no
  * field and no link to the JSON editor — the user edits that file by hand. */
-export const STOP_SENTENCE_LEAD =
-  'Nothing offered fits this need — the wizard stops here, and the entry has to ' +
-  'be written by hand in '
+function stopSentenceLead(): string {
+  return tr('settings.wizard.stopLead')
+}
 
-/** The copy action's two answers. The confirmation is only ever reached after the
- * clipboard helper answered. */
-export const COPIED_LABEL = 'Copied'
-export const COPY_FAILED_LABEL = 'Copy failed'
+/** The copy action's two answers, read at call time. The confirmation is only
+ * ever reached after the clipboard helper answered. */
+function copiedLabel(): string {
+  return tr('settings.wizard.copied')
+}
+
+function copyFailedLabel(): string {
+  return tr('settings.wizard.copyFailed')
+}
 
 /** One line per step, while the step is in flight. A status line, never a token
- * stream: the wizard's calls are non-streaming by construction. */
-export const WAITING_CHOOSE_MCP = 'Reading the connector catalogue…'
-export const WAITING_CHOOSE_LSP = 'Looking at this project to choose a server for it…'
-export const WAITING_PREPARE = 'Preparing the entry for this machine and this folder…'
+ * stream: the wizard's calls are non-streaming by construction. Read at call
+ * time so a language switch re-renders them. */
+function waitingChooseMcp(): string {
+  return tr('settings.wizard.waitingChooseMcp')
+}
+
+function waitingChooseLsp(): string {
+  return tr('settings.wizard.waitingChooseLsp')
+}
+
+function waitingPrepare(): string {
+  return tr('settings.wizard.waitingPrepare')
+}
 
 /** The connection read's answer, as the header line and the gate read it: three
  * names and one verdict, never a credential. */
@@ -249,8 +274,9 @@ export function headerLine(connection: WizardConnection | null | undefined): str
   if (!agent) return null
   const server = textOf(connection.server)
   const model = textOf(connection.model)
-  if (!server || !model) return `${HEADER_LEAD} ${agent}`
-  return `${HEADER_LEAD} ${agent} on ${server} — ${model}`
+  const lead = headerLead()
+  if (!server || !model) return `${lead} ${agent}`
+  return `${lead} ${agent} on ${server} — ${model}`
 }
 
 /** The line a page shows while its step is in flight — a status line, never a
@@ -265,8 +291,8 @@ export function waitingLine({
   family?: WizardFamily | null
 }): string | null {
   if (!loading) return null
-  if (page === PAGE_PREPARE) return WAITING_PREPARE
-  return family === 'lsp' ? WAITING_CHOOSE_LSP : WAITING_CHOOSE_MCP
+  if (page === PAGE_PREPARE) return waitingPrepare()
+  return family === 'lsp' ? waitingChooseLsp() : waitingChooseMcp()
 }
 
 /** The three failures, pairwise distinct, and none of them the empty answer's
@@ -285,8 +311,8 @@ export function failureSentence(kind: WizardFailureKind, carried: string | null 
  * and no link to the JSON editor behind this line. */
 export function stopSentence(declarationPath: string | null = null): string {
   const path = textOf(declarationPath)
-  if (!path) return STOP_SENTENCE_LEAD + 'the declaration file for this workspace.'
-  return `${STOP_SENTENCE_LEAD}${path}.`
+  if (!path) return stopSentenceLead() + tr('settings.wizard.stopGeneric')
+  return `${stopSentenceLead()}${path}.`
 }
 
 /** The dialog's **one** message: the highest-priority line the page has to say,
@@ -370,26 +396,20 @@ export function missingFileSentence(prepared: WizardPreparePayload | null): stri
   if (!prepared || prepared.declarationExists !== false) return null
   const path = textOf(prepared.declarationPath)
   if (!path) return null
-  return (
-    `There is no declaration file yet: create ${path} and put this member inside ` +
-    'the object at its top level. The wizard never creates it for you.'
-  )
+  return tr('settings.wizard.missingFile', { path })
 }
 
 /** The restart sentence: the app reads a declaration only at start-up, so a
  * restart is what applies the member — pointing at the panel's own restart
  * button. The wizard has no restart control of its own. */
 export function restartSentence(): string {
-  return (
-    "nojae reads the declaration file only at start-up: press this panel's " +
-    'restart button after pasting, and the new entry appears.'
-  )
+  return tr('settings.wizard.restart')
 }
 
 /** The copy confirmation — reached only after the clipboard helper answered. */
 export function copyConfirmation(copied: boolean | null): string | null {
-  if (copied === true) return COPIED_LABEL
-  if (copied === false) return COPY_FAILED_LABEL
+  if (copied === true) return copiedLabel()
+  if (copied === false) return copyFailedLabel()
   return null
 }
 

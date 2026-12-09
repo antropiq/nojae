@@ -11,6 +11,8 @@
 // This says *where* the file is and what the read made of it. Whether a path may
 // be written stays the server's answer.
 
+import { tr } from '../i18n'
+
 export const POLICY_STATES = ['created', 'existing', 'absent', 'failed'] as const
 
 export type PolicyState = (typeof POLICY_STATES)[number]
@@ -38,23 +40,24 @@ export function describePolicy(policy: PolicyBlock | null | undefined): PolicyNo
     case 'created':
       return {
         tone: 'plain',
-        text: `Created this project's read-write policy: ${policy.path}. It is edited outside the app, and it decides what the Editor hides or locks.`,
+        text: tr('appbar.policy.created', { path: policy.path ?? '' }),
       }
     case 'existing':
       return null
     case 'absent':
       return {
         tone: 'plain',
-        text: 'This project has no read-write policy file, so its tree is not filtered by any workspace rules.',
+        text: tr('appbar.policy.absent'),
       }
     case 'failed':
       // Deliberately NOT an error line: the location moved and both hubs
       // restarted, so the switch succeeded. Only the file could not be written.
       return {
         tone: 'warn',
-        text: `Working location is set, but nojae could not create its policy file (${policy.path ?? '?'}): ${
-          policy.error || 'unknown error'
-        }. That project's tree is not filtered by any workspace rules yet.`,
+        text: tr('appbar.policy.failed', {
+          path: policy.path ?? '?',
+          error: policy.error || tr('appbar.policy.unknownError'),
+        }),
       }
     default:
       return null

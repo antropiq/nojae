@@ -28,7 +28,7 @@ import { Box, Divider, Link, Menu, MenuItem, Typography } from '@mui/material'
 import { i18n } from '../../../shared/i18n'
 import type { FsSessionFilesPayload } from '../../../shared/api/schema/fs'
 import { useTranslation } from '../../../shared/i18n'
-import { SESSION_FILES_TRUNCATED_NOTE } from '../../../store/session-files'
+import { sessionFilesTruncatedNote } from '../../../store/session-files'
 import type { SessionFileDestination } from './session-file-destination'
 import {
   sessionFileRows,
@@ -104,7 +104,7 @@ export function SessionFilesMenu({
             }}
           />
         ))}
-        {body?.truncated ? <Line>{SESSION_FILES_TRUNCATED_NOTE}</Line> : null}
+        {body?.truncated ? <Line>{sessionFilesTruncatedNote()}</Line> : null}
       </Box>
     </Menu>
   )

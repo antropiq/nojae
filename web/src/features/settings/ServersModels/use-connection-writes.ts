@@ -26,6 +26,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { apiSend, describeRefusal, EndpointRefusal } from '../../../shared/api/client'
+import { tr } from '../../../shared/i18n'
 import { queryKeys } from '../../../shared/api/keys'
 import {
   connectionPayload,
@@ -66,11 +67,7 @@ function parseConnection(body: unknown, route: string): ConnectionPayload {
   try {
     return connectionPayload.parse(body)
   } catch {
-    throw new EndpointRefusal(
-      500,
-      body,
-      `Could not save the row (${route}): the server answered with something unexpected.`,
-    )
+    throw new EndpointRefusal(500, body, tr('settings.writes.saveRowFailed', { route }))
   }
 }
 
@@ -156,7 +153,7 @@ export function useConnectionWrites(): ConnectionWrites {
       // client adds nothing to them.
       const sentence =
         exc instanceof EndpointRefusal
-          ? describeRefusal(exc.body, `The write was refused (${exc.status})`)
+          ? describeRefusal(exc.body, tr('settings.writes.writeRefused', { status: exc.status }))
           : exc instanceof Error
             ? exc.message
             : String(exc)

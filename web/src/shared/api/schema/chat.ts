@@ -14,6 +14,8 @@
 
 import { z } from 'zod'
 
+import { tr } from '../../i18n'
+
 /** Decoded bytes one attached image may hold. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -140,10 +142,15 @@ export function humanFileSize(bytes: number): string {
  */
 export function attachRefusal(file: { type: string; size: number }): string | null {
   if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
-    return `Unsupported image type: ${file.type || 'the selected file'} (png, jpeg, webp or gif).`
+    return tr('workbench.composer.unsupportedImageType', {
+      type: file.type || tr('workbench.composer.selectedFile'),
+    })
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return `Image too large (${humanFileSize(file.size)}, max ${humanFileSize(MAX_IMAGE_BYTES)}).`
+    return tr('workbench.composer.imageTooLarge', {
+      size: humanFileSize(file.size),
+      max: humanFileSize(MAX_IMAGE_BYTES),
+    })
   }
   return null
 }
@@ -151,13 +158,11 @@ export function attachRefusal(file: { type: string; size: number }): string | nu
 /** A data URL the backend would accept, or the sentence naming why it is not one. */
 export function dataUrlRefusal(dataUrl: string): string | null {
   const payload = imageDataUrlPayload(dataUrl)
-  if (payload === null) {
-    return 'an image must be a base64 data URL (data:image/png|jpeg|webp|gif;base64,…)'
-  }
-  if (!isStrictBase64(payload)) return 'image data is not valid base64'
+  if (payload === null) return tr('workbench.composer.notImageDataUrl')
+  if (!isStrictBase64(payload)) return tr('workbench.composer.notBase64')
   const bytes = base64DecodedBytes(payload)
   if (bytes > MAX_IMAGE_BYTES) {
-    return `image is too large (${bytes} bytes, max ${MAX_IMAGE_BYTES})`
+    return tr('workbench.composer.imageOverBytes', { bytes, max: MAX_IMAGE_BYTES })
   }
   return null
 }

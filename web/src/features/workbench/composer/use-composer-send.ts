@@ -17,6 +17,7 @@
 import { useCallback } from 'react'
 
 import { chatImageDataUrl } from '../../../shared/api/schema/chat'
+import { tr } from '../../../shared/i18n'
 import {
   flushGateReason,
   joinNames,
@@ -53,7 +54,10 @@ function unusableImage(turns: readonly UserMessage[]): string | null {
     for (const image of turn.images) {
       const parsed = chatImageDataUrl.safeParse(image.dataUrl)
       if (!parsed.success) {
-        return `Nothing was sent: ${image.name} is not an image the server would take (${parsed.error.issues[0]?.message ?? 'unusable'}).`
+        return tr('workbench.composer.unusableImage', {
+          name: image.name,
+          reason: parsed.error.issues[0]?.message ?? tr('workbench.composer.unusable'),
+        })
       }
     }
   }
@@ -118,14 +122,14 @@ export function useComposerSend({
       // it is the offender, is not a row.
       refused.push(
         position < composer.staged.length
-          ? `message ${position + 1} (${reason})`
-          : `the draft (${reason})`,
+          ? tr('workbench.composer.refusedRow', { number: position + 1, reason })
+          : tr('workbench.composer.refusedDraft', { reason }),
       )
     })
     if (refused.length) {
       // The chat error line is where a refused send is announced, and nothing
       // moved.
-      useChatStore.setState({ error: `Nothing was sent: ${joinNames(refused)}.` })
+      useChatStore.setState({ error: tr('workbench.composer.nothingSent', { rows: joinNames(refused) }) })
       return
     }
 

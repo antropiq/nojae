@@ -31,7 +31,8 @@ import {
 } from '../shared/api/schema/batch'
 import { queryClient } from '../app/query-client'
 import { queryKeys } from '../shared/api/keys'
-import { SESSION_REFUSAL, sessionHeaders, tabSessionId } from '../shared/api/tab-session'
+import { tr } from '../shared/i18n'
+import { sessionHeaders, sessionRefusal, tabSessionId } from '../shared/api/tab-session'
 import type { AgentsPayload } from '../shared/api/schema/agents'
 import { useAgentsStore } from './agents'
 import { useBatchStore } from './batch'
@@ -151,18 +152,12 @@ export const useBackgroundStore = create<BackgroundStore>()((set, get) => ({
   launchBackground: async (request) => {
     const body = launchBody(request)
     if (!body) {
-      return {
-        ok: false,
-        sentence:
-          'Batch mode runs in the agent selected in the WorkBench dropdown, but ' +
-          'the agent list could not be read or the selection names a row the ' +
-          'list no longer holds — the lot cannot launch without an agent to run it.',
-      }
+      return { ok: false, sentence: tr('workbench.batch.agentUnrunnableBackground') }
     }
     // The launch names the launching tab like the chat pair does: the server
     // refuses a tab with a reply streaming, which only its session id can say.
     const session = await tabSessionId()
-    if (!session) return { ok: false, sentence: SESSION_REFUSAL }
+    if (!session) return { ok: false, sentence: sessionRefusal() }
     const workspace = useBatchStore.getState().pinnedWorkspace
     try {
       const answer = parseResponse(

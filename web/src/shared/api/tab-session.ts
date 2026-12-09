@@ -11,6 +11,7 @@
 // posted unaddressed — fail closed and visible, and a reload is the fix.
 
 import { fetchWithRetry } from './client'
+import { tr } from '../i18n'
 
 /** The header a tab names itself in, spelled here only. */
 export const SESSION_HEADER = 'nojae-session-id'
@@ -20,8 +21,12 @@ export function sessionHeaders(id: string): Record<string, string> {
   return { [SESSION_HEADER]: id }
 }
 
-/** What a tab with no id says instead of posting an unaddressed request. */
-export const SESSION_REFUSAL = `${SESSION_HEADER}: this tab has no session id — reload the page to mint one`
+/** What a tab with no id says instead of posting an unaddressed request. Read at
+ * call time so a language switch renders the active catalogue. The header name
+ * prefixes it: the sentence names which header went out unaddressed. */
+export function sessionRefusal(): string {
+  return `${SESSION_HEADER}: ${tr('shared.sessionRefusal')}`
+}
 
 // One page load, one id: nothing here is persisted, and a second window is a
 // second page load, so it mints its own.

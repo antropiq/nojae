@@ -20,6 +20,7 @@ import { useMutation } from '@tanstack/react-query'
 
 import { queryClient } from '../../../app/query-client'
 import { apiSend, describeRefusal, EndpointRefusal } from '../../../shared/api/client'
+import { tr } from '../../../shared/i18n'
 import { queryKeys } from '../../../shared/api/keys'
 import { agentsPayload, type AgentsPayload } from '../../../shared/api/schema/agents'
 import { useAgentsStore } from '../../../store/agents'
@@ -45,11 +46,7 @@ function parseAgents(body: unknown, route: string): AgentsPayload {
   try {
     return agentsPayload.parse(body)
   } catch {
-    throw new EndpointRefusal(
-      500,
-      body,
-      `Could not save the agent (${route}): the server answered with something unexpected.`,
-    )
+    throw new EndpointRefusal(500, body, tr('settings.writes.saveAgentFailed', { route }))
   }
 }
 
@@ -64,7 +61,7 @@ export function useAgentWrites(): AgentWrites {
       // adds nothing to them.
       const sentence =
         exc instanceof EndpointRefusal
-          ? describeRefusal(exc.body, `The write was refused (${exc.status})`)
+          ? describeRefusal(exc.body, tr('settings.writes.writeRefused', { status: exc.status }))
           : exc instanceof Error
             ? exc.message
             : String(exc)

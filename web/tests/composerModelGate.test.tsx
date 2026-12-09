@@ -9,6 +9,7 @@ import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
 import { resetChat } from './support/chat-harness'
+import { tr } from '../src/shared/i18n'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
 import type { ConfigPayload } from '../src/shared/api/schema/config'
 
@@ -142,8 +143,8 @@ describe('a selected agent with no model', () => {
     expect(row).not.toBeNull()
     expect(row?.children[1]).toBe(pencil())
     expect(row?.children[2]).toBe(icon)
-    expect(icon).toHaveAttribute('title', 'Agent has no model to run with. Please assign a model')
-    expect(icon).toHaveAccessibleName('Agent has no model to run with. Please assign a model')
+    expect(icon).toHaveAttribute('title', tr('agents.noModelWarning'))
+    expect(icon).toHaveAccessibleName(tr('agents.noModelWarning'))
   })
 
   it('leaves Send disabled, and says why', async () => {
@@ -153,10 +154,7 @@ describe('a selected agent with no model', () => {
 
     await waitFor(() => expect(draftField().value).toBe('hello'))
     expect(sendButton()).toBeDisabled()
-    expect(sendButton()).toHaveAttribute(
-      'title',
-      'Agent has no model to run with. Please assign a model',
-    )
+    expect(sendButton()).toHaveAttribute('title', tr('agents.noModelWarning'))
   })
 
   it('switching to an agent that has a model clears the warning and enables Send', async () => {
@@ -240,10 +238,7 @@ describe('a composer whose agent list failed to load', () => {
     expect(screen.queryByLabelText('Agent mode')).toBeNull()
     expect(warning()).toBeNull()
     expect(sendButton()).toBeDisabled()
-    expect(sendButton()).toHaveAttribute(
-      'title',
-      'The agent list could not be read — Send is unavailable until it loads',
-    )
+    expect(sendButton()).toHaveAttribute('title', tr('agents.agentListWarning'))
   })
 
   // The pencil is the agent-list editor, and it is *not* gated on the dropdown

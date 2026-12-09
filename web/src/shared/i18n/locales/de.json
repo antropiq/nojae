@@ -1,7 +1,11 @@
 {
   "shared": {
     "errorBoundary": "Die Oberfläche konnte nicht gerendert werden. Laden Sie den Tab neu.",
-    "loading": "Wird geladen…"
+    "loading": "Wird geladen…",
+    "and": "und",
+    "networkUnavailable": "Netzwerk nicht verfügbar — der Server ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+    "identityRefusal": "Dieser Tab ist nicht angemeldet; die Anfrage wurde verworfen.",
+    "sessionRefusal": "dieser Tab hat keine Session-ID — laden Sie die Seite neu, um eine zu erhalten"
   },
   "editor": {
     "ariaLabel": "Editor",
@@ -346,6 +350,12 @@
       "lockedTooltip": "Nicht verfügbar, während eine Sitzung läuft",
       "ariaLabel": "Arbeitsort"
     },
+    "policy": {
+      "created": "Die Lese-Schreib-Richtlinie dieses Projekts erstellt: {{path}}. Sie wird außerhalb der App bearbeitet und entscheidet, was der Editor ausblendet oder sperrt.",
+      "absent": "Dieses Projekt hat keine Lese-Schreib-Richtliniendatei, daher wird sein Baum von keinen Workspace-Regeln gefiltert.",
+      "failed": "Der Arbeitsort ist gesetzt, aber nojae konnte seine Richtliniendatei nicht erstellen ({{path}}): {{error}}. Der Baum dieses Projekts wird noch von keinen Workspace-Regeln gefiltert.",
+      "unknownError": "unbekannter Fehler"
+    },
     "browseFolder": {
       "title": "Ordner durchsuchen",
       "upTooltip": "Eine Ebene höher",
@@ -430,6 +440,7 @@
     "reasoning": {
       "panelLabel": "Reasoning des Modells und MCP-Tool-Aufrufe",
       "iterationTitle": "Tool-Schleifen-Iterationen der aktuellen Antwort gegenüber MAX_TOOL_ITERATION — nur MCP-Tool-Runden; Sprachserver-Tool-Runden werden nicht gezählt. Eine Iteration kann mehrere Aufrufe ausführen (Badges zählen einzelne Aufrufe)",
+      "iterationCaption": "Tool-Schleife — {{title}}",
       "badToolCall": "fehlerhafter Tool-Aufruf · {{tool}}"
     },
     "composer": {
@@ -437,6 +448,19 @@
       "attachAnother": "Weiteres Bild hinzufügen",
       "attachUnsupported": "Bildeingabe wird nicht unterstützt",
       "attachUnsupportedTitle": "Das konfigurierte Modell unterstützt keine Bildeingabe (aktivieren Sie sie in Einstellungen → LLM)",
+      "emptyMessage": "Diese Nachricht würde leer ankommen, und der Server lehnt einen leeren Nutzer-Turn als ganze Anfrage ab.",
+      "unsupportedImageType": "Nicht unterstützter Bildtyp: {{type}} (png, jpeg, webp oder gif).",
+      "selectedFile": "die ausgewählte Datei",
+      "imageTooLarge": "Bild zu groß ({{size}}, max. {{max}}).",
+      "notImageDataUrl": "ein Bild muss eine Base64-Data-URL sein (data:image/png|jpeg|webp|gif;base64,…)",
+      "notBase64": "die Bilddaten sind kein gültiges Base64",
+      "imageOverBytes": "das Bild ist zu groß ({{bytes}} Bytes, max. {{max}})",
+      "imageBudget": "Dieses Bild würde diese Nachrichtensammlung auf {{wouldBe}} Bilder bringen; in einen Turn passen höchstens {{max}}.",
+      "nothingSent": "Nichts wurde gesendet: {{rows}}.",
+      "unusableImage": "Nichts wurde gesendet: {{name}} ist kein Bild, das der Server annehmen würde ({{reason}}).",
+      "unusable": "nicht verwendbar",
+      "refusedRow": "Nachricht {{number}} ({{reason}})",
+      "refusedDraft": "der Entwurf ({{reason}})",
       "batchRunning": "Ein Batch läuft bereits",
       "batchReason": "Verfügbar, wenn keine Antwort gestreamt wird",
       "restart": "Conversation neu starten",
@@ -545,7 +569,24 @@
       "cancel": "Abbrechen",
       "launch": "Starten",
       "launchTitle": "Jede Aufgabe dieses Batches ausführen, je eine Runde",
-      "noTaskMatches": "Keine Aufgabe passt zu diesem Präfix"
+      "noTaskMatches": "Keine Aufgabe passt zu diesem Präfix",
+      "replyStreaming": "Ein Batch kann nicht gestartet werden, während eine Antwort streamt.",
+      "restartFirst": "Starten Sie zuerst die Conversation neu — ein Batch beginnt auf einem leeren Faden.",
+      "needConnectors": "die MCP-Connectoren {{names}}",
+      "fixConnectors": "aktivieren Sie sie (Einstellungen → MCP), aktivieren Sie sie dann im MCP-Panel des WorkBench für diese Conversation",
+      "needAgent": "der Agent {{label}} MCP-Tools hat — er hat keine, eine Aufgabe könnte ihre eigene Datei also nicht verschieben",
+      "fixAgent": "wechseln Sie das WorkBench-Dropdown zu einem Agent mit Tools",
+      "guardSentence": "Der Batch-Modus benötigt {{needs}} — {{fixes}} und starten Sie erneut. Nichts davon kann mitten im Batch wechseln.",
+      "agentUnrunnableBackground": "Der Batch-Modus läuft im Agenten, der im WorkBench-Dropdown ausgewählt ist, aber die Agent-Liste konnte nicht gelesen werden oder die Auswahl benennt eine Zeile, die die Liste nicht mehr hält — der Batch kann ohne Agenten nicht starten.",
+      "whyUnknownAgent": "der im WorkBench-Dropdown ausgewählte Agent existiert in dieser Installation nicht",
+      "whyListUnread": "die Agent-Liste konnte nicht gelesen werden",
+      "agentUnrunnable": "Der Batch-Modus läuft im Agenten, der im WorkBench-Dropdown ausgewählt ist, aber {{why}} — der Batch kann ohne Agenten nicht starten. Beheben Sie das und starten Sie erneut.",
+      "poolRefused": "Der Hub-Pool des Workspaces hat diesen Ordner abgelehnt, seine Tools laufen also nicht.",
+      "lotSlotTaken": "Für diesen Workspace läuft bereits ein Batch-Los.",
+      "prefixInvalid": "Das Präfix muss mit einem Buchstaben oder einer Ziffer beginnen, dann Buchstaben, Ziffern, '_' oder \"-\" — keine Pfad- oder Glob-Zeichen.",
+      "abortContextOverflow": "Batch abgebrochen: {{task}} wurde {{retries}}-mal neu gestartet und jeder Versuch hat das Model-Kontextfenster überschritten, die restlichen Aufgaben wurden also nicht gestartet.",
+      "abortUnmoved": "Batch abgebrochen: {{task}} lag nach {{retries}} Neustarts noch im Los-Ordner — seine Datei hat den done-Ordner nie erreicht, die restlichen Aufgaben wurden also nicht gestartet.",
+      "signOut": "Batch gestoppt: die Anmeldung ist während {{task}} verloren gegangen, das Los wurde gestoppt und seine restlichen Aufgaben wurden nicht gestartet. Melden Sie sich an und starten Sie das Los erneut."
     },
     "batchEnding": {
       "title": "Hintergrund-Batch",
@@ -625,7 +666,9 @@
       "context": "ctx",
       "rateTitle": "Generierungsgeschwindigkeit der letzten gemessenen WorkBench-Antwort (nur Dekodierzeit — Tool-Ausführung ausgeschlossen). Bleibt erhalten, bis die Conversation neu gestartet wird.",
       "contextTitle": "Tokens im Model-Kontextfenster (letzte Runde: Prompt + Generierung, Tool-Schemata enthalten). Bleibt erhalten, bis die Conversation neu gestartet wird.",
-      "contextTitleFill": "Tokens im Model-Kontextfenster (letzte Runde: Prompt + Generierung, Tool-Schemata enthalten). Bleibt erhalten, bis die Conversation neu gestartet wird. {{percent}} des Fensters genutzt."
+      "contextTitleFill": "Tokens im Model-Kontextfenster (letzte Runde: Prompt + Generierung, Tool-Schemata enthalten). Bleibt erhalten, bis die Conversation neu gestartet wird. {{percent}} des Fensters genutzt.",
+      "sessionFilesFailed": "Die Session-Dateien konnten nicht gelesen werden ({{status}})",
+      "sessionFilesFailedNoStatus": "Die Session-Dateien konnten nicht gelesen werden"
     }
   },
   "settings": {
@@ -776,7 +819,16 @@
       "entryNotReady": "Der Eintrag ist noch nicht bereit.",
       "nothingLeft": "Auf dieser Seite ist nichts mehr zu tun.",
       "installNothing": "Dieser Eintrag installiert nichts.",
-      "handOver": "Schreiben Sie die Installationszeile in den Composer"
+      "handOver": "Schreiben Sie die Installationszeile in den Composer",
+      "connectionReadFailed": "Die Verbindung des Wizards konnte nicht gelesen werden.",
+      "catalogueReadFailed": "Der Connector-Katalog konnte nicht gelesen werden ({{status}}).",
+      "stepRefused": "Die Anfrage des Wizards wurde abgelehnt ({{status}}).",
+      "scanFailed": "Dieser Ordner konnte nicht gelesen werden ({{status}})."
+    },
+    "writes": {
+      "saveRowFailed": "Die Zeile konnte nicht gespeichert werden ({{route}}): der Server hat mit etwas Unerwartetem geantwortet.",
+      "saveAgentFailed": "Der Agent konnte nicht gespeichert werden ({{route}}): der Server hat mit etwas Unerwartetem geantwortet.",
+      "writeRefused": "Das Schreiben wurde abgelehnt ({{status}})"
     }
   },
   "agents": {
@@ -819,6 +871,25 @@
     "idTaken": "Die Id „{{id}}“ wird bereits von einem anderen Agenten verwendet.",
     "personaOverCap": "Der System-Prompt hat {{count}} Bytes und liegt über dem Limit von {{max}} Bytes — dieser Text wird in jeder Runde der Conversation erneut gesendet.",
     "maxIterationsWhole": "Die max. Tool-Iterationen müssen eine ganze Zahl sein.",
-    "maxIterationsFloor": "Die max. Tool-Iterationen müssen mindestens {{floor}} sein."
+    "maxIterationsFloor": "Die max. Tool-Iterationen müssen mindestens {{floor}} sein.",
+    "noModelWarning": "Der Agent hat kein Modell, mit dem er laufen könnte. Bitte weisen Sie ihm ein Modell zu",
+    "agentListWarning": "Die Agent-Liste konnte nicht gelesen werden — Senden ist erst verfügbar, wenn sie geladen ist",
+    "theSelectedAgent": "der ausgewählte Agent",
+    "noModelSentence": "Der Agent {{who}} hat kein Modell, mit dem er laufen könnte. Bitte weisen Sie im Dialog \u201EAgent-Modi\u201C ein Modell zu.",
+    "toolsAvailableBoth": "MCP und Sprachserver verfügbar",
+    "toolsAvailableMcp": "MCP verfügbar",
+    "toolsAvailableLsp": "Sprachserver verfügbar",
+    "noTools": "keine Tools",
+    "modeHintLine": "{{label}} — {{tools}}",
+    "hubLsp": "Sprachserver",
+    "modeTitleModel": "Modell: {{model}}",
+    "hubOn": "an",
+    "hubOff": "aus",
+    "modeTitleLotPinned": "ein laufendes Los behält den Agenten, mit dem es gestartet wurde",
+    "findingsLine_one": "{{count}} Problem im Parameternetzspeicher von nojae — siehe Dialog \u201EAgent-Modi\u201C",
+    "findingsLine_other": "{{count}} Probleme im Parameternetzspeicher von nojae — siehe Dialog \u201EAgent-Modi\u201C",
+    "firstAgent": "der erste Agent",
+    "sessionAgentListUnread": "Die gespeicherte Session forderte den Agent-Modus \u201E{{id}}\u201C, aber die Agent-Liste konnte nicht gelesen werden — der Composer kann erst senden, wenn sie gelesen wurde.",
+    "sessionAgentUnknown": "Die gespeicherte Session forderte den Agent-Modus \u201E{{id}}\u201C, den diese Installation nicht kennt — {{label}} wird verwendet."
   }
 }

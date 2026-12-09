@@ -5,6 +5,7 @@
 // here, so the retry rule is one testable function rather than inline branches.
 
 import type { BatchTaskListing } from '../api/schema/batch'
+import { tr } from '../i18n'
 
 // The per-task user message, verbatim. `<task_location>` is the root-relative
 // path returned by the listing, which the connectors and the agent-instructions
@@ -204,17 +205,12 @@ export function canLaunchOf(state: {
 // name the task and its attempts — so this is the reason the budget ran out.
 export function lotAbortSentence(taskLocation: string, reason: RetryReason): string {
   if (reason === 'context-overflow') {
-    return (
-      `Batch aborted: ${taskLocation} was relaunched ${MAX_TASK_RETRIES} times and ` +
-      'every attempt exceeded the model context window, so the remaining tasks ' +
-      'were not started.'
-    )
+    return tr('workbench.batch.abortContextOverflow', {
+      task: taskLocation,
+      retries: MAX_TASK_RETRIES,
+    })
   }
-  return (
-    `Batch aborted: ${taskLocation} was still in the lot folder after ` +
-    `${MAX_TASK_RETRIES} retries — its file never reached the done folder, so the ` +
-    'remaining tasks were not started.'
-  )
+  return tr('workbench.batch.abortUnmoved', { task: taskLocation, retries: MAX_TASK_RETRIES })
 }
 
 // The lot's own outcome sentence when the tab lost its sign-in mid-lot: not the
@@ -222,9 +218,5 @@ export function lotAbortSentence(taskLocation: string, reason: RetryReason): str
 // stopped, and the user starts it again by hand. `taskLocation` says how far the
 // lot got, which the transcript keeps as-is.
 export function lotSignOutSentence(taskLocation: string): string {
-  return (
-    `Batch stopped: the sign-in was lost during ${taskLocation}, so the lot ` +
-    'stopped and its remaining tasks were not started. Sign in and launch the ' +
-    'lot again to continue.'
-  )
+  return tr('workbench.batch.signOut', { task: taskLocation })
 }

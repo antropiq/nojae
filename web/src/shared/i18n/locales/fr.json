@@ -1,7 +1,11 @@
 {
   "shared": {
     "errorBoundary": "L'interface n'a pas pu s'afficher. Rechargez l'onglet.",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "and": "et",
+    "networkUnavailable": "Réseau indisponible — impossible de joindre le serveur. Vérifiez la connexion et réessayez.",
+    "identityRefusal": "Cet onglet n'est pas connecté ; la requête a été rejetée.",
+    "sessionRefusal": "cet onglet n'a pas d'identifiant de session — rechargez la page pour en obtenir un"
   },
   "editor": {
     "ariaLabel": "Éditeur",
@@ -346,6 +350,12 @@
       "lockedTooltip": "Indisponible pendant l'exécution d'une session",
       "ariaLabel": "Emplacement de travail"
     },
+    "policy": {
+      "created": "Politique d'accès en écriture de ce projet créée : {{path}}. Elle est modifiée en dehors de l'app, et elle décide ce que l'éditeur masque ou verrouille.",
+      "absent": "Ce projet n'a aucun fichier de politique d'accès en écriture, son arborescence n'est donc filtrée par aucune règle d'espace de travail.",
+      "failed": "L'emplacement de travail est défini, mais nojae n'a pas pu créer son fichier de politique ({{path}}) : {{error}}. L'arborescence de ce projet n'est pas encore filtrée par aucune règle d'espace de travail.",
+      "unknownError": "erreur inconnue"
+    },
     "browseFolder": {
       "title": "Parcourir les dossiers",
       "upTooltip": "D'un niveau au-dessus",
@@ -430,6 +440,7 @@
     "reasoning": {
       "panelLabel": "Raisonnement du modèle et appels d'outils MCP",
       "iterationTitle": "Itérations de la boucle d'outils de la réponse actuelle par rapport à MAX_TOOL_ITERATION — uniquement les tours d'outils MCP ; les tours d'outils de serveur de langage ne sont pas comptés. Une itération peut lancer plusieurs appels (les pastilles comptent les appels individuels)",
+      "iterationCaption": "boucle d'outils — {{title}}",
       "badToolCall": "appel d'outil invalide · {{tool}}"
     },
     "composer": {
@@ -437,6 +448,19 @@
       "attachAnother": "Ajouter une autre image",
       "attachUnsupported": "Entrée d'image non prise en charge",
       "attachUnsupportedTitle": "Le modèle configuré ne prend pas en charge l'entrée d'images (activez-la dans Paramètres → LLM)",
+      "emptyMessage": "Ce message arriverait vide, et le serveur rejette un tour utilisateur vide comme une requête entière.",
+      "unsupportedImageType": "Type d'image non pris en charge : {{type}} (png, jpeg, webp ou gif).",
+      "selectedFile": "le fichier sélectionné",
+      "imageTooLarge": "Image trop volumineuse ({{size}}, max {{max}}).",
+      "notImageDataUrl": "une image doit être une URL de données base64 (data:image/png|jpeg|webp|gif;base64,…)",
+      "notBase64": "les données de l'image ne sont pas une base64 valide",
+      "imageOverBytes": "l'image est trop volumineuse ({{bytes}} octets, max {{max}})",
+      "imageBudget": "Cette image porterait ce jeu de messages à {{wouldBe}} images ; au plus {{max}} tiennent dans un tour.",
+      "nothingSent": "Rien n'a été envoyé : {{rows}}.",
+      "unusableImage": "Rien n'a été envoyé : {{name}} n'est pas une image que le serveur accepterait ({{reason}}).",
+      "unusable": " inutilisable",
+      "refusedRow": "message {{number}} ({{reason}})",
+      "refusedDraft": "le brouillon ({{reason}})",
       "batchRunning": "Un lot est déjà en cours",
       "batchReason": "Disponible quand aucune réponse n'est en streaming",
       "restart": "Redémarrer la conversation",
@@ -545,7 +569,24 @@
       "cancel": "Annuler",
       "launch": "Lancer",
       "launchTitle": "Exécuter chaque tâche de ce lot, un tour chacune",
-      "noTaskMatches": "Aucune tâche ne correspond à ce préfixe"
+      "noTaskMatches": "Aucune tâche ne correspond à ce préfixe",
+      "replyStreaming": "Impossible de lancer un lot pendant le streaming d'une réponse.",
+      "restartFirst": "Redémarrez d'abord la conversation — un lot démarre sur un fil vide.",
+      "needConnectors": "les connecteurs MCP {{names}}",
+      "fixConnectors": "activez-les (Paramètres → MCP), puis cochez-les dans le panneau MCP du WorkBench pour cette conversation",
+      "needAgent": "l'agent {{label}} ait des outils MCP — il n'en a aucun, une tâche n'aurait donc pas pu déplacer son propre fichier",
+      "fixAgent": "passez le menu déroulant du WorkBench à un agent qui a des outils",
+      "guardSentence": "Le mode lot nécessite {{needs}} — {{fixes}} puis lancez à nouveau. Rien de tout cela ne peut changer en cours de lot.",
+      "agentUnrunnableBackground": "Le mode lot s'exécute dans l'agent sélectionné dans le menu déroulant du WorkBench, mais la liste des agents n'a pas pu être lue ou la sélection désigne une ligne que la liste ne contient plus — le lot ne peut pas démarrer sans agent pour l'exécuter.",
+      "whyUnknownAgent": "l'agent sélectionné dans le menu déroulant du WorkBench n'existe pas dans cette installation",
+      "whyListUnread": "la liste des agents n'a pas pu être lue",
+      "agentUnrunnable": "Le mode lot s'exécute dans l'agent sélectionné dans le menu déroulant du WorkBench, mais {{why}} — le lot ne peut pas démarrer sans agent pour l'exécuter. Corrigez cela, puis relancez.",
+      "poolRefused": "La pool de hubs de l'espace de travail a refusé ce dossier, ses outils ne tournent donc pas.",
+      "lotSlotTaken": "Cet espace de travail a déjà un lot de tâches en cours.",
+      "prefixInvalid": "Le préfixe doit commencer par une lettre ou un chiffre, puis lettres, chiffres, '_' ou \"-\" — aucun caractère de chemin ni de glob.",
+      "abortContextOverflow": "Lot interrompu : {{task}} a été relancé {{retries}} fois et chaque tentative a dépassé la fenêtre de contexte du modèle, les tâches restantes n'ont donc pas été lancées.",
+      "abortUnmoved": "Lot interrompu : {{task}} était toujours dans le dossier du lot après {{retries}} relances — son fichier n'a jamais atteint le dossier done, les tâches restantes n'ont donc pas été lancées.",
+      "signOut": "Lot arrêté : la connexion a été perdue pendant {{task}}, le lot s'est donc arrêté et ses tâches restantes n'ont pas été lancées. Connectez-vous et relancez le lot pour continuer."
     },
     "batchEnding": {
       "title": "Lot en arrière-plan",
@@ -625,7 +666,9 @@
       "context": "ctx",
       "rateTitle": "Vitesse de génération de la dernière réponse de l'Atelier mesurée (temps de décodage uniquement — exécution des outils exclue). Conservée jusqu'au redémarrage de la conversation.",
       "contextTitle": "Jetons dans la fenêtre de contexte du modèle (dernier tour : prompt + génération, schémas d'outils compris). Conservée jusqu'au redémarrage de la conversation.",
-      "contextTitleFill": "Jetons dans la fenêtre de contexte du modèle (dernier tour : prompt + génération, schémas d'outils compris). Conservée jusqu'au redémarrage de la conversation. {{percent}} de la fenêtre utilisée."
+      "contextTitleFill": "Jetons dans la fenêtre de contexte du modèle (dernier tour : prompt + génération, schémas d'outils compris). Conservée jusqu'au redémarrage de la conversation. {{percent}} de la fenêtre utilisée.",
+      "sessionFilesFailed": "Impossible de lire les fichiers de session ({{status}})",
+      "sessionFilesFailedNoStatus": "Impossible de lire les fichiers de session"
     }
   },
   "settings": {
@@ -776,7 +819,16 @@
       "entryNotReady": "L'entrée n'est pas encore prête.",
       "nothingLeft": "Rien d'autre à faire sur cette page.",
       "installNothing": "Cette entrée n'installe rien.",
-      "handOver": "Écrivez la ligne d'installation dans le compositeur"
+      "handOver": "Écrivez la ligne d'installation dans le compositeur",
+      "connectionReadFailed": "Impossible de lire la connexion de l'assistant.",
+      "catalogueReadFailed": "Impossible de lire le catalogue de connecteurs ({{status}}).",
+      "stepRefused": "La requête de l'assistant a été refusée ({{status}}).",
+      "scanFailed": "Impossible d'analyser ce dossier ({{status}})."
+    },
+    "writes": {
+      "saveRowFailed": "Impossible d'enregistrer la ligne ({{route}}) : le serveur a répondu avec quelque chose d'inattendu.",
+      "saveAgentFailed": "Impossible d'enregistrer l'agent ({{route}}) : le serveur a répondu avec quelque chose d'inattendu.",
+      "writeRefused": "L'écriture a été refusée ({{status}})"
     }
   },
   "agents": {
@@ -819,6 +871,25 @@
     "idTaken": "L'id « {{id}} » est déjà utilisé par un autre agent.",
     "personaOverCap": "Le prompt système fait {{count}} octets, au-dessus de la limite de {{max}} octets — ce texte est renvoyé à chaque tour de la conversation.",
     "maxIterationsWhole": "Les itérations d'outils max doivent être un nombre entier.",
-    "maxIterationsFloor": "Les itérations d'outils max doivent valoir au moins {{floor}}."
+    "maxIterationsFloor": "Les itérations d'outils max doivent valoir au moins {{floor}}.",
+    "noModelWarning": "L'agent n'a aucun modèle avec lequel s'exécuter. Veuillez lui attribuer un modèle",
+    "agentListWarning": "La liste des agents n'a pas pu être lue — l'envoi est indisponible tant qu'elle n'est pas chargée",
+    "theSelectedAgent": "l'agent sélectionné",
+    "noModelSentence": "L'agent {{who}} n'a aucun modèle avec lequel s'exécuter. Veuillez attribuer un modèle dans la boîte de dialogue des modes d'agents.",
+    "toolsAvailableBoth": "MCP et serveurs de langage disponibles",
+    "toolsAvailableMcp": "MCP disponible",
+    "toolsAvailableLsp": "serveurs de langage disponibles",
+    "noTools": "aucun outil",
+    "modeHintLine": "{{label}} — {{tools}}",
+    "hubLsp": "serveurs de langage",
+    "modeTitleModel": "modèle : {{model}}",
+    "hubOn": "activé",
+    "hubOff": "désactivé",
+    "modeTitleLotPinned": "un lot en cours garde l'agent avec lequel il a été lancé",
+    "findingsLine_one": "{{count}} problème dans le magasin de paramètres de nojae — voir la boîte de dialogue des modes d'agents",
+    "findingsLine_other": "{{count}} problèmes dans le magasin de paramètres de nojae — voir la boîte de dialogue des modes d'agents",
+    "firstAgent": "le premier agent",
+    "sessionAgentListUnread": "La session enregistrée demandait le mode d'agent « {{id}} », mais la liste des agents n'a pas pu être lue — le compositeur ne peut pas envoyer tant qu'elle n'est pas lue.",
+    "sessionAgentUnknown": "La session enregistrée demandait le mode d'agent « {{id}} », inexistant dans cette installation — utilisation de {{label}}."
   }
 }

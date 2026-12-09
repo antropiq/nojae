@@ -19,6 +19,7 @@
 import { create } from 'zustand'
 
 import { MAX_FLUSH_IMAGES } from '../shared/api/schema/chat'
+import { tr } from '../shared/i18n'
 import { nextMessageId, type ChatImage, type UserMessage } from '../shared/domain/chat-message'
 
 /** One row of the strip: a user message, whose id is the handle rows are removed by. */
@@ -92,7 +93,7 @@ export function imageBudgetRefusal(
 ): string | null {
   const wouldBe = flushImageCount(pendingImages, staged) + 1
   if (wouldBe <= MAX_FLUSH_IMAGES) return null
-  return `This image would make ${wouldBe} images in this message set; at most ${MAX_FLUSH_IMAGES} fit in one turn.`
+  return tr('workbench.composer.imageBudget', { wouldBe, max: MAX_FLUSH_IMAGES })
 }
 
 export const useComposerStore = create<ComposerStore>()((set, get) => ({

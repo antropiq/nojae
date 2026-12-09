@@ -10,6 +10,7 @@ import { queryClient } from '../src/app/query-client'
 import { useAgentsStore } from '../src/store/agents'
 import { useHubStore } from '../src/store/hubs'
 import { useWorkspaceStore } from '../src/store/workspace'
+import { tr } from '../src/shared/i18n'
 import {
   LOT_WORKSPACE,
   batch,
@@ -126,8 +127,11 @@ describe('the lot runs in the selected agent', () => {
     expect(payloads).toEqual([])
     expect(batch().active).toBe(false)
     expect(batch().pinnedAgent).toBeNull()
-    expect(chat().error).toContain('selected in the WorkBench dropdown')
-    expect(chat().error).toContain('is not one this installation has')
+    expect(chat().error).toBe(
+      tr('workbench.batch.agentUnrunnable', {
+        why: tr('workbench.batch.whyUnknownAgent'),
+      }),
+    )
   })
 
   // The other unresolvable selection: a list that could not be read at all.
@@ -145,7 +149,11 @@ describe('the lot runs in the selected agent', () => {
     expect(payloads).toEqual([])
     expect(batch().active).toBe(false)
     expect(batch().pinnedAgent).toBeNull()
-    expect(chat().error).toContain('could not be read')
+    expect(chat().error).toBe(
+      tr('workbench.batch.agentUnrunnable', {
+        why: tr('workbench.batch.whyListUnread'),
+      }),
+    )
   })
 
   // The selected agent's model is the model every task turn runs on, so a null
@@ -164,9 +172,7 @@ describe('the lot runs in the selected agent', () => {
     expect(sent).toEqual([])
     expect(batch().active).toBe(false)
     expect(batch().pinnedAgent).toBeNull()
-    expect(chat().error).toContain('Architect')
-    expect(chat().error).toContain('no model')
-    expect(chat().error).toContain('assign a model')
+    expect(chat().error).toBe(tr('agents.noModelSentence', { who: 'Architect' }))
   })
 
   // The agent gate joins the *existing* connector list rather than becoming a
@@ -207,14 +213,20 @@ describe('the lot runs in the selected agent', () => {
     const error = chat().error ?? ''
     expect(error).toContain('console')
     expect(error).toContain('Chat')
-    // One sentence, not two refusals: the connector list and the agent clause are
-    // joined by one "and", and both fixes are in the same tail.
-    expect(error.match(/Batch mode needs/g)).toHaveLength(1)
-    expect(error.indexOf(' and ') < error.indexOf(' — ')).toBe(true)
-    expect(error.split('; ')).toHaveLength(2) // the two fixes, one tail
+    // One sentence, not two refusals: the connector clause and the agent clause
+    // are joined, and both fixes are in the same tail.
+    expect(error).toBe(
+      tr('workbench.batch.guardSentence', {
+        needs: [
+          tr('workbench.batch.needConnectors', {
+            names: 'console (run mv into todos/done)',
+          }),
+          tr('workbench.batch.needAgent', { label: 'Chat' }),
+        ].join(' and '),
+        fixes: `${tr('workbench.batch.fixConnectors')}; ${tr('workbench.batch.fixAgent')}`,
+      }),
+    )
     expect(sent).toEqual([])
-    expect(error).toContain('Settings → MCP')
-    expect(error).toContain('dropdown')
   })
 
   // An agent whose hub is open costs nothing: the guard stays quiet about agents

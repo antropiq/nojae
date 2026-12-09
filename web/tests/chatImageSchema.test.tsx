@@ -9,12 +9,14 @@ import {
   chatImageDataUrl,
   chatRequestBody,
   dataUrlRefusal,
+  humanFileSize,
   IMAGE_ACCEPT,
   IMAGE_MIME_TYPES,
   isStrictBase64,
   MAX_FLUSH_IMAGES,
   MAX_IMAGE_BYTES,
 } from '../src/shared/api/schema/chat'
+import { tr } from '../src/shared/i18n'
 import {
   flushImageCount,
   imageBudgetRefusal,
@@ -191,10 +193,14 @@ describe('the schema mirrors the backend rule', () => {
   })
 
   it('says which of the three answers it is refusing', () => {
-    expect(dataUrlRefusal('data:image/tiff;base64,AAAA')).toContain('data URL')
-    expect(dataUrlRefusal('data:image/png;base64,A-_A')).toContain('base64')
-    expect(dataUrlRefusal(dataUrl('image/png', base64For(MAX_IMAGE_BYTES + 2)))).toContain(
-      'too large',
+    // The shape check is first, so a bad mime never reaches the base64 checks.
+    const tiff = dataUrlRefusal('data:image/tiff;base64,AAAA')
+    expect(tiff).toBe(tr('workbench.composer.notImageDataUrl'))
+    // The shape's own pattern rejects out-of-alphabet characters, so the base64
+    // sentence names a run of the wrong length rather than a bad character.
+    expect(dataUrlRefusal('data:image/png;base64,AAAAA')).toBe(tr('workbench.composer.notBase64'))
+    expect(dataUrlRefusal(dataUrl('image/png', base64For(MAX_IMAGE_BYTES + 2)))).toBe(
+      tr('workbench.composer.imageOverBytes', { bytes: base64DecodedBytes(base64For(MAX_IMAGE_BYTES + 2)), max: MAX_IMAGE_BYTES }),
     )
     expect(dataUrlRefusal(dataUrl('image/png'))).toBeNull()
   })
@@ -203,10 +209,16 @@ describe('the schema mirrors the backend rule', () => {
   // read, so an oversized image never costs the read.
   it('refuses an unsupported type and an oversized file before reading them', () => {
     expect(attachRefusal({ type: 'image/png', size: 10 })).toBeNull()
-    expect(attachRefusal({ type: 'image/tiff', size: 10 })).toContain('Unsupported image type')
-    expect(attachRefusal({ type: '', size: 10 })).toContain('Unsupported image type')
+    expect(attachRefusal({ type: 'image/tiff', size: 10 })).toBe(
+      tr('workbench.composer.unsupportedImageType', { type: 'image/tiff' }),
+    )
+    expect(attachRefusal({ type: '', size: 10 })).toBe(
+      tr('workbench.composer.unsupportedImageType', { type: tr('workbench.composer.selectedFile') }),
+    )
     expect(attachRefusal({ type: 'image/png', size: MAX_IMAGE_BYTES })).toBeNull()
-    expect(attachRefusal({ type: 'image/png', size: MAX_IMAGE_BYTES + 1 })).toContain('too large')
+    expect(attachRefusal({ type: 'image/png', size: MAX_IMAGE_BYTES + 1 })).toBe(
+      tr('workbench.composer.imageTooLarge', { size: humanFileSize(MAX_IMAGE_BYTES + 1), max: humanFileSize(MAX_IMAGE_BYTES) }),
+    )
   })
 
   // The picker's `accept` is derived from the same list, so the two cannot drift.
@@ -307,7 +319,9 @@ describe('the composer holds a list of images', () => {
     Object.defineProperty(huge, 'size', { value: MAX_IMAGE_BYTES + 1 })
     await attach(huge)
 
-    await waitFor(() => expect(errorLine().textContent).toContain('too large'))
+    await waitFor(() =>
+      expect(errorLine().textContent).toContain(tr('workbench.composer.imageTooLarge', { size: humanFileSize(MAX_IMAGE_BYTES + 1), max: humanFileSize(MAX_IMAGE_BYTES) })),
+    )
     expect(pendingNames()).toEqual([])
   })
 
@@ -315,7 +329,11 @@ describe('the composer holds a list of images', () => {
     renderComposer()
     await attach(new File(['<svg/>'], 'diagram.svg', { type: 'image/svg+xml' }))
 
-    await waitFor(() => expect(errorLine().textContent).toContain('Unsupported image type'))
+    await waitFor(() =>
+      expect(errorLine().textContent).toContain(
+        tr('workbench.composer.unsupportedImageType', { type: 'image/svg+xml' }),
+      ),
+    )
     expect(pendingNames()).toEqual([])
   })
 

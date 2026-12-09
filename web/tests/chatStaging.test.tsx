@@ -9,7 +9,8 @@ import {
   stageDraft,
 } from '../src/features/workbench/composer/use-composer-staging'
 import { MessageList } from '../src/features/workbench/conversation/MessageList'
-import { MAX_FLUSH_IMAGES } from '../src/shared/api/schema/chat'
+import { MAX_FLUSH_IMAGES, MAX_IMAGE_BYTES, humanFileSize } from '../src/shared/api/schema/chat'
+import { tr } from '../src/shared/i18n'
 import { conversationMarkdown } from '../src/shared/domain/chat-message'
 import { conversationJson } from '../src/features/workbench/composer/session-file'
 import {
@@ -497,8 +498,13 @@ describe('the image budget bounds the request a flush would make', () => {
     fireEvent.change(screen.getByTestId('composer-image-input'), { target: { files: [huge] } })
 
     const line = await screen.findByTestId('composer-error')
-    expect(line.textContent).toContain('Image too large')
-    expect(line.textContent).not.toContain('at most')
+    expect(line.textContent).toContain(
+      tr('workbench.composer.imageTooLarge', { size: humanFileSize(10 * 1024 * 1024 + 1), max: humanFileSize(MAX_IMAGE_BYTES) }),
+    )
+    // Not the budget sentence: this is the per-image size limit, not the count.
+    expect(line.textContent).not.toBe(
+      tr('workbench.composer.imageBudget', { wouldBe: 7, max: MAX_FLUSH_IMAGES }),
+    )
     expect(composer().pendingImages).toEqual([])
   })
 })
