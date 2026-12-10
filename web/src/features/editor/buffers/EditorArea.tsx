@@ -1,12 +1,12 @@
 // The Editor's centre pane: the surface that shows the active tab, and the rule that
 // decides whether it can be typed into.
 //
-// Three surfaces share this pane, never at once: the code editor (one surface, one
+// Four surfaces share this pane, never at once: the code editor (one surface, one
 // model, swapped between file buffers), the diff editor (two models, so it cannot use
-// the code pane's single model) and the rendered-markdown preview — an app-owned
+// the code pane's single model), the rendered-markdown preview — an app-owned
 // sibling, because the bundled monaco ESM build ships no markdown preview widget and
-// the Monaco host must stay empty of app markup. Each is mounted only for the tab kind
-// that needs it.
+// the Monaco host must stay empty of app markup — and the image view, an `<img>`
+// on the server's byte route. Each is mounted only for the tab kind that needs it.
 //
 // **The read/write gate lives here.** The pane is read-only for a view tab and while a
 // batch lot runs; a reply streaming does not lock it. The rule itself is
@@ -48,7 +48,7 @@ import { applyEditorChord } from '../../../shared/domain/editor-keys'
 import { i18n } from '../../../shared/i18n'
 import { sanitize } from '../../../shared/render/sanitize'
 import { hydrateMermaid } from '../../../shared/render/mermaid'
-import type { FileRecord } from '../../../shared/domain/editor-buffers'
+import type { FileRecord, ImageRecord } from '../../../shared/domain/editor-buffers'
 import type { MonacoLocation } from '../monaco-lsp'
 import { MonacoEditor, type MonacoEditorHandle } from './MonacoEditor'
 import { MonacoDiffViewer } from './MonacoDiffViewer'
@@ -383,6 +383,10 @@ export function EditorArea() {
               </>
             ) : null}
 
+            {tab?.kind === 'image' ? (
+              <ImageSurface record={tab} labelledBy={`editor-tab-${activeIndex}`} />
+            ) : null}
+
             {tab?.kind === 'file' ? (
               <>
                 {/* A partial is never presented as a whole: the server only sets
@@ -636,4 +640,56 @@ function markPreviewImages(root: HTMLElement): void {
     }
     image.addEventListener('error', mark, { once: true })
   }
+}
+
+/** The image tab's surface: one `<img>` on the record's byte-route URL, the
+ * server serving the content type. A route that cannot serve the file answers
+ * with a refusal status, and the panel says so in place of a broken picture —
+ * the same honesty mark the preview's unavailable images carry. */
+function ImageSurface({
+  record,
+  labelledBy,
+}: {
+  record: ImageRecord
+  labelledBy: string
+}) {
+  const { t } = useTranslation()
+  // The URL is the failure's identity: a new URL (a new tab, or a re-open with a
+  // fresh token) starts unmarked, so React discards the old mark when it changes
+  // rather than an effect resetting it after a cascading render.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const unavailable = failedUrl === record.url
+
+  return (
+    <Box
+      id={PANE_ID}
+      component="div"
+      role="tabpanel"
+      aria-labelledby={labelledBy}
+      data-testid="editor-image-surface"
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        overflow: 'auto',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: 1.5,
+      }}
+    >
+      {unavailable ? (
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          {t('editor.area.imageUnavailable')}
+        </Typography>
+      ) : (
+        <Box
+          component="img"
+          src={record.url}
+          alt={record.name}
+          onError={() => setFailedUrl(record.url)}
+          sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+        />
+      )}
+    </Box>
+  )
 }

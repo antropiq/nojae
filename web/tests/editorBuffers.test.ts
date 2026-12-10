@@ -58,7 +58,8 @@ async function openRecord(path = 'src/a.py', mtime = 1000): Promise<FileRecord |
   vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
     Promise.resolve(jsonResponse(fileBody(path, 'one\n', mtime))),
   )
-  return useEditorStore.getState().openFile(path)
+  const record = await useEditorStore.getState().openFile(path)
+  return record?.kind === 'file' ? record : null
 }
 
 function saveCalls(asked: { url: string; method: string; body: string }[]) {
@@ -326,29 +327,30 @@ describe('the tree selection and the pane buffer stay separate', () => {
 
   // A refused open is the case that makes one shared value lie: the tree's row is
   // still selected, and nothing is on screen. The pane's `active` is the only thing
-  // that says what the user is looking at.
+  // that says what the user is looking at. (An image extension is no longer this
+  // case — it opens as its own image tab; `editorFilesImage.test.ts` covers it.)
   it('a refused open leaves the pane with no buffer', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
       Promise.resolve(
         jsonResponse({
-          path: 'bin.png',
+          path: 'notes.md',
           size: 2048,
           mtime: 1,
           binary: true,
           truncated: false,
           encoding: 'utf-8',
-          language: 'plaintext',
+          language: 'markdown',
         }),
       ),
     )
 
-    const record = await useEditorStore.getState().openFile('bin.png')
+    const record = await useEditorStore.getState().openFile('notes.md')
 
     expect(record).toBeNull()
     expect(useEditorStore.getState().active).toBeNull()
     expect(useEditorStore.getState().open).toHaveLength(0)
     // The answer is the pane's one-line message, not a tab and not a notice.
-    expect(useEditorStore.getState().message).toMatchObject({ path: 'bin.png', tone: 'info' })
+    expect(useEditorStore.getState().message).toMatchObject({ path: 'notes.md', tone: 'info' })
     expect(useEditorStore.getState().message?.text).toBe('binary file, 2.0 kB')
     expect(useNoticesStore.getState().notices).toHaveLength(0)
   })

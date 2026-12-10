@@ -143,6 +143,34 @@ const SERVED_IMAGE_EXTENSIONS = new Set([
 ])
 
 /**
+ * Is this workspace path one of the served image extensions?
+ *
+ * The extension reads off the *name* (the last `/` segment), so a folder named
+ * `x.png` never answers yes. Mirrors the server's own rule in
+ * `editorfs.files.read_image_file`: a dotfile carries no extension, and the
+ * match is case-insensitive.
+ */
+export function isServedImagePath(path: string | null | undefined): boolean {
+  if (!path) return false
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0) return false
+  return SERVED_IMAGE_EXTENSIONS.has(name.slice(dot).toLowerCase())
+}
+
+/**
+ * The URL one workspace image's bytes are served from (`GET /api/fs/raw`).
+ *
+ * Same spelling rules as `fsImageRawUrl` — workspace-relative, never
+ * scheme-bearing — without the folding step: this names the path itself, not a
+ * reference resolved against a file's folder.
+ */
+export function fsRawImageUrl(root: string, path: string, token?: number): string {
+  const url = withWorkspace(`/api/fs/raw?path=${encodeURIComponent(path)}`, root)
+  return token === undefined ? url : `${url}&v=${token}`
+}
+
+/**
  * The URL a browser must fetch to display one markdown image reference, or
  * `null` to leave the reference as-is.
  *

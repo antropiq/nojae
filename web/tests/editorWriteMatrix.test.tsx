@@ -307,9 +307,9 @@ describe('a mutation meeting the layer that is not its own', () => {
   // baseline.
   it('a probe landing while a save is in flight leaves the buffer alone', async () => {
     stubDisk()
-    const record = await store().openFile('src/a.py')
+    const opened = await store().openFile('src/a.py')
     store().updateText('src/a.py', 'mine\n')
-    expect(record?.mtime).toBe(1000)
+    expect(opened?.kind === 'file' ? opened.mtime : null).toBe(1000)
 
     let resolveSave: (value: Response) => void = () => {}
     const savePending = new Promise<Response>((resolve) => {

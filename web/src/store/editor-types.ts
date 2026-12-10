@@ -14,6 +14,7 @@ import type {
   DeleteOutcome,
   DiffRecord,
   FileRecord,
+  ImageRecord,
   PaneMessage,
   PreviewRecord,
   SaveOutcome,
@@ -61,9 +62,10 @@ export interface EditorSnapshot {
 
 /** The buffers, the tabs, and the pane's one message line. */
 export interface EditorBuffersSlice {
-  openFile: (path: string) => Promise<FileRecord | null>
+  openFile: (path: string) => Promise<FileRecord | ImageRecord | null>
   openDiff: (path: string) => Promise<DiffRecord | null>
   openPreview: (path: string) => Promise<PreviewRecord | null>
+  openImage: (path: string) => Promise<ImageRecord | null>
   closeFile: (path: string) => void
   closeDiff: (path: string) => void
   closeTab: (key: string) => void

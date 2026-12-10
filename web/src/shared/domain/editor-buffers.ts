@@ -1,4 +1,4 @@
-// The Editor's buffer records, as data: the three tab kinds, the path rules they
+// The Editor's buffer records, as data: the tab kinds, the path rules they
 // share, and the mapping from a `/api/fs` payload to a record.
 //
 // It is a domain module — pure functions over plain objects, no store and no
@@ -11,12 +11,13 @@
 // same file are two tabs about one path, and must not overwrite each other. For a
 // file record `key === path`; for a diff it is `diff:<path>`, a prefix no workspace
 // path can have (the server normalises them and they never start with a
-// scheme-like token). A preview has a prefix of its own, so a file buffer, its diff
-// and its preview are three tabs about one path that can never collide.
+// scheme-like token). A preview and an image each have a prefix of their own, so a
+// file buffer, its diff, its preview and its image are four tabs about one path
+// that can never collide.
 
 import type { FsDiffPayload, FsFilePayload } from '../api/schema/fs'
 
-export type BufferKind = 'file' | 'diff' | 'preview'
+export type BufferKind = 'file' | 'diff' | 'preview' | 'image'
 export type ConflictKind = 'stale' | 'deleted'
 
 /** What the last click answered when it did not produce a buffer.
@@ -130,7 +131,17 @@ export interface PreviewRecord extends RecordBase {
   size: number
 }
 
-export type BufferRecord = FileRecord | DiffRecord | PreviewRecord
+/** One workspace image, displayed from the server's byte route: also a
+ * snapshot — a view tab, never a buffer, with no `dirty`, no save and no probe. */
+export interface ImageRecord extends RecordBase {
+  kind: 'image'
+  /** `GET /api/fs/raw`'s URL, with the token baked in so the browser answers
+   * it once per open tab. */
+  url: string
+  size: number
+}
+
+export type BufferRecord = FileRecord | DiffRecord | PreviewRecord | ImageRecord
 
 /** The tree row a delete or a rename was asked for. */
 export interface TreeRow {
@@ -207,6 +218,7 @@ export function humanSize(bytes: number | null | undefined): string {
 
 const DIFF_PREFIX = 'diff:'
 const PREVIEW_PREFIX = 'preview:'
+const IMAGE_PREFIX = 'image:'
 
 export function diffKeyFor(path: string): string {
   return `${DIFF_PREFIX}${path}`
@@ -216,12 +228,17 @@ export function previewKeyFor(path: string): string {
   return `${PREVIEW_PREFIX}${path}`
 }
 
+export function imageKeyFor(path: string): string {
+  return `${IMAGE_PREFIX}${path}`
+}
+
 /** The tab key for one record kind, *derived* from (kind, path): the only place that
  * spells the rule out, so a rename re-keys a record of any kind without a chain of
  * `kind ===` tests a fourth kind would silently fall through. */
 export function keyFor(kind: BufferKind, path: string): string {
   if (kind === 'diff') return diffKeyFor(path)
   if (kind === 'preview') return previewKeyFor(path)
+  if (kind === 'image') return imageKeyFor(path)
   return path
 }
 
@@ -230,6 +247,7 @@ export function keyFor(kind: BufferKind, path: string): string {
 export function labelFor(kind: BufferKind, path: string): string {
   if (kind === 'diff') return `${nameOf(path)} (diff)`
   if (kind === 'preview') return `${nameOf(path)} (preview)`
+  if (kind === 'image') return nameOf(path)
   return nameOf(path)
 }
 
@@ -241,10 +259,10 @@ export function dirtyCountOf(open: readonly BufferRecord[]): number {
   return open.filter((item) => item.kind === 'file' && item.dirty).length
 }
 
-/** Every record — file buffer, diff tab or preview — whose path is `path` or sits
- * under it. A diff tab counts: its row leaves the git listing and a reveal of it
- * would fail, so its chip would point at nothing. A preview goes for the same reason
- * — its file has no future. */
+/** Every record — file buffer, diff tab, preview or image — whose path is `path`
+ * or sits under it. A diff tab counts: its row leaves the git listing and a
+ * reveal of it would fail, so its chip would point at nothing. A preview and an
+ * image go for the same reason — their file has no future. */
 export function recordsUnder(open: readonly BufferRecord[], path: string): BufferRecord[] {
   return open.filter((item) => underPath(item.path, path))
 }
@@ -330,6 +348,22 @@ export function previewRecordFrom(body: FsFilePayload, asked: string, html: stri
     size: body.size ?? text.length,
     truncated: !!body.truncated,
     truncatedAt: body.truncatedAt ?? null,
+  }
+}
+
+/** One workspace image's byte route, turned into a view tab. The URL carries
+ * the token the caller stamped, so the browser answers it once per open tab. */
+export function imageRecordFrom(path: string, url: string, size: number): ImageRecord {
+  return {
+    kind: 'image',
+    key: imageKeyFor(path),
+    path,
+    name: labelFor('image', path),
+    language: 'plaintext',
+    url,
+    size,
+    truncated: false,
+    truncatedAt: null,
   }
 }
 

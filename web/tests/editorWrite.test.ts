@@ -69,7 +69,8 @@ async function openRecord(path = 'src/a.py', mtime = 1000): Promise<FileRecord |
   vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() =>
     Promise.resolve(jsonResponse(fileBody(path, 'one\n', mtime))),
   )
-  return store().openFile(path)
+  const record = await store().openFile(path)
+  return record?.kind === 'file' ? record : null
 }
 
 // A stat stub that also answers the file read a silent reload may issue, so a test

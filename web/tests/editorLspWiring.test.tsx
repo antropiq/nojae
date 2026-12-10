@@ -220,17 +220,19 @@ describe('a definition target in another file', () => {
   })
 
   // A refused open (binary, over the cap, gone since) is the pane's own existing answer —
-  // a message — and nothing is revealed into a buffer that is not there.
+  // a message — and nothing is revealed into a buffer that is not there. (A served
+  // image extension is no longer this case — it routes to the image tab, covered by
+  // `editorFilesImage.test.ts` — so the fixture is a binary the server still refuses.)
   it('reveals nothing when the open is refused', async () => {
     stubRoutes({
       fileAnswer: (path) => jsonResponse({ detail: `${path} is binary` }, false, 422),
     })
     const view = await mountPane([fileRecord('src/app.py', 'x = 1\n')], 'src/app.py')
 
-    await gesture({ path: 'assets/logo.png', lineNumber: 1, column: 1 })
+    await gesture({ path: 'assets/logo.bin', lineNumber: 1, column: 1 })
 
     expect(revealSpy).not.toHaveBeenCalled()
-    expect(useEditorStore.getState().message?.path).toBe('assets/logo.png')
+    expect(useEditorStore.getState().message?.path).toBe('assets/logo.bin')
     view.unmount()
   })
 })

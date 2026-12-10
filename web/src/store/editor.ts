@@ -30,7 +30,7 @@ import { queryClient } from '../app/query-client'
 import { tr } from '../shared/i18n'
 import { describeRefusal, EndpointRefusal } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
-import { readFsDiff, readFsFile, trashFsPath } from '../shared/api/fs'
+import { fsRawImageUrl, isServedImagePath, readFsDiff, readFsFile, trashFsPath } from '../shared/api/fs'
 import type { FsStatEntry } from '../shared/api/schema/fs'
 import {
   diffKeyFor,
@@ -39,6 +39,8 @@ import {
   fileRecordFrom,
   fileRecordsUnder,
   humanSize,
+  imageKeyFor,
+  imageRecordFrom,
   keyFor,
   labelFor,
   nameOf,
@@ -51,6 +53,7 @@ import {
   type DeleteOutcome,
   type DiffRecord,
   type FileRecord,
+  type ImageRecord,
   type PaneMessage,
   type PreviewRecord,
   type SaveOutcome,
@@ -72,6 +75,7 @@ export type {
   DeleteOutcome,
   DiffRecord,
   FileRecord,
+  ImageRecord,
   PaneMessage,
   PreviewRecord,
   SaveOutcome,
@@ -169,6 +173,11 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     return record?.kind === 'preview' ? record : null
   }
 
+  function imageRecordFor(path: string): ImageRecord | null {
+    const record = recordForKey(imageKeyFor(path))
+    return record?.kind === 'image' ? record : null
+  }
+
   // Render for a preview record: the app's one renderer, then the file-preview
   // image rewrite — the one step that anchors relative image references on the
   // previewed file. The chat and the tool previews never pass through here.
@@ -202,8 +211,13 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
   // Fetch and append-or-focus. A path that is already open is *focused*, not refetched:
   // a refetch would jump the scroll position for no benefit, and the freshness question
   // belongs to the stat probe rather than to every click.
-  async function openFile(path: string): Promise<FileRecord | null> {
+  //
+  // A served image extension routes to the byte tab instead: an image is not text,
+  // so the text read behind it would only answer `binary` — and the tree's click,
+  // quick-open, definition jump and WorkBench handoff all come through here.
+  async function openFile(path: string): Promise<FileRecord | ImageRecord | null> {
     if (!path) return null
+    if (isServedImagePath(path)) return get().openImage(path)
     const existing = recordFor(path)
     if (existing) {
       patch({ active: path, message: null })
@@ -335,6 +349,25 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
       patch({ message: refusalMessage(record.path, exc) })
       return record
     }
+  }
+
+  // Open a workspace image as its own tab: the bytes are the server's byte
+  // route's job, so there is no fetch and no refusal path here — a route that
+  // cannot serve the file (gone, over the image cap, a policy refusal) surfaces
+  // on the image element itself as a broken picture. An already-open image is
+  // *focused*, not re-read: the token keeps the URL stable while it is open.
+  async function openImage(path: string): Promise<ImageRecord | null> {
+    if (!path) return null
+    const existing = imageRecordFor(path)
+    if (existing) {
+      patch({ active: existing.key, message: null })
+      return existing
+    }
+    // The token is the cache-buster: baked into the record's URL, so the browser
+    // answers it once for as long as the tab is open.
+    const record = imageRecordFrom(path, fsRawImageUrl(workspace(), path, nextPreviewImageToken()), 0)
+    set((state) => ({ open: [...state.open, record], active: record.key }))
+    return record
   }
 
   // -- tabs -------------------------------------------------------------------
@@ -752,6 +785,7 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     openFile,
     openDiff,
     openPreview,
+    openImage,
     closeFile,
     closeDiff,
     closeTab,
