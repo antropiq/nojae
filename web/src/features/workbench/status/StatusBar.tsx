@@ -12,6 +12,12 @@
 // answers to read at a glance, so a control beside them would be the thing the
 // eye keeps landing on.
 //
+// The free space between them holds the running light, centred: it is the one
+// place on the strip with no readout of its own, and the light is decoration
+// rather than a figure, so it takes the room the readouts leave and gives none
+// back. The space is reserved whether the light is lit or not, so nothing on the
+// strip moves when a turn starts or ends.
+//
 // It is presentational: the state comes from the two slices the shell owns
 // (`shared/domain/bar-state.ts`), the figures from the stats' own reads, and the
 // file list from `store/session-files`, which the screen arms once. The bar draws
@@ -24,6 +30,7 @@ import { SessionClock } from '../stats/SessionClock'
 import { StatBadges } from '../stats/StatBadges'
 import { StateReadout } from '../stats/StateReadout'
 import { SessionFilesControl } from './SessionFilesControl'
+import { SessionGlow } from './SessionGlow'
 import { NO_SESSION_FILES, type SessionFilesList } from './session-files-list'
 
 export function StatusBar({
@@ -47,8 +54,20 @@ export function StatusBar({
         <StatBadges />
       </Box>
       {/* The strip's one free space, so the list sits at its far end and the
-          readouts keep their own spacing. */}
-      <Box sx={{ flex: 1 }} />
+          readouts keep their own spacing. The running light is centred in it, and
+          the space is held whether the light is lit or not: nothing on the strip
+          moves when a turn starts or ends. */}
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <SessionGlow chat={chat} batch={batch} />
+      </Box>
       <SessionFilesControl
         body={sessionFiles.body}
         count={sessionFiles.count}

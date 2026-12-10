@@ -185,8 +185,10 @@ function Readout({
           // The state changes several times a turn and the words are not one
           // length: the room is held wide enough for the widest label (an
           // uppercase batch outcome, or `Reconnecting` at the widest lettering)
-          // so the figures beside it do not walk across the strip.
-          minWidth: '16ch',
+          // so the figures beside it do not walk across the strip. The room is
+          // generous on purpose — a longer wording (French, for instance) must
+          // not push the figures off their place.
+          minWidth: '24ch',
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
         }}
