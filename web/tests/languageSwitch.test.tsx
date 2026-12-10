@@ -57,6 +57,10 @@ describe('switching the language re-renders the interface text', () => {
     await switchTo('de')
     expect(screen.getByText('Auto (Browser)')).toBeInTheDocument()
     expect(screen.queryByText('Auto (navigateur)')).not.toBeInTheDocument()
+
+    await switchTo('es')
+    expect(screen.getByText('Auto (navegador)')).toBeInTheDocument()
+    expect(screen.queryByText('Auto (Browser)')).not.toBeInTheDocument()
   })
 })
 

@@ -65,7 +65,7 @@ describe('the resolution rule', () => {
     expect(closestSupportedLanguage('fr-FR', SUPPORTED)).toBe('fr')
     expect(closestSupportedLanguage('fr-CA', SUPPORTED)).toBe('fr')
     expect(closestSupportedLanguage('de', SUPPORTED)).toBe('de')
-    expect(closestSupportedLanguage('es', SUPPORTED)).toBeNull()
+    expect(closestSupportedLanguage('it', SUPPORTED)).toBeNull()
   })
 
   it('lets a stored specific code win over the browser', () => {
@@ -73,12 +73,12 @@ describe('the resolution rule', () => {
   })
 
   it('detects the browser when there is no preference or it is "auto"', () => {
-    expect(resolveLanguage('auto', ['es', 'fr-CA'], SUPPORTED, 'en')).toBe('fr')
-    expect(resolveLanguage(null, ['es'], SUPPORTED, 'en')).toBe('en')
+    expect(resolveLanguage('auto', ['it', 'fr-CA'], SUPPORTED, 'en')).toBe('fr')
+    expect(resolveLanguage(null, ['it'], SUPPORTED, 'en')).toBe('en')
   })
 
   it('falls back to the default for an unknown stored code', () => {
-    expect(resolveLanguage('es', ['es'], SUPPORTED, 'en')).toBe('en')
+    expect(resolveLanguage('it', ['it'], SUPPORTED, 'en')).toBe('en')
   })
 })
 

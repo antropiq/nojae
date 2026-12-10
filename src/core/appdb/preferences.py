@@ -21,7 +21,7 @@ DEFAULT_LANGUAGE = "auto"
 #: The vocabulary the route validates against: the stored value above and the
 #: base language codes the app ships. Adding a language is a content change on
 #: the frontend's catalogues; this tuple is what the backend may store.
-LANGUAGES: tuple[str, ...] = ("auto", "en", "fr", "de")
+LANGUAGES: tuple[str, ...] = ("auto", "en", "fr", "de", "es")
 
 #: The one row's id, pinned by the table's own ``CHECK (id = 1)``.
 PREFERENCE_ROW_ID = 1

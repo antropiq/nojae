@@ -15,12 +15,12 @@ describe('browser-language detection', () => {
   })
 
   it('falls back to English for an unsupported browser language', () => {
-    expect(resolveLanguage(null, ['es', 'es-MX'], SUPPORTED, 'en')).toBe('en')
+    expect(resolveLanguage(null, ['it', 'it-IT'], SUPPORTED, 'en')).toBe('en')
   })
 
   it('falls back to English when nothing is resolvable', () => {
     expect(resolveLanguage(null, [], SUPPORTED, 'en')).toBe('en')
-    expect(resolveLanguage('auto', ['es'], SUPPORTED, 'en')).toBe('en')
+    expect(resolveLanguage('auto', ['it'], SUPPORTED, 'en')).toBe('en')
   })
 
   it('reports the browser languages, most preferred first', () => {

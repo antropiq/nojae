@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next'
 
 import de from './locales/de.json'
 import en from './locales/en.json'
+import es from './locales/es.json'
 import fr from './locales/fr.json'
 
 export { useTranslation }
@@ -43,11 +44,12 @@ export const SHIPPED_LANGUAGES = [
   { code: 'en', name: 'English' },
   { code: 'fr', name: 'Français' },
   { code: 'de', name: 'Deutsch' },
+  { code: 'es', name: 'Español' },
 ] as const
 
 export const DEFAULT_LANGUAGE = 'en'
 
-const catalogues = { en, fr, de }
+const catalogues = { en, fr, de, es }
 
 /** The catalogue of a shipped language, loaded on demand. */
 export async function loadLocale(code: string): Promise<void> {

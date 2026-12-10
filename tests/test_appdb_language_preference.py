@@ -133,7 +133,7 @@ class TestTheRoute:
         assert response.json()["language"] == "fr"
         assert client.get("/api/preferences/language").json()["language"] == "fr"
 
-    @pytest.mark.parametrize("value", ("es", "fr-FR", "", "AUTO", 1, None))
+    @pytest.mark.parametrize("value", ("it", "fr-FR", "", "AUTO", 1, None))
     def test_an_unknown_value_is_refused_naming_the_field(
         self, client: TestClient, value: Any
     ):

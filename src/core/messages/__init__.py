@@ -15,12 +15,18 @@ import contextvars
 
 from src.core.messages.catalog_de import CATALOG as CATALOG_DE
 from src.core.messages.catalog_en import CATALOG as CATALOG_EN
+from src.core.messages.catalog_es import CATALOG as CATALOG_ES
 from src.core.messages.catalog_fr import CATALOG as CATALOG_FR
 from src.core.messages.render import Refusal, choose_language, render
 
 #: The shipped catalogues, base code → sentences. The reference catalogue is
 #: English (:data:`CATALOG_EN`) and is also the fallback for every gap.
-CATALOGUES: dict[str, dict[str, str]] = {"en": CATALOG_EN, "fr": CATALOG_FR, "de": CATALOG_DE}
+CATALOGUES: dict[str, dict[str, str]] = {
+    "en": CATALOG_EN,
+    "fr": CATALOG_FR,
+    "de": CATALOG_DE,
+    "es": CATALOG_ES,
+}
 
 #: The reference language, and the only fallback there ever is.
 REFERENCE_LANGUAGE = "en"
