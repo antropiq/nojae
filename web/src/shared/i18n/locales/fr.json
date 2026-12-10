@@ -683,7 +683,6 @@
       "language": "Langue"
     },
     "language": {
-      "note": "Choisissez la langue dans laquelle l'application s'affiche. Le choix est enregistré pour cette installation et s'applique immédiatement ; « Auto (navigateur) » suit la langue du navigateur au prochain lancement.",
       "groupAria": "Langue de l'application",
       "auto": "Auto (navigateur)"
     },
@@ -702,9 +701,7 @@
       "unassigned": "{{without}} agents sur {{total}} n'ont aucun modèle"
     },
     "boot": {
-      "note": "Voici les indicateurs avec lesquels cette exécution a été démarrée. Ils ne sont stockés nulle part, donc rien ici ne peut les modifier : redémarrer l'application avec ou sans un indicateur est le seul moyen, et tous les autres réglages de cette boîte de dialogue sont actifs dès qu'ils sont enregistrés.",
       "restart": "Redémarrer le serveur",
-      "restartHint": "Relance ce processus avec les mêmes indicateurs, afin que les modifications du code source soient prises en compte sans console. L'application se reconnecte d'elle-même.",
       "restartPending": "Redémarrage…",
       "flagOn": "activé",
       "flagOff": "désactivé"

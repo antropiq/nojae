@@ -683,7 +683,6 @@
       "language": "Idioma"
     },
     "language": {
-      "note": "Elige el idioma en el que se dibuja la app. La elección se guarda para esta instalación y se aplica de inmediato; «Auto (navegador)» sigue el idioma del navegador en el próximo arranque.",
       "groupAria": "Idioma de la app",
       "auto": "Auto (navegador)"
     },
@@ -702,9 +701,7 @@
       "unassigned": "{{without}} de {{total}} agentes no tienen modelo"
     },
     "boot": {
-      "note": "Estos son los flags con los que arrancó esta ejecución. No se guardan en ningún sitio, así que nada aquí puede cambiarlos: arrancar la app de nuevo con o sin un flag es la única forma, y cada otro ajuste de este diálogo está activo en cuanto se guarda.",
       "restart": "Reiniciar el servidor",
-      "restartHint": "Relanza este proceso con los mismos flags, así que los cambios de fuente se aplican sin una consola. La app se reconecta sola.",
       "restartPending": "Reiniciando…",
       "flagOn": "activado",
       "flagOff": "desactivado"

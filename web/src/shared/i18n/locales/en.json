@@ -683,7 +683,6 @@
       "language": "Language"
     },
     "language": {
-      "note": "Pick the language the app is drawn in. The choice is stored for this installation and applies immediately; “Auto (browser)” follows the browser's language on the next launch.",
       "groupAria": "App language",
       "auto": "Auto (browser)"
     },
@@ -702,9 +701,7 @@
       "unassigned": "{{without}} of {{total}} agents have no model"
     },
     "boot": {
-      "note": "These are the flags this run was started with. They are not stored anywhere, so nothing here can change them: booting the app again with or without a flag is the only way, and every other setting in this dialog is live the moment it saves.",
       "restart": "Restart the server",
-      "restartHint": "Re-launches this process with the same flags, so source changes land without a console. The app reconnects on its own.",
       "restartPending": "Restarting…",
       "flagOn": "on",
       "flagOff": "off"

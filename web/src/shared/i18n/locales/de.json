@@ -683,7 +683,6 @@
       "language": "Sprache"
     },
     "language": {
-      "note": "Wählen Sie die Sprache, in der die App angezeigt wird. Die Wahl wird für diese Installation gespeichert und gilt sofort; „Auto (Browser)“ folgt der Browsersprache beim nächsten Start.",
       "groupAria": "App-Sprache",
       "auto": "Auto (Browser)"
     },
@@ -702,9 +701,7 @@
       "unassigned": "{{without}} von {{total}} Agenten haben kein Modell"
     },
     "boot": {
-      "note": "Das sind die Flags, mit denen dieser Lauf gestartet wurde. Sie werden nirgends gespeichert, hier kann also nichts daran geändert werden: die App mit oder ohne ein Flag erneut zu starten ist der einzige Weg, und alle anderen Einstellungen in diesem Dialog sind wirksam, sobald sie gespeichert sind.",
       "restart": "Server neu starten",
-      "restartHint": "Startet diesen Prozess mit denselben Flags neu, damit Codeänderungen ohne Konsole wirksam werden. Die App verbindet sich automatisch wieder.",
       "restartPending": "Neustart…",
       "flagOn": "an",
       "flagOff": "aus"

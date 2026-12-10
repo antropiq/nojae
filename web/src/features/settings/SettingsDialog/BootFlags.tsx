@@ -85,10 +85,6 @@ export function BootFlags() {
       data-testid="settings-boot"
       sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}
     >
-      <Typography variant="body2" color="text.secondary" data-testid="boot-flags-note">
-        {t('settings.boot.note')}
-      </Typography>
-
       {/* A failed read says nothing here: the sentence belongs to the dialog's one
           band, which reads the same cache entry. Two copies of one failure is two
           sentences to keep in step. */}
@@ -131,9 +127,6 @@ export function BootFlags() {
           >
             {restart.isPending ? t('settings.boot.restartPending') : t('settings.boot.restart')}
           </Button>
-          <Typography variant="body2" color="text.secondary">
-            {t('settings.boot.restartHint')}
-          </Typography>
         </Stack>
         {failure ? (
           <Typography variant="body2" color="error.main" data-testid="settings-boot-restart-error">
