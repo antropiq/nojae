@@ -71,7 +71,7 @@ describe('a missing key in a non-English catalogue', () => {
     const deCatalogue = JSON.parse(JSON.stringify(de)) as {
       settings: { language: Record<string, string> }
     }
-    delete deCatalogue.settings.language.note
+    delete deCatalogue.settings.language.groupAria
     ;(i18n.store as unknown as { data: Record<string, unknown> }).data.de = { translation: deCatalogue }
 
     await act(async () => {
@@ -80,8 +80,9 @@ describe('a missing key in a non-English catalogue', () => {
 
     mountSurface()
 
-    // The missing key falls back to the English string, silently.
-    expect(screen.getByText(/pick the language the app is drawn in/i)).toBeInTheDocument()
+    // The missing key falls back to the English string, silently: the group's
+    // accessible name is the English "App language", not the German one.
+    expect(screen.getByRole('radiogroup')).toHaveAccessibleName('App language')
     // Every other German string is untouched.
     expect(screen.getByText('Auto (Browser)')).toBeInTheDocument()
     // The raw key is never on screen.
