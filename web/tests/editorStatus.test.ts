@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  NO_BUFFER_TEXT,
+  noBufferText,
   armEditorStatusWatch,
   serverLabelOf,
   useEditorStatusStore,
@@ -253,10 +253,10 @@ describe('there is no last-buffer residue', () => {
       .spyOn(globalThis, 'fetch')
       .mockImplementation(() => Promise.resolve(jsonResponse(envelope())))
 
-    expect(label()).toBe(NO_BUFFER_TEXT)
+    expect(label()).toBe(noBufferText())
 
     const diff = openRecord('src/app.py', 'diff')
-    expect(label()).toBe(NO_BUFFER_TEXT)
+    expect(label()).toBe(noBufferText())
     // No buffer means no question: nothing was asked about a view.
     expect(statusBodies(fetchMock)).toHaveLength(0)
 
@@ -264,7 +264,7 @@ describe('there is no last-buffer residue', () => {
       open: state.open.filter((item) => item.key !== diff.key),
     }))
     openRecord('docs/notes.md', 'preview')
-    expect(label()).toBe(NO_BUFFER_TEXT)
+    expect(label()).toBe(noBufferText())
     expect(statusBodies(fetchMock)).toHaveLength(0)
   })
 

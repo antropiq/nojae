@@ -11,7 +11,7 @@ import { useWizardStore, wizardSnippet } from '../src/store/wizard'
 import {
   NOT_INSTALLED,
   READY,
-  SET_ME_UP_LABEL,
+  setMeUpLabel,
   failureNothingSentence,
   stopSentence,
 } from '../src/shared/domain/wizard-rules'
@@ -162,16 +162,16 @@ describe('the card follows the app’s dialog conventions', () => {
     // The accessible name is the title's, the way every card in this family names
     // itself.
     expect(dialog()).toHaveAttribute('aria-labelledby', 'wizard-title')
-    expect(screen.getByTestId('wizard-title').textContent).toBe(SET_ME_UP_LABEL)
-    expect(dialog()).toHaveAccessibleName(SET_ME_UP_LABEL)
+    expect(screen.getByTestId('wizard-title').textContent).toBe(setMeUpLabel())
+    expect(dialog()).toHaveAccessibleName(setMeUpLabel())
 
     // One card for both families: the other button's walk is titled the same, and
     // the accessible name follows it.
     act(() => useWizardStore.getState().closeDialog())
     await waitFor(() => expect(state().open).toBe(false))
     await openOn('lsp')
-    expect(screen.getByTestId('wizard-title').textContent).toBe(SET_ME_UP_LABEL)
-    expect(dialog()).toHaveAccessibleName(SET_ME_UP_LABEL)
+    expect(screen.getByTestId('wizard-title').textContent).toBe(setMeUpLabel())
+    expect(dialog()).toHaveAccessibleName(setMeUpLabel())
   })
 
   it('raises and hides the card as the walk opens and closes it', async () => {

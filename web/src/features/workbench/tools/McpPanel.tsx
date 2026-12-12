@@ -6,7 +6,7 @@
 
 import { HubPanel } from './HubPanel'
 import { useTranslation } from '../../../shared/i18n'
-import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
+import { setMeUpLabel } from '../../../shared/domain/wizard-rules'
 import type { McpSlice } from '../../../store/hubs'
 
 export interface McpPanelProps {
@@ -35,7 +35,7 @@ export function McpPanel({
   const { t } = useTranslation()
   // The empty panel's one sentence: which declaration file, that the entry is
   // switched on in Settings, and the click the button above adds.
-  const emptyLine = t('workbench.toolsDock.emptyLine.mcp', { setup: SET_ME_UP_LABEL })
+  const emptyLine = t('workbench.toolsDock.emptyLine.mcp', { setup: setMeUpLabel() })
 
   return (
     <HubPanel

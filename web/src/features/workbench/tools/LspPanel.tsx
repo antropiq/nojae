@@ -11,7 +11,7 @@
 import { HubPanel } from './HubPanel'
 import { useTranslation } from '../../../shared/i18n'
 import type { LspSlice } from '../../../store/hubs'
-import { SET_ME_UP_LABEL } from '../../../shared/domain/wizard-rules'
+import { setMeUpLabel } from '../../../shared/domain/wizard-rules'
 
 export interface LspPanelProps {
   /** The hub slice's LSP half: the rows, the conversation's toggles, the refusal. */
@@ -39,7 +39,7 @@ export function LspPanel({
   const { t } = useTranslation()
   // The same rule as the MCP panel's: the sentence names both paths and invites
   // the click. The template is seeded, the declaration never is.
-  const emptyLine = t('workbench.toolsDock.emptyLine.lsp', { setup: SET_ME_UP_LABEL })
+  const emptyLine = t('workbench.toolsDock.emptyLine.lsp', { setup: setMeUpLabel() })
 
   return (
     <HubPanel

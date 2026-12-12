@@ -5,7 +5,7 @@ import { i18n } from '../../../shared/i18n'
 import type { FsSessionFilesPayload, FsStatusEntry } from '../../../shared/api/schema/fs'
 import {
   sessionFileRowRule,
-  SESSION_FILE_DELETED_MARKER,
+  sessionFileDeletedMarker,
   type SessionFileDestination,
 } from './session-file-destination'
 
@@ -81,7 +81,7 @@ export function sessionFileRows(body: FsSessionFilesPayload | undefined): Sessio
         ),
         hint: rule.hint,
         destination: rule.destination,
-        note: entry.kind === 'deleted' ? SESSION_FILE_DELETED_MARKER : null,
+        note: entry.kind === 'deleted' ? sessionFileDeletedMarker() : null,
       }
     })
   return [...group(body?.new, 'new'), ...group(body?.modified, 'modified')]

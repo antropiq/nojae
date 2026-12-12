@@ -26,16 +26,11 @@ export function noModelWarning(): string {
   return tr('agents.noModelWarning')
 }
 
-/** The module-level warning tests and static callers compare against. */
-export const NO_MODEL_WARNING = noModelWarning()
-
 /** What a composer whose list never arrived says: it cannot name an agent it has
  * not read. Read at call time from the catalogue. */
 export function agentListWarning(): string {
   return tr('agents.agentListWarning')
 }
-
-export const AGENT_LIST_WARNING = agentListWarning()
 
 /** The row fields the composer's sentences read. A payload row and a dialog
  * entry answer the same way, so no caller has to convert one into the other. */
@@ -317,11 +312,6 @@ function finite(value: number | undefined): number | null {
 export function noModelLabel(): string {
   return tr('agents.noModel')
 }
-
-/** The module-level name tests and the dropdown compare against. Read once at
- * import: the active language is decided before first paint and never changes
- * without a reload of the module graph. */
-export const NO_MODEL_LABEL = noModelLabel()
 
 /** The choices the dropdown offers, grouped by the server that names them. Plain
  * data reshaped from the connection read — no server is invented. */

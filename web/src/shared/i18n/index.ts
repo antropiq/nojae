@@ -74,8 +74,15 @@ export const i18n = i18next
 // The instance react-i18next falls back to when no provider is mounted.
 setI18n(i18next)
 
-/** Make `code` the active language, loading its catalogue if needed. */
+/** Make `code` the active language, loading its catalogue if needed.
+ *
+ * The document's `lang` travels with it: a reader, hyphenation and spell-check
+ * all follow that attribute, so it must say the language the text is in even
+ * when the catalogue was already active and there is nothing to change. */
 export async function setActiveLanguage(code: string): Promise<void> {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = code
+  }
   if (code === i18next.language) return
   await loadLocale(code)
   await i18next.changeLanguage(code)

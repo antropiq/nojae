@@ -30,7 +30,7 @@ import {
 import { useTranslation } from '../../../shared/i18n'
 import { canLaunchOf, useBatchStore } from '../../../store/batch'
 import {
-  DONE_FOLDER_HINT,
+  doneFolderHint,
   TRUNCATED_HINT,
   countHintOf,
   countLabelOf,
@@ -174,7 +174,7 @@ export function BatchDialog() {
           ) : null}
           {listing && listing.doneFolder === false ? (
             <Typography component="p" variant="body2" color="text.secondary">
-              {DONE_FOLDER_HINT}
+              {doneFolderHint()}
             </Typography>
           ) : null}
           {listing?.truncated ? (

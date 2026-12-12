@@ -22,6 +22,12 @@ import { fetchLanguagePreference, saveLanguagePreference } from '../shared/api/p
 
 const SUPPORTED_LANGUAGES: readonly string[] = SHIPPED_LANGUAGES.map((entry) => entry.code)
 
+/** How long startup may wait for the preference read before drawing the app.
+ *
+ * The read carries no timeout of its own, so a backend that accepts the
+ * connection and never answers would otherwise hold the first render. */
+const BOOT_LANGUAGE_BUDGET_MS = 2000
+
 export interface LanguageState {
   /** What the install stores: "auto" or a base code. Null until the boot read answers. */
   preference: StoredLanguagePreference | null
@@ -85,7 +91,21 @@ export const useLanguageStore = create<LanguageState>()((set, get) => ({
 }))
 
 /** Resolve and apply the language at startup, once, before the app renders.
- * Never rejects: a failed read falls back to the startup rule. */
-export function bootstrapLanguage(): Promise<void> {
-  return useLanguageStore.getState().initialize()
+ * Never rejects: a failed read falls back to the startup rule.
+ *
+ * It answers by `budgetMs` at the latest, so first paint never waits on a dead
+ * backend. A read that answers after the budget is not dropped: it still
+ * applies its language, the app just redrawing like any switch does.
+ * A budget of 0 waits for the read alone. */
+export function bootstrapLanguage(budgetMs: number = BOOT_LANGUAGE_BUDGET_MS): Promise<void> {
+  const boot = useLanguageStore.getState().initialize().catch(() => undefined)
+  if (budgetMs <= 0) return boot
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, budgetMs)
+    // The read answered first: no timer is left to wait for.
+    void boot.then(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
 }

@@ -44,14 +44,18 @@ import { useWorkspaceStore } from './workspace'
  * One short form for the three shapes that have no buffer and no server: no tab
  * open, a diff tab, a preview tab. The bar says so rather than showing the last
  * file's answer; "silence is a sentence, not an absence". */
-export const NO_BUFFER_TEXT = tr('editor.status.noBuffer')
+export function noBufferText(): string {
+  return tr('editor.status.noBuffer')
+}
 
 /** The fallback for an envelope that named no reason.
  *
  * Only reachable for a malformed answer — every real quiet answer carries the hub's
  * own sentence — but the field must never go blank when it cannot determine the
  * server (it never invents a state). */
-export const UNKNOWN_SERVER_TEXT = tr('editor.status.unknownServer')
+export function unknownServerText(): string {
+  return tr('editor.status.unknownServer')
+}
 
 export interface EditorStatusSnapshot {
   /** The path the answer below is about, and the answer itself in the wire's own
@@ -87,7 +91,7 @@ function shortReason(reason: unknown): string {
 
 // The buffer on screen, or null. A diff tab and a preview tab are records but not
 // *buffers*: they have no live text a server could analyse, so they answer null here
-// and the field says `NO_BUFFER_TEXT`. The tab's kind is the record's own — read
+// and the field says `noBufferText()`. The tab's kind is the record's own — read
 // here, never re-derived from the key's prefix. The question itself is spelled once,
 // in `store/editor.ts`, because this field and the diagnostics readouts ask it
 // together, and two spellings is how one of them starts describing the tab just left.
@@ -170,11 +174,11 @@ function refusalSentence(exc: unknown): string {
  * buffer appearing and its answer landing; every settled answer fills the field, a
  * failure included. */
 export function serverLabelOf(state: EditorStatusSnapshot, bufferPath: string | null): string {
-  if (bufferPath === null) return NO_BUFFER_TEXT
+  if (bufferPath === null) return noBufferText()
   // Keyed: an answer about another path is not an answer about this one.
   if (state.path !== bufferPath || !state.answer) return ''
   if (state.answer.status === 'ok' && state.answer.server) return state.answer.server
-  return shortReason(state.answer.reason) || UNKNOWN_SERVER_TEXT
+  return shortReason(state.answer.reason) || unknownServerText()
 }
 
 /** What the field says for whatever buffer is on screen right now. */

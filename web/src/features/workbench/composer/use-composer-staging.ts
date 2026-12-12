@@ -23,7 +23,9 @@ import { useComposerStore } from '../../../store/composer'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 
 /** The one sentence the row verbs give when they are inert. */
-export const STAGING_LOCKED_TITLE = i18n.t('workbench.composer.stagingLocked')
+export function stagingLockedTitle(): string {
+  return i18n.t('workbench.composer.stagingLocked')
+}
 
 /** Why the stage verb refuses, or null when it would accept. */
 export function stageRefusal({
@@ -35,7 +37,7 @@ export function stageRefusal({
   draft: string
   pendingImages: readonly ChatImage[]
 }): string | null {
-  if (busy) return STAGING_LOCKED_TITLE
+  if (busy) return stagingLockedTitle()
   if (!draft.trim() && pendingImages.length === 0) return i18n.t('workbench.composer.stageRefusal')
   return null
 }

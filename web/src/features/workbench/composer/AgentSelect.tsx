@@ -8,7 +8,7 @@
 //
 // The warning sits **immediately beside the pencil**: the row already exists, so
 // the warning adds a glyph and no layout. Its sentence, the icon's accessible name
-// and the Send button's disabled reason are one string (`NO_MODEL_WARNING`), so a
+// and the Send button's disabled reason are one string (`noModelWarning()`), so a
 // user cannot read two explanations of the same state.
 //
 // Naming: neither the pencil's name nor the warning's may contain the select's
@@ -28,7 +28,7 @@ import {
   modeHint,
   modeSelectDisabled,
   modeSelectTitle,
-  NO_MODEL_WARNING,
+  noModelWarning,
 } from '../../../shared/domain/agent-rules'
 
 export interface AgentSelectProps {
@@ -115,8 +115,8 @@ export function AgentSelect({
             data-testid="composer-agent-warning"
             component="span"
             role="img"
-            aria-label={NO_MODEL_WARNING}
-            title={NO_MODEL_WARNING}
+            aria-label={noModelWarning()}
+            title={noModelWarning()}
             sx={{ color: 'warning.main', display: 'flex' }}
           >
             <WarningAmberOutlinedIcon fontSize="small" />

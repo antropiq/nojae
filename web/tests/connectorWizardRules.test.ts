@@ -4,16 +4,16 @@ import { queryClient } from '../src/app/query-client'
 import { configQuery } from '../src/shared/api/queries'
 import { invalidateWorkspaceScoped } from '../src/store/workspace'
 import {
-  FAILURE_ENDPOINT_SENTENCE,
-  FAILURE_NOTHING_SENTENCE,
-  FAILURE_UNREADABLE_SENTENCE,
+  failureEndpointSentence,
+  failureNothingSentence,
+  failureUnreadableSentence,
   NOT_INSTALLED,
   PAGE_APPLY,
   PAGE_CHOOSE,
   PAGE_PREPARE,
   PAGES,
   READY,
-  SET_ME_UP_LABEL,
+  setMeUpLabel,
   SOURCE_CATALOGUE,
   SOURCE_PROPOSAL,
   candidateSource,
@@ -154,7 +154,7 @@ describe('the gate: only the model gates Set me up!', () => {
     const slot = setMeUpSlotFor({ mode: ROW_WITH_MODEL, connection: CONNECTION, ...extra })
 
     expect(slot.disabled).toBe(false)
-    expect(slot.label).toBe(SET_ME_UP_LABEL)
+    expect(slot.label).toBe(setMeUpLabel())
   })
 
   it('is live with no connection read at all, when the row can run', () => {
@@ -171,7 +171,7 @@ describe('the gate: only the model gates Set me up!', () => {
     expect(slot.disabled).toBe(true)
     expect(slot.label).toBe(agentNoModelSentence(ROW_WITHOUT_MODEL))
     // And it is not the live label: the pair moves as one.
-    expect(slot.label).not.toBe(SET_ME_UP_LABEL)
+    expect(slot.label).not.toBe(setMeUpLabel())
   })
 
   it('prefers the server’s refusal when the row names a model the app cannot reach', () => {
@@ -213,7 +213,7 @@ describe('the gate: only the model gates Set me up!', () => {
       }),
     )
     expect(slot.disabled).toBe(false)
-    expect(slot.label).toBe(SET_ME_UP_LABEL)
+    expect(slot.label).toBe(setMeUpLabel())
 
     // The family names which hub's own fields the gate reads, so an LSP row cannot
     // gate the MCP button.
@@ -327,9 +327,9 @@ describe('the sentences the wizard owns', () => {
     }
     // The named constants are what the functions answer, so a re-wording lands
     // in both places and a test cannot pass against a stale copy.
-    expect(failureSentence('endpoint')).toBe(FAILURE_ENDPOINT_SENTENCE)
-    expect(failureSentence('unreadable')).toBe(FAILURE_UNREADABLE_SENTENCE)
-    expect(failureSentence('nothing')).toBe(FAILURE_NOTHING_SENTENCE)
+    expect(failureSentence('endpoint')).toBe(failureEndpointSentence())
+    expect(failureSentence('unreadable')).toBe(failureUnreadableSentence())
+    expect(failureSentence('nothing')).toBe(failureNothingSentence())
   })
 
   // An unreachable model is a named sentence, distinct from an empty list.
@@ -390,8 +390,8 @@ describe('the sentences the wizard owns', () => {
   it('leaves one message on the page, and a failure outranks a stop', () => {
     expect(messageLine({})).toEqual({ text: '', role: 'status' })
     expect(messageLine({ empty: true }).role).toBe('status')
-    expect(messageLine({ failure: FAILURE_ENDPOINT_SENTENCE, empty: true })).toEqual({
-      text: FAILURE_ENDPOINT_SENTENCE,
+    expect(messageLine({ failure: failureEndpointSentence(), empty: true })).toEqual({
+      text: failureEndpointSentence(),
       role: 'alert',
     })
   })
@@ -703,7 +703,7 @@ describe('no memory: reset leaves nothing behind', () => {
       candidates: [{ id: 'fetch' } as never],
       selected: { id: 'fetch' } as never,
       prepared: PREPARED,
-      failure: FAILURE_ENDPOINT_SENTENCE,
+      failure: failureEndpointSentence(),
       copied: true,
     })
 
@@ -876,7 +876,7 @@ describe('the two posts get one attempt; the reads may retry', () => {
     await open('lsp')
     expect(attempts).toBe(1)
 
-    useWizardStore.setState({ failure: FAILURE_ENDPOINT_SENTENCE })
+    useWizardStore.setState({ failure: failureEndpointSentence() })
     await retry()
 
     expect(attempts).toBe(2)
@@ -1046,7 +1046,7 @@ describe('the walk', () => {
     await goOn()
 
     expect(state().prepared).toBeNull()
-    expect(state().failure).toBe(FAILURE_NOTHING_SENTENCE)
+    expect(state().failure).toBe(failureNothingSentence())
     expect(state().empty).toBe(false)
   })
 })

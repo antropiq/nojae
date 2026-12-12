@@ -53,7 +53,9 @@ export function noBatchItemsOf(state: {
 // The instruction ends by moving each finished task file into `<dir>/done`, so a
 // lot in a folder without that subfolder can never report itself finished. Batch
 // mode never creates a folder of its own.
-export const DONE_FOLDER_HINT = i18n.t('workbench.batch.doneFolderHint')
+export function doneFolderHint(): string {
+  return i18n.t('workbench.batch.doneFolderHint')
+}
 
 export const TRUNCATED_HINT = (kept: number): string =>
   i18n.t('workbench.batch.truncatedHint', { kept })

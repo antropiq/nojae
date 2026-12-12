@@ -15,9 +15,9 @@ import { useWorkspaceStore } from '../src/store/workspace'
 import { SESSION_FILES_POLL_MS } from '../src/store/session-files'
 import type { FsSessionFilesPayload, FsStatusEntry } from '../src/shared/api/schema/fs'
 import {
-  SESSION_FILE_DELETED_HINT,
-  SESSION_FILE_DELETED_MARKER,
-  SESSION_FILE_UNKNOWN_KIND_HINT,
+  sessionFileDeletedHint,
+  sessionFileDeletedMarker,
+  sessionFileUnknownKindHint,
 } from '../src/features/workbench/status/session-file-destination'
 import { resetChat } from './support/chat-harness'
 
@@ -384,8 +384,8 @@ describe('the rows as controls', () => {
     await openPanel(2)
 
     expect(rowLinks()).toHaveLength(0)
-    expect(fileRow(0)).toHaveTextContent(SESSION_FILE_UNKNOWN_KIND_HINT)
-    expect(fileRow(1)).toHaveTextContent(SESSION_FILE_DELETED_HINT)
+    expect(fileRow(0)).toHaveTextContent(sessionFileUnknownKindHint())
+    expect(fileRow(1)).toHaveTextContent(sessionFileDeletedHint())
     expect(screen.getByTestId('session-files-panel').querySelector('[tabindex="0"]')).toBeNull()
   })
 
@@ -405,11 +405,11 @@ describe('the rows as controls', () => {
     // A deleted row: the parenthetical is in the row text and in the hover hint, and
     // it stays out of the tab order — it is named, not made into a control.
     expect(rowLinks()).toHaveLength(2)
-    expect(fileRow(1)).toHaveTextContent(SESSION_FILE_DELETED_MARKER)
+    expect(fileRow(1)).toHaveTextContent(sessionFileDeletedMarker())
     // The bullet's own title comes first in the row; the text line's is the hint.
     expect(fileRow(1).querySelector('span[title^="notes.md"]')).toHaveAttribute(
       'title',
-      `notes.md — no content left to open ${SESSION_FILE_DELETED_MARKER}`,
+      `notes.md — no content left to open ${sessionFileDeletedMarker()}`,
     )
     expect(
       fileRow(1).closest('[role="menuitem"]') ?? fileRow(1).querySelector('[tabindex="0"]'),

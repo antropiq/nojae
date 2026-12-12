@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { closestSupportedLanguage, resolveLanguage } from '../src/shared/i18n/language-resolution'
 import { i18n } from '../src/shared/i18n'
-import { useLanguageStore } from '../src/store/language'
+import { bootstrapLanguage, useLanguageStore } from '../src/store/language'
 
 // The startup rule and the preference round-trip: the pure resolution first,
 // then the slice that reads and writes the install-scoped preference. The
@@ -103,5 +103,36 @@ describe('the language slice', () => {
     await useLanguageStore.getState().initialize()
     expect(useLanguageStore.getState()).toMatchObject({ preference: 'de', activeLanguage: 'de' })
     expect(again.writes).toEqual([])
+  })
+})
+
+describe('the boot wait', () => {
+  it('resolves once the read has answered, applying the stored language', async () => {
+    stubPreference('de')
+    await bootstrapLanguage()
+    expect(useLanguageStore.getState().activeLanguage).toBe('de')
+    expect(i18n.language).toBe('de')
+  })
+
+  it('answers within its budget when the backend never replies', async () => {
+    // A request that hangs: the app must still be drawn, in the fallback language.
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)))
+    const startedAt = Date.now()
+    await bootstrapLanguage(50)
+    expect(Date.now() - startedAt).toBeLessThan(2000)
+    expect(i18n.language).toBe('en')
+  })
+
+  it('applies a late answer as a switch would, after the budget expired', async () => {
+    let release: (res: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => { release = resolve })),
+    )
+    await bootstrapLanguage(20)
+    expect(i18n.language).toBe('en')
+
+    release(jsonResponse({ language: 'de' }))
+    await vi.waitFor(() => expect(i18n.language).toBe('de'))
   })
 })

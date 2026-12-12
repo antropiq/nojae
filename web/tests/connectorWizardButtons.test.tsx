@@ -6,7 +6,7 @@ import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { ToolsDock } from '../src/features/workbench/tools/ToolsDock'
 import { ConnectorWizardDialog } from '../src/features/settings/ConnectorWizard/ConnectorWizardDialog'
-import { SET_ME_UP_LABEL } from '../src/shared/domain/wizard-rules'
+import { setMeUpLabel } from '../src/shared/domain/wizard-rules'
 import { agentNoModelSentence } from '../src/shared/domain/agent-rules'
 import { jsonResponse } from './support/wizard-harness'
 import { useAgentsStore } from '../src/store/agents'
@@ -87,7 +87,7 @@ function headButtons(kind: 'mcp' | 'lsp'): HTMLElement[] {
  * unread would make every "live" assertion below a race. */
 async function liveEntry(kind: 'mcp' | 'lsp'): Promise<HTMLElement> {
   const button = screen.getByTestId(`${kind}-setup`)
-  await waitFor(() => expect(button).toHaveAccessibleName(SET_ME_UP_LABEL))
+  await waitFor(() => expect(button).toHaveAccessibleName(setMeUpLabel()))
   return button
 }
 
@@ -124,13 +124,13 @@ describe('each panel’s head carries one Set me up! button, left of its restart
 
     // The tooltip and the accessible name are the same string, as every icon
     // button in the app does — and the glyph is decoration, never named.
-    it(`names the ${kind.toUpperCase()} entry point ${SET_ME_UP_LABEL}, glyph hidden`, async () => {
+    it(`names the ${kind.toUpperCase()} entry point ${setMeUpLabel()}, glyph hidden`, async () => {
       stubRoutes()
       mountDock()
       const button = await liveEntry(kind)
 
-      expect(button).toHaveAttribute('title', SET_ME_UP_LABEL)
-      expect(button).toHaveAccessibleName(SET_ME_UP_LABEL)
+      expect(button).toHaveAttribute('title', setMeUpLabel())
+      expect(button).toHaveAccessibleName(setMeUpLabel())
       const glyph = button.querySelector('svg') as Element
       expect(glyph).toBeTruthy()
       expect(glyph).toHaveAttribute('aria-hidden', 'true')
@@ -155,7 +155,7 @@ describe('each panel’s head carries one Set me up! button, left of its restart
 
       expect(state().family).toBe(kind)
       // The card that opened is the one card, titled with the button's own name.
-      expect(screen.getByTestId('wizard-title').textContent).toBe(SET_ME_UP_LABEL)
+      expect(screen.getByTestId('wizard-title').textContent).toBe(setMeUpLabel())
 
       // Every request the **press** added is the wizard's own read surface: no hub,
       // no file route, no settings store, no chat turn.
@@ -207,7 +207,7 @@ describe('the only gate is the model', () => {
 
         const button = await liveEntry(kind)
         expect(button).toBeEnabled()
-        expect(button).toHaveAccessibleName(SET_ME_UP_LABEL)
+        expect(button).toHaveAccessibleName(setMeUpLabel())
       })
     }
 
@@ -223,7 +223,7 @@ describe('the only gate is the model', () => {
       await waitFor(() => expect(button).toHaveAccessibleName(sentence))
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('title', sentence)
-      expect(button.getAttribute('aria-label')).not.toBe(SET_ME_UP_LABEL)
+      expect(button.getAttribute('aria-label')).not.toBe(setMeUpLabel())
     })
   }
 
@@ -277,7 +277,7 @@ describe('the empty state invites the click and still names its file', () => {
 
       const line = screen.getByTestId(`${kind}-panel-empty`)
       // The reworded half: it points at that button, by the name the button has.
-      expect(line.textContent).toContain(SET_ME_UP_LABEL)
+      expect(line.textContent).toContain(setMeUpLabel())
       // The information it already carried, kept.
       for (const file of files) expect(line.textContent).toContain(file)
       expect(line.textContent).toContain('Settings')

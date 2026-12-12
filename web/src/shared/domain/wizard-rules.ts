@@ -67,19 +67,12 @@ export function setMeUpLabel(): string {
   return tr('settings.wizard.title')
 }
 
-/** The module-level spelling: read once at import, when the active language is
- * already resolved. */
-export const SET_ME_UP_LABEL = setMeUpLabel()
-
 /** The header line's lead. Read at call time so a language switch re-renders it.
  * The names after it are the connection read's; this module invents none of them
  * and adds no number. */
 export function headerLead(): string {
   return tr('settings.wizard.headerLead')
 }
-
-/** The module-level lead tests and panels read without a render. */
-export const HEADER_LEAD = headerLead()
 
 /** The readiness pair — the two answers the resolution check gives. Spelled once
  * here so the dialog compares nothing; the *words* are the server's, because the
@@ -119,11 +112,6 @@ export function failureUnreadableSentence(): string {
 export function failureNothingSentence(): string {
   return tr('settings.wizard.failureNothing')
 }
-
-/** The module-level sentences tests read without a render. */
-export const FAILURE_ENDPOINT_SENTENCE = failureEndpointSentence()
-export const FAILURE_UNREADABLE_SENTENCE = failureUnreadableSentence()
-export const FAILURE_NOTHING_SENTENCE = failureNothingSentence()
 
 /** The one sentence the "none of these" road ends on: it names the declaration
  * file the entry would have belonged in and stops there. There is no entry, no
@@ -301,9 +289,9 @@ export function waitingLine({
 export function failureSentence(kind: WizardFailureKind, carried: string | null = null): string {
   const said = textOf(carried)
   if (said) return said
-  if (kind === FAILURE_UNREADABLE) return FAILURE_UNREADABLE_SENTENCE
-  if (kind === FAILURE_NOTHING) return FAILURE_NOTHING_SENTENCE
-  return FAILURE_ENDPOINT_SENTENCE
+  if (kind === FAILURE_UNREADABLE) return failureUnreadableSentence()
+  if (kind === FAILURE_NOTHING) return failureNothingSentence()
+  return failureEndpointSentence()
 }
 
 /** The stop: one sentence naming the declaration file, and the end of the road.

@@ -10,7 +10,7 @@ import { queryKeys } from '../src/shared/api/keys'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
 import {
   AUTOSAVE_DELAY_MS,
-  NO_MODEL_LABEL,
+  noModelLabel,
   personaByteCount,
 } from '../src/shared/domain/agent-rules'
 import {
@@ -360,7 +360,7 @@ describe('the app-owned agent', () => {
     await flush()
 
     const options = [...shownSection().querySelectorAll('option')].map((o) => o.textContent)
-    expect(options[0]).toBe(NO_MODEL_LABEL)
+    expect(options[0]).toBe(noModelLabel())
     expect(options[1]).toBe('model-1')
   })
 
@@ -424,7 +424,7 @@ describe('the model dropdown', () => {
 
     const select = shownSection().querySelector('select') as HTMLSelectElement
     const options = [...select.querySelectorAll('option')].map((o) => o.textContent)
-    expect(options).toEqual([NO_MODEL_LABEL, 'model-1', 'model-2'])
+    expect(options).toEqual([noModelLabel(), 'model-1', 'model-2'])
     expect(document.body.textContent?.toLowerCase()).not.toContain('use the default')
 
     const groups = [...select.querySelectorAll('optgroup')].map((g) => g.getAttribute('label'))
@@ -448,7 +448,7 @@ describe('the model dropdown', () => {
 
     // Choosing it is legal, the quiet line says what it costs, and the composer
     // then refuses to send. Nothing has been written yet: the pause has not run.
-    expect(modelLine()).toBe(NO_MODEL_LABEL)
+    expect(modelLine()).toBe(noModelLabel())
     expect(posts()).toHaveLength(0)
 
     await settle()
@@ -782,7 +782,7 @@ describe('creation mode', () => {
     expect(switches[0]?.checked).toBe(false)
     expect(switches[1]?.checked).toBe(false)
     expect((field('agents-max-iterations') as HTMLInputElement).value).toBe('1')
-    expect(modelLine()).toBe(NO_MODEL_LABEL)
+    expect(modelLine()).toBe(noModelLabel())
     // Focus landed on Label.
     expect(document.activeElement).toBe(field('agents-label'))
     // Nothing was written: only the reads happened.
@@ -833,7 +833,7 @@ describe('creation mode', () => {
     await flush()
     type('agents-label', 'Reviewer')
 
-    expect(modelLine()).toBe(NO_MODEL_LABEL)
+    expect(modelLine()).toBe(noModelLabel())
     // No model is a legal choice, so the completed form is owed a write — and it
     // goes to the add route.
     await settle()

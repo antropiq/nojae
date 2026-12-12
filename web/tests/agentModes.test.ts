@@ -4,9 +4,9 @@ import { APP_OWNED_ID, CAPS, agentsBody, userRow, withRows } from './support/age
 import { AGENT_STORAGE_KEY } from '../src/store/workspace'
 import { rememberedAgentId, useAgentsStore, agentInPlay } from '../src/store/agents'
 import {
-  NO_MODEL_WARNING,
-  AGENT_LIST_WARNING,
-  NO_MODEL_LABEL,
+  noModelWarning,
+  agentListWarning,
+  noModelLabel,
   addSlotFor,
   agentCanRun,
   agentMessageFor,
@@ -118,7 +118,7 @@ describe('the read: seeding and degrading', () => {
     // actually used; and with no payload there is no agent a send can name.
     expect(useAgentsStore.getState().current).toBe('architect')
     expect(agentInPlay(read(undefined), 'architect')).toBeNull()
-    expect(selectedAgentGateReason(read(undefined), null)).toBe(AGENT_LIST_WARNING)
+    expect(selectedAgentGateReason(read(undefined), null)).toBe(agentListWarning())
     expect(modeHint(rowOf(payload, 'architect'))).toBe(
       `${tr('agents.modeHintLine', { label: 'Architect', tools: tr('agents.toolsAvailableMcp') })}`,
     )
@@ -253,7 +253,7 @@ describe('the agent a turn carries', () => {
     // server-side default to lean on — so the send is refused before it gets to a
     // 422 naming the field.
     expect(agentInPlay(read(undefined), 'chat')).toBeNull()
-    expect(selectedAgentGateReason(read(undefined), null)).toBe(AGENT_LIST_WARNING)
+    expect(selectedAgentGateReason(read(undefined), null)).toBe(agentListWarning())
   })
 
   it('refuses to name a row with no model', () => {
@@ -261,7 +261,7 @@ describe('the agent a turn carries', () => {
     useAgentsStore.getState().adopt(payload.agents)
     select('chat', payload)
     const row = agentInPlay(read(payload), 'chat')
-    expect(selectedAgentGateReason(read(payload), row)).toBe(NO_MODEL_WARNING)
+    expect(selectedAgentGateReason(read(payload), row)).toBe(noModelWarning())
     expect(agentNoModelSentence(row)).toBe(tr('agents.noModelSentence', { who: 'Chat' }))
   })
 
@@ -1391,10 +1391,10 @@ describe('the model dropdown', () => {
     expect(modelLineFor({ modelId: 20 }, servers)).toBe('Remote · gpt')
     // The same wording the dropdown's empty option carries: one fact, one
     // sentence.
-    expect(modelLineFor({ modelId: null }, servers)).toBe(NO_MODEL_LABEL)
+    expect(modelLineFor({ modelId: null }, servers)).toBe(noModelLabel())
     // A model the catalogue no longer holds is the same refusal, whatever name the
     // row still carries for it.
-    expect(modelLineFor({ modelId: 999 }, servers)).toBe(NO_MODEL_LABEL)
+    expect(modelLineFor({ modelId: 999 }, servers)).toBe(noModelLabel())
     expect(modelLineFor(null, servers)).toBeNull()
   })
 })

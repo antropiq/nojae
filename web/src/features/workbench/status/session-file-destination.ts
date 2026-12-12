@@ -30,16 +30,22 @@ export interface SessionFileRowRule {
 }
 
 /** The marker a deleted row carries, after the path and in its hint. */
-export const SESSION_FILE_DELETED_MARKER = i18n.t('workbench.status.deletedMarker')
+export function sessionFileDeletedMarker(): string {
+  return i18n.t('workbench.status.deletedMarker')
+}
 
 /** What a deleted row's hint says: the amber is not an invitation, there is nothing
  * left to open. */
-export const SESSION_FILE_DELETED_HINT = i18n.t('workbench.status.deletedHint')
+export function sessionFileDeletedHint(): string {
+  return i18n.t('workbench.status.deletedHint')
+}
 
 /** What a row whose kind this build does not know says: the list stays a plain
  * text, because a server that learns a new kind must not gain a clickable row by
  * accident. */
-export const SESSION_FILE_UNKNOWN_KIND_HINT = i18n.t('workbench.status.unknownKindHint')
+export function sessionFileUnknownKindHint(): string {
+  return i18n.t('workbench.status.unknownKindHint')
+}
 
 /** The kinds the rule knows, and what each means. */
 const KINDS: Record<string, SessionFileDestination | null> = {
@@ -57,10 +63,10 @@ const KINDS: Record<string, SessionFileDestination | null> = {
 export function sessionFileRowRule({ entry, group }: SessionFileEntry): SessionFileRowRule {
   const destination = KINDS[entry.kind]
   if (destination === undefined) {
-    return { destination: null, hint: SESSION_FILE_UNKNOWN_KIND_HINT }
+    return { destination: null, hint: sessionFileUnknownKindHint() }
   }
   if (destination === null) {
-    return { destination: null, hint: SESSION_FILE_DELETED_HINT }
+    return { destination: null, hint: sessionFileDeletedHint() }
   }
   // A payload that contradicts itself — a diff kind with no committed side, or a
   // file kind in the modified group — is not a clickable row.
@@ -68,5 +74,5 @@ export function sessionFileRowRule({ entry, group }: SessionFileEntry): SessionF
     destination === 'file'
       ? group === 'new' && !entry.comparable
       : group === 'modified' && entry.comparable
-  return agrees ? { destination, hint: null } : { destination: null, hint: SESSION_FILE_UNKNOWN_KIND_HINT }
+  return agrees ? { destination, hint: null } : { destination: null, hint: sessionFileUnknownKindHint() }
 }

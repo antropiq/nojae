@@ -35,7 +35,7 @@ import { useEditorStatusStore } from '../src/store/editor-status'
 import { useHubStore } from '../src/store/hubs'
 import { useNoticesStore } from '../src/store/notices'
 import { useWorkspaceStore } from '../src/store/workspace'
-import { NO_BUFFER_TEXT } from '../src/store/editor-status'
+import { noBufferText } from '../src/store/editor-status'
 
 // ---------------------------------------------------------------------------
 // The status bar.
@@ -222,7 +222,7 @@ describe('the Server field', () => {
     mountBar()
     const server = field('server')
     expect(server).not.toBeNull()
-    expect(server?.textContent).toBe(NO_BUFFER_TEXT)
+    expect(server?.textContent).toBe(noBufferText())
   })
 
   it('makes no request with no buffer on screen', () => {

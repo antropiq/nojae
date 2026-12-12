@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  SESSION_FILE_DELETED_MARKER,
+  sessionFileDeletedMarker,
   sessionFileRowRule,
 } from '../src/features/workbench/status/session-file-destination'
 import type { FsStatusEntry } from '../src/shared/api/schema/fs'
@@ -44,7 +44,7 @@ describe('session file row destination', () => {
     for (const comparable of [true, false]) {
       const rule = sessionFileRowRule({ entry: entry('deleted', comparable), group: 'modified' })
       expect(rule.destination).toBeNull()
-      expect(rule.hint).toContain(SESSION_FILE_DELETED_MARKER)
+      expect(rule.hint).toContain(sessionFileDeletedMarker())
     }
   })
 

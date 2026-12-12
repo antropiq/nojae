@@ -19,14 +19,15 @@ import './fonts/nerd-fonts.css'
 const container = document.getElementById('root')
 
 if (container) {
-  // The language is resolved and applied before the first render, so there is
-  // no flash of the wrong language; a failed preference read falls back to
-  // the startup rule without ever blocking the app.
-  void bootstrapLanguage()
-
-  createRoot(container).render(
-    <Providers>
-      <App />
-    </Providers>,
-  )
+  // The language is resolved and applied **before** the first render, so there is
+  // no flash of the wrong language and nothing snapshots English at import. The
+  // wait is bounded: a backend that never answers costs at most the boot budget,
+  // and `bootstrapLanguage` never rejects, so the app always draws.
+  void bootstrapLanguage().then(() => {
+    createRoot(container).render(
+      <Providers>
+        <App />
+      </Providers>,
+    )
+  })
 }
