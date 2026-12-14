@@ -633,4 +633,66 @@ describe('the read follows the session', () => {
     })
     expect(sessionFileCalls()).toEqual([])
   })
+
+  // The screen keeps its last answer while it is hidden and idle, so the Editor may
+  // have trashed a listed file meanwhile. Coming back performs the re-read, exactly
+  // as the memory bullets are re-asked on entry.
+  it('re-reads the list when the screen is entered again', async () => {
+    seed(payload(['gone.py']))
+    const { rerender } = render(
+      <Providers>
+        <WorkBenchView />
+      </Providers>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    useSessionStore.setState({ activeView: 'editor' })
+    rerender(
+      <Providers>
+        <WorkBenchView />
+      </Providers>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    useSessionStore.setState({ activeView: 'workbench' })
+    rerender(
+      <Providers>
+        <WorkBenchView />
+      </Providers>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(sessionFileCalls()).toHaveLength(2)
+  })
+
+  // The re-read happens once for the entry itself, not once more because the entry
+  // is still the screen it already was.
+  it('does not re-read when the screen was already open', async () => {
+    const { rerender } = render(
+      <Providers>
+        <WorkBenchView />
+      </Providers>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    useSessionStore.setState({ activeView: 'editor' })
+    rerender(
+      <Providers>
+        <WorkBenchView />
+      </Providers>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+  })
 })

@@ -179,7 +179,12 @@ export function WorkBenchView() {
     seenView.current = activeView
     if (activeView !== 'workbench' || left === 'workbench') return
     void queryClient.invalidateQueries({ queryKey: queryKeys.promptHelpers() })
-  }, [activeView])
+    // The session's file list is read once and never polled while the screen sleeps
+    // (nothing is running then), so it must be re-asked on entering: a file the
+    // Editor trashed — or the agent wrote — while this screen was hidden still sits
+    // in the cached answer, and the panel would go on listing it.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.fsSessionFiles(workspace) })
+  }, [activeView, workspace])
 
   // `reasoning` takes the dock and its bar out as well as the right column: left
   // in the flow the dock would still claim its minimum height, so the timeline
