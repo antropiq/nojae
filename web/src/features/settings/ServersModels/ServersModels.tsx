@@ -61,9 +61,9 @@ export function ServersModels({ section }: { section: ServersSection }) {
           onSelectModel={section.actions.selectModel}
         />
 
-        {/* The page strip is **held** by the column and the form area below it is the
-            column's scroll area: a tall form scrolls to its fields, not away from the
-            page that names them. */}
+        {/* The page strip is **held** by the column; the form area below it fills the
+            rest of it, so a page — the model form or the server page — fills the row
+            and scrolls what may grow inside itself, never the dialog frame. */}
         <Box sx={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <DetailTabs
             tabs={section.tabs}
@@ -73,7 +73,7 @@ export function ServersModels({ section }: { section: ServersSection }) {
           />
           <Box
             data-testid="connection-detail"
-            sx={{ flex: '1 1 auto', minHeight: 0 }}
+            sx={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}
           >
             {section.body === 'modelSettings' && section.modelDraft ? (
               <ModelSettingsPage draft={section.modelDraft} caps={section.caps} />

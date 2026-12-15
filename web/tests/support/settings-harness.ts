@@ -167,6 +167,8 @@ export interface StubOptions {
   restart?: () => Response | Promise<Response>
   /** The rows the fake store keeps. A write mutates this array. */
   store?: ConnectionServer[]
+  /** The answer of `GET /api/models` — the live listing of one endpoint. */
+  models?: () => Response | Promise<Response>
   mcp?: unknown
   lsp?: unknown
 }
@@ -221,7 +223,9 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
       if (method === 'GET' && route === '/api/config') return configAnswer()
       if (method === 'GET' && route === '/api/health') return healthAnswer()
       if (method === 'POST' && route === '/api/restart') return restartAnswer()
-      if (method === 'GET' && route === '/api/models') return jsonResponse({ models: [] })
+      if (method === 'GET' && route === '/api/models') {
+        return options.models ? options.models() : jsonResponse({ models: [] })
+      }
       if (route === '/api/mcp' || route === '/api/lsp') {
         const kind = route === '/api/mcp' ? 'mcp' : 'lsp'
         const override = kind === 'mcp' ? options.mcp : options.lsp

@@ -1,5 +1,5 @@
 // The detail column: the two pages of **one** model form, the server form, and the
-// listing *Fetch models* fills.
+// listing *Fetch models* fills, whose rows scroll inside a reserved area.
 //
 // Which body is drawn is `detailBodyFor`'s answer, never a condition of this
 // component's own — so a server can never be drawn with a textarea where its fields
@@ -293,7 +293,18 @@ export function ServerPage({
 }) {
   const edit = useSettingsStore((state) => state.editServerDraft)
   return (
-    <Box data-testid="server-page" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    // The page fills the column's row and never grows it: the listing's rows scroll
+    // inside their own box, so a long answer adds no height to the dialog.
+    <Box
+      data-testid="server-page"
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1.5,
+        height: '100%',
+        minHeight: 0,
+      }}
+    >
       <Grid container spacing={1.5}>
         <Grid size={{ xs: 6 }}>
           <TextField
@@ -350,19 +361,38 @@ export function ServerPage({
         </Button>
       </Box>
 
-      {/* The listing: a real table, `name` and `Add`, holding any number of names — a
-          long answer is scrolled by the form column it sits in, never by a scroll area
-          of its own. A name the server already has keeps its `+` in the cell, inert with
-          its reason: a column that answered differently per row would make the table's
-          widths jump. */}
-      <Box data-testid="model-listing">
+      {/* The listing: a real table, `name` and `Add`, holding any number of names.
+          The rows are **this box's own scroll area** — six rows fit, the rest are
+          reached by scrolling, and the dialog frame never grows. A name the server
+          already has keeps its `+` in the cell, inert with its reason: a column that
+          answered differently per row would make the table's widths jump. */}
+      <Box data-testid="model-listing" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
-          <Box component="thead">
+          {/* The head is **sticky**: the rows scroll under it, the two column names
+              stay. `collapse` borders do not travel with a sticky cell, so the head
+              carries its own divider line. */}
+          <Box component="thead" sx={{ position: 'sticky', top: 0, zIndex: 1 }}>
             <Box component="tr">
-              <Box component="th" scope="col" sx={{ textAlign: 'left' }}>
+              <Box
+                component="th"
+                scope="col"
+                sx={{
+                  textAlign: 'left',
+                  bgcolor: 'background.paper',
+                  boxShadow: '0 1px 0 0 rgba(0, 0, 0, 0.12)',
+                }}
+              >
                 {tr('settings.servers.detail.listingNameColumn')}
               </Box>
-              <Box component="th" scope="col" sx={{ textAlign: 'right' }}>
+              <Box
+                component="th"
+                scope="col"
+                sx={{
+                  textAlign: 'right',
+                  bgcolor: 'background.paper',
+                  boxShadow: '0 1px 0 0 rgba(0, 0, 0, 0.12)',
+                }}
+              >
                 {tr('settings.servers.detail.listingAddColumn')}
               </Box>
             </Box>
