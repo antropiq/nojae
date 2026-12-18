@@ -73,7 +73,6 @@
       "showMore": "{{shown}} von {{hidden}} weiteren anzeigen",
       "rootName": "Arbeitsbereichswurzel",
       "fileTitle": "{{path}} ({{size}})",
-      "footer": "Einige Dateien sind durch die Connector-Richtlinie ausgeblendet.",
       "selected": "{{count}} ausgewählt",
       "truncatedListing": "weitere Einträge werden nicht gelistet",
       "emptyFolder": "{{label}} ist leer.",

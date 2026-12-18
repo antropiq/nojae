@@ -73,7 +73,6 @@
       "showMore": "Show {{shown}} of {{hidden}} more",
       "rootName": "workspace root",
       "fileTitle": "{{path}} ({{size}})",
-      "footer": "Some files are hidden by the connector policy.",
       "selected": "{{count}} selected",
       "truncatedListing": "more entries are not listed",
       "emptyFolder": "{{label}} is empty.",

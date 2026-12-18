@@ -73,7 +73,6 @@
       "showMore": "Mostrar {{shown}} de {{hidden}} más",
       "rootName": "raíz del espacio de trabajo",
       "fileTitle": "{{path}} ({{size}})",
-      "footer": "Algunos archivos están ocultos por la política del conector.",
       "selected": "{{count}} seleccionados",
       "truncatedListing": "hay más entradas que no se listan",
       "emptyFolder": "{{label}} está vacío.",

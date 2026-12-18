@@ -1,5 +1,4 @@
-// The Editor tab's file tree: the header, the tree itself, and the footer that
-// explains the omissions the connector policy causes.
+// The Editor tab's file tree: the header and the tree itself.
 //
 // Self-contained on purpose — the layout mounts it as it is, and the code pane only
 // reads the tree store's `selected`. The tree's *state* is the store's too, so a
@@ -575,10 +574,6 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           server's own cap on the list. Both sit directly under the tree, and are
           decorations — never a reason to stop drawing it. */}
       <GitStatusHints marks={git.marks} error={git.error} />
-
-      <Typography variant="caption" sx={{ color: 'text.secondary' }} data-testid="tree-footer">
-        {t('editor.tree.footer')}
-      </Typography>
 
       {/* The batch, in words: a row style in a scrolling tree is invisible once the
           batch is long, so the count is said where there is always room for it. It
