@@ -140,8 +140,7 @@ def entry_from_declaration(
         # connector — but the hub refuses to start it and marks it ``error`` with
         # the same words. Asked only of an entry that *wants* to run: a disabled
         # one is nobody's missing capability. Remote entries are untouched: they
-        # carry no local path reach, and their ``restricted-fqdn.txt`` guard is
-        # separator-free.
+        # carry no local path reach.
         errors.append(
             f"{prefix}: {constants.LOCAL_REACH_REFUSAL} — not started"
         )

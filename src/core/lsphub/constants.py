@@ -72,8 +72,8 @@ def lsp_settings_path() -> Path:
         return LSP_SETTINGS_PATH
     return Path(workspace.current_root()) / POLICY_DIRNAME / LSP_SETTINGS_FILENAME
 
-# Deny-list of workspace roots a server may not be pointed at (same idea as
-# mcp_connectors/restricted-fqdn.txt). One absolute prefix per line.
+# Deny-list of workspace roots a server may not be pointed at.
+# One absolute prefix per line.
 LSP_RESTRICTED_PATHS = LSP_CONNECTORS_DIR / "restricted-paths.txt"
 
 # Per-request and handshake timeouts. Language servers are slow on cold start

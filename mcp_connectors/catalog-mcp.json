@@ -11,14 +11,18 @@
       "command": [
         "npx",
         "-y",
-        "@playwright/mcp@latest"
+        "@playwright/mcp@latest",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chromium"
       ]
     },
     "requirements": {
       "requires": {
         "any": {
           "package": "@playwright/mcp",
-          "install": "npm install -g @playwright/mcp"
+          "install": "npx -y @playwright/mcp@latest install-browser chromium"
         }
       },
       "inputs": []

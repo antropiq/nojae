@@ -6,8 +6,8 @@ The MCP hub is the single port authority — it allocates a port per connector
 from the id and always launches the module with both flags — so a module's own
 ``DEFAULT_PORT`` / argparse default is only a fallback for running it by hand.
 
-Modules: ``console_mcp`` (command execution), ``playwright_mcp`` (browser
-automation), ``fedit_mcp`` (file edit, diff / SEARCH-REPLACE).
+Modules: ``console_mcp`` (command execution), ``fedit_mcp`` (file edit, diff /
+SEARCH-REPLACE).
 
 Pair ``console_mcp`` with ``fedit_mcp``: the console runs shell commands, while
 every file read and edit (path policy, backups, revert) goes through
