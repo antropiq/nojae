@@ -172,7 +172,12 @@ class TestTheCookieLetsACallerThrough:
         parsed — so ``run`` must build its own after parsing, or a gated run
         serves an app with no login route and the sign-in form answers 405.
         """
+        from src.api import restart as restart_module
         from src.api import server as server_module
+
+        # A fake hand-off credential stands in for the real environment: the
+        # test must not depend on (or leak into) the process's own environment.
+        monkeypatch.setenv(restart_module.RESTART_CREDENTIAL_ENV, "admin:foo")
 
         served: list[object] = []
         monkeypatch.setattr(
