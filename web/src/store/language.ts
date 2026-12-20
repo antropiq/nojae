@@ -43,11 +43,16 @@ export interface LanguageState {
   selectLanguage: (language: StoredLanguagePreference) => Promise<void>
 }
 
-export const useLanguageStore = create<LanguageState>()((set, get) => ({
+/** The newest change that has been *started*, so a slow one cannot land after a
+ * newer one and leave the UI on a language nobody chose. */
+let started = 0
+
+export const useLanguageStore = create<LanguageState>()((set) => ({
   preference: null,
   activeLanguage: DEFAULT_LANGUAGE,
 
   initialize: async () => {
+    const version = ++started
     let preference: StoredLanguagePreference
     try {
       preference = (await fetchLanguagePreference()) as StoredLanguagePreference
@@ -56,22 +61,23 @@ export const useLanguageStore = create<LanguageState>()((set, get) => ({
       // the startup rule as if nothing had been stored.
       preference = 'auto'
     }
+    // A switch made while the read was in flight is the newer word: the read
+    // answers with what was stored before it, so it must not overwrite it.
+    if (version < started) return
     const language = resolveLanguage(preference, browserLanguages(), SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE)
     set({ preference, activeLanguage: language })
     await setActiveLanguage(language)
   },
 
   selectLanguage: async (language) => {
-    const previous = get().preference
+    const version = ++started
     set({ preference: language })
-    let stored: string | null = null
-    try {
-      stored = await saveLanguagePreference(language)
-    } catch {
-      // The switch still applies in-session; the next launch reads the store
-      // again and corrects itself if the write never landed.
-      set({ preference: previous })
-    }
+    // A refused write yields null: the switch still applies in-session, and the
+    // next launch reads the store again and corrects itself if it never landed.
+    const stored = await saveLanguagePreference(language).catch(() => null)
+    // A newer switch started after this one: this answer is stale, and neither
+    // the preference nor the language may be written over the newer choice.
+    if (version < started) return
     // The stored answer is adopted wholesale; the resolved language is never
     // re-evaluated here, so "auto" re-enables detection on the next launch.
     if (stored !== null && (stored === 'auto' || SUPPORTED_LANGUAGES.includes(stored))) {

@@ -7,6 +7,7 @@
 
 import { memo } from 'react'
 import { Box, Typography } from '@mui/material'
+import { useTranslation } from '../../../shared/i18n'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import MoreHorizOutlinedIcon from '@mui/icons-material/MoreHorizOutlined'
@@ -15,6 +16,10 @@ import type { ToolCallEntry } from '../../../store/chat'
 import { toolLabel } from './timeline'
 
 export const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolCallEntry }) {
+  // Subscribed, not just read: the badge is memoized on `tool`, which a language
+  // switch leaves untouched, so without this the label would stay in the old
+  // language.
+  const { t } = useTranslation()
   const mark =
     tool.state === 'running' ? (
       <MoreHorizOutlinedIcon fontSize="inherit" />
@@ -66,7 +71,7 @@ export const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolCallEntry
         noWrap
         sx={{ flex: 1, minWidth: 0, color: 'inherit' }}
       >
-        {toolLabel(tool)}
+        {toolLabel(tool, t)}
       </Typography>
     </Box>
   )

@@ -37,7 +37,7 @@ import { useEffect, useRef } from 'react'
 import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
-import { i18n } from '../../../shared/i18n'
+import { i18n, useTranslation } from '../../../shared/i18n'
 import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
 import { ensureTomlLanguage } from '../monaco-toml'
 import {
@@ -123,6 +123,10 @@ function diffOptions(ariaLabel: string): monaco.editor.IStandaloneDiffEditorCons
 }
 
 export function MonacoDiffViewer(props: MonacoDiffViewerProps) {
+  // Subscribed so a language switch re-runs the label effect below: the surface is
+  // built once per tab, and nothing else about its props changes when the language
+  // does.
+  useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const diff = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const original = useRef<monaco.editor.ITextModel | null>(null)
@@ -189,8 +193,10 @@ export function MonacoDiffViewer(props: MonacoDiffViewerProps) {
     }
   }, [props.language])
 
-  // `ariaLabel` is a construction-time option, so switching between two diff tabs of
-  // different files would otherwise leave the label stuck on the first one.
+  // `ariaLabel` is updatable, so switching between two diff tabs of different files
+  // moves the label off the first one. The two side labels are construction-time only
+  // (set in `diffOptions`), so they are not re-applied here — Monaco ignores them on
+  // `updateOptions`.
   useEffect(() => {
     diff.current?.updateOptions({ ariaLabel: props.ariaLabel })
   }, [props.ariaLabel])

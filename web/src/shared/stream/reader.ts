@@ -24,6 +24,7 @@
 import type { ZodError } from 'zod'
 
 import { describeRefusal, languageHeaders } from '../api/client'
+import { tr } from '../i18n'
 import { routeIdentityRefusal } from '../api/session-seam'
 import { sessionHeaders, tabSessionId } from '../api/tab-session'
 import { isTerminalFrame, serverFrame, type ServerFrame } from './frames'
@@ -275,7 +276,7 @@ export async function readChatStream(
     return {
       kind: 'refusal',
       status: response.status,
-      sentence: describeRefusal(payload, `Chat request failed (${response.status}).`),
+      sentence: describeRefusal(payload, tr('editor.notices.chatRefused', { status: response.status })),
     }
   }
   if (!response.body) return { kind: 'incomplete' }

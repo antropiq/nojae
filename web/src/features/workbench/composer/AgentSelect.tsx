@@ -75,7 +75,7 @@ export function AgentSelect({
             // The title belongs on the `select` itself: a spec reads the hover of
             // the control the user is pointing at, not of the Material wrapper.
             inputProps={{
-              'aria-label': 'Agent mode',
+              'aria-label': t('workbench.composer.modeSelectAria'),
               title: modeSelectTitle({ row: selected, models, batchActive }),
             }}
             onChange={(event) => onSelect(event.target.value)}

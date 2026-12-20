@@ -86,7 +86,7 @@ function filesFailure(exc: unknown): QuickOpenError {
   if (exc instanceof EndpointRefusal) {
     return {
       status: exc.status,
-      detail: describeRefusal(exc.body, `The file listing was refused (${exc.status})`),
+      detail: describeRefusal(exc.body, tr('editor.notices.listRefused', { status: exc.status })),
     }
   }
   return { status: 0, detail: tr('editor.notices.apiUnreachable', { error: String(exc) }) }

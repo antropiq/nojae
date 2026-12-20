@@ -13,6 +13,8 @@
 // every flush would re-wrap every flow of the session once per painted frame —
 // the cost `shared/domain/reasoning-lines.ts` exists to avoid.
 
+import type { TFunction } from 'i18next'
+
 import { i18n } from '../../../shared/i18n'
 import {
   createLineCache,
@@ -100,8 +102,11 @@ export function windowOf(entries: readonly TimelineEntry[], capacity: number, bu
  * A bad tool call is the exception: the model wrote the call out as text, so
  * there is no hub behind it and no method of ours to name.
  */
-export function toolLabel(tool: { tool: string; server: string; bad?: boolean }): string {
-  if (tool.bad) return i18n.t('workbench.reasoning.badToolCall', { tool: tool.tool })
+export function toolLabel(
+  tool: { tool: string; server: string; bad?: boolean },
+  t: TFunction<'translation'> = i18n.t.bind(i18n),
+): string {
+  if (tool.bad) return t('workbench.reasoning.badToolCall', { tool: tool.tool })
   if (!tool.server) return tool.tool
   const namespaced = `lsp_${tool.server}_`
   const method = tool.tool.startsWith(namespaced) ? tool.tool.slice(namespaced.length) : tool.tool

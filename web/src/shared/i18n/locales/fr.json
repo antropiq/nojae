@@ -298,7 +298,11 @@
       "movedMany": "{{count}} fichiers déplacés → {{to}}",
       "moveRefused": "Impossible de déplacer {{count}} fichiers → {{to}} : {{reason}}",
       "moveUnreachable": "Impossible de déplacer {{count}} fichiers : l'API n'a pas pu être jointe",
-      "searchRefused": "La recherche a été refusée ({{status}})"
+      "searchRefused": "La recherche a été refusée ({{status}})",
+      "requestRefused": "Échec de la requête ({{status}})",
+      "chatRefused": "Échec de la requête de discussion ({{status}}).",
+      "chatFailed": "Échec de la requête de discussion.",
+      "listRefused": "La liste des fichiers a été refusée ({{status}})"
     }
   },
   "appbar": {
@@ -490,6 +494,7 @@
       "copyFailed": "Échec de la copie",
       "copyTitle": "Copier la conversation (markdown)",
       "editModes": "Modes d'édition",
+      "modeSelectAria": "Mode d'agent",
       "editModesLocked": "Disponible quand aucune réponse n'est en streaming et qu'aucun lot ne tourne",
       "memoryBullets": "Puces de mémoire",
       "bulletFilledAria": "Puce de mémoire {{number}} (modifier avec Ctrl+clic)",
@@ -645,6 +650,7 @@
           "answering": "réponse",
           "reconnecting": "Reconnexion"
         },
+        "waitLine": "Reconnexion {{attempt}}/{{budget}} — {{message}} · nouvel essai dans {{seconds}} s",
         "idle": "inactif",
         "batch": "Lot",
         "batchSignOut": "lot arrêté — connexion perdue",

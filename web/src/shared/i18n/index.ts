@@ -11,10 +11,10 @@ import { initReactI18next, setI18n, useTranslation } from 'react-i18next'
 
 import type { TFunction } from 'i18next'
 
-import de from './locales/de.json'
+// English is the fallback and is bundled statically so the first paint never
+// waits on a network round-trip. The other catalogues are imported on demand —
+// a user who never leaves English never downloads them.
 import en from './locales/en.json'
-import es from './locales/es.json'
-import fr from './locales/fr.json'
 
 export { useTranslation }
 
@@ -49,13 +49,27 @@ export const SHIPPED_LANGUAGES = [
 
 export const DEFAULT_LANGUAGE = 'en'
 
-const catalogues = { en, fr, de, es }
+/** The non-English catalogues, imported on demand and cached so a repeat switch
+ * to a language already loaded does not fetch it again. English is bundled and
+ * never appears here. */
+const lazyCatalogues: Record<string, () => Promise<{ default: Record<string, unknown> }>> = {
+  fr: () => import('./locales/fr.json'),
+  de: () => import('./locales/de.json'),
+  es: () => import('./locales/es.json'),
+}
+
+/** Catalogues already registered with i18next, so a switch back to a language
+ * the session has already loaded is a no-op rather than a re-import. */
+const loaded = new Set<string>([DEFAULT_LANGUAGE])
 
 /** The catalogue of a shipped language, loaded on demand. */
 export async function loadLocale(code: string): Promise<void> {
-  const catalogue = catalogues[code as keyof typeof catalogues]
-  if (!catalogue) return
+  if (loaded.has(code)) return
+  const load = lazyCatalogues[code]
+  if (!load) return
+  const catalogue = (await load()).default
   await i18next.addResourceBundle(code, 'translation', catalogue, true, true)
+  loaded.add(code)
 }
 
 // Synchronous init: the English catalogue is bundled, so it is ready before the

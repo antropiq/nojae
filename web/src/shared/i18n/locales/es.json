@@ -298,7 +298,11 @@
       "movedMany": "{{count}} archivos movidos → {{to}}",
       "moveRefused": "No se pudieron mover {{count}} archivos → {{to}}: {{reason}}",
       "moveUnreachable": "No se pudieron mover {{count}} archivos: no se pudo contactar la API",
-      "searchRefused": "La búsqueda fue rechazada ({{status}})"
+      "searchRefused": "La búsqueda fue rechazada ({{status}})",
+      "requestRefused": "La solicitud falló ({{status}})",
+      "chatRefused": "La solicitud de chat falló ({{status}}).",
+      "chatFailed": "La solicitud de chat falló.",
+      "listRefused": "La lista de archivos fue rechazada ({{status}})"
     }
   },
   "appbar": {
@@ -490,6 +494,7 @@
       "copyFailed": "Fallo al copiar",
       "copyTitle": "Copiar la conversación (markdown)",
       "editModes": "Editar modos",
+      "modeSelectAria": "Modo de agente",
       "editModesLocked": "Disponible cuando ninguna respuesta está en streaming y ningún lote corre",
       "memoryBullets": "Balas de memoria",
       "bulletFilledAria": "Bala de memoria {{number}} (editar con Ctrl+clic)",
@@ -645,6 +650,7 @@
           "answering": "respondiendo",
           "reconnecting": "Reconectando"
         },
+        "waitLine": "Reconectando {{attempt}}/{{budget}} — {{message}} · reintentando en {{seconds}} s",
         "idle": "inactivo",
         "batch": "Lote",
         "batchSignOut": "lote detenido — inicio de sesión perdido",

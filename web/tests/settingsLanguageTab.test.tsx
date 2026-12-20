@@ -78,10 +78,20 @@ function mountLanguageTab(): void {
   })
 }
 
+// The catalogue load is a dynamic import, which resolves on the macrotask queue
+// (the module loader's own scheduling), not the microtask queue. Yield to real
+// timers inside `act` so the import and the language change it feeds both land,
+// however the run is scheduled.
+function macrotask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 async function flush(): Promise<void> {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(0)
-  })
+  for (let i = 0; i < 10; i++) {
+    await act(async () => {
+      await macrotask()
+    })
+  }
 }
 
 /** The option rows, as `[testid, label]`. */
@@ -108,19 +118,17 @@ async function pick(code: string): Promise<void> {
   ) as HTMLInputElement
   await act(async () => {
     fireEvent.click(input)
-    await vi.advanceTimersByTimeAsync(0)
   })
+  await flush()
 }
 
 beforeEach(() => {
-  vi.useFakeTimers()
   resetSettings()
   writes = stubPreference('auto').writes
 })
 
 afterEach(async () => {
   cleanup()
-  vi.useRealTimers()
   vi.unstubAllGlobals()
   useLanguageStore.setState({ preference: null, activeLanguage: 'en' })
   // Reset i18next too: a selection made here leaves it on the chosen language,

@@ -272,7 +272,7 @@ export async function readAnswer<T>(
     throw new EndpointRefusal(
       res.status,
       payload,
-      describeRefusal(payload, `Request failed (${res.status})`),
+      describeRefusal(payload, tr('editor.notices.requestRefused', { status: res.status })),
     )
   }
   return payload as T

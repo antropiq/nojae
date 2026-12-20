@@ -298,7 +298,11 @@
       "movedMany": "Moved {{count}} files → {{to}}",
       "moveRefused": "Could not move {{count}} files → {{to}}: {{reason}}",
       "moveUnreachable": "Could not move {{count}} files: the API could not be reached",
-      "searchRefused": "The search was refused ({{status}})"
+      "searchRefused": "The search was refused ({{status}})",
+      "requestRefused": "Request failed ({{status}})",
+      "chatRefused": "Chat request failed ({{status}}).",
+      "chatFailed": "Chat request failed.",
+      "listRefused": "The file listing was refused ({{status}})"
     }
   },
   "appbar": {
@@ -490,6 +494,7 @@
       "copyFailed": "Copy failed",
       "copyTitle": "Copy conversation (markdown)",
       "editModes": "Edit modes",
+      "modeSelectAria": "Agent mode",
       "editModesLocked": "Available when no reply is streaming and no batch runs",
       "memoryBullets": "Memory bullets",
       "bulletFilledAria": "Memory bullet {{number}} (edit with Ctrl+click)",
@@ -645,6 +650,7 @@
           "answering": "answering",
           "reconnecting": "Reconnecting"
         },
+        "waitLine": "Reconnecting {{attempt}}/{{budget}} — {{message}} · retrying in {{seconds}}s",
         "idle": "idle",
         "batch": "Batch",
         "batchSignOut": "batch stopped — sign-in lost",

@@ -28,6 +28,7 @@ import {
   type AssistantMessage,
   type ToolCallEntry,
 } from '../domain/chat-message'
+import { tr } from '../i18n'
 import { TOOL_LINE_MARKER } from '../render/markdown'
 import type { ReasoningBuffer, TimelineBlock } from './reasoning-buffer'
 import { dispatchFrame, type FrameHandlers, type ServerFrame } from './frames'
@@ -107,10 +108,10 @@ export function liveTokenRate(
  *   Reconnecting 2/3 — the model endpoint answered HTTP 502 · retrying in 10s
  *
  * A plain function rather than template logic, so the strip can be held to its
- * shape. `Reconnecting` is the **label** and the only place that word survives;
- * the sentence between the separators is the endpoint's own, passed through
- * verbatim. A missing figure reads 0 rather than hiding the segment, because the
- * label is what tells the user the app is not stuck.
+ * shape. The label is the catalogue's and the only place that word survives; the
+ * sentence between the separators is the endpoint's own, passed through verbatim.
+ * A missing figure reads 0 rather than hiding the segment, because the label is
+ * what tells the user the app is not stuck.
  */
 export function endpointWaitLine(wait: EndpointWait | null | undefined): string {
   if (!wait) return ''
@@ -118,7 +119,7 @@ export function endpointWaitLine(wait: EndpointWait | null | undefined): string 
   const budget = Number.isFinite(wait.budget) ? wait.budget : 0
   const seconds = Number.isFinite(wait.waitSeconds) ? wait.waitSeconds : 0
   const sentence = typeof wait.message === 'string' ? wait.message : ''
-  return `Reconnecting ${attempt}/${budget} — ${sentence} · retrying in ${seconds}s`
+  return tr('workbench.status.state.waitLine', { attempt, budget, message: sentence, seconds })
 }
 
 // -- the writer --------------------------------------------------------------
@@ -430,7 +431,7 @@ export function createTurnWriter(
         assistant.contextOverflow = true
         dirty = true
       }
-      ask({ waitOver: true, error: frame.message || 'Chat request failed.' })
+      ask({ waitOver: true, error: frame.message || tr('editor.notices.chatFailed') })
     },
   }
 

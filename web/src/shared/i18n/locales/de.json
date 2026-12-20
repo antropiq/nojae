@@ -298,7 +298,11 @@
       "movedMany": "{{count}} Dateien verschoben → {{to}}",
       "moveRefused": "{{count}} Dateien → {{to}} konnten nicht verschoben werden: {{reason}}",
       "moveUnreachable": "{{count}} Dateien konnten nicht verschoben werden: die API war nicht erreichbar",
-      "searchRefused": "Die Suche wurde abgelehnt ({{status}})"
+      "searchRefused": "Die Suche wurde abgelehnt ({{status}})",
+      "requestRefused": "Anfrage fehlgeschlagen ({{status}})",
+      "chatRefused": "Chat-Anfrage fehlgeschlagen ({{status}}).",
+      "chatFailed": "Chat-Anfrage fehlgeschlagen.",
+      "listRefused": "Die Dateiliste wurde abgelehnt ({{status}})"
     }
   },
   "appbar": {
@@ -490,6 +494,7 @@
       "copyFailed": "Kopieren fehlgeschlagen",
       "copyTitle": "Conversation kopieren (Markdown)",
       "editModes": "Bearbeitungsmodi",
+      "modeSelectAria": "Agentenmodus",
       "editModesLocked": "Verfügbar, wenn keine Antwort gestreamt wird und kein Batch läuft",
       "memoryBullets": "Memory-Bullets",
       "bulletFilledAria": "Memory-Bullet {{number}} (mit Strg-Klick bearbeiten)",
@@ -645,6 +650,7 @@
           "answering": "antwortet",
           "reconnecting": "Verbindung wird wiederhergestellt"
         },
+        "waitLine": "Verbindung wird wiederhergestellt {{attempt}}/{{budget}} — {{message}} · neuer Versuch in {{seconds}} s",
         "idle": "Leerlauf",
         "batch": "Batch",
         "batchSignOut": "Batch gestoppt — Anmeldung verloren",
