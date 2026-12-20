@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 import src.core.appdb as appdb
+from src.core.messages import Refusal
 
 # -- opening -------------------------------------------------------------------
 
@@ -35,16 +36,14 @@ def connect() -> sqlite3.Connection:
         )
     except sqlite3.Error as exc:
         raise appdb.AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be opened "
-            f"({exc})."
+            Refusal("appdb.open_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc
     try:
         _configure(conn)
     except sqlite3.Error as exc:
         conn.close()
         raise appdb.AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be used "
-            f"({exc})."
+            Refusal("appdb.use_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc
     return conn
 
@@ -88,8 +87,7 @@ def _uri(target: Path, mode: str) -> str:
         uri = target.as_uri()
     except ValueError as exc:
         raise appdb.AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be opened "
-            f"({exc})."
+            Refusal("appdb.open_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc
     return f"{uri}?mode={mode}"
 

@@ -98,6 +98,79 @@ class TestARelayedRefusalAlwaysRaises:
         assert raised.value.detail == render(seam.UNNAMED_KEY, {}, None)
 
 
+class TestTheStoreErrorCarriesOneRefusal:
+    """``AppStoreError``'s payload is a refusal, so every reader agrees on it.
+
+    The store's low-level failures (an unopenable file, a write that did not
+    land) raise the same type the agents' rule refusals do, carrying a
+    :class:`Refusal` as its only argument. ``str(exc)`` renders that refusal in
+    the language in progress, so the boot's notice and the chat refusal are
+    sentences; a route reads the code off ``exc.refusal``. A plain string is
+    still accepted and rendered verbatim, so ``str(exc)`` is always a sentence.
+    """
+
+    def test_a_refusal_argument_is_the_payload_and_renders(self):
+        from src.core import appdb
+
+        refusal = Refusal("appdb.read_failed", {"path": "/x/nojae.db", "error": "boom"})
+        exc = appdb.AppStoreError(refusal)
+        assert exc.refusal is refusal
+        assert str(exc) == render("appdb.read_failed", refusal.params, None)
+
+    def test_a_refusal_renders_in_the_language_in_progress(self):
+        from src.core import appdb, messages
+
+        refusal = Refusal("appdb.read_failed", {"path": "/x/nojae.db", "error": "boom"})
+        exc = appdb.AppStoreError(refusal)
+        reset = messages.enter_language("fr")
+        try:
+            assert str(exc) == render("appdb.read_failed", refusal.params, "fr")
+        finally:
+            reset()
+        assert str(exc) == render("appdb.read_failed", refusal.params, None)
+
+    def test_a_plain_string_is_still_a_sentence(self):
+        from src.core import appdb
+
+        exc = appdb.AppStoreError("nojae's settings store at /nowhere cannot be read.")
+        assert exc.refusal is None
+        assert str(exc) == "nojae's settings store at /nowhere cannot be read."
+
+
+class TestTheAgentsRouteTurnsAStoreFailureIntoA422:
+    """The regression: a store write failure is a 422, never a 500.
+
+    The agents routes read the refusal off ``exc.args[0]``. Before the store's
+    low-level failures carried a refusal too, a write that did not land raised
+    ``AppStoreError`` with a plain string, and that read crashed with an
+    ``AttributeError`` — a 500 hiding the sentence. Now every store failure
+    carries a refusal, so the route answers the sentence it names.
+    """
+
+    def test_a_write_failure_answers_422_naming_the_store(
+        self, picker_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        from src.core import appdb
+
+        refusal = Refusal(
+            "appdb.write_failed", {"path": "/x/nojae.db", "error": "disk full"}
+        )
+
+        def refuse(*_args: Any, **_kwargs: Any) -> Any:
+            raise appdb.AppStoreError(refusal)
+
+        monkeypatch.setattr(appdb, "delete_agent", refuse)
+        response = picker_client.post(
+            "/api/agents/delete",
+            json={"id": "ghost"},
+            headers={"Accept-Language": "fr"},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == render(
+            "appdb.write_failed", refusal.params, "fr"
+        )
+
+
 def _request_with_language(language: str | None) -> Request:
     headers = {} if language is None else {"Accept-Language": language}
     scope = {

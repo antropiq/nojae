@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import src.core.appdb as appdb
+from src.core.messages import Refusal
 
 from .errors import AppStoreError
 
@@ -30,8 +31,10 @@ def _user_version(conn: sqlite3.Connection, target: Path) -> int:
         row = conn.execute("PRAGMA user_version").fetchone()
     except sqlite3.Error as exc:
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} is not a usable "
-            f"database ({exc})."
+            Refusal(
+                "appdb.not_a_database",
+                {"path": appdb._describe(target), "error": exc},
+            )
         ) from exc
     return int(row[0]) if row else 0
 
@@ -69,9 +72,14 @@ def prepare() -> dict[str, Any]:
         found = _user_version(conn, target)
         if found > appdb.SCHEMA_VERSION:
             raise AppStoreError(
-                f"nojae's settings store at {appdb._describe(target)} was written by a "
-                f"newer version of nojae (schema level {found}, this app knows "
-                f"{appdb.SCHEMA_VERSION}); nothing was read or changed."
+                Refusal(
+                    "appdb.newer_schema",
+                    {
+                        "path": appdb._describe(target),
+                        "found": found,
+                        "known": appdb.SCHEMA_VERSION,
+                    },
+                )
             )
         if found < appdb.SCHEMA_VERSION:
             _migrate(conn, found, target)
@@ -113,8 +121,10 @@ def _exclusive_create(target: Path) -> bool:
         return False
     except OSError as exc:
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be created "
-            f"({exc.strerror or exc})."
+            Refusal(
+                "appdb.create_failed",
+                {"path": appdb._describe(target), "error": exc.strerror or exc},
+            )
         ) from exc
     os.close(handle)
     return True
@@ -137,8 +147,10 @@ def _migrate(conn: sqlite3.Connection, found: int, target: Path) -> None:
         conn.execute("BEGIN IMMEDIATE")
     except sqlite3.Error as exc:
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} could not be opened "
-            f"for writing ({exc})."
+            Refusal(
+                "appdb.open_for_write_failed",
+                {"path": appdb._describe(target), "error": exc},
+            )
         ) from exc
     try:
         level = found
@@ -146,9 +158,14 @@ def _migrate(conn: sqlite3.Connection, found: int, target: Path) -> None:
             steps = appdb.UPGRADES.get(level)
             if steps is None:
                 raise AppStoreError(
-                    f"nojae's settings store at {appdb._describe(target)} is at schema "
-                    f"level {level}, which this app has no upgrade path for (it "
-                    f"knows {appdb.SCHEMA_VERSION}); nothing was changed."
+                    Refusal(
+                        "appdb.no_upgrade_path",
+                        {
+                            "path": appdb._describe(target),
+                            "level": level,
+                            "known": appdb.SCHEMA_VERSION,
+                        },
+                    )
                 )
             for statement in steps:
                 conn.execute(statement)
@@ -159,8 +176,15 @@ def _migrate(conn: sqlite3.Connection, found: int, target: Path) -> None:
     except sqlite3.Error as exc:
         _rollback(conn)
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} could not be brought "
-            f"from schema level {found} to {appdb.SCHEMA_VERSION} ({exc})."
+            Refusal(
+                "appdb.migrate_failed",
+                {
+                    "path": appdb._describe(target),
+                    "found": found,
+                    "known": appdb.SCHEMA_VERSION,
+                    "error": exc,
+                },
+            )
         ) from exc
     except AppStoreError:
         _rollback(conn)
@@ -220,8 +244,7 @@ def version_of() -> int:
         conn = sqlite3.connect(appdb._uri(target, mode="ro"), uri=True)
     except sqlite3.Error as exc:
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be opened "
-            f"({exc})."
+            Refusal("appdb.open_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc
     try:
         return _user_version(conn, target)

@@ -11,6 +11,7 @@ import sqlite3
 from typing import Any
 
 import src.core.appdb as appdb
+from src.core.messages import Refusal
 
 from .errors import AppStoreError
 
@@ -109,7 +110,9 @@ def _write(sql: str, params: tuple[Any, ...] = ()) -> int:
     except sqlite3.Error as exc:
         appdb._rollback(conn)
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(appdb.database_path())} "
-            f"could not be written ({exc})."
+            Refusal(
+                "appdb.write_failed",
+                {"path": appdb._describe(appdb.database_path()), "error": exc},
+            )
         ) from exc
     return changed

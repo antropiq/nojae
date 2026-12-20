@@ -88,6 +88,47 @@ CATALOG: dict[str, str] = {
         "No se puede eliminar el agente {id!r}. Este agente es uno de los "
         "propios de nojae y no se puede eliminar — puedes editarlo en su lugar."
     ),
+    # --- the settings store: the one sentence that names an unusable store -------
+    "appdb.open_failed": (
+        "el almacén de ajustes de nojae en {path} no se puede abrir ({error})."
+    ),
+    "appdb.use_failed": (
+        "el almacén de ajustes de nojae en {path} no se puede usar ({error})."
+    ),
+    "appdb.read_failed": (
+        "el almacén de ajustes de nojae en {path} no se puede leer ({error})."
+    ),
+    "appdb.write_failed": (
+        "el almacén de ajustes de nojae en {path} no se pudo escribir ({error})."
+    ),
+    "appdb.not_a_database": (
+        "el almacén de ajustes de nojae en {path} no es una base de datos "
+        "utilizable ({error})."
+    ),
+    "appdb.newer_schema": (
+        "el almacén de ajustes de nojae en {path} fue escrito por una versión "
+        "más reciente de nojae (nivel de esquema {found}, esta app conoce {known}); "
+        "no se leyó ni cambió nada."
+    ),
+    "appdb.create_failed": (
+        "el almacén de ajustes de nojae en {path} no se puede crear ({error})."
+    ),
+    "appdb.open_for_write_failed": (
+        "el almacén de ajustes de nojae en {path} no se pudo abrir para "
+        "escritura ({error})."
+    ),
+    "appdb.no_upgrade_path": (
+        "el almacén de ajustes de nojae en {path} está en el nivel de esquema "
+        "{level}, para el que esta app no tiene vía de actualización (conoce "
+        "{known}); no se cambió nada."
+    ),
+    "appdb.migrate_failed": (
+        "el almacén de ajustes de nojae en {path} no se pudo llevar del nivel de "
+        "esquema {found} al nivel {known} ({error})."
+    ),
+    "appdb.seed_failed": (
+        "el almacén de ajustes de nojae en {path} no se pudo inicializar ({error})."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "el id debe ser una cadena no vacía",
     "agents.label_problem": "la etiqueta no puede estar vacía",

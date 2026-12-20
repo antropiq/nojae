@@ -10,6 +10,7 @@ import sqlite3
 from typing import Any
 
 import src.core.appdb as appdb
+from src.core.messages import Refusal
 
 from .errors import AppStoreError
 
@@ -161,6 +162,5 @@ def _read(sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
         return list(appdb.connection().execute(sql, params))
     except sqlite3.Error as exc:
         raise AppStoreError(
-            f"nojae's settings store at {appdb._describe(target)} cannot be read "
-            f"({exc})."
+            Refusal("appdb.read_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc

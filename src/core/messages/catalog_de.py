@@ -94,6 +94,46 @@ CATALOG: dict[str, str] = {
         "nojae und kann nicht gelöscht werden — Sie können ihn stattdessen "
         "bearbeiten."
     ),
+    # --- the settings store: the one sentence that names an unusable store -------
+    "appdb.open_failed": (
+        "nojaes Einstellungsstore unter {path} kann nicht geöffnet werden ({error})."
+    ),
+    "appdb.use_failed": (
+        "nojaes Einstellungsstore unter {path} kann nicht verwendet werden ({error})."
+    ),
+    "appdb.read_failed": (
+        "nojaes Einstellungsstore unter {path} kann nicht gelesen werden ({error})."
+    ),
+    "appdb.write_failed": (
+        "nojaes Einstellungsstore unter {path} konnte nicht geschrieben werden ({error})."
+    ),
+    "appdb.not_a_database": (
+        "nojaes Einstellungsstore unter {path} ist keine benutzbare Datenbank ({error})."
+    ),
+    "appdb.newer_schema": (
+        "nojaes Einstellungsstore unter {path} wurde von einer neueren Version "
+        "von nojae geschrieben (Schemastufe {found}, diese App kennt {known}); "
+        "es wurde nichts gelesen oder geändert."
+    ),
+    "appdb.create_failed": (
+        "nojaes Einstellungsstore unter {path} kann nicht erstellt werden ({error})."
+    ),
+    "appdb.open_for_write_failed": (
+        "nojaes Einstellungsstore unter {path} konnte nicht zum Schreiben "
+        "geöffnet werden ({error})."
+    ),
+    "appdb.no_upgrade_path": (
+        "nojaes Einstellungsstore unter {path} befindet sich auf Schemastufe "
+        "{level}, für die diese App keinen Upgrade-Pfad hat (sie kennt {known}); "
+        "es wurde nichts geändert."
+    ),
+    "appdb.migrate_failed": (
+        "nojaes Einstellungsstore unter {path} konnte von Schemastufe {found} "
+        "nicht auf {known} gebracht werden ({error})."
+    ),
+    "appdb.seed_failed": (
+        "nojaes Einstellungsstore unter {path} konnte nicht befüllt werden ({error})."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "die ID muss eine nicht leere Zeichenkette sein",
     "agents.label_problem": "das Label darf nicht leer sein",

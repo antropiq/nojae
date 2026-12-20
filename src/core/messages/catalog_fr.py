@@ -95,6 +95,47 @@ CATALOG: dict[str, str] = {
         "Impossible de supprimer l'agent {id!r}. Cet agent appartient à nojae "
         "et ne peut pas être supprimé — vous pouvez le modifier à la place."
     ),
+    # --- the settings store: the one sentence that names an unusable store -------
+    "appdb.open_failed": (
+        "le magasin de paramètres de nojae en {path} ne peut pas être ouvert ({error})."
+    ),
+    "appdb.use_failed": (
+        "le magasin de paramètres de nojae en {path} ne peut pas être utilisé ({error})."
+    ),
+    "appdb.read_failed": (
+        "le magasin de paramètres de nojae en {path} ne peut pas être lu ({error})."
+    ),
+    "appdb.write_failed": (
+        "le magasin de paramètres de nojae en {path} n'a pas pu être écrit ({error})."
+    ),
+    "appdb.not_a_database": (
+        "le magasin de paramètres de nojae en {path} n'est pas une base de "
+        "données utilisable ({error})."
+    ),
+    "appdb.newer_schema": (
+        "le magasin de paramètres de nojae en {path} a été écrit par une version "
+        "plus récente de nojae (niveau de schéma {found}, cette application connaît "
+        "{known}) ; rien n'a été lu ni modifié."
+    ),
+    "appdb.create_failed": (
+        "le magasin de paramètres de nojae en {path} ne peut pas être créé ({error})."
+    ),
+    "appdb.open_for_write_failed": (
+        "le magasin de paramètres de nojae en {path} n'a pas pu être ouvert en "
+        "écriture ({error})."
+    ),
+    "appdb.no_upgrade_path": (
+        "le magasin de paramètres de nojae en {path} est au niveau de schéma "
+        "{level}, pour lequel cette application n'a aucune voie de mise à niveau "
+        "(elle connaît {known}) ; rien n'a été modifié."
+    ),
+    "appdb.migrate_failed": (
+        "le magasin de paramètres de nojae en {path} n'a pas pu passer du niveau "
+        "de schéma {found} au niveau {known} ({error})."
+    ),
+    "appdb.seed_failed": (
+        "le magasin de paramètres de nojae en {path} n'a pas pu être amorcé ({error})."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "l'identifiant doit être une chaîne non vide",
     "agents.label_problem": "le label ne peut pas être vide",

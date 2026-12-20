@@ -11,6 +11,7 @@ import sqlite3
 from typing import Any
 
 import src.core.appdb as appdb
+from src.core.messages import current_language, render
 
 from .errors import AppStoreError
 from .fixture import TestFixtureError
@@ -132,9 +133,10 @@ def boot() -> dict[str, Any]:
         _store_state = {
             "state": "unusable",
             "path": appdb._describe(target),
-            "sentence": (
-                f"nojae's settings store at {appdb._describe(target)} could not be "
-                f"seeded ({exc})."
+            "sentence": render(
+                "appdb.seed_failed",
+                {"path": appdb._describe(target), "error": exc},
+                current_language(),
             ),
             "created": prepared["created"],
             "upgradedFrom": prepared["upgraded_from"],

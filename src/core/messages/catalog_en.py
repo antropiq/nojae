@@ -90,6 +90,34 @@ CATALOG: dict[str, str] = {
         "Cannot delete agent {id!r}. This agent is one of nojae's own and "
         "cannot be deleted — you can edit it instead."
     ),
+    # --- the settings store: the one sentence that names an unusable store -------
+    "appdb.open_failed": "nojae's settings store at {path} cannot be opened ({error}).",
+    "appdb.use_failed": "nojae's settings store at {path} cannot be used ({error}).",
+    "appdb.read_failed": "nojae's settings store at {path} cannot be read ({error}).",
+    "appdb.write_failed": (
+        "nojae's settings store at {path} could not be written ({error})."
+    ),
+    "appdb.not_a_database": (
+        "nojae's settings store at {path} is not a usable database ({error})."
+    ),
+    "appdb.newer_schema": (
+        "nojae's settings store at {path} was written by a newer version of "
+        "nojae (schema level {found}, this app knows {known}); nothing was read "
+        "or changed."
+    ),
+    "appdb.create_failed": "nojae's settings store at {path} cannot be created ({error}).",
+    "appdb.open_for_write_failed": (
+        "nojae's settings store at {path} could not be opened for writing ({error})."
+    ),
+    "appdb.no_upgrade_path": (
+        "nojae's settings store at {path} is at schema level {level}, which this "
+        "app has no upgrade path for (it knows {known}); nothing was changed."
+    ),
+    "appdb.migrate_failed": (
+        "nojae's settings store at {path} could not be brought from schema level "
+        "{found} to {known} ({error})."
+    ),
+    "appdb.seed_failed": "nojae's settings store at {path} could not be seeded ({error}).",
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "id must be a non-empty string",
     "agents.label_problem": "label must not be empty",
