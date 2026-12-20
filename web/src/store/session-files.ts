@@ -14,6 +14,7 @@
 // the tree's git marks stay in `features/editor/git`, because they answer a
 // different question about a different surface.
 
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { describeRefusal } from '../shared/api/client'
@@ -63,6 +64,19 @@ export function useSessionFiles(folder: string, running: boolean) {
     enabled: folder !== '',
     refetchInterval: running ? SESSION_FILES_POLL_MS : false,
   })
+
+  // The poll stops the instant the session goes idle, so the last answer is the one
+  // taken *before* the turn's final writes — a push that committed the tree, a file
+  // the reply wrote on its last step. One catch-up read on the running→idle edge
+  // brings the list in line with the tree the session left behind; the ref keeps it
+  // to the transition, so an idle mount does not refetch and a still-running session
+  // does not.
+  const wasRunning = useRef(running)
+  const refetch = result.refetch
+  useEffect(() => {
+    if (wasRunning.current && !running && folder !== '') void refetch()
+    wasRunning.current = running
+  }, [running, folder, refetch])
 
   return {
     body: result.data,

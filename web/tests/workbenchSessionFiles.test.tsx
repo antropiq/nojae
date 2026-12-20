@@ -586,6 +586,57 @@ describe('the read follows the session', () => {
     expect(sessionFileCalls().length).toBeGreaterThan(1)
   })
 
+  // The poll stops the instant the session goes idle, so the last answer is the one
+  // taken before the turn's final writes — a push that committed the tree, a file the
+  // reply wrote on its last step. The running→idle edge performs one catch-up read so
+  // the list matches the tree the session left behind.
+  it('re-reads once when the session stops', async () => {
+    renderWorkbench()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    act(() => {
+      useChatStore.setState({ phase: 'answering' })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_FILES_POLL_MS)
+    })
+    const whileRunning = sessionFileCalls().length
+    expect(whileRunning).toBeGreaterThan(1)
+
+    act(() => {
+      useChatStore.setState({ phase: 'idle' })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    // Exactly one more read for the stop itself, then still — the catch-up is once,
+    // not a resumption of the poll.
+    expect(sessionFileCalls()).toHaveLength(whileRunning + 1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_FILES_POLL_MS * 2)
+    })
+    expect(sessionFileCalls()).toHaveLength(whileRunning + 1)
+  })
+
+  // A session that was never running has no edge to catch up on, so opening the
+  // screen idle asks once and stays still.
+  it('does not re-read on a stop that never ran', async () => {
+    renderWorkbench()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_FILES_POLL_MS * 2)
+    })
+    expect(sessionFileCalls()).toHaveLength(1)
+  })
+
   // A background lot writes to the tree from the server while this tab sits idle,
   // so the list has to keep up on that workspace alone.
   it('is re-asked while a lot runs in background on this tab’s folder', async () => {
