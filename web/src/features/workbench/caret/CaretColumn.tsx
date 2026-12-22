@@ -1,9 +1,9 @@
 // The caret column: the thin third flex item between the WorkBench's two
-// columns. It is the gutter's frame, and nothing else: the three controls and
-// what they mean are `tools/FocusGutter.tsx`.
+// columns. It is the gutter's frame, and nothing else: the controls and what
+// they mean are `tools/FocusGutter.tsx`.
 //
 // The column is never hidden by a state and never by conditional rendering: it is
-// the one surface all three focalisations keep, because it is where the way back
+// the one surface all focalisations keep, because it is where the way back
 // always lives.
 
 import { Box } from '@mui/material'

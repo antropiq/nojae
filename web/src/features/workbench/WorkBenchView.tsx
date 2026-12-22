@@ -46,6 +46,7 @@ import { useBackgroundStore } from '../../store/background'
 import { useWorkspaceStore } from '../../store/workspace'
 import { useSessionFiles } from '../../store/session-files'
 import { Composer } from './composer/Composer'
+import { ConversationGutter } from './tools/FocusGutter'
 import { CaretColumn } from './caret/CaretColumn'
 import { ReasoningPanel } from './reasoning/ReasoningPanel'
 import { MessageList } from './conversation/MessageList'
@@ -191,6 +192,11 @@ export function WorkBenchView() {
   // would gain width but not height.
   const reasoning = focus === 'reasoning'
   const dockInFlow = !reasoning
+  // The conversation's maximisation: its panel keeps the column's width *and* its
+  // height, so the composer bar and its splitter leave the flow. Hidden, never
+  // unmounted, for the same reason as the columns above.
+  const conversationMaximised = focus === 'conversation'
+  const composerInFlow = !conversationMaximised
 
   return (
     <Box
@@ -304,7 +310,11 @@ export function WorkBenchView() {
         >
           <Box
             sx={{
-              ...(composerSplit.otherPaneStyle ?? { flex: '4 1 0' }),
+              // The maximised conversation takes the whole column: no share of it
+              // goes to the composer's basis while that pane is out of the flow.
+              ...(composerInFlow
+                ? (composerSplit.otherPaneStyle ?? { flex: '4 1 0' })
+                : { flex: '1 1 auto' }),
               minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
@@ -315,14 +325,20 @@ export function WorkBenchView() {
           <Box
             data-testid="workbench-composer-resizer"
             {...composerSplit.handleProps}
-            sx={composerSplit.dragging ? { ...barStyle, ...draggingStyle } : barStyle}
+            sx={{
+              ...(composerSplit.dragging ? { ...barStyle, ...draggingStyle } : barStyle),
+              display: composerInFlow ? 'flex' : 'none',
+            }}
           />
           <Box
             ref={composerRef}
             data-testid="workbench-composer-pane"
             sx={{
-              ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }),
-              minHeight: COMPOSER_MIN_HEIGHT,
+              ...(composerInFlow
+                ? { ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }) }
+                : {}),
+              display: composerInFlow ? 'block' : 'none',
+              minHeight: composerInFlow ? COMPOSER_MIN_HEIGHT : 0,
             }}
           >
             <Composer
@@ -336,6 +352,17 @@ export function WorkBenchView() {
               onEditAgents={() => useAgentsStore.getState().openDialog()}
             />
           </Box>
+        </Box>
+
+        {/* The conversation's maximise strip, as the shell that frames the gutter:
+            the very right of the row, past the conversation panel, and out of the
+            flow while the reasoning owns the screen — a state, never a conditional
+            render. */}
+        <Box
+          data-testid="workbench-conversation-caret"
+          sx={{ flex: '0 0 auto', alignSelf: 'flex-start', display: reasoning ? 'none' : 'flex' }}
+        >
+          <ConversationGutter />
         </Box>
       </Box>
     </Box>

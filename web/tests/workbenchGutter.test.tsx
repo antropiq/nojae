@@ -2,13 +2,13 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-import { FocusGutter } from '../src/features/workbench/tools/FocusGutter'
+import { ConversationGutter, FocusGutter } from '../src/features/workbench/tools/FocusGutter'
 import { useChatStore } from '../src/store/chat'
 import { focusOf, useSessionStore } from '../src/store/session'
 import { resetChat } from './support/chat-harness'
 
 // ---------------------------------------------------------------------------
-// The focus gutter's six marks, as Material **Outlined** icons.
+// The focus gutter's marks, as Material **Outlined** icons.
 //
 // This is the rewritten half of the old gutter suite. What used to be asserted
 // was the *mechanism*: that each mark is one glyph of the generated "JetBrains
@@ -27,6 +27,8 @@ import { resetChat } from './support/chat-harness'
 //   * one `SvgIcon` per control, and a **different** one per state of it — the
 //     box is the button's and only the icon inside changes, so a mark cannot move
 //     under the cursor;
+//   * the conversation panel's maximise mark drives the focus axis, and never
+//     leaves two focalisations on at once;
 //   * the mark centres by its own bounds, because the `SvgIcon` *is* the flex
 //     item (the face used to achieve this by subsetting the *Propo* variant so
 //     each advance equalled its own ink);
@@ -37,7 +39,7 @@ import { resetChat } from './support/chat-harness'
 // is pinned here is the CSS the centring rests on.
 // ---------------------------------------------------------------------------
 
-/** The six marks, in the order DESIGN-SYSTEM §4.2 maps them. */
+/** The marks, in the order the strips draw them. */
 const MARKS = {
   focusAtRest: 'OpenInFullOutlinedIcon',
   focusMaximised: 'CloseFullscreenOutlinedIcon',
@@ -55,12 +57,22 @@ function hideButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-hide')
 }
 
+function conversationButton(): HTMLElement {
+  return screen.getByTestId('workbench-gutter-conversation')
+}
+
 function liveButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-live-view')
 }
 
 function buttons(): HTMLElement[] {
   return Array.from(screen.getByTestId('workbench-focus-gutter').querySelectorAll('button'))
+}
+
+function conversationStripButtons(): HTMLElement[] {
+  return Array.from(
+    screen.getByTestId('workbench-conversation-gutter').querySelectorAll('button'),
+  )
 }
 
 /** The one `SvgIcon` a control draws, by its Material name. */
@@ -85,12 +97,17 @@ afterEach(() => {
   useSessionStore.setState({ focusView: 'normal', leftColumnHidden: false })
 })
 
-describe('the six marks', () => {
+describe('the marks', () => {
   it('draws one Material icon per control, in a labelled button', () => {
-    render(<FocusGutter />)
+    render(
+      <>
+        <FocusGutter />
+        <ConversationGutter />
+      </>,
+    )
 
     expect(buttons()).toHaveLength(3)
-    for (const button of buttons()) {
+    for (const button of [...buttons(), ...conversationStripButtons()]) {
       expect(button.getAttribute('aria-label')).toBeTruthy()
       const icon = button.querySelector('svg')
       expect(icon).not.toBeNull()
@@ -128,6 +145,29 @@ describe('the six marks', () => {
     expect(markOf(hideButton())).toBe(MARKS.hideColumn)
   })
 
+  // The conversation panel's own maximise mark, in its own strip: one click hands
+  // the axis to the conversation, a second one gives it back.
+  it('maximises the conversation, and hands the axis back', () => {
+    render(<ConversationGutter />)
+
+    expect(conversationStripButtons()).toHaveLength(1)
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'false')
+    expect(conversationButton()).toHaveAccessibleName('Maximise the conversation')
+    const atRest = markOf(conversationButton())
+
+    fireEvent.click(conversationButton())
+    expect(focusValue()).toBe('conversation')
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'true')
+    expect(conversationButton()).toHaveAccessibleName('Restore the conversation view')
+    const maximised = markOf(conversationButton())
+    expect(maximised).not.toBe(atRest)
+
+    fireEvent.click(conversationButton())
+    expect(focusValue()).toBe('normal')
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'false')
+    expect(markOf(conversationButton())).toBe(atRest)
+  })
+
   // The closed eye while the mode keeps only what the panel can hold (the
   // default), the open one once the whole history is on screen.
   it('draws the Live View’s own pair', () => {
@@ -144,11 +184,18 @@ describe('the six marks', () => {
   // subset font. Nothing in the strip carries a private-use character, and no font
   // face is asked for one.
   it('carries no private-use code point', () => {
-    render(<FocusGutter />)
+    render(
+      <>
+        <FocusGutter />
+        <ConversationGutter />
+      </>,
+    )
 
-    const text = screen.getByTestId('workbench-focus-gutter').textContent ?? ''
-    expect(text).toBe('')
-    for (const button of buttons()) {
+    const strips = ['workbench-focus-gutter', 'workbench-conversation-gutter'].map(
+      (id) => screen.getByTestId(id).textContent ?? '',
+    )
+    expect(strips.join('')).toBe('')
+    for (const button of [...buttons(), ...conversationStripButtons()]) {
       for (const character of button.textContent ?? '') {
         const codePoint = character.codePointAt(0) ?? 0
         expect(codePoint < 0xe000 || codePoint > 0xf8ff).toBe(true)
@@ -163,11 +210,17 @@ describe('the strip the marks sit in', () => {
   // way back always lives, so no state hides it and nothing renders it
   // conditionally.
   it('stays mounted and visible through the whole focus axis', () => {
-    render(<FocusGutter />)
+    render(
+      <>
+        <FocusGutter />
+        <ConversationGutter />
+      </>,
+    )
 
     for (const state of ['normal', 'reasoning', 'conversation'] as const) {
       act(() => useSessionStore.getState().setFocus(state))
       expect(screen.getByTestId('workbench-focus-gutter')).toBeInTheDocument()
+      expect(screen.getByTestId('workbench-conversation-gutter')).toBeInTheDocument()
       expect(buttons()).toHaveLength(3)
     }
   })

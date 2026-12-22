@@ -474,6 +474,27 @@ describe('the focus axis', () => {
     expect(FOCUS_VALUES).toEqual(['normal', 'reasoning', 'conversation'])
   })
 
+  // The conversation's own maximise mark, in its column at the very right of the
+  // row: one click hands the axis to the conversation, a second one gives it
+  // back — from any other state on the axis. From `conversation` the mark is
+  // already the way back, so its first click uncovers the column.
+  it('the conversation toggle hands the axis over and back', () => {
+    for (const from of FOCUS_VALUES.filter((value) => value !== 'conversation')) {
+      resetLayout()
+      act(() => useSessionStore.getState().setFocus(from))
+      act(() => useSessionStore.getState().toggleConversationFocus())
+      expect(axis(), `from ${from}`).toEqual(SHAPE.conversation)
+      act(() => useSessionStore.getState().toggleConversationFocus())
+      expect(axis(), `from ${from}`).toEqual(SHAPE.normal)
+    }
+
+    // From `conversation` itself, the first click is the way back.
+    resetLayout()
+    act(() => useSessionStore.getState().setFocus('conversation'))
+    act(() => useSessionStore.getState().toggleConversationFocus())
+    expect(axis()).toEqual(SHAPE.normal)
+  })
+
   it('reaches the three values and round-trips through the control', () => {
     expect(axis()).toEqual(SHAPE.normal)
 

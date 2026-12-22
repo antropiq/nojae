@@ -2,8 +2,10 @@ import { expect, test } from '@playwright/test'
 
 import {
   CONVERSATION,
+  CONVERSATION_CARET,
   DOCK_RESIZER,
   FOCUS_GUTTER,
+  GUTTER_CONVERSATION,
   GUTTER_FOCUS,
   GUTTER_HIDE,
   GUTTER_LIVE,
@@ -50,6 +52,9 @@ import {
 // rewrote it.
 const DOCK_SIZE_KEY = 'nojae:chatToolsColumn'
 
+// The focus strip's own three marks, in the order it draws them. The
+// conversation's maximise mark is no longer among them: it lives in its own
+// column at the very right of the row.
 const TOP_CONTROL = 0
 const LOWER_CONTROL = 1
 // The third mark of the strip: the Live View of the reasoning timeline. Its name is
@@ -102,19 +107,21 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
       const row = el.querySelector(rowSelector)?.parentElement
       return {
         first: el.firstElementChild ? testid(el.firstElementChild) : '',
-        row: row ? Array.from(row.children).map(testid) : [],
+        row: row ? Array.from(row.children).map((child) => testid(child) || '(unlabelled)') : [],
       }
     }, LEFT_COLUMN)
     expect(shell.first, 'the status strip spans the columns').toBe('workbench-status-bar')
-    expect(shell.row, 'the three columns are flex items of one row').toEqual([
+    expect(shell.row, 'the columns and the two strips are flex items of one row').toEqual([
       'workbench-left-column',
       'workbench-caret',
       'workbench-right-column',
+      '(unlabelled)',
     ])
 
     // Every control is labelled, and their names come from the app — the spec only
     // checks they exist, are unique and reach a visible element. The strip is the
-    // two focalisations plus the Live View under them.
+    // two focalisations plus the Live View under them, and the conversation's
+    // maximise mark sits in its own column at the very right.
     const names = await page
       .locator(FOCUS_GUTTER)
       .getByRole('button')
@@ -124,6 +131,12 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     for (const name of names) {
       await expect(page.getByLabel(name, { exact: true })).toBeVisible()
     }
+    await expect(page.locator(GUTTER_CONVERSATION)).toBeVisible()
+    await expect(
+      page.getByLabel(await page.locator(GUTTER_CONVERSATION).getAttribute('aria-label') ?? '', {
+        exact: true,
+      }),
+    ).toBeVisible()
 
     // Everything measurable has a box: nothing is hidden in `normal`.
     const measured = await boxes(page, {
@@ -149,6 +162,9 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     // The dock and its bar leave with it.
     await expect(page.locator(TOOLS_DOCK)).toBeHidden()
     expect(await boxOf(page, TOOLS_DOCK)).toBeNull()
+    // The conversation's maximise column leaves too: it serves a panel that is
+    // out of the flow.
+    expect(await boxOf(page, CONVERSATION_CARET)).toBeNull()
 
     // The timeline itself stays in the flow.
     expect(await boxOf(page, REASONING_PANEL)).not.toBeNull()
@@ -160,6 +176,39 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
       await expect(control(page, index)).toBeVisible()
       expect(await control(page, index).boundingBox()).not.toBeNull()
     }
+  })
+
+  // The conversation's own maximise mark, in the column at the very right of the
+  // row: one click gives the conversation panel the screen, a second one puts
+  // the tool column back. The reasoning panel keeps its own maximise in the
+  // caret gutter, and the two never touch the same axis value at once.
+  test('the conversation maximise: the tool column leaves, and the mark restores it', async ({
+    page,
+  }) => {
+    await openWorkBench(page)
+    const baseline = await boxes(page, {
+      left: LEFT_COLUMN,
+      conversation: CONVERSATION,
+    })
+
+    await expect(page.locator(GUTTER_CONVERSATION)).toHaveAttribute('aria-pressed', 'false')
+    await page.locator(GUTTER_CONVERSATION).click()
+    await expect(page.locator(LEFT_COLUMN)).toBeHidden()
+    expect(await boxOf(page, LEFT_COLUMN)).toBeNull()
+    await expect(page.locator(GUTTER_CONVERSATION)).toHaveAttribute('aria-pressed', 'true')
+
+    // The conversation itself stays on screen — it is the surface that grew.
+    expect(await boxOf(page, CONVERSATION)).not.toBeNull()
+    const grown = await boxOf(page, RIGHT_COLUMN)
+    expect(grown).not.toBeNull()
+    expect(grown!.width).toBeGreaterThan(baseline.right!.width)
+
+    // The mark is still on screen and still the way back.
+    await page.locator(GUTTER_CONVERSATION).click()
+    const restored = await boxOf(page, LEFT_COLUMN)
+    expect(restored).not.toBeNull()
+    expect(Math.abs(restored!.x - baseline.left!.x)).toBeLessThanOrEqual(1)
+    await expect(page.locator(GUTTER_CONVERSATION)).toHaveAttribute('aria-pressed', 'false')
   })
 
   test('the way back: the same control restores the baseline boxes', async ({ page }) => {
@@ -347,8 +396,8 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
 
   // The marks are Material `SvgIcon`s now, so what this case can answer — and what
   // it exists to answer — is that each control draws exactly one of them, that the
-  // three say three different things, and that the focus control's mark follows the
-  // state so "maximise" and "restore" are two marks and not one. The icon is
+  // three say three different things, and that a maximised control's mark follows
+  // the state so "maximise" and "restore" are two marks and not one. The icon is
   // decoration: the button carries the name, and the svg is hidden from a reader.
   test('the strip marks are icons, and change with the state', async ({ page }) => {
     await openWorkBench(page)
@@ -369,20 +418,38 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
       paths.push(await markPath(page, index))
     }
 
-    // No mark is blank, and the three controls say three different things.
+    // No mark is blank. The two focalisations draw different marks (the hide
+    // control draws the chevron); the focus and the Live View controls may share
+    // none of it by name, so only the pair that must differ is compared.
     for (const path of paths) expect(path, 'a mark draws a path').toBeTruthy()
-    expect(new Set(paths).size, 'the three marks are three icons').toBe(3)
+    expect(paths[TOP_CONTROL], 'maximise and hide are two icons').not.toBe(paths[LOWER_CONTROL])
 
     // Nothing in the strip carries text: the retired mechanism stamped a code point
     // into the DOM, and a private-use one at that. An icon draws no character.
     expect((await page.locator(FOCUS_GUTTER).textContent()) ?? '').toBe('')
 
-    // And the focus control's mark follows the state, so "maximise" and "restore"
-    // are two marks and not one.
+    // And both maximise marks follow their state: the focus control's and the
+    // conversation strip's each swap their mark once the panel they maximise owns
+    // the screen.
     await pressControl(page, TOP_CONTROL)
     expect(await markPath(page, TOP_CONTROL)).not.toBe(paths[TOP_CONTROL])
     // The other two did not move: a state changes one mark, not the strip.
     expect(await markPath(page, LOWER_CONTROL)).toBe(paths[LOWER_CONTROL])
     expect(await markPath(page, LIVE_CONTROL)).toBe(paths[LIVE_CONTROL])
+
+    // The conversation strip draws one mark at rest, and a different one while it
+    // is maximised.
+    await pressControl(page, TOP_CONTROL)
+    const mark = page.locator(GUTTER_CONVERSATION)
+    const icons = mark.locator('svg')
+    await expect(icons, 'the mark draws exactly one icon').toHaveCount(1)
+    await expect(icons.first()).toHaveAttribute('aria-hidden', 'true')
+    expect((await page.locator(CONVERSATION_CARET).textContent()) ?? '').toBe('')
+    const restGlyph = await mark.locator('svg path').getAttribute('d')
+    await mark.click()
+    expect(
+      await mark.locator('svg path').getAttribute('d'),
+      'maximise and restore are two marks',
+    ).not.toBe(restGlyph)
   })
 })

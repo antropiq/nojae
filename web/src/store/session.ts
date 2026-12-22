@@ -149,6 +149,8 @@ interface SessionState {
   setFocus: (next: FocusValue) => void
   toggleFocus: () => void
   toggleLeftHidden: () => void
+  /** The conversation's maximisation: the axis goes to it, or back to `normal`. */
+  toggleConversationFocus: () => void
 }
 
 export const useSessionStore = create<SessionState>()((set, get) => ({
@@ -214,6 +216,13 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   toggleLeftHidden: () => {
     const state = get()
     state.setFocus(state.leftColumnHidden ? 'normal' : 'conversation')
+  },
+
+  // The conversation column's own maximise mark: one click hands the axis to
+  // the conversation, a second one gives it back.
+  toggleConversationFocus: () => {
+    const state = get()
+    state.setFocus(focusOf(state) === 'conversation' ? 'normal' : 'conversation')
   },
 }))
 

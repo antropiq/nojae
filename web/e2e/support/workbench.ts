@@ -59,9 +59,12 @@ export const WORKBENCH_STATUS_BAR = '[data-testid="workbench-status-bar"]'
 export const STATE_READOUT = '[data-testid="workbench-state-readout"]'
 /** The thin column the gutter sits in: the box the marks are measured against. */
 export const CARET_COLUMN = '[data-testid="workbench-caret"]'
+/** The thin column at the very right of the row: the conversation's maximise strip. */
+export const CONVERSATION_CARET = '[data-testid="workbench-conversation-caret"]'
 export const GUTTER_FOCUS = '[data-testid="workbench-gutter-focus"]'
 export const GUTTER_HIDE = '[data-testid="workbench-gutter-hide"]'
 export const GUTTER_LIVE = '[data-testid="workbench-gutter-live-view"]'
+export const GUTTER_CONVERSATION = '[data-testid="workbench-gutter-conversation"]'
 export const LEFT_COLUMN = '[data-testid="workbench-left-column"]'
 export const RIGHT_COLUMN = '[data-testid="workbench-right-column"]'
 export const REASONING_PANEL = '[data-testid="reasoning-panel"]'

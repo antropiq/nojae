@@ -6,7 +6,7 @@ import { WorkBenchView } from '../src/features/workbench/WorkBenchView'
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { useChatStore } from '../src/store/chat'
-import { focusOf, useSessionStore } from '../src/store/session'
+import { focusOf, useSessionStore, type FocusValue } from '../src/store/session'
 import { useWorkspaceStore } from '../src/store/workspace'
 import { resetChat } from './support/chat-harness'
 
@@ -73,6 +73,10 @@ function focusButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-focus')
 }
 
+function conversationButton(): HTMLElement {
+  return screen.getByTestId('workbench-gutter-conversation')
+}
+
 function hideButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-hide')
 }
@@ -90,14 +94,19 @@ describe('the caret column', () => {
     renderShell()
 
     const shell = screen.getByTestId('workbench-view')
-    // The screen is a column: the status strip on top, the two-column row below.
+    // The screen is a column: the status strip on top, the row below it.
     expect(shell.children[0]).toHaveAttribute('data-testid', 'workbench-status-bar')
     const row = shell.children[1] as HTMLElement
     const order = Array.from(row.children).map((child) => child.getAttribute('data-testid'))
-    expect(order).toEqual(['workbench-left-column', 'workbench-caret', 'workbench-right-column'])
+    expect(order).toEqual([
+      'workbench-left-column',
+      'workbench-caret',
+      'workbench-right-column',
+      'workbench-conversation-caret',
+    ])
   })
 
-  it('renders three controls, focus on top, in that order', () => {
+  it('renders the three controls of the caret column, focus on top, in that order', () => {
     renderShell()
 
     const buttons = screen.getByTestId('workbench-focus-gutter').querySelectorAll('button')
@@ -108,6 +117,21 @@ describe('the caret column', () => {
     for (const button of buttons) {
       expect(button.getAttribute('aria-label')).toBeTruthy()
     }
+  })
+
+  // The conversation's maximise mark moved out of the caret column into the new
+  // column of its own, at the very right of the row, past the conversation
+  // panel: one control, and it drives the conversation value of the axis.
+  it('puts the conversation maximise strip at the very right of the row', () => {
+    renderShell()
+
+    expect(conversationButton()).toBeInTheDocument()
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'false')
+    expect(conversationButton()).toHaveAccessibleName('Maximise the conversation')
+
+    fireEvent.click(conversationButton())
+    expect(focusValue()).toBe('conversation')
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'true')
   })
 
   // One icon per state of the same control, so the mark cannot move: the box is
@@ -205,7 +229,7 @@ describe('the two-column shell', () => {
   it('keeps both columns mounted in all three focalisations', () => {
     renderShell()
 
-    for (const state of ['normal', 'reasoning', 'conversation'] as const) {
+    for (const state of ['normal', 'reasoning', 'conversation'] as FocusValue[]) {
       act(() => useSessionStore.getState().setFocus(state))
       expect(screen.getByTestId('workbench-left-column')).toBeInTheDocument()
       expect(screen.getByTestId('workbench-right-column')).toBeInTheDocument()
@@ -213,18 +237,45 @@ describe('the two-column shell', () => {
       expect(screen.getByTestId('conversation-panel')).toBeInTheDocument()
       expect(screen.getByTestId('composer')).toBeInTheDocument()
       expect(screen.getByTestId('workbench-caret')).toBeInTheDocument()
+      expect(screen.getByTestId('workbench-conversation-caret')).toBeInTheDocument()
     }
   })
 
   // The caret column is the one surface no state hides: it is where the way back
-  // lives, so it is never conditional and never display:none.
+  // lives, so it is never conditional and never display:none. The conversation
+  // maximise column leaves the flow only while the reasoning owns the screen —
+  // hidden by a state, still in the tree.
   it('never hides the caret column', () => {
     renderShell()
 
-    for (const state of ['normal', 'reasoning', 'conversation'] as const) {
+    for (const state of ['normal', 'reasoning', 'conversation'] as FocusValue[]) {
       act(() => useSessionStore.getState().setFocus(state))
       expect(screen.getByTestId('workbench-caret')).toBeInTheDocument()
+      expect(screen.getByTestId('workbench-conversation-caret')).toBeInTheDocument()
     }
+    act(() => useSessionStore.getState().setFocus('reasoning'))
+    expect(screen.getByTestId('workbench-conversation-caret')).toHaveStyle({ display: 'none' })
+  })
+
+  // The maximised conversation owns the column's height too: the composer's bar
+  // and its splitter leave the flow (hidden, still mounted), so the transcript is
+  // the column's only pane and nothing else claims a pixel of it.
+  it('takes the whole column height while the conversation is maximised', () => {
+    renderShell()
+
+    expect(screen.getByTestId('workbench-composer-pane')).not.toHaveStyle({ display: 'none' })
+    expect(screen.getByTestId('workbench-composer-resizer')).not.toHaveStyle({ display: 'none' })
+
+    act(() => useSessionStore.getState().setFocus('conversation'))
+    expect(screen.getByTestId('workbench-composer-pane')).toHaveStyle({ display: 'none' })
+    expect(screen.getByTestId('workbench-composer-resizer')).toHaveStyle({ display: 'none' })
+    // Hidden, never unmounted: the draft and its staged rows survive the gesture.
+    expect(screen.getByTestId('composer')).toBeInTheDocument()
+    expect(screen.getByTestId('conversation-panel')).toBeInTheDocument()
+
+    act(() => useSessionStore.getState().setFocus('normal'))
+    expect(screen.getByTestId('workbench-composer-pane')).not.toHaveStyle({ display: 'none' })
+    expect(screen.getByTestId('workbench-composer-resizer')).not.toHaveStyle({ display: 'none' })
   })
 
   // The fold is a flag, not a size: the dock's dragged height stays in the store

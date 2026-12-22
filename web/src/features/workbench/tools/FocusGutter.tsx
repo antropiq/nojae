@@ -1,19 +1,18 @@
-// The focus gutter: the six marks of the three focalisation controls, drawn as
-// Material **Outlined** icons.
+// Two strips of Material **Outlined** icons, both drawn here: the focus gutter
+// (the caret column's strip, between the WorkBench's two columns) and the
+// conversation gutter (the thin column at the very right of the row). Both are
+// presentational by design — the axis is the session store's and the Live View's
+// lock is the chat store's own busy rule. These components draw that state and
+// call the setters; they decide nothing about the transition.
 //
-// It is the caret column's own strip: the thin third flex item of the WorkBench's
-// row, between the two columns. Presentational by design — the axis is the session
-// store's and the Live View's lock is the chat store's own busy rule. This
-// component draws that state and calls the setters; it decides nothing about the
-// transition.
+// Neither strip is ever hidden by a state nor by conditional rendering: a gutter
+// is where the way back always lives. The focus gutter is the focus control on
+// top, the hide control below, the Live View under them — the frequent gesture is
+// the upper one. The conversation gutter holds the conversation panel's own
+// maximise mark, and nothing else.
 //
-// It is never hidden by a state and never by conditional rendering either: the
-// gutter is the one surface all three focalisations keep, because it is where the
-// way back always lives. Focus control on top, hide control below, the Live View
-// under both — the frequent gesture is the upper one.
-//
-// The six marks used to be glyphs of one generated face, "JetBrains Mono Nerd
-// Icons UI", whose code points were named by a table and subset into a woff2. They
+// The marks used to be glyphs of one generated face, "JetBrains Mono Nerd Icons
+// UI", whose code points were named by a table and subset into a woff2. They
 // are pure interface icons, so they are Material Icons now and that face is
 // retired. The one thing the face was doing that had to be re-established by other
 // means is centring: it was subset from the *Propo* variant so that each advance
@@ -38,8 +37,9 @@ import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { focusOf, useSessionStore } from '../../../store/session'
 
-// The marks' own size: half Material's default 24 px glyph. It is the only size in
-// the strip — the buttons and the column that holds them shrink-wrap around it.
+// The marks' own size: half Material's default 24 px glyph. It is the only size
+// in both strips — the buttons and the columns that hold them shrink-wrap around
+// it.
 const MARK_SIZE = 12
 
 // No padding and no fixed box: the button is exactly as large as the mark it
@@ -135,6 +135,41 @@ export function FocusGutter() {
         sx={markStyle}
       >
         {liveView ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
+      </IconButton>
+    </Box>
+  )
+}
+
+// The conversation's own strip: the thin column at the very right of the row,
+// beside the conversation panel. It holds the one control that maximises and
+// restores that panel — the reasoning panel's maximise lives in the caret
+// gutter. Never hidden by a state: like the caret column, it is where the way
+// back lives.
+export function ConversationGutter() {
+  const { t } = useTranslation()
+  const focus = useSessionStore((state) => focusOf(state))
+  const maximised = focus === 'conversation'
+
+  return (
+    <Box
+      data-testid="workbench-conversation-gutter"
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 0.5,
+      }}
+    >
+      <IconButton
+        data-testid="workbench-gutter-conversation"
+        size="small"
+        aria-pressed={maximised}
+        aria-label={maximised ? t('workbench.focusGutter.conversationRestoreLabel') : t('workbench.focusGutter.conversationMaximiseLabel')}
+        title={maximised ? t('workbench.focusGutter.conversationRestoreTitle') : t('workbench.focusGutter.conversationMaximiseTitle')}
+        onClick={() => useSessionStore.getState().toggleConversationFocus()}
+        sx={markStyle}
+      >
+        {maximised ? <CloseFullscreenOutlinedIcon /> : <OpenInFullOutlinedIcon />}
       </IconButton>
     </Box>
   )
