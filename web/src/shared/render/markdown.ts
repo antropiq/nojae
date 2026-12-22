@@ -87,13 +87,32 @@ export function neutralizeControlTokenRuns(text: string): string {
   }
 }
 
+// A run of 2+ blank lines becomes a run of blank lines, one short of the original:
+// standard markdown collapses every blank-line run into a single paragraph gap, so
+// a user pressing Enter several times would see the gaps vanish in the preview.
+// Each preserved gap becomes one extra line: a line holding nothing but a
+// zero-width space, which is not blank markdown-wise -- so marked keeps the run
+// inside one paragraph and its `breaks` option paints each line as a <br>. The
+// glyph is invisible on screen and markup, never payload: the sent text is
+// untouched. (The tool-line sentinel must NOT be reused here: its own line is a
+// paragraph, so a gap that opens one would paint a stray tofu glyph.)
+const BLANK_LINE_RUN = /\n{3,}/g
+const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b)
+
+function preserveBlankLineRuns(raw: string): string {
+  return raw.replace(
+    BLANK_LINE_RUN,
+    (run) => '\n' + `\n${ZERO_WIDTH_SPACE}`.repeat(run.length - 1),
+  )
+}
+
 export function renderMarkdown(
   raw: string,
   { mermaid = false }: { mermaid?: boolean } = {},
 ): string {
   // Neutralize before the tool-line icon is expanded, so the guard never inspects
   // markup the app itself injects.
-  const source = toolLineIcons(neutralizeControlTokenRuns(raw || ''))
+  const source = preserveBlankLineRuns(toolLineIcons(neutralizeControlTokenRuns(raw || '')))
   const text = mermaid ? mermaidPlaceholders(source) : source
   // `async: false` pins the synchronous overload: every extension registered above
   // renders strings, so `parse` returns a string, never the Promise

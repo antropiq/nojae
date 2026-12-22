@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { renderMarkdown } from '../src/shared/render/markdown'
+import { renderMarkdown, TOOL_LINE_MARKER } from '../src/shared/render/markdown'
 
 // The renderer is the one seam every markdown surface paints through,
 // and the one place the browser can be saved from a chat-template
@@ -42,5 +42,38 @@ describe('renderMarkdown control-token neutralisation', () => {
     expect(html).toContain('2 &lt; 3')
     expect(html).toContain('a|b')
     expect(html).toContain('x&lt;y|z&gt;')
+  })
+})
+
+// Markdown collapses blank-line runs, so carriage returns typed in the composer
+// vanished from the preview. The renderer keeps them: each extra blank line
+// becomes a line break inside the paragraph the run already sits in.
+describe('renderMarkdown blank-line preservation', () => {
+  it('turns a run of blank lines into line breaks, one gap less than typed', () => {
+    const html = renderMarkdown('one\n\n\n\ntwo')
+    expect(html.match(/<br\s*\/?>/g) ?? []).toHaveLength(2)
+    expect(html).toContain('one')
+    expect(html).toContain('two')
+  })
+
+  it('leaves a real tool marker intact after a run of blank lines', () => {
+    // The chat store injects the marker after every tool result; a gap right
+    // before it must keep its line break without eating the marker.
+    const html = renderMarkdown(`tool output\n\n\n\n${TOOL_LINE_MARKER}the next round`)
+    expect(html).toContain('tool-line-icon')
+    expect(html.match(/<br\s*\/?>/g) ?? []).toHaveLength(2)
+  })
+
+  it('leaves a single paragraph gap as a paragraph gap', () => {
+    const html = renderMarkdown('one\n\ntwo')
+    expect(html).toContain('</p>')
+    expect(html).toContain('<p>')
+    expect(html).not.toContain('<br')
+  })
+
+  it('leaves the text sent to the agent untouched', () => {
+    const raw = 'one\n\n\n\ntwo'
+    renderMarkdown(raw)
+    expect(raw).toBe('one\n\n\n\ntwo')
   })
 })

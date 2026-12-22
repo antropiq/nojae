@@ -1,0 +1,100 @@
+/*
+ * Token colours for highlighted fenced code — the `hljs-*` classes the render
+ * layer emits.
+ *
+ * Both schemes come from the Material palette variables (`--mui-palette-*`),
+ * so a code block follows the scheme switch with no second palette here: the
+ * light one answers with Material's own accent hues, the dark one with the
+ * Solarized accents. The block sits on the raised surface like every card, so
+ * it paints no background of its own.
+ */
+
+.hljs {
+  color: var(--mui-palette-text-primary);
+}
+
+/* Comments and quotations: the quiet line beside the text. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--mui-palette-text-secondary);
+  font-style: italic;
+}
+
+/* Keywords, types, storage: the structural words of a language. */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-built_in,
+.hljs-type,
+.hljs-type-param,
+.hljs-title.class_,
+.hljs-title.class_.inherited__ {
+  color: var(--mui-palette-primary-main);
+}
+
+/* Strings, regexes, characters. */
+.hljs-string,
+.hljs-regexp,
+.hljs-char.escape_ {
+  color: var(--mui-palette-success-main);
+}
+
+/* Numbers, booleans, constants, symbols. */
+.hljs-number,
+.hljs-attr,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-meta,
+.hljs-operator,
+.hljs-punctuation,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--mui-palette-secondary-main);
+}
+
+/* Field names, parameters, labels: what a thing is called. */
+.hljs-attribute,
+.hljs-property,
+.hljs-params,
+.hljs-name,
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-variable.language_,
+.hljs-title.function_ {
+  color: var(--mui-palette-info-main);
+}
+
+/* Titles, headings, and the section names of an ini/yaml document. */
+.hljs-title,
+.hljs-section {
+  color: var(--mui-palette-warning-main);
+}
+
+/* Diff lines keep the app's own success/error reading. */
+.hljs-addition,
+.hljs-valid {
+  color: var(--mui-palette-success-main);
+}
+
+.hljs-deletion,
+.hljs-invalid {
+  color: var(--mui-palette-error-main);
+}
+
+/* Emphasis keeps its meaning by weight, not by a colour of its own. */
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
+/* A link is underlined, like the app's own. */
+.hljs-link {
+  text-decoration: underline;
+}

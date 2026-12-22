@@ -11,6 +11,10 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import 'katex/dist/katex.min.css'
 
+// The token colours for fenced code blocks in the rendered markdown. They read
+// the palette variables, so both schemes are carried by this one file.
+import './app/theme/hljs.css'
+
 // The terminal's Nerd face, the only one in the app. It is imported here and
 // not from the theme: the face is `unicode-range`-gated, so it costs nothing
 // until the terminal draws a private-use glyph.
