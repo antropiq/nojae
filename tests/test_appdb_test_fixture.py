@@ -183,7 +183,7 @@ class TestTheFixtureBecomesRows:
 
         agents = appdb.resolve_agents()["agents"]
         assert [agent["id"] for agent in agents] == [
-            "chat", "code", "architect", "todoBuilder",
+            "chat", "code", "architect", "taskRunner", "todoBuilder",
         ]
         # Step 3: every agent the seed wrote now runs on the fixture's one model.
         model_id = state["testFixture"]["modelId"]

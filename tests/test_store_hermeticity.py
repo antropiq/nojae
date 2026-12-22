@@ -50,8 +50,10 @@ from tests.conftest import (
     store_guard_root,
 )
 
-#: The four built-in ids, in the order the seeder writes them.
-BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+#: The built-in ids, in the order the seeder writes them.
+BUILT_IN_IDS: tuple[str, ...] = (
+    "chat", "code", "architect", "taskRunner", "todoBuilder",
+)
 
 
 class TestEveryTestRunsOnItsOwnTemporaryDatabase:

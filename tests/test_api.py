@@ -1584,23 +1584,25 @@ def _agent_rows(client) -> dict[str, dict[str, Any]]:
 class TestAgentsEndpoint:
     """``GET /api/agents`` is the app's whole read of the ``agents`` table."""
 
-    def test_the_four_built_ins_answer_in_order(self, client):
+    def test_the_built_ins_answer_in_order(self, client):
         response = client.get("/api/agents")
         assert response.status_code == 200
         body = response.json()
         assert [agent["id"] for agent in body["agents"]] == [
             modes_defaults.CHAT_MODE_ID, modes_defaults.CODE_MODE_ID,
-            modes_defaults.ARCHITECT_MODE_ID, modes_defaults.TODO_BUILDER_MODE_ID,
+            modes_defaults.ARCHITECT_MODE_ID, modes_defaults.TASK_RUNNER_MODE_ID,
+            modes_defaults.TODO_BUILDER_MODE_ID,
         ]
         assert [agent["label"] for agent in body["agents"]] == [
             modes_defaults.CHAT_LABEL, modes_defaults.CODE_LABEL,
-            modes_defaults.ARCHITECT_LABEL, modes_defaults.TODO_BUILDER_LABEL,
+            modes_defaults.ARCHITECT_LABEL, modes_defaults.TASK_RUNNER_LABEL,
+            modes_defaults.TODO_BUILDER_LABEL,
         ]
 
     def test_readonly_replaces_editable_and_the_app_owned_agent_is_last(self, client):
         """§4.4: one flag, and the app-owned agent is now *visible*."""
         agents = client.get("/api/agents").json()["agents"]
-        assert [agent["readonly"] for agent in agents] == [False, False, False, True]
+        assert [agent["readonly"] for agent in agents] == [False, False, False, False, True]
         assert "editable" not in json.dumps(agents)
 
     def test_the_payload_has_no_default_key(self, client):
@@ -1610,13 +1612,12 @@ class TestAgentsEndpoint:
     def test_each_row_says_whether_its_delete_is_offered(self, client):
         """D4, as a flag: the dialog's Delete is offered per row, not per id.
 
-        ``readonly`` cannot answer this — three of the four built-ins refuse
-        deletion without being ``readonly`` — so the payload carries the answer
-        itself and the client never has to hold an agent id to compare against
-        (§5.2, AC-11).
+        ``readonly`` cannot answer this — the built-ins refuse deletion without
+        being ``readonly`` — so the payload carries the answer itself and the
+        client never has to hold an agent id to compare against (§5.2, AC-11).
         """
         agents = client.get("/api/agents").json()["agents"]
-        assert [agent["deletable"] for agent in agents] == [False, False, False, False]
+        assert [agent["deletable"] for agent in agents] == [False] * len(agents)
 
         client.post("/api/agents/add", json={"id": "scribe", "label": "Scribe"})
         users = {a["id"]: a for a in client.get("/api/agents").json()["agents"]}
@@ -2016,6 +2017,7 @@ class TestChatAgentModeField:
         detail = response.json()["detail"]
         assert "'nope'" in detail
         for mode_id in ("chat", "code", "architect",
+                        modes_defaults.TASK_RUNNER_MODE_ID,
                         modes_defaults.TODO_BUILDER_MODE_ID):
             assert mode_id in detail
         # Nothing streamed: the worker never ran.

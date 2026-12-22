@@ -46,13 +46,13 @@ AGENT_DEFAULTS_MODULE_NAME = "src.core.agent_modes_defaults"
 
 
 def _agent_definitions() -> list[dict[str, Any]]:
-    """The four built-in agents, as the rows they are seeded into.
+    """The built-in agents, as the rows they are seeded into.
 
     Read from :data:`AGENT_DEFAULTS_MODULE_NAME`, in that module's own order —
-    the three declared modes then the app-owned one — which is also the dropdown
-    order, since agents come back in insertion order. Nothing here names an agent
-    id: ``readonly`` comes from the definition's own flag, so the row says what
-    the definition says.
+    the declared modes then the app-owned one — which is also the dropdown order,
+    since agents come back in insertion order. Nothing here names an agent id:
+    ``readonly`` comes from the definition's own flag, so the row says what the
+    definition says.
 
     The tool-loop cap follows the same ``readonly`` discriminator as every other
     column: the app-owned agent is seeded with

@@ -47,9 +47,11 @@ from src.core import appdb
 from src.core.models import DEFAULT_LLM_SYSPROMPT, EndpointsConfig
 from tests.test_workspace_seam import routes_tree_source
 
-#: The four built-in ids, in the order the seeder writes them — which is also
-#: the dropdown's order, with the app-owned agent last (§4.4).
-BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+#: The built-in ids, in the order the seeder writes them — which is also the
+#: dropdown's order, with the app-owned agent last (§4.4).
+BUILT_IN_IDS: tuple[str, ...] = (
+    "chat", "code", "architect", "taskRunner", "todoBuilder",
+)
 
 
 def store_sources() -> list[Path]:
@@ -807,6 +809,7 @@ class TestTheAgentsReadModel:
         assert [agent["id"] for agent in resolved["agents"]] == [
             "chat",
             "architect",
+            "taskRunner",
             "todoBuilder",
         ]
         assert len(resolved["findings"]) == 1
@@ -823,9 +826,9 @@ class TestTheAgentsReadModel:
         The values are the ones SQLite actually stores: a ``NOT NULL`` column
         refuses an explicit ``NULL`` before the reader ever sees it, so the
         realistic hand edit is the empty string or the wrong affinity. And a row
-        is dropped **as a unit**, so four damaged rows are four findings and no
-        agent — a persona with tools and no label is the thing this feature
-        exists to prevent, not a row to render.
+        is dropped **as a unit**, so every damaged row is a finding and no agent
+        — a persona with tools and no label is the thing this feature exists to
+        prevent, not a row to render.
         """
         conn = raw(seeded / "nojae.db")
         try:
@@ -833,6 +836,7 @@ class TestTheAgentsReadModel:
                 "UPDATE agents SET label = '' WHERE id = 'chat'",
                 "UPDATE agents SET mcp_enable = 'yes' WHERE id = 'code'",
                 "UPDATE agents SET readonly = 2.5 WHERE id = 'architect'",
+                "UPDATE agents SET mcp_enable = 'yes' WHERE id = 'taskRunner'",
                 "UPDATE agents SET model_id = 'first' WHERE id = 'todoBuilder'",
             ):
                 conn.execute(statement)
@@ -843,8 +847,8 @@ class TestTheAgentsReadModel:
         resolved = appdb.resolve_agents()
 
         assert resolved["agents"] == []
-        assert len(resolved["findings"]) == 4
-        for agent_id in ("chat", "code", "architect", "todoBuilder"):
+        assert len(resolved["findings"]) == 5
+        for agent_id in BUILT_IN_IDS:
             assert any(agent_id in finding["message"] for finding in resolved["findings"])
 
     def test_an_unopenable_store_answers_no_agents_and_the_sentence(self, store_root: Path):
@@ -945,7 +949,7 @@ class TestResolvingOneAgent:
 
         available = ", ".join(agent["id"] for agent in appdb.resolve_agents()["agents"])
 
-        assert available == "chat, code, architect, todoBuilder"
+        assert available == "chat, code, architect, taskRunner, todoBuilder"
 
     def test_the_findings_ride_along(self, seeded: Path):
         conn = raw(seeded / "nojae.db")

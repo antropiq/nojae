@@ -1,9 +1,9 @@
 """The words behind the agents: the built-in personas and the app-owned one.
 
-This module holds the four definitions nojae ships — three personas a user may
-edit and the one agent it never lets them edit — plus the batch-conventions block
-that agent carries. Nothing here reads a file, opens a route or calls a model: it
-is vocabulary and rendering.
+This module holds the definitions nojae ships — the personas a user may edit and
+the one agent it never lets them edit — plus the batch-conventions block that
+agent carries. Nothing here reads a file, opens a route or calls a model: it is
+vocabulary and rendering.
 
 Why a Python literal rather than rows in the store: the **seeder** reads this
 module and the **fallback** reads it too, so a store seeded at boot and a read
@@ -29,16 +29,18 @@ Two rules the tests hold, because prose rots quietly:
 from src.core import agent_modes, batch
 from src.core.agent_modes import AgentMode
 
-#: The three agent ids nojae seeds, and their dropdown labels. Both are constants
+#: The agent ids nojae seeds, and their dropdown labels. Both are constants
 #: because the personas quote the labels in their own first line (see the module
 #: docstring): one name per agent, in the code and in the prose.
 CHAT_MODE_ID = "chat"
 CODE_MODE_ID = "code"
 ARCHITECT_MODE_ID = "architect"
+TASK_RUNNER_MODE_ID = "taskRunner"
 
 CHAT_LABEL = "Chat"
 CODE_LABEL = "Code"
 ARCHITECT_LABEL = "Architect"
+TASK_RUNNER_LABEL = "Task runner"
 
 #: The app-owned agent: not among the editable ones, not deletable, and the only
 #: one that carries generated blocks.
@@ -97,6 +99,31 @@ ARCHITECT_PERSONA: tuple[str, ...] = (
     "* Keep in mind that this specification file will later be declined into task items.",
 )
 
+#: Verbatim the persona of the agent a user created for the lot workflow. One
+#: trailing space on line 4 and a trailing space after "Definition of Done is: "
+#: are the user's text, kept byte for byte.
+TASK_RUNNER_PERSONA: tuple[str, ...] = (
+    "You are an experienced senior software engineering working on an active "
+    "task from a task lot.",
+    "You can use all available tools to accomplish the task that is given to you.",
+    "* Always follow the given task instructions and trust it.",
+    "* Do not make design choice of your own. ",
+    "* Do not make up features on your own. You must only add code to handle the "
+    "provided task features.",
+    "* When using tools, report feedback to the user as soon as you can.",
+    "* Do not **overthing** and to not **overengineering** solutions to be "
+    "implemented. Follow the *KISS* principle.",
+    "* If a file is bigger than 2000 lines, try to figure out how to split it by "
+    "refactoring the existing code without breaking the logic.",
+    "* Always write unit test cases for the code you have provided.",
+    "* During the session, if you find a BUG not related to your task, report it "
+    "in a BUGS.md file at the root of the project.",
+    "* Definition of Done is: \n"
+    "\n"
+    "1) The feature is implemented, \n"
+    "2) all tests are green.",
+)
+
 #: The reserved mode's persona. The lot conventions are **not** in this text:
 #: they are the generated block of :func:`lot_conventions_block`, because a
 #: prompt that restates a rule the code enforces is a rule that can go stale.
@@ -124,19 +151,20 @@ TODO_BUILDER_PERSONA: tuple[str, ...] = (
 )
 
 
-#: The three editable built-ins, in the order the seeder writes them — which is
-#: also the dropdown's order. ``todoBuilder`` is deliberately absent: the
-#: app-owned agent is rendered from :func:`todo_builder_mode` and sorted last,
-#: whatever a table says.
+#: The editable built-ins, in the order the seeder writes them — which is also
+#: the dropdown's order. ``todoBuilder`` is deliberately absent: the app-owned
+#: agent is rendered from :func:`todo_builder_mode` and sorted last, whatever a
+#: table says.
 BUILT_IN_MODES: tuple[tuple[str, str, bool, bool, tuple[str, ...]], ...] = (
     (CHAT_MODE_ID, CHAT_LABEL, False, False, CHAT_PERSONA),
     (CODE_MODE_ID, CODE_LABEL, True, True, CODE_PERSONA),
     (ARCHITECT_MODE_ID, ARCHITECT_LABEL, True, False, ARCHITECT_PERSONA),
+    (TASK_RUNNER_MODE_ID, TASK_RUNNER_LABEL, True, True, TASK_RUNNER_PERSONA),
 )
 
 
 def default_modes() -> list[AgentMode]:
-    """The three editable built-in agents — the seeder's and the fallback's one list.
+    """The editable built-in agents — the seeder's and the fallback's one list.
 
     The store's seeder inserts these rows and :func:`core.agent_modes.resolve_modes`
     answers them when a row is missing, so both read this function rather than a
@@ -224,6 +252,7 @@ def _self_check() -> None:
         (CHAT_MODE_ID, CHAT_PERSONA),
         (CODE_MODE_ID, CODE_PERSONA),
         (ARCHITECT_MODE_ID, ARCHITECT_PERSONA),
+        (TASK_RUNNER_MODE_ID, TASK_RUNNER_PERSONA),
         (TODO_BUILDER_MODE_ID, TODO_BUILDER_PERSONA),
     )
     for mode_id, persona in personas:
@@ -236,10 +265,15 @@ def _self_check() -> None:
                 f"{agent_modes.MAX_MODE_SYSTEM_MESSAGE_BYTES} cap"
             )
     declared = [mode_id for mode_id, *_rest in BUILT_IN_MODES]
-    if declared != [CHAT_MODE_ID, CODE_MODE_ID, ARCHITECT_MODE_ID]:
+    expected = [
+        CHAT_MODE_ID,
+        CODE_MODE_ID,
+        ARCHITECT_MODE_ID,
+        TASK_RUNNER_MODE_ID,
+    ]
+    if declared != expected:
         raise ValueError(
-            f"the built-in agents are {declared}, expected "
-            f"{[CHAT_MODE_ID, CODE_MODE_ID, ARCHITECT_MODE_ID]}"
+            f"the built-in agents are {declared}, expected {expected}"
         )
     for reserved in agent_modes.RESERVED_MODE_IDS:
         if reserved in declared:

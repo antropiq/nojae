@@ -170,7 +170,7 @@ class TestTheRead:
         body = response.json()
         assert set(body) == {"servers", "caps", "unassigned"}
         assert body["caps"] == client.get("/api/servers").json()["caps"]
-        assert body["unassigned"] == {"agentsWithoutModel": 4, "agents": 4}
+        assert body["unassigned"] == {"agentsWithoutModel": 5, "agents": 5}
 
     def test_the_server_add_answers_the_same_envelope_too(
         self, client: TestClient
@@ -185,7 +185,7 @@ class TestTheRead:
         body = response.json()
         assert set(body) == {"servers", "caps", "unassigned"}
         assert body["caps"] == client.get("/api/servers").json()["caps"]
-        assert body["unassigned"] == {"agentsWithoutModel": 4, "agents": 4}
+        assert body["unassigned"] == {"agentsWithoutModel": 5, "agents": 5}
 
     def test_a_server_comes_back_with_its_models_and_nothing_else(
         self, client: TestClient
@@ -772,8 +772,8 @@ class TestDuplicateNames:
 
 class TestTheUnassignedCount:
     def test_a_fresh_install_reports_every_agent_unassigned(self, client: TestClient):
-        """Four agents, no models, every one of them unrunnable (D7)."""
-        assert unassigned(client) == {"agentsWithoutModel": 4, "agents": 4}
+        """Every agent, no models, every one of them unrunnable (D7)."""
+        assert unassigned(client) == {"agentsWithoutModel": 5, "agents": 5}
 
     def test_pinning_an_agent_moves_the_count(self, client: TestClient):
         server = add_server(client)
@@ -781,7 +781,7 @@ class TestTheUnassignedCount:
 
         pin_agent_to_model("chat", model["id"])
 
-        assert unassigned(client) == {"agentsWithoutModel": 3, "agents": 4}
+        assert unassigned(client) == {"agentsWithoutModel": 4, "agents": 5}
 
     def test_deleting_the_model_it_pointed_at_moves_the_count_back(
         self, client: TestClient
@@ -790,11 +790,11 @@ class TestTheUnassignedCount:
         server = add_server(client)
         model = add_model(client, server["id"], "alpha")
         pin_agent_to_model("chat", model["id"])
-        assert unassigned(client)["agentsWithoutModel"] == 3
+        assert unassigned(client)["agentsWithoutModel"] == 4
 
         client.post("/api/models/delete", json={"id": model["id"]})
 
-        assert unassigned(client) == {"agentsWithoutModel": 4, "agents": 4}
+        assert unassigned(client) == {"agentsWithoutModel": 5, "agents": 5}
 
     def test_the_count_answers_no_agent_text(self, client: TestClient):
         """The one cross-store line is a number, not a second view of the agents."""

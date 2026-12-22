@@ -87,8 +87,8 @@ def add(agent_id: str, label: str, **fields: Any) -> None:
 # -- the shape of the answer -----------------------------------------------------
 
 class TestTheAnswerShape:
-    def test_the_four_built_ins_answer_in_order(self):
-        assert ids() == ["chat", "code", "architect", "todoBuilder"]
+    def test_the_built_ins_answer_in_order(self):
+        assert ids() == ["chat", "code", "architect", "taskRunner", "todoBuilder"]
 
     def test_there_is_no_default_key(self):
         """D5: a key that always answered "nothing" would be read as meaningful."""
@@ -108,7 +108,7 @@ class TestTheAnswerShape:
     def test_readonly_replaces_editable_and_names_no_agent(self):
         """§4.4: one flag, answering one question — which fields are disabled."""
         modes = resolved()["modes"]
-        assert [mode.readonly for mode in modes] == [False, False, False, True]
+        assert [mode.readonly for mode in modes] == [False, False, False, False, True]
         # The flag is data: nothing here compares an id to name the app-owned one.
         assert not hasattr(agent_modes, "APP_OWNED_MODE_ID")
 
@@ -129,7 +129,9 @@ class TestTheOrder:
     def test_insertion_order_is_the_dropdown_order(self):
         add("alpha", "Alpha")
         add("zulu", "Zulu")
-        assert ids() == ["chat", "code", "architect", "alpha", "zulu", "todoBuilder"]
+        assert ids() == [
+            "chat", "code", "architect", "taskRunner", "alpha", "zulu", "todoBuilder",
+        ]
 
     def test_the_app_owned_agent_is_last_whatever_the_table_says(self):
         """The modes read's rule, kept: the reserved agent is sorted last."""
@@ -153,7 +155,7 @@ class TestItNeverRaises:
         damage("UPDATE agents SET max_tool_iteration = 'lots' WHERE id = 'code'")
         payload = resolved()
         assert [mode.id for mode in payload["modes"]] == [
-            "chat", "architect", "todoBuilder",
+            "chat", "architect", "taskRunner", "todoBuilder",
         ]
         assert len(payload["findings"]) == 1
         finding = payload["findings"][0]
@@ -165,6 +167,7 @@ class TestItNeverRaises:
             "UPDATE agents SET label = '' WHERE id = 'chat'",
             "UPDATE agents SET mcp_enable = 'yes' WHERE id = 'code'",
             "UPDATE agents SET readonly = 2.5 WHERE id = 'architect'",
+            "UPDATE agents SET mcp_enable = 'yes' WHERE id = 'taskRunner'",
             "UPDATE agents SET model_id = 'first' WHERE id = 'todoBuilder'",
         ):
             damage(statement)
@@ -173,7 +176,7 @@ class TestItNeverRaises:
         # the thing this feature exists to prevent — and the app-owned agent is
         # still there from code, so the composer has something to show.
         assert [mode.id for mode in payload["modes"]] == ["todoBuilder"]
-        assert len(payload["findings"]) == 4
+        assert len(payload["findings"]) == 5
 
     def test_an_unopenable_store_answers_the_code_definitions_and_the_sentence(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -219,7 +222,7 @@ class TestResolvingOneAgent:
 
     def test_the_ids_a_message_lists_are_the_ones_the_read_answers(self):
         available = ", ".join(ids())
-        assert available == "chat, code, architect, todoBuilder"
+        assert available == "chat, code, architect, taskRunner, todoBuilder"
 
     def test_the_findings_ride_along(self):
         damage("UPDATE agents SET label = '' WHERE id = 'code'")
@@ -371,6 +374,7 @@ PERSONA_TUPLES = (
     ("CHAT_PERSONA", defaults.CHAT_MODE_ID),
     ("CODE_PERSONA", defaults.CODE_MODE_ID),
     ("ARCHITECT_PERSONA", defaults.ARCHITECT_MODE_ID),
+    ("TASK_RUNNER_PERSONA", defaults.TASK_RUNNER_MODE_ID),
     ("TODO_BUILDER_PERSONA", defaults.TODO_BUILDER_MODE_ID),
 )
 
@@ -388,10 +392,11 @@ class TestTheSeededDefinition:
         modes = defaults.default_modes()
         assert [mode.id for mode in modes] == [
             defaults.CHAT_MODE_ID, defaults.CODE_MODE_ID,
-            defaults.ARCHITECT_MODE_ID,
+            defaults.ARCHITECT_MODE_ID, defaults.TASK_RUNNER_MODE_ID,
         ]
         assert [mode.label for mode in modes] == [
             defaults.CHAT_LABEL, defaults.CODE_LABEL, defaults.ARCHITECT_LABEL,
+            defaults.TASK_RUNNER_LABEL,
         ]
         for mode in modes:
             assert mode.readonly is False
@@ -411,6 +416,7 @@ class TestTheSeededDefinition:
             "chat": (False, False),
             "code": (True, True),
             "architect": (True, False),
+            "taskRunner": (True, True),
             "todoBuilder": (True, False),
         }
         for mode_id, flags in expected.items():
@@ -426,6 +432,34 @@ class TestTheSeededDefinition:
         }
         for mode_id, lines in lines_by_id.items():
             assert mode_of(mode_id).system_message == "\n".join(lines)
+
+    def test_the_task_runner_persona_is_verbatim_the_users_agent(self):
+        """The built-in reproduces the agent the user created for the lot workflow,
+        byte for byte — including its trailing spaces."""
+        expected = (
+            "You are an experienced senior software engineering working on an "
+            "active task from a task lot.\n"
+            "You can use all available tools to accomplish the task that is "
+            "given to you.\n"
+            "* Always follow the given task instructions and trust it.\n"
+            "* Do not make design choice of your own. \n"
+            "* Do not make up features on your own. You must only add code to "
+            "handle the provided task features.\n"
+            "* When using tools, report feedback to the user as soon as you can.\n"
+            "* Do not **overthing** and to not **overengineering** solutions to "
+            "be implemented. Follow the *KISS* principle.\n"
+            "* If a file is bigger than 2000 lines, try to figure out how to "
+            "split it by refactoring the existing code without breaking the "
+            "logic.\n"
+            "* Always write unit test cases for the code you have provided.\n"
+            "* During the session, if you find a BUG not related to your task, "
+            "report it in a BUGS.md file at the root of the project.\n"
+            "* Definition of Done is: \n"
+            "\n"
+            "1) The feature is implemented, \n"
+            "2) all tests are green."
+        )
+        assert mode_of(defaults.TASK_RUNNER_MODE_ID).system_message == expected
 
     def test_only_the_reserved_agent_carries_generated_blocks(self):
         builder = mode_of("todoBuilder")

@@ -42,9 +42,15 @@ from fastapi.testclient import TestClient
 from src.core import agent_modes_defaults as defaults
 from src.core import appdb
 
-#: The four built-in ids, in the order they are seeded — which is also the
-#: dropdown's order (§4.4: insertion order, app-owned agent last).
-BUILT_IN_IDS: tuple[str, ...] = ("chat", "code", "architect", "todoBuilder")
+#: The built-in ids, in the order they are seeded — which is also the dropdown's
+#: order (§4.4: insertion order, app-owned agent last).
+BUILT_IN_IDS: tuple[str, ...] = (
+    "chat",
+    "code",
+    "architect",
+    "taskRunner",
+    "todoBuilder",
+)
 
 AGENT_COLUMNS = (
     "id",
@@ -139,21 +145,21 @@ class TestTheFirstBoot:
         assert result["path"] == str(store_root / "nojae.db")
         assert (store_root / "nojae.db").is_file()
 
-    def test_the_four_built_in_agents_are_seeded_in_order(self, seeded: Path):
+    def test_the_built_in_agents_are_seeded_in_order(self, seeded: Path):
         rows = agents(seeded / "nojae.db")
 
         assert [row[0] for row in rows] == list(BUILT_IN_IDS)
         # Only the app-owned agent is readonly (D4), and none of them has a model:
         # the seeder cannot know which model the user will configure, and inventing
         # one is what D5 refuses.
-        assert [row[6] for row in rows] == [0, 0, 0, 1]
+        assert [row[6] for row in rows] == [0, 0, 0, 0, 1]
         assert all(row[7] is None for row in rows)
 
     def test_the_editable_built_ins_are_seeded_with_the_cap_of_25(self, seeded: Path):
         """D9: the number the app defaulted to until now, so a fresh install
         behaves exactly as it did before the column existed."""
         rows = {row[0]: row for row in agents(seeded / "nojae.db")}
-        for agent_id in ("chat", "code", "architect"):
+        for agent_id in ("chat", "code", "architect", "taskRunner"):
             assert rows[agent_id][2] == 25, agent_id
         assert appdb.SEEDED_MAX_TOOL_ITERATION == 25
 
@@ -233,7 +239,7 @@ class TestTheFirstBoot:
         assert counts(seeded / "nojae.db") == {
             "servers": 0,
             "models": 0,
-            "agents": 4,
+            "agents": len(BUILT_IN_IDS),
             "prompt_helpers": 9,
             "preferences": 0,
         }
@@ -434,6 +440,7 @@ class TestASecondBootChangesNothing:
         assert [row[0] for row in agents(target)] == [
             "chat",
             "architect",
+            "taskRunner",
             "todoBuilder",
             "code",
         ]
@@ -613,7 +620,7 @@ class TestABootThatCannotUseTheStore:
         state["state"] = "ok"
         state["agents"]["inserted"] = 999
 
-        assert appdb.store_state()["agents"]["inserted"] == 4
+        assert appdb.store_state()["agents"]["inserted"] == len(BUILT_IN_IDS)
 
 
 # -- the app's boot contract ----------------------------------------------------
@@ -649,7 +656,7 @@ class TestTheAppBootsAnyway:
         with self.started(monkeypatch, root) as client:
             assert client.get("/api/health").status_code == 200
             assert appdb.store_state()["state"] == "ok"
-            assert counts(root / "nojae.db")["agents"] == 4
+            assert counts(root / "nojae.db")["agents"] == len(BUILT_IN_IDS)
 
     def test_an_unusable_store_still_serves_the_app(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
