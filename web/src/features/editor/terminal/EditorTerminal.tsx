@@ -7,10 +7,10 @@
 // user's back. This component owns only the DOM lifecycle: the host element, the
 // xterm instance inside it, and the header.
 //
-// **The xterm classes are imported lazily, inside the attach path** — never at
-// module top and never in `main.tsx` — so the WorkBench tab never downloads the
-// terminal (invariant 7). Their base CSS is imported statically here, which keeps it
-// in the same lazy Editor chunk as the classes.
+// **The xterm classes are imported lazily, inside the mount** (`terminal-grid.ts`) —
+// never at module top and never in `main.tsx` — so the WorkBench tab never downloads
+// the terminal (invariant 7). Their base CSS is imported statically here, which keeps
+// it in the same lazy Editor chunk as the classes.
 //
 // **A live shell keeps the folder it was born in**: the socket names this tab's
 // workspace when it opens, and pointing the tab elsewhere afterwards does not
@@ -18,6 +18,12 @@
 // app bar moved. What *does* follow the tab is the **next** shell: the New-session
 // button, or a reconnect after the socket dropped, starts in the folder the tab
 // holds at that moment. A `cd` inside the pane is the user's own business.
+//
+// **The host gives its room to the grid, never the other way round**: it is a flex
+// item of a column, so `minHeight: 0` is what lets the splitter's row shrink below the
+// grid painted inside it. Without it the pane keeps the height its first fit asked for
+// and the horizontal bar has nothing to move. The grid itself lives in
+// `terminal-grid.ts`.
 //
 // The mount trap: the view is hidden rather than unmounted, so the pane is in the
 // DOM but has no layout while hidden — `fit()` on a zero-height host computes 0 rows
@@ -44,7 +50,6 @@ import '@xterm/xterm/css/xterm.css'
 import { density } from '../../../app/theme/density'
 import { useTranslation } from '../../../shared/i18n'
 import { THEME_ATTRIBUTE } from '../../../app/pre-paint'
-import { TERMINAL_FONT_STACK } from '../../../shared/domain/terminal-font'
 import { useSessionStore } from '../../../store/session'
 import {
   terminalActionsOf,
@@ -52,15 +57,9 @@ import {
   useTerminalStore,
   type TerminalStatus,
 } from '../../../store/terminal'
-import {
-  TERMINAL_FONT_SIZE,
-  TERMINAL_LINE_HEIGHT,
-  TERMINAL_SCROLLBACK,
-  TERM_HOST_CLASS,
-  TERM_LINK_TOOLTIP_CLASS,
-  terminalPalette,
-  terminalSurfaceStyles,
-} from './terminal-surface'
+import type { Emulator, Fitter } from './terminal-grid'
+import { fitTerminalGrid, mountTerminalGrid } from './terminal-grid'
+import { TERM_HOST_CLASS, terminalPalette, terminalSurfaceStyles } from './terminal-surface'
 import {
   attachTerminalBridge,
   connect,
@@ -91,28 +90,6 @@ function dotColor(status: TerminalStatus): string {
   if (status === 'open') return 'success.main'
   if (status === 'error') return 'error.main'
   return 'text.secondary'
-}
-
-/** What the pane calls on the emulator it mounted. Declared here rather than
- * imported from `@xterm/xterm`: the module must not name the package at its top,
- * not even for a type, so the lazy import stays the only one. */
-interface Emulator {
-  cols: number
-  rows: number
-  element?: HTMLElement
-  options: { theme: object }
-  open: (host: HTMLElement) => void
-  write: (data: string) => void
-  reset: () => void
-  dispose: () => void
-  onData: (listener: (data: string) => void) => unknown
-  attachCustomKeyEventHandler: (handler: (event: KeyboardEvent) => boolean) => unknown
-  loadAddon: (addon: unknown) => unknown
-}
-
-/** The fit addon's one verb the pane needs. */
-interface Fitter {
-  fit: () => void
 }
 
 export function EditorTerminal() {
@@ -153,13 +130,7 @@ export function EditorTerminal() {
     const term = termRef.current
     const fit = fitRef.current
     if (!term || !fit || !host) return
-    if (host.clientHeight === 0 || host.clientWidth === 0) return
-    try {
-      fit.fit()
-    } catch {
-      return // racing a teardown / a zero-size frame
-    }
-    pushResize(term.cols, term.rows)
+    fitTerminalGrid(host, term, fit, pushResize)
   }, [])
 
   // Everything xterm is created here, on mount, so the pane — not the app shell —
@@ -172,35 +143,16 @@ export function EditorTerminal() {
         return
       }
 
-      // Lazy so the WorkBench tab never downloads xterm.
-      const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
-        import('@xterm/xterm'),
-        import('@xterm/addon-fit'),
-        import('@xterm/addon-web-links'),
-      ])
+      // The import is lazy, so the WorkBench tab never downloads xterm — and the mount
+      // lands after this line, which is why the host is re-checked below.
+      const grid = await mountTerminalGrid(host)
       if (hostRef.current !== host) return // unmounted while the import resolved
 
-      const term = new Terminal({
-        // The plain JetBrains Mono carries ordinary text; the Nerd face makes
-        // shell-prompt icons render instead of xterm's missing-glyph box.
-        fontFamily: TERMINAL_FONT_STACK,
-        fontSize: TERMINAL_FONT_SIZE,
-        lineHeight: TERMINAL_LINE_HEIGHT,
-        scrollback: TERMINAL_SCROLLBACK,
-        theme: terminalPalette(),
-        cursorBlink: true,
-      }) as unknown as Emulator
-
-      const fit = new FitAddon() as unknown as Fitter
-      term.loadAddon(fit)
-      term.loadAddon(new WebLinksAddon(undefined, linkTooltip(term)))
-
-      // Keystrokes come from `onData`, not a key handler: intercepting key events
-      // instead would break Ctrl-combinations and the IME path.
-      term.attachCustomKeyEventHandler(refuseAppChords)
+      const { term, fit } = grid
+      // Keystrokes come from `onData`, not a key handler: the emulator's own handler
+      // only refuses the app's chords.
       term.onData((data: string) => send(data))
 
-      term.open(host)
       termRef.current = term
       fitRef.current = fit
       fitNow() // the initial window size, before the shell prints its prompt
@@ -277,6 +229,11 @@ export function EditorTerminal() {
       sx={{
         display: 'flex',
         flexDirection: 'column',
+        // The row the splitter hands this pane is a definite height, so the pane has
+        // to grow into it. Content-sized (the default `0 1 auto`), it keeps the height
+        // of the grid xterm last painted, the row's leftover stays empty under it, and
+        // a divider drag lands on that gap instead of on the pane.
+        flex: 1,
         minHeight: 0,
         minWidth: 0,
         overflow: 'hidden',
@@ -414,11 +371,14 @@ export function EditorTerminal() {
           position: 'relative',
         }}
       >
+        {/* `overflow: hidden` beside `minHeight: 0`: the host's own content is the grid
+            xterm painted, and without this the automatic minimum would hold the pane
+            open at the height of its first fit. */}
         <Box
           ref={hostRef}
           className={TERM_HOST_CLASS}
           data-testid="terminal-host"
-          sx={{ flex: 1, minHeight: 0, position: 'relative' }}
+          sx={{ flex: 1, minHeight: 0, overflow: 'hidden', position: 'relative' }}
         />
         {banner ? (
           <Typography
@@ -434,37 +394,4 @@ export function EditorTerminal() {
       </Box>
     </Box>
   )
-}
-
-// The one global-ish shortcut the pane must NOT swallow: the app already binds
-// Ctrl+W (close the active file tab) at window level in `EditorArea`. Returning
-// false here lets xterm skip the chord so that window handler fires.
-function refuseAppChords(event: KeyboardEvent): boolean {
-  const mod = event.ctrlKey || event.metaKey
-  if (mod && event.key.toLowerCase() === 'w') return false
-  return true
-}
-
-// Default click handler (`window.open`), plus the full URL on hover so a printed
-// link is diagnosable before it is opened.
-function linkTooltip(term: { element?: HTMLElement }) {
-  let tip: HTMLDivElement | null = null
-  const hide = () => {
-    tip?.remove()
-    tip = null
-  }
-  const show = (event: MouseEvent, text: string) => {
-    const root = term.element
-    if (!root) return
-    if (!tip) {
-      tip = document.createElement('div')
-      tip.className = TERM_LINK_TOOLTIP_CLASS
-      root.appendChild(tip)
-    }
-    tip.textContent = text
-    const rect = root.getBoundingClientRect()
-    tip.style.left = `${event.clientX - rect.left + 8}px`
-    tip.style.top = `${event.clientY - rect.top + 16}px`
-  }
-  return { hover: show, leave: hide }
 }

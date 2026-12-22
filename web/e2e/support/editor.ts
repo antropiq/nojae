@@ -120,6 +120,8 @@ export const STATUS_STATE = '[data-testid="editor-status-state"]'
 export const STATUS_RECHECK = '[data-testid="editor-status-recheck"]'
 export const STATUS_FACTS = '[data-testid="editor-status-facts"]'
 
+export const TERMINAL_SLOT = '[data-testid="editor-terminal-slot"]'
+export const TERMINAL_RESIZER = '[data-testid="editor-terminal-resizer"]'
 export const TERMINAL_PANE = '[data-testid="editor-terminal"]'
 export const TERMINAL_TITLE = '[data-testid="editor-terminal-title"]'
 export const TERMINAL_META = '[data-testid="editor-terminal-meta"]'
