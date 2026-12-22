@@ -53,6 +53,10 @@ WORKSPACE_QUERY = "workspace"
 INSTALLATION_SCOPED_PATHS = (
     "/api/config",
     "/api/prompt-helpers",
+    # The composer's enhance post: the draft is the user's own message and the
+    # agent's connection is installation data, so no folder is read and a tab
+    # whose folder has gone can still have its draft read back to it.
+    "/api/prompt-enhance",
     "/api/servers",
     "/api/models",
     "/api/agents",

@@ -599,6 +599,30 @@ class WizardProposeIn(BaseModel):
     agentMode: str = ""
 
 
+# -- the composer's enhance ask ------------------------------------------------
+#
+# One post, and it names the agent the composer's dropdown holds: the draft is
+# rewritten on **that** agent's connection, resolved once per request, and there
+# is no server-side default agent to fall back to.
+
+
+class PromptEnhanceIn(BaseModel):
+    """The draft to rewrite, and the two words that say how.
+
+    ``draft`` is the composer's field, verbatim: no trim, no re-shaping here —
+    :func:`core.prompts.enhance_messages` is the one place that frames it.
+    ``translate`` is the Shift the click carried: the ask then answers in English
+    whatever language the draft is in. A blank draft is the route's 422, not this
+    model's business.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    agentMode: str = ""
+    draft: str = ""
+    translate: bool = False
+
+
 class WizardPrepareIn(BaseModel):
     """The second step of either family: prepare one chosen candidate.
 

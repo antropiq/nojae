@@ -62,6 +62,8 @@ import { useBatchStore } from '../../../store/batch'
 import { useComposerStore } from '../../../store/composer'
 import { useAgentsStore } from '../../../store/agents'
 import { AgentSelect } from './AgentSelect'
+import { EnhanceButton } from './EnhanceButton'
+import { usePromptEnhance } from './use-prompt-enhance'
 import { EnterToggle } from './EnterToggle'
 import { MemoryBullets, type Bullet } from './MemoryBullets'
 import { NEW_BULLET, RegistrationMemoryDlg, type BulletTarget } from './RegistrationMemoryDlg'
@@ -89,6 +91,12 @@ export interface ComposerProps {
   caps?: PromptHelperCaps | null
   /** The pencil's card is the Agents dialog's own task; this is its seam. */
   onEditAgents?: () => void
+  /**
+   * The magic stick, already built by the view that owns its gates. It is a node
+   * rather than three arguments because the one thing it must not own is the
+   * composer's own composition: `AgentSelect` draws it beside the pencil.
+   */
+  magicStick?: React.ReactNode
 }
 
 export function Composer({
@@ -152,6 +160,18 @@ export function Composer({
   const canSend = canSendNow({ busy: locked, gateReason, hasContent })
   const { fileInputRef, pickImage, onFilePicked } = useAttachments({ locked })
   const { stage, canStage, stageTitle } = useComposerStaging({ busy: locked })
+  // The magic stick: the same two gates Send answers to — a busy composer and the
+  // agent's own verdict — plus the draft it rewrites. Shift on the click is read by
+  // the button and travels as the ask's own `translate`.
+  const { enhance, busy: enhancing, refusal: enhanceRefusal } = usePromptEnhance({
+    busy: locked,
+    gateReason,
+    agentMode: agent?.id ?? null,
+  })
+  // The magic stick's own column, drawn beside the pencil inside `AgentSelect`.
+  const magicStick = (
+    <EnhanceButton refusal={enhanceRefusal} busy={enhancing} onEnhance={enhance} />
+  )
   const loadSession = useSessionLoader({ agents, rows })
 
   // The draft mirrored as markdown: what is previewed is exactly what is sent.
@@ -350,6 +370,7 @@ export function Composer({
             findings={findingsLine(agents?.findings)}
             onSelect={(id) => selectAgent(id, rows)}
             onEditAgents={onEditAgents ?? (() => undefined)}
+            magicStick={magicStick}
           />
         </Stack>
 

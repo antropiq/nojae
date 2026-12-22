@@ -230,6 +230,9 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "Aucune réponse de discussion n'est en cours sur {root}",
+    "prompt.empty_draft": (
+        "Aucun message à améliorer : écrivez d'abord quelque chose"
+    ),
     # --- the editor's file surface: the path locks ------------------------------------
     "editor.nul_byte": "Le chemin ne doit pas contenir d'octet NUL",
     "editor.qualified": (

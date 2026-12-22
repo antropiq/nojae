@@ -204,6 +204,8 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "No chat reply is streaming on {root}",
+    # --- the composer's enhance ask ---------------------------------------------------
+    "prompt.empty_draft": "There is no message to enhance: write something first",
     # --- the editor's file surface: the path locks ------------------------------------
     "editor.nul_byte": "Path must not contain a NUL byte",
     "editor.qualified": (

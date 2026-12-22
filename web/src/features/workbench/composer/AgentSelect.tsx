@@ -1,20 +1,24 @@
-// The agent a turn runs as, and the pencil that edits the agent list.
+// The agent a turn runs as, the pencil that edits the agent list, and the magic
+// stick that rewrites the draft — three controls in one row, and only the select
+// waits for the list to load, since a control that cannot be used is worse than no
+// control. The select is inert while a lot runs — the lot pinned its agent at launch,
+// so the dropdown can neither change it mid-lot nor pretend it owns it — and nothing
+// else disables it: a thread that has turned can move to any agent, including the
+// app-owned one.
 //
-// The **column** always renders; only the select waits for the list to load, since
-// a control that cannot be used is worse than no control. The select is inert
-// while a lot runs — the lot pinned its agent at launch, so the dropdown can
-// neither change it mid-lot nor pretend it owns it — and nothing else disables it:
-// a thread that has turned can move to any agent, including the app-owned one.
-//
-// The warning sits **immediately beside the pencil**: the row already exists, so
-// the warning adds a glyph and no layout. Its sentence, the icon's accessible name
-// and the Send button's disabled reason are one string (`noModelWarning()`), so a
-// user cannot read two explanations of the same state.
+// The magic stick sits **immediately after the pencil**, and it arrives already built
+// by the composer: the gates it answers to are the composer's, so this column draws
+// it and decides nothing about it. The warning sits **immediately beside the pencil**:
+// the row already exists, so the warning adds a glyph and no layout. Its sentence, the
+// icon's accessible name and the Send button's disabled reason are one string
+// (`noModelWarning()`), so a user cannot read two explanations of the same state.
 //
 // Naming: neither the pencil's name nor the warning's may contain the select's
 // accessible name ("Agent mode"), or the two controls in this column would answer
 // the same query. The pencil is *not* gated on the list having loaded — a store
 // whose list could not be read is exactly the one worth opening.
+
+import type { ReactNode } from 'react'
 
 import { Box, IconButton, NativeSelect, Stack, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
@@ -47,6 +51,8 @@ export interface AgentSelectProps {
   findings: string | null
   onSelect: (id: string) => void
   onEditAgents: () => void
+  /** The magic stick, built by the composer that owns its gates. */
+  magicStick?: ReactNode
 }
 
 export function AgentSelect({
@@ -59,6 +65,7 @@ export function AgentSelect({
   findings,
   onSelect,
   onEditAgents,
+  magicStick,
 }: AgentSelectProps) {
   const { t } = useTranslation()
   const selected = agents.find((agent) => agent.id === current) ?? null
@@ -107,6 +114,7 @@ export function AgentSelect({
         >
           <EditOutlinedIcon fontSize="small" />
         </IconButton>
+        {magicStick}
         {/* The selected agent has no model, so no turn can run. The fix is either
             assigning a model in the card the pencil opens, or picking an agent that
             has one — and only the row's own `modelId` is read. */}

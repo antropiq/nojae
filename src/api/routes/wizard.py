@@ -1,4 +1,10 @@
-"""The connector wizard's transport: it reads, it thinks, it writes nothing."""
+"""The connector wizard's transport: it reads, it thinks, it writes nothing.
+
+The composer's enhance post lives here too. Both are **one model call on one
+agent's connection** for a button the user just pressed, and the two halves are
+the app's only such calls: the same resolution, the same named refusal, and the
+same rule that a failed model step is an answer to render, never a 5xx.
+"""
 
 from pathlib import Path
 from typing import Any
@@ -6,10 +12,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.config import _agent_row_for, _load_config
-from src.api.routes.inputs import WizardPrepareIn, WizardProposeIn
+from src.api.routes.inputs import PromptEnhanceIn, WizardPrepareIn, WizardProposeIn
 from src.api.routes.seam import request_language, require_workspace
 from src.config import agent_connection_refusal
-from src.core import agent_modes, appdb, editorfs
+from src.core import agent_modes, appdb, editorfs, prompt_enhance
 from src.core import wizard as wizard_core
 from src.core.lsphub import all_servers
 from src.core.mcphub import catalogue as mcp_catalogue
@@ -377,4 +383,37 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, An
         "valueWarning": assessed["valueWarning"],
         "valueFindings": assessed["valueFindings"],
         "offered": assessed["offered"],
+    }
+
+
+@router.post("/prompt-enhance")
+def post_prompt_enhance(body: PromptEnhanceIn, request: Request) -> dict[str, Any]:
+    """Rewrite one draft on the active agent's model: one call, one answer.
+
+    **Installation-scoped**, like the connection reads above: the draft is the
+    user's own message and no folder is involved, so a tab whose folder has gone
+    can still ask for its own draft to be read back to it.
+
+    A blank draft is a 422 naming ``draft`` rather than a call: there is nothing
+    to rewrite, and asking the model would answer with something invented.
+
+    As with both wizard posts, a model step that failed answers **200** with its
+    sentence — the composer renders it and the user presses the button again —
+    because a 5xx would read like the app's own fault. Only a bad request (an
+    unknown agent, a blank draft, a connection that cannot run) is a 4xx.
+
+    Nothing is written and no turn is opened: the answer travels back and the
+    draft field is the caller's to fill.
+    """
+    language = request_language(request)
+    draft = body.draft.strip()
+    if not draft:
+        raise HTTPException(status_code=422, detail=render("prompt.empty_draft", {}, language))
+    connection = _wizard_connection(_wizard_agent(body.agentMode, language), language)
+    answer = prompt_enhance.enhance(connection, draft, translate=bool(body.translate))
+    return {
+        "outcome": answer["outcome"],
+        "text": answer["text"],
+        "sentence": answer["sentence"],
+        "translated": bool(body.translate),
     }

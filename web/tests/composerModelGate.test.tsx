@@ -137,12 +137,15 @@ describe('a selected agent with no model', () => {
     renderComposer({ agents: agentsBody({ chatModel: null }), config: undefined })
 
     const icon = warning()
-    expect(icon).not.toBeNull()
-    // Same row, immediately after the pencil: "the two already share a row".
-    const row = pencil().parentElement
-    expect(row).not.toBeNull()
-    expect(row?.children[1]).toBe(pencil())
-    expect(row?.children[2]).toBe(icon)
+    if (!icon) throw new Error('no warning icon')
+    // Same row, immediately after the pencil: "the two already share a row". The
+    // magic stick was added to this row too, so what is read is the warning's place
+    // among the controls that follow the pencil rather than one fixed index.
+    const controls = Array.from(pencil().parentElement?.children ?? [])
+    const stick = screen.getByTestId('composer-enhance')
+    expect(controls[1]).toBe(pencil())
+    expect(controls[controls.length - 1]).toBe(icon)
+    expect(controls.indexOf(icon)).toBe(controls.indexOf(stick) + 1)
     expect(icon).toHaveAttribute('title', tr('agents.noModelWarning'))
     expect(icon).toHaveAccessibleName(tr('agents.noModelWarning'))
   })

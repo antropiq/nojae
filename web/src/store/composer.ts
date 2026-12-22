@@ -59,6 +59,8 @@ interface ComposerActions {
   removeStagedRow: (id: string) => void
   /** Moves one row back into the composer: its text becomes the draft, its images join the list. */
   pullBackStagedRow: (id: string) => void
+  /** The draft as the enhance ask must hand over it: the message, or empty. */
+  trimmedDraft: () => string
   setStaged: (rows: StagedRow[]) => void
   clearStaged: () => void
   /** The composer half of Restart: the draft, the images and the strip go with the thread. */
@@ -174,6 +176,11 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
         pendingImages: [...state.pendingImages, ...row.images.map((image) => ({ ...image }))],
       }
     }),
+
+  // The message the enhance ask is handed: what the field holds, with the padding
+  // around it taken off. Empty when there is nothing to rewrite, which is what the
+  // button's own gate reads.
+  trimmedDraft: () => get().draft.trim(),
 
   setStaged: (staged) => set({ staged }),
   clearStaged: () => set({ staged: [] }),

@@ -225,6 +225,9 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "Auf {root} läuft keine Chat-Antwort",
+    "prompt.empty_draft": (
+        "Es gibt keine Nachricht zum Verbessern: schreiben Sie zuerst etwas"
+    ),
     # --- the editor's file surface: the path locks ------------------------------------
     "editor.nul_byte": "Der Pfad darf kein NUL-Zeichen enthalten",
     "editor.qualified": (

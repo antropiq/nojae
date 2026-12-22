@@ -1180,6 +1180,9 @@ class TestTheFieldIsSpelledInOnePlace:
         assert set(routes.INSTALLATION_SCOPED_PATHS) == {
             "/api/config",
             "/api/prompt-helpers",
+            # The composer's enhance post: the draft is the user's own message and
+            # the agent's connection is installation data, so no folder is read.
+            "/api/prompt-enhance",
             "/api/servers",
             "/api/models",
             "/api/agents",
