@@ -96,6 +96,29 @@ describe('a bad tool call in the reply', () => {
     expect(toolBadge()?.state).toBe('ok')
   })
 
+  it('keeps the whole arguments and result beside their previews', async () => {
+    // The previews are cut for the badge's hover; the copy button reads the whole
+    // text the frames also carry.
+    const frames = [
+      toolCall('c1', 'read_file', {
+        server: 'fedit',
+        argsPreview: '{"path": "a.ts"}\n... [truncated]',
+        args: '{"path": "a.ts", "start": 1, "end": 9000}',
+      }),
+      toolResult(
+        'c1',
+        true,
+        'first lines\n... [truncated]',
+        'first lines\nand the rest of the file',
+      ),
+      token('done'),
+      DONE,
+    ].join('')
+    await sendOne(frames)
+    expect(toolBadge()?.args).toBe('{"path": "a.ts", "start": 1, "end": 9000}')
+    expect(toolBadge()?.result).toBe('first lines\nand the rest of the file')
+  })
+
   it('carries the server’s tool-loop position for the gauge', async () => {
     await sendOne(repairedReply())
     expect(lastAssistant()?.mcpIteration).toBe(1)

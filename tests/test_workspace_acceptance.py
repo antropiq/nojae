@@ -44,11 +44,11 @@ Items 6 and 10 keep their older homes where one exists:
 
 * item 6 (a batch in A while a conversation runs in B) is the conjunction of
   ``tests/test_batch.py::TestTheLotIsTheFoldersOwn`` (each folder's own lot) and
-  ``tests/test_chat.py::TestTwoTurnsAtOnce`` (two concurrent turns). This file
-  restates the conjunction once, because no existing case joins them.
+  ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce`` (two concurrent turns).
+  This file restates the conjunction once, because no existing case joins them.
 * item 10 (a closed tab cancels its own turn only) is
-  ``tests/test_chat.py::TestAClosedTabCancelsItsOwnTurnOnly``. It is **not**
-  duplicated here; that class is the home of the item.
+  ``tests/chat/test_chat_pause.py::TestAClosedTabCancelsItsOwnTurnOnly``. It is
+  **not** duplicated here; that class is the home of the item.
 
 Every folder named below is a ``tmp_path`` one, every model is a stub, and the
 invariant scans read the source the way ``tests/test_write_surface_isolation.py``
@@ -701,10 +701,11 @@ class TestItemSixABatchAndAConversation:
 
     The listing half of batch-per-workspace is
     ``tests/test_batch.py::TestTheLotIsTheFoldersOwn`` and the concurrent-turn
-    half is ``tests/test_chat.py::TestTwoTurnsAtOnce``. This case is the §10
-    conjunction asserted once: one task turn of a lot, one ordinary turn, both
-    in flight — on two folders, and on one folder (a lot's turn and a sibling
-    tab's turn are two replies, and the lot's turn is an ordinary chat POST).
+    half is ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce``. This case is
+    the §10 conjunction asserted once: one task turn of a lot, one ordinary turn,
+    both in flight — on two folders, and on one folder (a lot's turn and a
+    sibling tab's turn are two replies, and the lot's turn is an ordinary chat
+    POST).
     """
 
     @staticmethod
@@ -1060,8 +1061,8 @@ class TestItemNinePauseReachesThisTabsReply:
     One folder, one reply: the pause request carries the folder the reply was
     started on **and the id of the tab that started it**, so the handle it reads
     is that reply's. The two-folder half of the item — a quiet folder's Pause
-    reaching nothing — is ``tests/test_chat.py::TestTwoTurnsAtOnce`` and is not
-    repeated here.
+    reaching nothing — is ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce``
+    and is not repeated here.
     """
 
     def test_pause_reaches_the_one_reply_streaming_on_that_folder(

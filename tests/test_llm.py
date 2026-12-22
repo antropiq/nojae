@@ -19,7 +19,7 @@ class TestSawFinishReason:
     Their chunks are indistinguishable, so the reader asks the stream itself:
     ``saw_finish_reason`` is what ``llmkit.client.ChatStream`` records while it
     is iterated. The chat loop reads it after draining the stream and ends the
-    reply on ``error`` when it is false (``tests/test_chat.py``, and the
+    reply on ``error`` when it is false (``tests/chat/``, and the
     end-to-end case in ``tests/test_llmkit_client.py``).
     """
 

@@ -54,8 +54,8 @@ export function toolCall(id: string, tool: string, extra: Record<string, unknown
   })
 }
 
-export function toolResult(id: string, ok: boolean, preview = ''): string {
-  return frame('tool_result', { id, ok, preview })
+export function toolResult(id: string, ok: boolean, preview = '', result?: string): string {
+  return frame('tool_result', { id, ok, preview, ...(result ? { result } : {}) })
 }
 
 export function frame(name: string, data: unknown): string {

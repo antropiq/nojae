@@ -1947,7 +1947,7 @@ class _ChatHubDouble:
 def chat_stub(client, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """``client`` with a live MCP hub and a ``stream_chat`` that records kwargs.
 
-    The recording shape mirrors ``tests/test_chat.py``'s stubs: the five named
+    The recording shape mirrors ``tests/chat/``'s stubs: the five named
     instruction/prompt keywords plus whatever tool kwargs the route passes, so
     the *absence* of a key is as observable as its value — which is the whole
     point of the tool-gate assertions below.

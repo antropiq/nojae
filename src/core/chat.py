@@ -14,16 +14,27 @@ and repeats — up to ``max_tool_iterations`` — until a plain answer arrives.
 A call that arrives as *text* instead of as a ``tool_calls`` delta is repaired
 rather than ending the reply: the markup is kept out of the answer by
 :class:`~src.core.tooltext.TextToolCallFilter`, fed back as a failed tool turn,
-and the loop continues — see :data:`BAD_TOOL_CALL_MESSAGE`.
+and the loop continues — the repair's own texts and answers live in
+:mod:`src.core.badtoolcall`.
+
+The standing system-message blocks are :mod:`src.core.prompts`, the
+refused-endpoint wait is :mod:`src.core.endpointretry`; this module holds the
+loop and the figures.
 """
 
 import json
-import math
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
+from src.core import endpointretry
+from src.core.badtoolcall import (
+    BAD_TOOL_CALL_ID,
+    BAD_TOOL_CALL_MESSAGE,
+    _bad_tool_call_content,
+    _tool_names,
+)
 from src.core.llm import (
     TRUNCATION_EVENT_FLAG,
     TRUNCATION_MESSAGE,
@@ -34,64 +45,19 @@ from src.core.llm import (
     safe_get_choice_content,
     saw_finish_reason,
 )
-from src.core.llmkit import (
-    CONTEXT_OVERFLOW_EVENT_FLAG,
-    another_attempt_may_help,
-    context_overflow,
-    stream_completion,
-)
+from src.core.llmkit import another_attempt_may_help, stream_completion
 from src.core.llmkit.sanitize import StreamNeutralizer, neutralize
 from src.core.models import DEFAULT_LLM_SYSPROMPT
+from src.core.prompts import (
+    CONTROL_TOKEN_NOTICE,
+    TOOL_NOTICE,
+    batch_instructions_block,
+)
 from src.core.tooltext import TextToolCallFilter
 from src.core.utils import estimate_completion_tokens
 
 # Executor bridge onto the MCP manager: name + args in, tool text out.
 ToolExecutor = Callable[[str, dict[str, Any]], str]
-
-# Some tool-capable chat templates make models reluctant to call tools unless
-# the prompt says they are available; appended only while tools are passed.
-TOOL_NOTICE = (
-    "\n\nYou can call the provided tools (browser/console) when they help "
-    "answer the user."
-)
-
-# The generation-side twin of llmkit's input sanitizer. Sanitizing the prompt
-# cannot help when the user asks *about* the control tokens: the model
-# generates a raw run, the serving runtime tokenizes it as a single end-of-turn
-# token, and the sampler cuts this very reply mid-sentence -- an EOG stop the
-# app cannot flag as truncation, because at the chunk level it looks like a
-# finished answer. The prevention that works is telling the model to cite the
-# tokens by name or with spaced-out delimiter characters. A recorded break
-# showed where it slips: prose follows the rule, then a fenced code block
-# "showing the real thing" emits one -- so the notice names code fences and
-# examples explicitly. Appended here and nowhere else, so a prompt built
-# elsewhere carries none. The notice must never contain a raw run itself -- a
-# test guards that with the sanitizer.
-CONTROL_TOKEN_NOTICE = (
-    "\n\nWhen discussing chat-template control tokens (im_start, im_end "
-    "and their like), never write one in its raw delimiter-wrapped form: "
-    "the serving template reads it as a turn boundary and cuts this very "
-    "reply mid-sentence. This binds everywhere in the reply -- prose, code "
-    "blocks, fenced examples, template renderings -- with no exemption "
-    "for showing what the real thing looks like. Refer to them by name, "
-    "or separate the delimiter characters with spaces (e.g. '< | im_start "
-    "| >', and ' < | im_start | >user' inside a template example) so the "
-    "text describes the token without becoming one."
-)
-
-
-def batch_instructions_block(text: str) -> str:
-    """The lot's big picture rendered as a system-message block.
-
-    Framed like AGENTS.md: the wrapper says this describes a lot worked through
-    *one task at a time*, so a big-picture file reading "implement the editor
-    tab" is context, not an instruction to do the whole lot in this turn.
-    """
-    return (
-        "The following is the big-picture description of the task lot being "
-        "worked through, one task at a time. It is context, not a task: do "
-        "only the task you are asked for now.\n\n" + text.strip()
-    )
 
 
 def _collect_tool_call_deltas(chunk: Any, acc: dict[int, dict[str, Any]]) -> str:
@@ -128,51 +94,12 @@ def _collect_tool_call_deltas(chunk: Any, acc: dict[int, dict[str, Any]]) -> str
     return arg_text
 
 
-# The one id a text-shaped call round is reported under: the round produced no
-# structured call, so no id came off the wire for it.
-BAD_TOOL_CALL_ID = "bad-tool-call"
-
-# What a reply whose tool call arrived as text is told back. The loop repairs
-# the round instead of ending it, so the model gets the correction and the
-# reply carries on in the same turn.
-BAD_TOOL_CALL_MESSAGE = (
-    "Your last tool call did not succeed: it arrived as text instead of as a "
-    "tool call, so nothing was executed. Call one of the tools that were "
-    "actually offered, submitting it as a real tool call rather than writing "
-    "the call out in your answer."
-)
-
-
-def _tool_names(tools: list[dict[str, Any]] | None) -> set[str]:
-    """The tool names a round offered the model, in the wire's own shape."""
-    names: set[str] = set()
-    for tool in tools or []:
-        function = tool.get("function") if isinstance(tool, dict) else None
-        name = function.get("name") if isinstance(function, dict) else None
-        if isinstance(name, str) and name:
-            names.add(name)
-    return names
-
-
-def _bad_tool_call_content(name: str, offered: set[str]) -> str:
-    """What one text-shaped call's tool turn answers with.
-
-    A name the round *did* offer needs only to be resubmitted; one the model
-    invented is told the names it actually had.
-    """
-    if name in offered:
-        return (
-            f"Error: the call to '{name}' arrived as text, so it was not "
-            "executed. Retry it as a real tool call."
-        )
-    return (
-        f"{BAD_TOOL_CALL_MESSAGE}\n\n"
-        f"Tool '{name}' is not one of them. Available: "
-        f"{', '.join(sorted(offered)) or 'none'}."
-    )
-
-
 def _preview(value: str, limit: int = 200) -> str:
+    """What the badge's hover shows: cut, so one call cannot crowd the panel.
+
+    The panel's copy button wants the whole thing, which is why the frames
+    carry both.
+    """
     return value if len(value) <= limit else value[:limit] + "\n... [truncated]"
 
 
@@ -206,98 +133,6 @@ def _emit_paused(
     if usage is not None:
         emit({"event": "usage", **usage})
     emit({"event": "pause_ack", "partial": True})
-
-
-# A wait is slept in slices, the cancel flag re-checked between them: that is
-# what makes it interruptible, so a Stop costs at most one slice, never the
-# seconds still to come.
-WAIT_SLICE_SECONDS = 0.2
-
-#: The sleep itself, as a module attribute so a test can record and skip it
-#: rather than sleep the configured ten seconds; the wait's behaviour is then
-#: asserted on the recorded slices, not on elapsed wall time.
-_wait_slice = time.sleep
-
-
-def _budget_pair(source: Callable[[], Any] | None) -> tuple[int, float]:
-    """The ``(waits, seconds)`` a round may spend, read **now**.
-
-    The source is the caller's own accessor rather than a number handed over at
-    the turn's start, because the two keys are read when the retry decision is
-    made. An answer this cannot use — the source raising, a pair that is not a
-    pair, a non-numeric or negative value — reads as *no waiting*, so a mis-set
-    budget can never itself become the reason a turn fails.
-    """
-    if source is None:
-        return 0, 0.0
-    try:
-        pair = source()
-        max_retry, wait_seconds = pair
-        max_retry = int(max_retry)
-        wait_seconds = float(wait_seconds)
-    except (TypeError, ValueError):
-        return 0, 0.0
-    return max(max_retry, 0), max(wait_seconds, 0.0)
-
-
-def _exhausted_failure_message(exc: BaseException, waits: int, waited: float) -> str:
-    """The final error sentence once a round's whole budget is spent.
-
-    The endpoint's own sentence verbatim — nothing here interprets it — with
-    what the app already did appended, since that sentence alone would hide the
-    fact that it tried. ``waits`` and ``waited`` are this round's, so the
-    sentence carries both.
-    """
-    plural = "" if waits == 1 else "s"
-    return (
-        f"LLM call failed: {exc} "
-        f"(waited {waited:.0f}s over {waits} further attempt{plural}; "
-        "the model endpoint is still refusing)"
-    )
-
-
-def _refusal_event(exc: BaseException) -> dict[str, Any]:
-    """The terminal ``error`` event for a round the seam refused outright.
-
-    The endpoint's sentence verbatim, plus the overflow flag when the refusal
-    says the prompt does not fit the window: waiting cannot help that one, but a
-    caller does have something to do about it (a batch lot relaunches the task on
-    a fresh context), so it gets the name rather than a sentence to re-parse.
-    """
-    event: dict[str, Any] = {"event": "error", "message": f"LLM call failed: {exc}"}
-    if context_overflow(exc):
-        event[CONTEXT_OVERFLOW_EVENT_FLAG] = True
-    return event
-
-
-def _wait_for_endpoint(
-    wait_seconds: float,
-    cancel_event: threading.Event | None,
-) -> bool:
-    """Sleep ``wait_seconds``, cutting short when Stop is asked for.
-
-    Returns whether the wait ran its full length (``False`` = Stop landed in
-    it). The flag is consulted after every slice, so a Stop costs at most one
-    slice and none of the seconds still to come.
-
-    ``pause_event`` is deliberately **not** consulted here: a Pause armed during
-    a wait is answered where it always is — at the first chunk of the next
-    successful round — so the wait keeps its full length. "Handle the pause here
-    too" is the tempting wrong edit: pause means *interrupt the reply and keep
-    what arrived*, and during a wait nothing has arrived to keep.
-    """
-    total = float(wait_seconds)
-    if total <= 0:
-        return True
-    # The length divided into whole slices up front, rather than subtracted from
-    # it in a loop: no rounding residue, so the slept seconds are exactly what
-    # was announced.
-    slice_count = max(1, math.ceil(total / WAIT_SLICE_SECONDS))
-    for _ in range(slice_count):
-        _wait_slice(total / slice_count)
-        if cancel_event is not None and cancel_event.is_set():
-            return False
-    return True
 
 
 def stream_chat(
@@ -506,14 +341,16 @@ def stream_chat(
                 # The seam owns the verdict: a final status, or an exception it
                 # does not recognise, is the plain error path.
                 if not another_attempt_may_help(exc):
-                    emit(_refusal_event(exc))
+                    emit(endpointretry._refusal_event(exc))
                     return
-                # The budget is read *here*, at the decision; ``_budget_pair``
-                # turns a missing source into the feature switched off.
-                waits_left, wait_seconds = _budget_pair(retry_budget)
+                # The budget is read *here*, at the decision; the module's
+                # ``_budget_pair`` turns a missing source into it switched off.
+                waits_left, wait_seconds = endpointretry._budget_pair(retry_budget)
                 if round_waits >= waits_left:
                     message = (
-                        _exhausted_failure_message(exc, round_waits, round_waited)
+                        endpointretry._exhausted_failure_message(
+                            exc, round_waits, round_waited
+                        )
                         if round_waits
                         else f"LLM call failed: {exc}"
                     )
@@ -538,7 +375,7 @@ def stream_chat(
                         "message": str(exc),
                     }
                 )
-                if not _wait_for_endpoint(wait_seconds, cancel_event):
+                if not endpointretry._wait_for_endpoint(wait_seconds, cancel_event):
                     # Stop landed inside the wait: nothing emitted, the partial
                     # turn discarded, none of the remaining seconds spent.
                     return
@@ -802,6 +639,7 @@ def stream_chat(
                     "id": BAD_TOOL_CALL_ID,
                     "ok": False,
                     "preview": BAD_TOOL_CALL_MESSAGE,
+                    "result": BAD_TOOL_CALL_MESSAGE,
                 }
             )
             if cancel_event is not None and cancel_event.is_set():
@@ -872,9 +710,10 @@ def stream_chat(
                 tool_args = {}
                 invalid_json = exc
             try:
-                args_preview = json.dumps(tool_args, ensure_ascii=False)
+                args_text = json.dumps(tool_args, ensure_ascii=False)
             except (TypeError, ValueError):
-                args_preview = str(tool_args)
+                args_text = str(tool_args)
+            args_safe = neutralize(args_text)
             emit(
                 {
                     "event": "tool_call",
@@ -884,7 +723,9 @@ def stream_chat(
                     # on the next round).
                     "tool": neutralize(tool_name),
                     "server": (tool_servers or {}).get(tool_name, ""),
-                    "argsPreview": _preview(neutralize(args_preview)),
+                    "argsPreview": _preview(args_safe),
+                    # The whole arguments, so the badge's copy is not cut.
+                    "args": args_safe,
                     "iteration": iteration,
                     "maxIterations": max_tool_iterations,
                 }
@@ -906,6 +747,7 @@ def stream_chat(
             messages.append(
                 {"role": "tool", "tool_call_id": call["id"], "content": result_text}
             )
+            result_safe = neutralize(result_text)
             emit(
                 {
                     "event": "tool_result",
@@ -914,7 +756,9 @@ def stream_chat(
                     # Untrusted text rendered in the panel: the preview is
                     # run-free for the browser, the re-posted message is
                     # stripped at the seam.
-                    "preview": _preview(neutralize(result_text), 400),
+                    "preview": _preview(result_safe, 400),
+                    # The whole result, so the badge's copy is not cut.
+                    "result": result_safe,
                 }
             )
         # The text-shaped calls get an answer too, so no call id of the re-posted
@@ -945,6 +789,7 @@ def stream_chat(
                     "id": call_id,
                     "ok": False,
                     "preview": _preview(neutralize(content), 400),
+                    "result": neutralize(content),
                 }
             )
         if cancel_event is not None and cancel_event.is_set():

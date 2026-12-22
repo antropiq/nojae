@@ -253,6 +253,7 @@ export function createTurnWriter(
         tool: frame.tool || 'tool',
         server: frame.server ?? '',
         preview: frame.argsPreview ?? '',
+        args: frame.args ?? '',
         // A call the model wrote as text instead of submitting it: the panel
         // paints it as a bad tool call.
         bad: frame.bad === true,
@@ -285,6 +286,9 @@ export function createTurnWriter(
       if (tool) {
         tool.state = frame.ok ? 'ok' : 'error'
         tool.resultPreview = frame.preview ?? ''
+        // Only a whole result replaces the preview: the end-of-turn fallback must
+        // not wipe what the badge already holds.
+        if (frame.result !== undefined) tool.result = frame.result
       }
       // Arm the tool-icon line prefix (see the token handler).
       assistant.pendingStreamQuote = true

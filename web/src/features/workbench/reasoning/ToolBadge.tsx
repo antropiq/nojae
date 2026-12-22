@@ -4,16 +4,21 @@
 // went wrong, and `bad: true` is a call the model wrote out as text instead of
 // submitting it — nothing was dispatched, so that one is red all over and names
 // itself, and the two must never read alike. Colour by role only.
+//
+// The copy button puts the whole call and its whole result on the clipboard —
+// not the hover's cut — so the full text is readable outside the badge's width.
 
 import { memo } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Typography, IconButton } from '@mui/material'
 import { useTranslation } from '../../../shared/i18n'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
 import MoreHorizOutlinedIcon from '@mui/icons-material/MoreHorizOutlined'
 
 import type { ToolCallEntry } from '../../../store/chat'
-import { toolLabel } from './timeline'
+import { copyText } from '../../../shared/domain/clipboard'
+import { toolCopy, toolDetail, toolLabel } from './timeline'
 
 export const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolCallEntry }) {
   // Subscribed, not just read: the badge is memoized on `tool`, which a language
@@ -35,9 +40,7 @@ export const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolCallEntry
       data-testid="reasoning-tool-badge"
       data-state={tool.state}
       data-bad={tool.bad ? 'true' : 'false'}
-      title={`${tool.server ? `${tool.server} · ` : ''}${tool.preview}${
-        tool.resultPreview ? `\n→ ${tool.resultPreview}` : ''
-      }`}
+      title={toolDetail(tool)}
       sx={{
         m: 0,
         display: 'flex',
@@ -73,6 +76,16 @@ export const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolCallEntry
       >
         {toolLabel(tool, t)}
       </Typography>
+      <IconButton
+        size="small"
+        data-testid="tool-badge-copy"
+        aria-label={t('workbench.reasoning.copyCall')}
+        title={t('workbench.reasoning.copyCall')}
+        onClick={() => void copyText(toolCopy(tool))}
+        sx={{ p: 0.25, color: 'inherit' }}
+      >
+        <ContentCopyOutlinedIcon sx={{ fontSize: '1em' }} />
+      </IconButton>
     </Box>
   )
 })

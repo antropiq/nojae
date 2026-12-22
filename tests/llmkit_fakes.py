@@ -5,7 +5,7 @@ tasks of this lot. What is pinned is the seam all of them are written against:
 one streamed completion as an **iterable of plain chunk dicts** (D2) carrying
 its own end state (``saw_finish_reason``, ``finish_reason``, ``usage``) plus a
 ``close()`` -- the shape ``llmkit.client.ChatStream`` will have, and the shape
-the stubs in ``tests/test_llm.py`` / ``tests/test_chat.py`` are re-pointed to,
+the stubs in ``tests/test_llm.py`` / ``tests/chat/`` are re-pointed to,
 so the double and the real client are held to one interface from the start.
 
 Two rules keep the double worth trusting:
@@ -45,7 +45,7 @@ def special_token(name: str) -> str:
 #
 # The frames an OpenAI-compatible server puts on the wire, as the dicts the
 # client yields. Names match the helpers they replace in ``tests/test_llm.py``
-# and ``tests/test_chat.py``, so re-pointing those stubs is textual.
+# and ``tests/chat/``, so re-pointing those stubs is textual.
 
 
 def content_chunk(text: str) -> dict[str, Any]:

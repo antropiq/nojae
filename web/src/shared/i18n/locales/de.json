@@ -448,7 +448,8 @@
       "panelLabel": "Reasoning des Modells und MCP-Tool-Aufrufe",
       "iterationTitle": "Tool-Schleifen-Iterationen der aktuellen Antwort gegenüber MAX_TOOL_ITERATION — nur MCP-Tool-Runden; Sprachserver-Tool-Runden werden nicht gezählt. Eine Iteration kann mehrere Aufrufe ausführen (Badges zählen einzelne Aufrufe)",
       "iterationCaption": "Tool-Schleife — {{title}}",
-      "badToolCall": "fehlerhafter Tool-Aufruf · {{tool}}"
+      "badToolCall": "fehlerhafter Tool-Aufruf · {{tool}}",
+      "copyCall": "Die Details des Tool-Aufrufs in die Zwischenablage kopieren"
     },
     "composer": {
       "attach": "Bild anhängen",

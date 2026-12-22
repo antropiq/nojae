@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { LIVE_MIN_ROWS, ReasoningPanel } from '../src/features/workbench/reasoning/ReasoningPanel'
 import {
@@ -17,6 +17,7 @@ import {
   type ChatMessage,
   type MessageBlock,
 } from '../src/store/chat'
+import type { ToolCallEntry } from '../src/shared/domain/chat-message'
 
 // ---------------------------------------------------------------------------
 // The reasoning panel: the timeline, its window, and the Live View's two
@@ -338,6 +339,102 @@ describe('the timeline', () => {
     expect(toolLabel({ tool: 'read_file', server: 'fedit' })).toBe('fedit::read_file')
     expect(toolLabel({ tool: 'lsp_pyright_hover', server: 'pyright' })).toBe('pyright::hover')
     expect(toolLabel({ tool: 'bare', server: '' })).toBe('bare')
+  })
+})
+
+describe('the copy button on a tool badge', () => {
+  // jsdom ships no `navigator.clipboard`; the property is put back as found.
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard')
+
+  function stubClipboard() {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    return writeText
+  }
+
+  afterEach(() => {
+    if (descriptor) {
+      Object.defineProperty(globalThis.navigator, 'clipboard', descriptor)
+    } else {
+      Reflect.deleteProperty(globalThis.navigator, 'clipboard')
+    }
+  })
+
+  // Without the whole text the copy can only be the hover detail, so the two
+  // agree rather than drift.
+  it('copies the whole call and result, not the hover’s cut', async () => {
+    const writeText = stubClipboard()
+    const call: ToolCallEntry = {
+      id: 't1',
+      tool: 'read_file',
+      server: 'fedit',
+      preview: '{"path": "a.ts"}',
+      args: '{"path": "a.ts", "start": 1, "end": 900}',
+      bad: false,
+      state: 'ok',
+      resultPreview: 'the first lines of the file\n... [truncated]',
+      result: 'the first lines of the file\nand everything after them',
+    }
+    seed([reply([{ kind: 'tool', tool: call }])])
+    render(<ReasoningPanel />)
+
+    fireEvent.click(screen.getByTestId('tool-badge-copy'))
+    await act(async () => {})
+
+    expect(writeText).toHaveBeenCalledWith(
+      'fedit · {"path": "a.ts", "start": 1, "end": 900}\n' +
+        '→ the first lines of the file\nand everything after them',
+    )
+  })
+
+  it('falls back to the previews for a call without the whole text', async () => {
+    const writeText = stubClipboard()
+    const call: ToolCallEntry = {
+      id: 't1',
+      tool: 'read_file',
+      server: 'fedit',
+      preview: '{"path": "a.ts"}',
+      bad: false,
+      state: 'ok',
+      resultPreview: '214 lines',
+    }
+    seed([reply([{ kind: 'tool', tool: call }])])
+    render(<ReasoningPanel />)
+    const badge = screen.getByTestId('reasoning-tool-badge')
+    expect(badge).toHaveAttribute('title', 'fedit · {"path": "a.ts"}\n→ 214 lines')
+
+    fireEvent.click(screen.getByTestId('tool-badge-copy'))
+    await act(async () => {})
+
+    expect(writeText).toHaveBeenCalledWith('fedit · {"path": "a.ts"}\n→ 214 lines')
+  })
+
+  it('drops the hub and the result when the call has neither', async () => {
+    const writeText = stubClipboard()
+    seed([
+      reply([
+        {
+          kind: 'tool',
+          tool: {
+            id: 't1',
+            tool: 'bare',
+            server: '',
+            preview: '{}',
+            bad: false,
+            state: 'ok',
+          },
+        },
+      ]),
+    ])
+    render(<ReasoningPanel />)
+
+    fireEvent.click(screen.getByTestId('tool-badge-copy'))
+    await act(async () => {})
+
+    expect(writeText).toHaveBeenCalledWith('{}')
   })
 })
 

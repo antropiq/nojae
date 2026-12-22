@@ -448,7 +448,8 @@
       "panelLabel": "Raisonnement du modèle et appels d'outils MCP",
       "iterationTitle": "Itérations de la boucle d'outils de la réponse actuelle par rapport à MAX_TOOL_ITERATION — uniquement les tours d'outils MCP ; les tours d'outils de serveur de langage ne sont pas comptés. Une itération peut lancer plusieurs appels (les pastilles comptent les appels individuels)",
       "iterationCaption": "boucle d'outils — {{title}}",
-      "badToolCall": "appel d'outil invalide · {{tool}}"
+      "badToolCall": "appel d'outil invalide · {{tool}}",
+      "copyCall": "Copier le détail de l'appel d'outil dans le presse-papiers"
     },
     "composer": {
       "attach": "Joindre une image",

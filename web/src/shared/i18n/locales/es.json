@@ -448,7 +448,8 @@
       "panelLabel": "Razonamiento del modelo y llamadas a herramientas MCP",
       "iterationTitle": "Iteraciones del bucle de herramientas de la respuesta actual vs MAX_TOOL_ITERATION — solo rondas de herramientas MCP; las rondas de herramientas del servidor de lenguaje no se cuentan. Una iteración puede ejecutar varias llamadas (los badges cuentan llamadas individuales)",
       "iterationCaption": "bucle de herramientas — {{title}}",
-      "badToolCall": "llamada de herramienta incorrecta · {{tool}}"
+      "badToolCall": "llamada de herramienta incorrecta · {{tool}}",
+      "copyCall": "Copiar el detalle de la llamada a la herramienta al portapapeles"
     },
     "composer": {
       "attach": "Adjuntar imagen",

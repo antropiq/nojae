@@ -22,7 +22,7 @@ import {
   type LineCache,
 } from '../../../shared/domain/reasoning-lines'
 import { selectWindow, type WindowUnit } from '../../../shared/domain/reasoning-window'
-import type { ChatMessage, MessageBlock } from '../../../store/chat'
+import type { ChatMessage, MessageBlock, ToolCallEntry } from '../../../store/chat'
 
 /** One thing the panel paints, plus the handle its rows are cached under. */
 export interface TimelineEntry {
@@ -111,4 +111,25 @@ export function toolLabel(
   const namespaced = `lsp_${tool.server}_`
   const method = tool.tool.startsWith(namespaced) ? tool.tool.slice(namespaced.length) : tool.tool
   return `${tool.server}::${method}`
+}
+
+/**
+ * What the hover shows: the hub, the arguments' cut, and the cut result when
+ * there is one — enough to tell calls apart inside the badge's width.
+ */
+export function toolDetail(tool: ToolCallEntry): string {
+  return joinCall(tool, tool.preview, tool.resultPreview)
+}
+
+/**
+ * What the badge's copy button puts on the clipboard: the same shape as the
+ * hover, but with the whole arguments and result, so nothing arrives cut.
+ */
+export function toolCopy(tool: ToolCallEntry): string {
+  return joinCall(tool, tool.args ?? tool.preview, tool.result ?? tool.resultPreview)
+}
+
+function joinCall(tool: ToolCallEntry, args: string, result?: string): string {
+  const hub = tool.server ? `${tool.server} · ` : ''
+  return `${hub}${args}${result ? `\n→ ${result}` : ''}`
 }

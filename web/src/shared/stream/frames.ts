@@ -43,6 +43,8 @@ export const toolCallFrame = z.object({
   tool: z.string(),
   server: z.string(),
   argsPreview: z.string(),
+  // The whole arguments, `argsPreview` being their cut for the hover.
+  args: z.string().optional(),
   // Server-authoritative tool-loop position, for the iteration gauge.
   iteration: z.number(),
   maxIterations: z.number(),
@@ -55,6 +57,8 @@ export const toolResultFrame = z.object({
   id: z.string(),
   ok: z.boolean(),
   preview: z.string(),
+  // The whole text, `preview` being its cut for the badge's hover.
+  result: z.string().optional(),
 })
 
 /** Cumulative generation figures, as soon as a round stops generating. */

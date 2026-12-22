@@ -227,7 +227,7 @@ class TestAuthorizationHeader:
 
 
 class TestToolsKeyRule:
-    """``tools`` is absent rather than empty (the rule in tests/test_chat.py)."""
+    """``tools`` is absent rather than empty (the rule in tests/chat/)."""
 
     def test_no_tools_key_when_tools_is_none(self, wire: _Wire):
         wire.serve_stream([])

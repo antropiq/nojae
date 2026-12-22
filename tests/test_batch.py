@@ -1221,7 +1221,7 @@ class TestBatchContextOnChat:
         # not the configured ``LLM_SYSPROMPT`` (this workspace's modes file
         # defaults to ``code``). The configured prompt survives only as the
         # fallback for a mode that declares no persona — see
-        # tests/test_chat.py, TestAgentModePromptAssembly.
+        # tests/chat/test_chat_agents.py, TestAgentModePromptAssembly.
         assert seen["sysprompt"] == "\n".join(modes_defaults.CODE_PERSONA)
         assert seen["sysprompt"] != "Base prompt."
 
@@ -1391,7 +1391,7 @@ class TestChatStreamSlotIsFreed:
 # Both are read off the route's own SSE body, so the claim is about what reaches
 # a client and not about what ``stream_chat`` happens to emit in a unit test.
 # The seam stays stubbed (hermetic rule): the wait itself, its budget and its
-# Stop semantics are tested against a stubbed seam in ``tests/test_chat.py``.
+# Stop semantics are tested against a stubbed seam in ``tests/chat/``.
 
 class TestATaskTurnWithAnEndpointWaitStillEndsNormally:
     """A waited-on round is not an error, so a lot reads a normal outcome."""

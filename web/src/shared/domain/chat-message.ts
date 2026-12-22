@@ -29,12 +29,16 @@ export interface ToolCallEntry {
   id: string
   tool: string
   server: string
-  /** The server's preview of the arguments — the full call never reaches the client. */
+  /** The server's preview of the arguments — cut, which is all the badge shows. */
   preview: string
+  /** The whole arguments, so a copy is never the cut preview. */
+  args?: string
   /** The model wrote the call as text instead of submitting it. */
   bad: boolean
   state: 'running' | 'ok' | 'error'
   resultPreview?: string
+  /** The whole result text, `resultPreview` being its cut. */
+  result?: string
 }
 
 /** The panel timeline: one flow of streamed thinking, or one tool badge. */
@@ -165,8 +169,8 @@ export function snapshotAssistant(message: AssistantMessage): AssistantMessage {
 
 /**
  * Characters this reply generated that the client can see: answer text (minus its
- * rendering-only tool-line sentinels) plus streamed thinking. Tool-call arguments
- * never reach the client, so only the server's exact `usage` figures count them.
+ * rendering-only tool-line sentinels) plus streamed thinking. Only the server's
+ * exact `usage` figures account for a tool round's own tokens.
  */
 export function generatedChars(message: AssistantMessage): number {
   const answer = (message.raw ?? '').split(TOOL_LINE_MARKER).join('').length

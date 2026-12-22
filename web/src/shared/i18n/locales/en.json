@@ -448,7 +448,8 @@
       "panelLabel": "Model reasoning and MCP tool calls",
       "iterationTitle": "Tool-loop iterations of the current reply vs MAX_TOOL_ITERATION — MCP tool rounds only; language-server tool rounds are not counted. One iteration may run several calls (badges count individual calls)",
       "iterationCaption": "tool loop — {{title}}",
-      "badToolCall": "bad tool call · {{tool}}"
+      "badToolCall": "bad tool call · {{tool}}",
+      "copyCall": "Copy the tool call detail to the clipboard"
     },
     "composer": {
       "attach": "Attach image",
