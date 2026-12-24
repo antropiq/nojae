@@ -115,7 +115,7 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
       'workbench-left-column',
       'workbench-caret',
       'workbench-right-column',
-      '(unlabelled)',
+      'workbench-conversation-caret',
     ])
 
     // Every control is labelled, and their names come from the app — the spec only
@@ -188,6 +188,7 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     await openWorkBench(page)
     const baseline = await boxes(page, {
       left: LEFT_COLUMN,
+      right: RIGHT_COLUMN,
       conversation: CONVERSATION,
     })
 
