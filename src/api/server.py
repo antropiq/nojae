@@ -27,7 +27,7 @@ from src.config import (
     parse_boot_args,
     set_boot_flags,
 )
-from src.core import appdb
+from src.core import appdb, shellpath
 from src.core import tls as certificate
 from src.core import workspace as workspace_seam
 from src.core.hubpool import HubPool
@@ -328,6 +328,18 @@ def run(argv: Sequence[str] | None = None) -> None:
     # this is the call that makes ``--llm-debug`` mean anything on the console
     # script's own path.
     apply_llm_debug()
+    # This machine's own folders come onto ``PATH`` before anything is looked up
+    # or spawned. A run booted by a service manager never went through a shell,
+    # so the folders the account's rc files declare are absent here — and every
+    # child below inherits this process's environment: the ``console`` and
+    # ``fedit`` connectors, the language servers, the Editor's terminal. The TLS
+    # half resolves ``openssl`` by name, so it is settled once the answer is in.
+    added_paths = shellpath.apply_local_paths()
+    if added_paths:
+        _log.info(
+            "appended this machine's login-shell folders to PATH: %s",
+            ", ".join(added_paths),
+        )
     # The certificate is settled **before** the server starts: a run asked for
     # over TLS serves TLS or does not serve at all. Its expiry warning is part of
     # what this run says about itself, and so comes before the addresses.
