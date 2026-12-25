@@ -339,6 +339,10 @@
       "darkTooltip": "Thème sombre",
       "lightTooltip": "Thème clair"
     },
+    "restart": {
+      "idle": "Redémarrer le serveur",
+      "busy": "Redémarrage…"
+    },
     "connection": {
       "checking": "Vérification…",
       "connected": "Connecté",
@@ -712,8 +716,7 @@
       "unassigned": "{{without}} agents sur {{total}} n'ont aucun modèle"
     },
     "boot": {
-      "restart": "Redémarrer le serveur",
-      "restartPending": "Redémarrage…",
+      "pointer": "Ce sont les options de ligne de commande avec lesquelles ce serveur a démarré ; rien ne les modifie ici. Le redémarrage qui en lance un nouveau est le bouton d'alimentation dans la barre de l'application.",
       "flagOn": "activé",
       "flagOff": "désactivé"
     },

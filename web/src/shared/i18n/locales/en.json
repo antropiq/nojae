@@ -339,6 +339,10 @@
       "darkTooltip": "Dark theme",
       "lightTooltip": "Light theme"
     },
+    "restart": {
+      "idle": "Restart the server",
+      "busy": "Restarting…"
+    },
     "connection": {
       "checking": "Checking…",
       "connected": "Connected",
@@ -712,8 +716,7 @@
       "unassigned": "{{without}} of {{total}} agents have no model"
     },
     "boot": {
-      "restart": "Restart the server",
-      "restartPending": "Restarting…",
+      "pointer": "These are the command-line flags this run was started with; nothing here edits them. The restart that starts a new run is the power button in the app bar.",
       "flagOn": "on",
       "flagOff": "off"
     },

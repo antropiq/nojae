@@ -6,8 +6,8 @@
 // command-line flags of the process, none is written to a file, and booting again
 // without one clears it. No flag is editable here — a flag the dialog could edit
 // would be a promise the app cannot keep, and the server has no route that takes
-// one. The section's only control is the restart gesture below: it changes no
-// flag, it re-launches the process **with** them.
+// one. The section holds no control at all: the restart that re-launches the
+// process **with** them is the power button in the app bar.
 //
 // The numbers are the run's own, read from `GET /api/health`'s `boot` block, which
 // is the only place they are readable at all. The endpoint-wait pair also arrives
@@ -16,22 +16,19 @@
 // here because it carries all of them.
 //
 // The section is deliberately not a form: it answers *what is this run*, and the
-// only verb it offers is the sentence that says how to change it — plus the one
-// gesture the section can own: restarting this very process, which is how a
-// source change lands without a console.
+// only verb it offers is the sentence that says how to change it — booting again,
+// which is how a source change lands without a console.
 //
 // The certificate's expiry warning is the one sentence that is not about a flag, and
 // it is here because it is a fact of this run: the boot says it once on the console
 // that is long gone by the time a browser complains, and the read is polled, so the
 // section answers the question without the server console.
 
-import { Box, Button, Stack, Typography } from '@mui/material'
-import { useState } from 'react'
+import { Box, Stack, Typography } from '@mui/material'
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation, tr } from '../../../shared/i18n'
 
-import { apiSend } from '../../../shared/api/client'
 import { healthQuery } from '../../../shared/api/queries'
 import type { HealthPayload } from '../../../shared/api/schema/health'
 
@@ -64,18 +61,11 @@ function flagText(on: boolean): string {
   return on ? tr('settings.boot.flagOn') : tr('settings.boot.flagOff')
 }
 
-/** The restart write: sent once, and the server answers before it replaces itself. */
-function postRestart(): Promise<unknown> {
-  return apiSend('/api/restart', {})
-}
-
 export function BootFlags() {
   const { t } = useTranslation()
   const read = useQuery(healthQuery())
   const boot: HealthPayload['boot'] | undefined = read.data?.boot
   const warning: string | null = read.data?.certificate.warning ?? null
-  const restart = useMutation({ mutationFn: postRestart })
-  const [failure, setFailure] = useState<string | null>(null)
 
   return (
     // The section fills the dialog frame's body row. Its content is the flags and a
@@ -106,33 +96,12 @@ export function BootFlags() {
         </Box>
       ) : null}
 
-      {/* The restart gesture: the section's one verb. Its row is **reserved** too,
-          so the frame never moves when a refusal arrives or the write is spent.
-          A restart that was refused says its server sentence here; an accepted
-          one stays in its pending state — the process is on its way out and the
-          health poll brings the tab back on its own. */}
-      <Box data-testid="settings-boot-restart" sx={{ minHeight: 64 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <Button
-            data-testid="settings-boot-restart-button"
-            variant="outlined"
-            size="small"
-            disabled={restart.isPending}
-            onClick={() => {
-              setFailure(null)
-              restart.mutate(undefined, {
-                onError: (error: Error) => setFailure(error.message),
-              })
-            }}
-          >
-            {restart.isPending ? t('settings.boot.restartPending') : t('settings.boot.restart')}
-          </Button>
-        </Stack>
-        {failure ? (
-          <Typography variant="body2" color="error.main" data-testid="settings-boot-restart-error">
-            {failure}
-          </Typography>
-        ) : null}
+      {/* The row the restart gesture used to sit in is **reserved** too, and now
+          carries the sentence that explains the section: these are this run's
+          flags, nothing here edits them, and the restart that would start a new
+          run is the power button in the app bar. */}
+      <Box data-testid="settings-boot-pointer" sx={{ minHeight: 64 }}>
+        <Typography variant="body2">{t('settings.boot.pointer')}</Typography>
       </Box>
 
       {/* The row is **reserved**, warning or not: the read is polled, so a run whose

@@ -493,3 +493,97 @@ describe('the sound toggle', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
   })
 })
+
+// The restart control: the app's one restart-the-process gesture, which lives in
+// the bar rather than in the Settings dialog's boot-flags tab. What it sends is
+// unchanged — one POST to the route the dialog used — and what it adds is nothing:
+// no confirmation step, and no lock from a running reply.
+describe('the restart control', () => {
+  /** The bar over a backend that records the restart posts and answers them. */
+  function stubRestart(answer: () => Response | Promise<Response>): string[] {
+    const posts: string[] = []
+    const rest = healthyBackend()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: unknown) => {
+        const key = String(url)
+        if (key.startsWith('/api/restart')) {
+          posts.push(key)
+          return answer()
+        }
+        return (await rest(url)) as Response
+      }),
+    )
+    return posts
+  }
+
+  const accepted = (): Response =>
+    ({ ok: true, status: 200, json: async () => ({ ok: true }) }) as Response
+  const refused = (sentence: string): Response =>
+    ({ ok: false, status: 422, json: async () => ({ detail: sentence }) }) as Response
+
+  function restart(): HTMLElement {
+    return screen.getByTestId('appbar-restart')
+  }
+
+  it('sits in the bar, right of the theme toggle, and names itself', async () => {
+    stubRestart(accepted)
+    renderShell()
+
+    const theme = screen.getByTestId('theme-toggle')
+    // DOM order, not pixels: the control is the bar's last one.
+    expect(
+      theme.compareDocumentPosition(restart()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(restart()).toHaveAccessibleName('Restart the server')
+  })
+
+  it('sends one restart request per press, with no confirmation step', async () => {
+    const posts = stubRestart(accepted)
+    renderShell()
+
+    await userEvent.click(restart())
+
+    expect(posts).toEqual(['/api/restart'])
+  })
+
+  it('is inert while its own write is in flight, and pressable again after', async () => {
+    let release: (answer: Response) => void = () => {}
+    const gate = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    stubRestart(() => gate)
+    renderShell()
+
+    await userEvent.click(restart())
+
+    expect(restart()).toBeDisabled()
+    expect(restart()).toHaveAccessibleName('Restarting…')
+
+    await act(async () => {
+      release(accepted())
+    })
+    await waitFor(() => expect(restart()).toBeEnabled())
+  })
+
+  // The move adds no guard: a locked power button would read as a broken control
+  // to anyone who never saw the dialog version.
+  it('takes no lock from a running reply', async () => {
+    stubRestart(accepted)
+    renderShell({ chat: { phase: 'answering' } })
+
+    expect(restart()).toBeEnabled()
+  })
+
+  it('carries the server’s refusal sentence on the control, and works again', async () => {
+    const SENTENCE = 'This run was not started with the nojae command.'
+    const posts = stubRestart(() => refused(SENTENCE))
+    renderShell()
+
+    await userEvent.click(restart())
+
+    await waitFor(() => expect(restart()).toHaveAccessibleName(SENTENCE))
+    expect(restart()).toBeEnabled()
+    expect(posts).toHaveLength(1)
+  })
+})

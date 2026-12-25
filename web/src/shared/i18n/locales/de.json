@@ -339,6 +339,10 @@
       "darkTooltip": "Dunkles Design",
       "lightTooltip": "Helles Design"
     },
+    "restart": {
+      "idle": "Server neu starten",
+      "busy": "Neustart…"
+    },
     "connection": {
       "checking": "Wird geprüft…",
       "connected": "Verbunden",
@@ -712,8 +716,7 @@
       "unassigned": "{{without}} von {{total}} Agenten haben kein Modell"
     },
     "boot": {
-      "restart": "Server neu starten",
-      "restartPending": "Neustart…",
+      "pointer": "Dies sind die Kommandozeilen-Optionen, mit denen dieser Lauf gestartet wurde; nichts hier ändert sie. Der Neustart, der einen neuen Lauf startet, ist die Ein-/Aus-Taste in der App-Leiste.",
       "flagOn": "an",
       "flagOff": "aus"
     },

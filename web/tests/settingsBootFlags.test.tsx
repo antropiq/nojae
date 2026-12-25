@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
@@ -10,7 +10,6 @@ import { useSettingsStore } from '../src/store/settings'
 import {
   healthBody,
   jsonResponse,
-  postCount,
   resetSettings,
   stubSettingsRoutes,
   type RecordedCall,
@@ -81,6 +80,10 @@ function section(): HTMLElement {
 
 function warningText(): string {
   return document.querySelector('[data-testid="cert-expiry-warning"]')?.textContent ?? ''
+}
+
+function pointerText(): string {
+  return document.querySelector('[data-testid="settings-boot-pointer"]')?.textContent ?? ''
 }
 
 function bandText(): string {
@@ -162,49 +165,23 @@ describe('the flags this run was started with, as the read answered them', () =>
     expect(values()['--port']).toBe('9137')
   })
 
-  it('is not a form: the only control is the restart gesture', async () => {
+  it('is not a form: the section holds no control at all', async () => {
     mountDialog()
     await flush()
 
-    // The flags themselves stay read-only; the section's one verb is the restart.
-    const controls = section().querySelectorAll('input, select, textarea, button')
-    expect(controls).toHaveLength(1)
-    expect(controls[0]).toHaveAttribute('data-testid', 'settings-boot-restart-button')
-  })
-})
-
-describe('the restart gesture', () => {
-  /** A click without userEvent: its delays are timers the suite froze. */
-  async function clickRestart(): Promise<void> {
-    await act(async () => {
-      screen.getByTestId('settings-boot-restart-button').click()
-    })
-    await flush()
-  }
-
-  it('posts the restart once', async () => {
-    mountDialog()
-    await flush()
-
-    await clickRestart()
-
-    expect(postCount(calls, '/api/restart')).toBe(1)
+    // The flags stay read-only, and the restart that would start a new run is the
+    // app bar's power button — this section owns no verb of its own.
+    expect(section().querySelectorAll('input, select, textarea, button')).toHaveLength(0)
   })
 
-  it('shows the sentence the route refused with', async () => {
-    const SENTENCE = 'This run was not started with the nojae command.'
-    calls = stubSettingsRoutes({
-      restart: () =>
-        Promise.resolve(jsonResponse({ detail: SENTENCE }, false, 422)),
-    })
+  it('points at the app bar instead of holding the restart', async () => {
     mountDialog()
     await flush()
 
-    await clickRestart()
-
-    expect(screen.getByTestId('settings-boot-restart-error')).toHaveTextContent(SENTENCE)
-    // A refusal frees the gesture again: another run may be restartable.
-    expect(screen.getByTestId('settings-boot-restart-button')).toBeEnabled()
+    // The section's reason for existing is that its rows are read-only *and* that
+    // they can be changed — by booting again. Without the pointer it is six numbers
+    // with no way to change them.
+    expect(pointerText()).not.toBe('')
   })
 })
 

@@ -339,6 +339,10 @@
       "darkTooltip": "Tema oscuro",
       "lightTooltip": "Tema claro"
     },
+    "restart": {
+      "idle": "Reiniciar el servidor",
+      "busy": "Reiniciando…"
+    },
     "connection": {
       "checking": "Comprobando…",
       "connected": "Conectado",
@@ -712,8 +716,7 @@
       "unassigned": "{{without}} de {{total}} agentes no tienen modelo"
     },
     "boot": {
-      "restart": "Reiniciar el servidor",
-      "restartPending": "Reiniciando…",
+      "pointer": "Estas son las opciones de línea de comandos con las que se inició este servidor; nada de esto las edita. El reinicio que inicia uno nuevo es el botón de encendido en la barra de la aplicación.",
       "flagOn": "activado",
       "flagOff": "desactivado"
     },

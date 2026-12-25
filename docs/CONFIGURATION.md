@@ -56,7 +56,9 @@ point a tab at another project and the same servers, the same agents and the sam
 bullets answer there. The store is read afresh at the start of every turn, so a
 dialog save needs no restart at all. The **boot flags** follow the other rule:
 what a run was started with is what it stays, so changing one means booting
-again.
+again. That booting again is the **power button in the app bar** — the app's one
+restart-the-process control — and the boot-flags tab reads the flags without
+holding a control of its own.
 
 ### The model connection — Settings → **Servers**
 

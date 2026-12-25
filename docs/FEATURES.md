@@ -327,7 +327,9 @@ one terminal event, so a paused answer still ends as a kept partial turn.
 Configuration changes are live the moment the Settings dialog saves them; a
 hand-edit of a hub declaration file is picked up by its **Refresh**, and only the
 install's own technical settings — the **boot flags** the app was started with —
-wait for a server restart.
+wait for a server restart. That restart is the **power button in the app bar**,
+the app's one restart-the-process control; the boot-flags tab reads the flags and
+holds no control of its own.
 
 When that endpoint answers a request with a failure that says *ask again later* —
 a provider-side `5xx`, a rate limit, a refusal to connect, a stalled read — the

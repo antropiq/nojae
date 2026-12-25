@@ -39,6 +39,7 @@ import type { ActiveView } from '../../store/session'
 import { BrandLine } from './BrandLine'
 import { ConnectionIndicator } from './ConnectionIndicator'
 import { LocationField } from './LocationField'
+import { RestartButton } from './RestartButton'
 import { SettingsButton } from './SettingsButton'
 import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
@@ -107,6 +108,9 @@ export function AppBar({
           <SettingsButton busy={running} />
           <SoundToggle chat={chat} batch={batch} />
           <ThemeToggle />
+          {/* The restart is the bar's last control and takes no lock from `running`:
+              it is inert only while its own write is in flight. */}
+          <RestartButton />
         </Stack>
       </Toolbar>
     </MaterialAppBar>
