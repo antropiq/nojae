@@ -15,7 +15,7 @@ import {
   LOT_WORKSPACE,
   batch,
   chat,
-  listingOf,
+  lotOf,
   pointTabAt,
   resetBatch,
   seedLot,
@@ -23,6 +23,10 @@ import {
   stubRoutes,
   task,
 } from './support/batch-harness'
+
+//: The two tasks of the lot these cases run.
+const FIRST = task(1, 'Wire the store')
+const SECOND = task(2, 'Retire the files')
 
 // ---------------------------------------------------------------------------
 // What a lot **owns** for its whole run, and what refuses to start one.
@@ -54,9 +58,8 @@ describe('the lot runs in the selected agent', () => {
   it('the agent selected in the dropdown runs every task turn', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    stubRoutes({ sent, payloads, tasks: items })
-    await seedLot(items, { agent: 'architect' })
+    stubRoutes({ sent, payloads, tasks: [FIRST, SECOND] })
+    await seedLot([FIRST, SECOND], { agent: 'architect' })
 
     await batch().launch()
 
@@ -73,10 +76,15 @@ describe('the lot runs in the selected agent', () => {
   it("a lot launched on the list's first agent sends that one", async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
-    stubRoutes({ sent, payloads, tasks: items, modes: seededAgentsBody({ chatMcpTools: true }) })
+    stubRoutes({
+      sent,
+      payloads,
+      tasks: [FIRST],
+      modes: seededAgentsBody({ chatMcpTools: true }),
+    })
     await queryClient.fetchQuery(agentsQuery())
-    useBatchStore.setState({ listing: listingOf(items) }) // no selection: the first row answers
+    // No agent selection: the list's first row answers.
+    useBatchStore.setState({ documentation: 7, lot: lotOf([FIRST]) })
     useAgentsStore.getState().adopt(seededAgentsBody({ chatMcpTools: true }).agents)
     expect(useAgentsStore.getState().current).toBe('chat')
 
@@ -91,7 +99,7 @@ describe('the lot runs in the selected agent', () => {
   it('a dropdown change mid-run cannot reach the next task', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       payloads,
@@ -115,10 +123,9 @@ describe('the lot runs in the selected agent', () => {
   it('an unresolvable selection refuses to launch', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
-    stubRoutes({ sent, payloads, tasks: items })
+    stubRoutes({ sent, payloads, tasks: [FIRST] })
     await queryClient.fetchQuery(agentsQuery())
-    useBatchStore.setState({ listing: listingOf(items) })
+    useBatchStore.setState({ documentation: 7, lot: lotOf([FIRST]) })
     useAgentsStore.setState({ current: 'gone-agent' })
 
     await batch().launch()
@@ -138,10 +145,10 @@ describe('the lot runs in the selected agent', () => {
   it('an unreadable agent list refuses to launch', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, payloads, tasks: items, modes: null })
     await queryClient.fetchQuery(agentsQuery()).catch(() => null)
-    useBatchStore.setState({ listing: listingOf(items) })
+    useBatchStore.setState({ documentation: 7, lot: lotOf(items) })
 
     await batch().launch()
 
@@ -160,10 +167,10 @@ describe('the lot runs in the selected agent', () => {
   // one stops the lot — with the sentence naming that agent.
   it('a selected agent with no model refuses with the sentence naming it', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, modes: seededAgentsBody({ noModelFor: 'architect' }) })
     useHubStore.setState((state) => ({
-      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, console: true } },
+      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: true } },
     }))
     await seedLot(items, { agent: 'architect' })
 
@@ -180,10 +187,10 @@ describe('the lot runs in the selected agent', () => {
   // all ticked, so the selected agent's own hub switch is the only thing wrong.
   it('a selected agent with no MCP tools is reported in the launch guard', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items })
     useHubStore.setState((state) => ({
-      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, console: true } },
+      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: true } },
     }))
     await seedLot(items, { agent: 'chat' }) // the tools-off row of the seeded list
 
@@ -201,17 +208,17 @@ describe('the lot runs in the selected agent', () => {
   // reason, one place the user learns why Launch did nothing.
   it('a missing connector and a tools-off agent are one message', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items })
     useHubStore.setState((state) => ({
-      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, console: false } },
+      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: false } },
     }))
     await seedLot(items, { agent: 'chat' })
 
     await batch().launch()
 
     const error = chat().error ?? ''
-    expect(error).toContain('console')
+    expect(error).toContain('planner')
     expect(error).toContain('Chat')
     // One sentence, not two refusals: the connector clause and the agent clause
     // are joined, and both fixes are in the same tail.
@@ -219,7 +226,7 @@ describe('the lot runs in the selected agent', () => {
       tr('workbench.batch.guardSentence', {
         needs: [
           tr('workbench.batch.needConnectors', {
-            names: 'console (run mv into todos/done)',
+            names: "planner (read the lot and mark a task done)",
           }),
           tr('workbench.batch.needAgent', { label: 'Chat' }),
         ].join(' and '),
@@ -233,10 +240,10 @@ describe('the lot runs in the selected agent', () => {
   // when there is nothing wrong with them.
   it('a tools-on agent passes the guard that the connectors alone pass', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items })
     useHubStore.setState((state) => ({
-      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, console: true } },
+      mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: true } },
     }))
     await seedLot(items)
 
@@ -250,8 +257,8 @@ describe('the lot runs in the selected agent', () => {
   // the dropdown again.
   it('clearing a run drops the held agent', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
-    stubRoutes({ sent, tasks: items, movedAfter: { 1: Infinity } })
+    const items = [FIRST]
+    stubRoutes({ sent, tasks: items, markedAfter: { 1: Infinity } })
     await seedLot(items, { agent: 'code' })
 
     await batch().launch()
@@ -265,45 +272,30 @@ describe('the lot runs in the selected agent', () => {
 
 // ---------------------------------------------------------------------------
 // The big picture is a fact about the lot, not an option: there is no checkbox
-// any more, so a listing that found a 00 file sends it on every task turn, and
-// one that found none sends nothing.
+// any more, so a lot that holds a map sends it on every task turn, and one with
+// no map sends nothing.
 
 describe('the big picture rides automatically', () => {
-  it('a lot with a 00 file sends its text on every task turn', async () => {
+  it('a lot with a map sends its text on every task turn', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    stubRoutes({ sent, payloads, tasks: items })
-    await seedLot(items)
-    useBatchStore.setState((state) => ({
-      listing: state.listing
-        ? {
-            ...state.listing,
-            lot: {
-              name: 'ed-00-lot.md',
-              path: 'todos/ed-00-lot.md',
-              size: 15,
-              heading: null,
-              text: 'the lot big picture',
-            },
-          }
-        : null,
-    }))
+    const picture = 'the lot big picture'
+    stubRoutes({ sent, payloads, tasks: [FIRST, SECOND], bigPicture: picture })
+    await seedLot([FIRST, SECOND], { bigPicture: picture })
 
     await batch().launch()
 
     expect(payloads).toHaveLength(2)
     for (const payload of payloads) {
-      expect(payload.batchContext).toBe('the lot big picture')
+      expect(payload.batchContext).toBe(picture)
     }
   })
 
   it('a lot without one sends no batchContext at all', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
-    stubRoutes({ sent, payloads, tasks: items })
-    await seedLot(items) // listingOf() carries lot: null
+    stubRoutes({ sent, payloads, tasks: [FIRST] })
+    await seedLot([FIRST]) // lotOf() carries bigPicture: null
 
     await batch().launch()
 
@@ -324,7 +316,7 @@ describe('a lot pins the folder it started on', () => {
     const chatUrls: string[] = []
     const workspaceCalls: string[] = []
     const listingCalls: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       chatUrls,
@@ -358,7 +350,7 @@ describe('a lot pins the folder it started on', () => {
   it('a folder change mid-run reaches no task in the run', async () => {
     const sent: string[] = []
     const chatUrls: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       chatUrls,
@@ -382,7 +374,7 @@ describe('a lot pins the folder it started on', () => {
   it('the pin is held for the run and only for the run', async () => {
     const sent: string[] = []
     const chatUrls: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({
       sent,
       chatUrls,
@@ -405,10 +397,10 @@ describe('a lot pins the folder it started on', () => {
 
   it('a lot never launched pins no folder at all', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, modes: null }) // the agent list is unreadable
     await queryClient.fetchQuery(agentsQuery()).catch(() => null)
-    useBatchStore.setState({ listing: listingOf(items) })
+    useBatchStore.setState({ documentation: 7, lot: lotOf(items) })
 
     await batch().launch()
 
@@ -421,12 +413,12 @@ describe('a lot pins the folder it started on', () => {
   // the moment the run is cleared, not only when the run ends.
   it('clearing a run drops the held folder too', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     let pinWhenCleared: string | null | 'not cleared' = 'not cleared'
     stubRoutes({
       sent,
       tasks: items,
-      movedAfter: { 1: Infinity },
+      markedAfter: { 1: Infinity },
       duringTurn: () => {
         expect(batch().pinnedWorkspace).toBe(LOT_WORKSPACE) // held mid-run
         batch().clearLotRun() // Restart, with the task streaming
@@ -459,7 +451,7 @@ describe('a folder the pool refused is a launch refusal', () => {
   it('the launch refuses with the pool sentence and sends no turn', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, payloads, tasks: items, poolRefusal: CEILING })
     await seedLot(items)
 
@@ -479,14 +471,14 @@ describe('a folder the pool refused is a launch refusal', () => {
 
   it('the dialog shows it in its message line, and the dialog stays open', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, poolRefusal: CEILING })
     await queryClient.fetchQuery(agentsQuery())
     useAgentsStore.setState({ current: 'code' })
     useBatchStore.setState({
-      listing: listingOf(items),
-      prefix: 'ed-',
-      prefixes: [{ prefix: 'ed-', tasks: 1, hasLot: false }],
+      documentation: 7,
+      documentations: [{ id: 7, title: 'Checkout', taskCount: 1 }],
+      lot: lotOf(items),
       open: true,
     })
 
@@ -509,7 +501,7 @@ describe('a folder the pool refused is a launch refusal', () => {
 
   it('a pool that answers anything else does not refuse', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items }) // 200: the folder is admitted
     await seedLot(items)
 
@@ -533,7 +525,7 @@ describe("a lot takes its folder's slot", () => {
   it('a refused claim stops the launch and posts no task turn', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, payloads, tasks: items, lotTaken: TAKEN })
     await seedLot(items)
 
@@ -550,14 +542,14 @@ describe("a lot takes its folder's slot", () => {
 
   it('the refusal lands in the dialog, which stays open', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, lotTaken: TAKEN })
     await queryClient.fetchQuery(agentsQuery())
     useAgentsStore.setState({ current: 'code' })
     useBatchStore.setState({
-      listing: listingOf(items),
-      prefix: 'ed-',
-      prefixes: [{ prefix: 'ed-', tasks: 1, hasLot: false }],
+      documentation: 7,
+      documentations: [{ id: 7, title: 'Checkout', taskCount: 1 }],
+      lot: lotOf(items),
       open: true,
     })
 
@@ -578,7 +570,7 @@ describe("a lot takes its folder's slot", () => {
   it('a lot that ends frees its folder exactly once', async () => {
     const sent: string[] = []
     const lotCalls: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, lotCalls })
     await seedLot(items)
 
@@ -595,12 +587,12 @@ describe("a lot takes its folder's slot", () => {
   it('a stopped lot frees its folder', async () => {
     const sent: string[] = []
     const lotCalls: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({
       sent,
       tasks: items,
       lotCalls,
-      movedAfter: { 1: Infinity },
+      markedAfter: { 1: Infinity },
       duringTurn: () => batch().stopLot(),
     })
     await seedLot(items)
@@ -614,7 +606,7 @@ describe("a lot takes its folder's slot", () => {
   it('a lot refused by its own gates gives the slot straight back', async () => {
     const sent: string[] = []
     const lotCalls: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     stubRoutes({ sent, tasks: items, lotCalls, modes: seededAgentsBody({ noModelFor: 'code' }) })
     await seedLot(items, { agent: 'code' })
 
@@ -641,12 +633,12 @@ describe("two tabs' batch guards are independent", () => {
   async function runOneLot(duringTurn?: () => void, onListing?: () => void): Promise<void> {
     stubRoutes({
       sent: [],
-      tasks: [task(1, 'ed-01-a.md')],
-      movedAfter: { 1: Infinity },
+      tasks: [FIRST],
+      markedAfter: { 1: Infinity },
       duringTurn,
       onListing,
     })
-    await seedLot([task(1, 'ed-01-a.md')])
+    await seedLot([FIRST])
     await batch().launch()
   }
 
@@ -675,7 +667,7 @@ describe("two tabs' batch guards are independent", () => {
     const sent: string[] = []
     const chatSessions: string[] = []
     const pauseSessions: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       tasks: items,
@@ -712,9 +704,9 @@ describe("two tabs' batch guards are independent", () => {
     // folder. Nothing of A's run refuses it.
     chat().reset({ refetchHubs: false })
     const sent: string[] = []
-    stubRoutes({ sent, tasks: [task(1, 'ed-01-a.md')] })
+    stubRoutes({ sent, tasks: [FIRST] })
     pointTabAt('/w/tab-b')
-    await seedLot([task(1, 'ed-01-a.md')])
+    await seedLot([FIRST])
     await batch().launch()
 
     expect(sent).toHaveLength(1)

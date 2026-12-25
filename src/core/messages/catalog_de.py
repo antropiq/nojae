@@ -134,6 +134,46 @@ CATALOG: dict[str, str] = {
     "appdb.seed_failed": (
         "nojaes Einstellungsstore unter {path} konnte nicht befüllt werden ({error})."
     ),
+    # --- the planning store: workspace, documents, lots --------------------------
+    "planning.workspace_unknown": (
+        "In {folder} wurde noch nichts geplant, es gibt also nichts aufzulisten."
+    ),
+    "planning.status_unknown": (
+        "status: unbekannter Dokumentstatus {status!r} — erwartet wird einer von "
+        "{expected}"
+    ),
+    "planning.documentation_unknown": (
+        "Keine Dokumentation {what} in {folder}. Verfügbar: {available}"
+    ),
+    "planning.title_empty": "title: eine Dokumentation braucht einen Titel",
+    "planning.title_too_long": "title: länger als die Obergrenze von {cap} Zeichen",
+    "planning.body_too_large": (
+        "content: {size} Bytes, über der Obergrenze von {cap} Bytes für eine "
+        "Dokumentation"
+    ),
+    "planning.title_taken": (
+        "title: {folder} hat bereits eine Dokumentation mit dem Titel {title!r} — "
+        "Titel adressieren ein Dokument, dieser wäre also mehrdeutig."
+    ),
+    "planning.task_unknown": "Keine Aufgabe {what} in {folder}.",
+    "planning.documentation_move_refused": (
+        "Eine Dokumentation kann hier nicht von {current} nach {requested} gehen."
+    ),
+    "planning.task_move_refused": (
+        "Eine Aufgabe kann nicht von {current} nach {requested} gehen."
+    ),
+    "planning.row_moved": (
+        "{what} hat sich während des Schreibens geändert; neu laden und erneut "
+        "versuchen"
+    ),
+    "planning.remarks_too_large": (
+        "die Notiz ergäbe {size} Bytes, über der Obergrenze von {cap} Bytes für "
+        "die Notizen einer Aufgabe"
+    ),
+    "planning.history_too_large": (
+        "der aufgezeichnete Verlauf ist {size} Bytes, über der Obergrenze von "
+        "{cap} Bytes"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "die ID muss eine nicht leere Zeichenkette sein",
     "agents.label_problem": "das Label darf nicht leer sein",
@@ -182,39 +222,29 @@ CATALOG: dict[str, str] = {
     "batches.background_busy": (
         "Auf diesem Arbeitsbereich läuft bereits ein Batch im Hintergrund"
     ),
+    "batches.documentation_not_taskified": (
+        "{title!r} ist {status}, nicht taskifiziert — es gibt also keinen Lot "
+        "zum Starten. Lassen Sie den Todo-Builder die gesperrte Spezifikation "
+        "in einen Lot umwandeln und starten Sie ihn dann"
+    ),
+    "batches.lot_without_ready_task": (
+        "{title!r} hat keine Aufgabe mehr im Zustand „ready“ — setzen Sie die "
+        "Aufgaben, die laufen sollen, wieder auf „ready“, oder lassen Sie den "
+        "Todo-Builder einen neuen Lot schreiben"
+    ),
+    "batches.documentation_missing": (
+        "documentation: die Abfrage braucht die Id der Dokumentation — wählen "
+        "Sie einen Lot aus der Liste"
+    ),
     "batches.needs_mcp_agent": (
         "Der Batch-Modus braucht, dass der Agent {label!r} MCP-Tools hat — er "
-        "hat keine, eine Aufgabe könnte ihre eigene Datei also nicht "
-        "verschieben"
+        "hat keine, eine Aufgabe könnte das Projekt also weder bearbeiten noch "
+        "sich als erledigt markieren"
     ),
     "batches.needs_connectors": (
         "Der Batch-Modus braucht die MCP-Connectoren {names} — aktivieren Sie "
         "sie (Einstellungen -> MCP), markieren Sie sie für diese "
         "Unterhaltung und starten Sie erneut"
-    ),
-    # --- the batch folder and the prefix's own locks ----------------------------
-    "batches.dir_qualified": (
-        "Der Batch-Ordner muss relativ zum Arbeitsbereich sein: {path} "
-        "(Arbeitsbereich {root})"
-    ),
-    "batches.dir_traversal": "Der Batch-Ordner darf kein '..' enthalten: {path}",
-    "batches.dir_not_named": (
-        "Der Batch-Ordner muss ein benannter Ordner innerhalb des "
-        "Arbeitsbereichs sein: {path}"
-    ),
-    "batches.dir_outside": (
-        "Der Batch-Ordner liegt außerhalb des Arbeitsbereichs: {path} "
-        "(Arbeitsbereich {root})"
-    ),
-    "batches.dir_denied": (
-        "Der Batch-Ordner wird von der Connector-Pfadlehre abgelehnt: {reason}"
-    ),
-    "batches.dir_not_a_directory": "Der Batch-Ordner ist kein Verzeichnis: {path}",
-    "batches.dir_missing": "Der Batch-Ordner existiert nicht: {path}",
-    "batches.prefix_invalid": (
-        "Das Präfix muss auf {pattern} passen — ein Buchstabe oder eine "
-        "Ziffer am Anfang, dann Buchstaben, Ziffern, '_' oder '-'; keine "
-        "Pfad- oder Glob-Zeichen"
     ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "Der Agent {who} kann keinen Aufgabe-Turn starten: {error}",

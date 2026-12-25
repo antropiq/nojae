@@ -16,6 +16,7 @@ import {
   taskCountedForProgress,
   taskInstruction,
   taskInstructionForAttempt,
+  taskLabelOf,
   type TurnOutcome,
 } from '../src/store/batch'
 import { BatchProgressBar } from '../src/features/workbench/batch/BatchProgressBar'
@@ -33,17 +34,21 @@ import {
 } from './support/batch-harness'
 
 // ---------------------------------------------------------------------------
-// Layer 1 (jsdom): the retry rule of batch mode. A task is finished when its
-// file has left the lot folder — the move into `done/` is the agent's own
-// acknowledgement, and the re-listing (the only file surface batch mode has) is
-// how the loop reads it. What is asserted here is the decision table and the
-// loop that acts on it, against a stubbed /api/chat and /api/batch/tasks: the
-// outcome wording and the retry note are e2e/visual concerns.
+// Layer 1 (jsdom): the retry rule of batch mode. A task is finished when its row
+// reads `done` — the task-runner agent's own acknowledgement through the
+// planning connector, and the lot re-read is how the loop reads it. What is
+// asserted here is the decision table and the loop that acts on it, against a
+// stubbed /api/chat and /api/batch/tasks: the outcome wording and the retry note
+// are e2e/visual concerns.
 //
-// The route stubs, the scripted streams and the lot folder live in
+// The route stubs, the scripted streams and the lot's rows live in
 // `support/batch-harness.ts`, shared with the two neighbouring suites: the lot's
 // pins and launch gates, and the endpoint wait.
 // ---------------------------------------------------------------------------
+
+//: One task of the lot these cases run, and the two the suites share.
+const FIRST = task(1, 'Wire the store')
+const SECOND = task(2, 'Retire the files')
 
 beforeEach(resetBatch)
 
@@ -58,29 +63,46 @@ afterEach(() => {
 
 describe('the retry note', () => {
   it('the first attempt is the plain instruction, byte for byte', () => {
-    expect(taskInstructionForAttempt('todos/ed-01-a.md', 0)).toBe(
-      taskInstruction('todos/ed-01-a.md'),
+    expect(taskInstructionForAttempt(FIRST, FIRST.content, 0)).toBe(
+      taskInstruction(FIRST, FIRST.content),
     )
-    expect(taskInstructionForAttempt('todos/ed-01-a.md')).toBe(
-      TASK_INSTRUCTION_TEMPLATE.replace('<task_location>', 'todos/ed-01-a.md'),
+    expect(taskInstructionForAttempt(FIRST, FIRST.content)).toBe(
+      TASK_INSTRUCTION_TEMPLATE.replace('<task_position>', '1')
+        .replace('<task_title>', 'Wire the store')
+        .replace('<task_id>', String(FIRST.id))
+        .replace('<task_body>', FIRST.content),
     )
+  })
+
+  // Acceptance 14: the turn's message carries the task's own markdown, verbatim,
+  // and names the task it is about — no path, no folder, no `done` move.
+  it('the instruction carries the body verbatim and never a path', () => {
+    const body = '# Wire the store\n\nMove the reads onto rows.\n'
+    const instruction = taskInstruction(FIRST, body)
+
+    expect(instruction).toContain(body)
+    expect(instruction).toContain(taskLabelOf(FIRST))
+    expect(instruction).toContain(`task id ${FIRST.id}`)
+    for (const absent of ['todos/', 'todos/done', 'move it into', '<task_']) {
+      expect(instruction).not.toContain(absent)
+    }
   })
 
   it('a relaunch appends the note naming the retry number', () => {
     // The wording is the architect's and the model acts on it, so it is pinned
-    // verbatim — the emphasis is what tells it the *move* is the missing step.
-    expect(taskInstructionForAttempt('todos/ed-01-a.md', 1)).toBe(
-      "You've been given task: todos/ed-01-a.md to proceed. Do the coding " +
-        'tasks needed to implement the feature. Once done move it into the ' +
-        'todos/done folder.\n\n' +
-        'Important: The task as been relaunch because *it has not been moved* ' +
-        'to the **todos/done** folder (retry number *1*)',
+    // verbatim — the emphasis is what tells it the *state write* is the missing
+    // step.
+    expect(taskInstructionForAttempt(FIRST, FIRST.content, 1)).toBe(
+      taskInstruction(FIRST, FIRST.content) +
+        '\n\n' +
+        'Important: The task as been relaunch because *it has not been marked* ' +
+        '**done** (retry number *1*)',
     )
   })
 
   it('the note carries the retry number of the attempt being made', () => {
     for (const attempt of [1, 2, MAX_TASK_RETRIES]) {
-      expect(taskInstructionForAttempt('todos/ed-02-b.md', attempt)).toContain(
+      expect(taskInstructionForAttempt(SECOND, SECOND.content, attempt)).toContain(
         `(retry number *${attempt}*)`,
       )
     }
@@ -89,11 +111,11 @@ describe('the retry note', () => {
 
   it('the note of an overflow relaunch says what ran out', () => {
     // The model is the only one who can keep the next attempt inside the window,
-    // so this note names the overflow instead of the missing move.
-    const note = taskInstructionForAttempt('todos/ed-01-a.md', 2, 'context-overflow')
+    // so this note names the overflow instead of the missing state write.
+    const note = taskInstructionForAttempt(FIRST, FIRST.content, 2, 'context-overflow')
     expect(note).toContain('exceeded the model context window')
     expect(note).toContain('(retry number *2*)')
-    expect(note).not.toContain('has not been moved')
+    expect(note).not.toContain('has not been marked')
     expect(CONTEXT_OVERFLOW_RETRY_NOTE_TEMPLATE).toContain('<retry_number>')
   })
 })
@@ -101,24 +123,24 @@ describe('the retry note', () => {
 // The reason a relaunch happens is read off the last attempt's outcome, and it
 // selects both the note above and the abort sentence below — never the flow.
 describe('retryReasonFor', () => {
-  it('only the refusal that named its own cause says more than the file', () => {
+  it('only the refusal that named its own cause says more than the row', () => {
     expect(retryReasonFor('context-overflow')).toBe('context-overflow')
     for (const outcome of ['done', 'truncated', 'capped', 'stopped'] as TurnOutcome[]) {
-      expect(retryReasonFor(outcome)).toBe('unmoved')
+      expect(retryReasonFor(outcome)).toBe('unmarked')
     }
   })
 })
 
 describe('lotAbortSentence', () => {
   it('each reason explains itself, and both name the task and the budget', () => {
-    for (const reason of ['unmoved', 'context-overflow'] as const) {
-      const sentence = lotAbortSentence('todos/ed-01-a.md', reason)
-      expect(sentence).toContain('todos/ed-01-a.md')
+    for (const reason of ['unmarked', 'context-overflow'] as const) {
+      const sentence = lotAbortSentence(FIRST, reason)
+      expect(sentence).toContain(taskLabelOf(FIRST))
       expect(sentence).toContain(String(MAX_TASK_RETRIES))
       expect(sentence).toContain('remaining tasks were not started')
     }
-    expect(lotAbortSentence('todos/ed-01-a.md', 'context-overflow')).toContain('context window')
-    expect(lotAbortSentence('todos/ed-01-a.md', 'unmoved')).toContain('lot folder')
+    expect(lotAbortSentence(FIRST, 'context-overflow')).toContain('context window')
+    expect(lotAbortSentence(FIRST, 'unmarked')).toContain('not marked')
   })
 })
 
@@ -141,37 +163,37 @@ describe('relaunchDelayMs', () => {
 describe('taskCountedForProgress', () => {
   it('a turn that ran to its end fills the bar', () => {
     for (const outcome of ['done', 'truncated', 'capped'] as TurnOutcome[]) {
-      expect(taskCountedForProgress({ outcome, moved: true })).toBe(true)
+      expect(taskCountedForProgress({ outcome, markedDone: true })).toBe(true)
     }
   })
 
-  it('a turn whose task file is still in the lot does not', () => {
-    expect(taskCountedForProgress({ outcome: 'done', moved: false })).toBe(false)
+  it('a turn whose task row was not marked does not', () => {
+    expect(taskCountedForProgress({ outcome: 'done', markedDone: false })).toBe(false)
   })
 
   it('an inconclusive check still counts: the lot was not told it failed', () => {
-    expect(taskCountedForProgress({ outcome: 'done', moved: null })).toBe(true)
+    expect(taskCountedForProgress({ outcome: 'done', markedDone: null })).toBe(true)
   })
 
   it('a sign-out stop never counts as progress', () => {
-    for (const moved of [true, false, null] as const) {
-      expect(taskCountedForProgress({ outcome: 'signed-out', moved })).toBe(false)
+    for (const markedDone of [true, false, null] as const) {
+      expect(taskCountedForProgress({ outcome: 'signed-out', markedDone })).toBe(false)
     }
   })
 
   it('a stopped, failed or never-started turn never counts', () => {
     for (const outcome of ['stopped', 'error', 'not-started'] as TurnOutcome[]) {
-      expect(taskCountedForProgress({ outcome, moved: true })).toBe(false)
+      expect(taskCountedForProgress({ outcome, markedDone: true })).toBe(false)
     }
   })
 })
 
 describe('lotSignOutSentence', () => {
   it('is the lot’s own stop sentence, never the server’s refusal and never a failure', () => {
-    const sentence = lotSignOutSentence('todos/ed-01-a.md')
+    const sentence = lotSignOutSentence(FIRST)
     expect(sentence).toContain('stopped')
     expect(sentence).toContain('sign-in')
-    expect(sentence).toContain('todos/ed-01-a.md')
+    expect(sentence).toContain(taskLabelOf(FIRST))
     // The server's sentence is dropped by the session seam, and a model failure
     // still reads as a failure — this is neither.
     expect(sentence).not.toContain('Invalid credentials')
@@ -180,38 +202,47 @@ describe('lotSignOutSentence', () => {
 })
 
 describe('nextBatchAction', () => {
-  it('a task file still in the lot is relaunched, with a rising retry number', () => {
+  it('a task row not marked done is relaunched, with a rising retry number', () => {
     for (let attempt = 0; attempt < MAX_TASK_RETRIES; attempt += 1) {
-      expect(nextBatchAction({ outcome: 'done', moved: false, attempt, active: true })).toBe(
-        'retry',
-      )
+      expect(
+        nextBatchAction({ outcome: 'done', markedDone: false, attempt, active: true }),
+      ).toBe('retry')
     }
   })
 
   it('once the retry budget is spent the whole lot is aborted', () => {
     expect(
-      nextBatchAction({ outcome: 'done', moved: false, attempt: MAX_TASK_RETRIES, active: true }),
+      nextBatchAction({
+        outcome: 'done',
+        markedDone: false,
+        attempt: MAX_TASK_RETRIES,
+        active: true,
+      }),
     ).toBe('abort')
   })
 
-  it('a moved task, and an unjudgeable one, let the lot move on', () => {
-    for (const moved of [true, null] as const) {
-      expect(nextBatchAction({ outcome: 'done', moved, attempt: 0, active: true })).toBe('next')
+  it('a marked task, and an unjudgeable one, let the lot move on', () => {
+    for (const markedDone of [true, null] as const) {
+      expect(nextBatchAction({ outcome: 'done', markedDone, attempt: 0, active: true })).toBe(
+        'next',
+      )
     }
   })
 
   it('Stop outranks a pending retry', () => {
-    expect(nextBatchAction({ outcome: 'done', moved: false, attempt: 0, active: false })).toBe(
-      'stopped',
-    )
-    expect(nextBatchAction({ outcome: 'stopped', moved: null, attempt: 2, active: true })).toBe(
-      'stopped',
-    )
+    expect(
+      nextBatchAction({ outcome: 'done', markedDone: false, attempt: 0, active: false }),
+    ).toBe('stopped')
+    expect(
+      nextBatchAction({ outcome: 'stopped', markedDone: null, attempt: 2, active: true }),
+    ).toBe('stopped')
   })
 
   it('a failed turn ends the lot before the completion check can matter', () => {
     for (const outcome of ['error', 'not-started'] as TurnOutcome[]) {
-      expect(nextBatchAction({ outcome, moved: false, attempt: 0, active: true })).toBe('failed')
+      expect(
+        nextBatchAction({ outcome, markedDone: false, attempt: 0, active: true }),
+      ).toBe('failed')
     }
   })
 
@@ -219,41 +250,43 @@ describe('nextBatchAction', () => {
     // Not `failed` (the task did not fail), not `retry` (there is no talking to
     // a refused server), and the completion check never runs on it.
     expect(
-      nextBatchAction({ outcome: 'signed-out', moved: null, attempt: 0, active: true }),
+      nextBatchAction({ outcome: 'signed-out', markedDone: null, attempt: 0, active: true }),
     ).toBe('stopped')
-    expect(nextBatchAction({ outcome: 'signed-out', moved: false, attempt: 2, active: true })).toBe(
-      'stopped',
-    )
+    expect(
+      nextBatchAction({ outcome: 'signed-out', markedDone: false, attempt: 2, active: true }),
+    ).toBe('stopped')
   })
 })
 
 // ---------------------------------------------------------------------------
 // The loop. `/api/chat` answers every turn with a normal `done` frame;
-// `/api/batch/tasks` reports what is *still* in the lot folder, which is the only
-// evidence the retry rule reads.
+// `/api/batch/tasks` reports each row's `state`, which is the only evidence the
+// retry rule reads.
 
-describe('the loop relaunches a task whose file never left the lot', () => {
+describe('the loop relaunches a task whose row was never marked done', () => {
   // The path every lot took before retries existed stays exactly as it was: a task
-  // whose file left the folder is never asked about again — and the next task
-  // starts on a wiped conversation, because the screen is reset between tasks (the
-  // LLM context already was: a task turn posts its instruction alone).
-  it('moves on when the task file left the lot folder', async () => {
+  // whose row reads `done` is never asked about again — and the next task starts
+  // on a wiped conversation, because the screen is reset between tasks (the LLM
+  // context already was: a task turn posts its instruction alone).
+  it('moves on when the task row reads done', async () => {
     const sent: string[] = []
     const threads: number[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items, // every turn moves its own task file
+      tasks: [FIRST, SECOND], // every turn marks its own task done
       duringTurn: () => threads.push(chat().messages.length),
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
-    expect(sent).toEqual([taskInstruction('todos/ed-01-a.md'), taskInstruction('todos/ed-02-b.md')])
+    expect(sent).toEqual([
+      taskInstruction(FIRST, FIRST.content),
+      taskInstruction(SECOND, SECOND.content),
+    ])
     expect(batch().status).toBe('finished')
     expect(batch().index).toBe(2)
-    expect(batch().outcomes.map((item) => item.moved)).toEqual([true, true])
+    expect(batch().outcomes.map((item) => item.markedDone)).toEqual([true, true])
     expect(chat().error).toBeNull()
     // Task 1's turn opened two bubbles; task 2's turn opened two of its own on a
     // thread that had been wiped — never four. The clock went back to blank with it.
@@ -264,51 +297,50 @@ describe('the loop relaunches a task whose file never left the lot', () => {
 
   it('relaunches the task once, then takes the next one', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    // Task 1's agent forgets the move on its first turn and does it on the retry.
-    stubRoutes({ sent, tasks: items, movedAfter: { 1: 2 } })
-    await seedLot(items)
+    // Task 1's agent forgets the state write on its first turn and does it on the
+    // retry.
+    stubRoutes({ sent, tasks: [FIRST, SECOND], markedAfter: { 1: 2 } })
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
     expect(sent).toEqual([
-      taskInstruction('todos/ed-01-a.md'),
-      taskInstructionForAttempt('todos/ed-01-a.md', 1),
-      taskInstruction('todos/ed-02-b.md'),
+      taskInstruction(FIRST, FIRST.content),
+      taskInstructionForAttempt(FIRST, FIRST.content, 1),
+      taskInstruction(SECOND, SECOND.content),
     ])
     expect(batch().status).toBe('finished')
     expect(batch().index).toBe(2)
     // One record per *turn*: the relaunch is what the bar's title reports.
     expect(batch().outcomes).toEqual([
-      { number: 1, attempt: 0, outcome: 'done', moved: false },
-      { number: 1, attempt: 1, outcome: 'done', moved: true },
-      { number: 2, attempt: 0, outcome: 'done', moved: true },
+      { number: 1, attempt: 0, outcome: 'done', markedDone: false },
+      { number: 1, attempt: 1, outcome: 'done', markedDone: true },
+      { number: 2, attempt: 0, outcome: 'done', markedDone: true },
     ])
   })
 
   it('does not let the bar claim a task it is about to redo', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
-    stubRoutes({ sent, tasks: items, movedAfter: { 1: 2 } })
-    await seedLot(items)
+    stubRoutes({ sent, tasks: [FIRST], markedAfter: { 1: 2 } })
+    await seedLot([FIRST])
 
     await batch().launch()
 
-    expect(batch().outcomes.map((item) => item.moved)).toEqual([false, true])
+    expect(batch().outcomes.map((item) => item.markedDone)).toEqual([false, true])
     expect(batch().outcomes[0]?.outcome).toBe('done')
-    // The unfinished turn left the bar where it was; the retry filled it.
+    // The unmarked turn left the bar where it was; the retry filled it.
     expect(batch().index).toBe(1)
   })
 
-  // The budget is what stops the loop, not the model's good intentions: n runs
-  // from 1 to MAX_TASK_RETRIES, then the remaining tasks are never started.
+  // Acceptance 15: the budget is what stops the loop, not the model's good
+  // intentions: n runs from 1 to MAX_TASK_RETRIES, then the remaining tasks are
+  // never started.
   it('aborts the lot once the retry budget is spent', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    // Task 1's file never leaves the folder: context overflow, a dead tool, or an
-    // agent that simply will not do the move.
-    stubRoutes({ sent, tasks: items, movedAfter: { 1: Infinity } })
-    await seedLot(items)
+    // Task 1's row is never marked done: context overflow, a dead tool, or an
+    // agent that simply will not write the state.
+    stubRoutes({ sent, tasks: [FIRST, SECOND], markedAfter: { 1: Infinity } })
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
@@ -317,14 +349,21 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     // The first try plus MAX_TASK_RETRIES relaunches, all about task 1.
     expect(sent).toHaveLength(MAX_TASK_RETRIES + 1)
     for (let attempt = 1; attempt <= MAX_TASK_RETRIES; attempt += 1) {
-      expect(sent[attempt]).toBe(taskInstructionForAttempt('todos/ed-01-a.md', attempt))
+      expect(sent[attempt]).toBe(
+        taskInstructionForAttempt(FIRST, FIRST.content, attempt),
+      )
+    }
+    // Every relaunch says why it is being made.
+    for (let attempt = 1; attempt <= MAX_TASK_RETRIES; attempt += 1) {
+      expect(sent[attempt]).toContain('has not been marked')
+      expect(sent[attempt]).toContain(`(retry number *${attempt}*)`)
     }
     // Task 2 was never started: the lot is one job.
-    expect(sent.every((text) => text.includes('todos/ed-01-a.md'))).toBe(true)
+    expect(sent.every((text) => text.includes(taskLabelOf(FIRST)))).toBe(true)
     expect(batch().status).toBe('failed')
     expect(batch().outcomes).toHaveLength(MAX_TASK_RETRIES + 1)
-    expect(batch().outcomes.every((item) => item.moved === false)).toBe(true)
-    expect(chat().error).toContain('todos/ed-01-a.md')
+    expect(batch().outcomes.every((item) => item.markedDone === false)).toBe(true)
+    expect(chat().error).toContain(taskLabelOf(FIRST))
     expect(chat().error).toContain(String(MAX_TASK_RETRIES))
     // An aborted lot leaves the app launchable again, like any failed one.
     expect(batch().active).toBe(false)
@@ -332,23 +371,22 @@ describe('the loop relaunches a task whose file never left the lot', () => {
   })
 
   // Context overflow (the reply cut short) and tool-iteration overflow both used to
-  // let the lot move on: the file staying in the folder is what now says the task
-  // is not finished, whatever shape the turn ended in.
-  it('relaunches a turn that was cut short and left the file in the lot', async () => {
+  // let the lot move on: the row staying unmarked is what now says the task is not
+  // finished, whatever shape the turn ended in.
+  it('relaunches a turn that was cut short and left the row unmarked', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items,
-      // Nothing ever leaves the lot: the re-listing keeps reporting both files.
-      movedAfter: { 1: Infinity, 2: Infinity },
+      tasks: [FIRST, SECOND],
+      // Nothing is ever marked: the re-read keeps reporting both rows as they are.
+      markedAfter: { 1: Infinity, 2: Infinity },
       // The honest server-cut signal: an `error` frame carrying `truncated`.
       framesFor: () => [
         frame('token', { text: 'half an answer' }),
         frame('error', { message: 'stream cut short', truncated: true }),
       ],
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
@@ -356,7 +394,7 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     expect(batch().outcomes.map((item) => item.outcome)).toEqual(
       Array.from({ length: MAX_TASK_RETRIES + 1 }, () => 'truncated' as TurnOutcome),
     )
-    expect(batch().outcomes.every((item) => item.moved === false)).toBe(true)
+    expect(batch().outcomes.every((item) => item.markedDone === false)).toBe(true)
     expect(batch().status).toBe('failed')
   })
 
@@ -365,13 +403,12 @@ describe('the loop relaunches a task whose file never left the lot', () => {
   // lot fails, rather than waiting on a phase that never moves.
   it('a refused task turn fails the lot instead of hanging on it', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items,
+      tasks: [FIRST, SECOND],
       refuseTurns: 'Cannot start a chat reply: /w/tab-a has a chat reply streaming in it',
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
@@ -385,37 +422,35 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     expect(chat().messages.some((message) => message.role === 'assistant')).toBe(false)
   })
 
-  // A listing that cannot answer is not evidence of an unfinished task: it must not
+  // A lot read that cannot answer is not evidence of an unmarked task: it must not
   // burn turns relaunching work that was already done.
-  it('a listing that fails does not trigger a retry', async () => {
+  it('a lot read that fails does not trigger a retry', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    stubRoutes({ sent, tasks: items, failListing: true })
-    await seedLot(items)
+    stubRoutes({ sent, tasks: [FIRST, SECOND], failListing: true })
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
     expect(sent).toHaveLength(2)
-    expect(batch().outcomes.map((item) => item.moved)).toEqual([null, null])
+    expect(batch().outcomes.map((item) => item.markedDone)).toEqual([null, null])
     expect(batch().status).toBe('finished')
     expect(batch().index).toBe(2)
     expect(chat().error).toBeNull()
   })
 
-  // Stop during the turn that left the file in place: relaunching it would be
+  // Stop during the turn that left the row unmarked: relaunching it would be
   // restarting work the user just interrupted. The meter keeps that outcome on
   // screen — the app bar's pill is transient, this bar's status is not — and names
   // the agent the run pinned, in the list's own words.
   it('Stop wins over a pending retry', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items,
-      movedAfter: { 1: Infinity },
+      tasks: [FIRST, SECOND],
+      markedAfter: { 1: Infinity },
       duringTurn: () => batch().stopLot(),
     })
-    await seedLot(items, { agent: 'architect' })
+    await seedLot([FIRST, SECOND], { agent: 'architect' })
     const view = render(
       <Providers>
         <BatchProgressBar />
@@ -425,7 +460,9 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     await batch().launch()
 
     expect(sent).toHaveLength(1)
-    expect(batch().outcomes).toEqual([{ number: 1, attempt: 0, outcome: 'stopped', moved: null }])
+    expect(batch().outcomes).toEqual([
+      { number: 1, attempt: 0, outcome: 'stopped', markedDone: null },
+    ])
     expect(batch().status).toBe('stopped')
     expect(batch().index).toBe(0)
     // The transcript survives, like an interactive Stop's.
@@ -441,5 +478,47 @@ describe('the loop relaunches a task whose file never left the lot', () => {
     expect(title).toContain('task 1: stopped')
     expect(title).toContain('batch stopped by you')
     view.unmount()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Acceptance 17: the frontend table and the backend's `next_batch_action` are
+// two implementations that must agree. The rows below are the backend's own
+// (`tests/test_background_lot_runner.py::TestTheDecisionTable`), spelled the same
+// way, so a change on either side that the other did not take fails here.
+describe('the decision table agrees with the backend twin', () => {
+  const ROWS: readonly [TurnOutcome, boolean | null, number, boolean, string][] = [
+    ['done', true, 0, true, 'next'],
+    ['done', null, 2, true, 'next'],
+    ['done', false, 0, true, 'retry'],
+    ['done', false, 2, true, 'retry'],
+    ['done', false, 3, true, 'abort'],
+    ['truncated', false, 0, true, 'retry'],
+    ['capped', true, 0, true, 'next'],
+    ['context-overflow', null, 0, true, 'retry'],
+    ['context-overflow', null, 3, true, 'abort'],
+    ['context-overflow', null, 1, false, 'stopped'],
+    ['error', null, 0, true, 'failed'],
+    ['not-started', null, 0, true, 'failed'],
+    ['stopped', null, 1, true, 'stopped'],
+    ['done', true, 0, false, 'stopped'],
+  ]
+
+  it('answers every backend row the same way', () => {
+    for (const [outcome, markedDone, attempt, active, expected] of ROWS) {
+      expect({ outcome, markedDone, attempt, active, action: nextBatchAction({
+        outcome,
+        markedDone,
+        attempt,
+        active,
+      }) }).toEqual({ outcome, markedDone, attempt, active, action: expected })
+    }
+  })
+
+  it('keeps the same retry budget and ladder as the backend', () => {
+    // The number and the schedule are the two halves of the ladder; a change to
+    // either without the backend's own is a drift the rows above cannot see.
+    expect(MAX_TASK_RETRIES).toBe(3)
+    expect(RELAUNCH_DELAYS_MS).toEqual([5000, 15000, 30000])
   })
 })

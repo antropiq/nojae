@@ -21,10 +21,11 @@ import src.core.appdb as appdb
 SEEDED_MAX_TOOL_ITERATION = 25
 
 #: The cap the **app-owned** agent is seeded with. It is not the number above: a
-#: lot-building turn writes a whole folder of task files through the file tools,
-#: so the cap a chat agent is content with would stop it mid-lot. That row is
-#: ``readonly``, so this is code's number rather than the user's — which is what
-#: lets the boot re-assert it on every column but ``model_id``.
+#: lot-building turn writes a whole documentation and its tasks through the
+#: planning tools, so the cap a chat agent is content with would stop it
+#: mid-lot. That row is ``readonly``, so this is code's number rather than the
+#: user's — which is what lets the boot re-assert it on every column but
+#: ``model_id``.
 SEEDED_RESERVED_MAX_TOOL_ITERATION = 500
 
 #: How many prompt-helper rows a **created** store starts with, and the colour

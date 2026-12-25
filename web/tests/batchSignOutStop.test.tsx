@@ -20,6 +20,11 @@ import {
   task,
 } from './support/batch-harness'
 
+//: The two tasks of the lot these cases run.
+const FIRST = task(1, 'Wire the store')
+const SECOND = task(2, 'Retire the files')
+const instructionOf = (item: typeof FIRST): string => taskInstruction(item, item.content)
+
 // ---------------------------------------------------------------------------
 // A lot that loses its sign-in **stops** — it never fails on it, never moves to
 // the next task, never reports finished, and never restarts by itself after the
@@ -45,7 +50,7 @@ describe('a lot stopped by the lost sign-in', () => {
   // refusal, and the loop reads the refused turn as its own outcome.
   it('stops honestly, without advancing, and keeps the transcript', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       tasks: items,
@@ -61,11 +66,11 @@ describe('a lot stopped by the lost sign-in', () => {
 
     // The honest outcome: the refused turn was not a failure of the task.
     expect(batch().outcomes).toEqual([
-      { number: 1, attempt: 0, outcome: 'signed-out', moved: null },
+      { number: 1, attempt: 0, outcome: 'signed-out', markedDone: null },
     ])
     // No advance to the next task, no finished: the lot stopped.
     expect(sent).toHaveLength(1)
-    expect(sent[0]).toBe(taskInstruction('todos/ed-01-a.md'))
+    expect(sent[0]).toBe(instructionOf(FIRST))
     expect(batch().status).toBe('stopped')
     expect(batch().status).not.toBe('failed')
     expect(batch().status).not.toBe('finished')
@@ -73,19 +78,19 @@ describe('a lot stopped by the lost sign-in', () => {
     expect(batch().index).toBe(0)
     expect(batch().active).toBe(false)
     // The lot's own sentence, in the lot's own place — never the server's.
-    expect(chat().error).toBe(lotSignOutSentence('todos/ed-01-a.md'))
+    expect(chat().error).toBe(lotSignOutSentence(FIRST))
     expect(chat().error).not.toContain('Invalid credentials')
     // The refusal itself is the seam's, and no line carries the server's.
     expect(useSessionStore.getState().refused).toBe(true)
     // The transcript survives the stop: the task's turn and its partial reply.
     const raws = chat().messages.map((message) => message.raw)
-    expect(raws).toContain(taskInstruction('todos/ed-01-a.md'))
+    expect(raws).toContain(instructionOf(FIRST))
     expect(chat().messages.some((message) => message.role === 'assistant')).toBe(true)
   })
 
   it('the launch of an already-refused tab claims nothing', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     // The tab is refused before the launch: every gated route answers the
     // identity refusal, exactly like a cookie the server can never verify.
     stubRoutes({ sent, tasks: items, refuseLotRoutes: true })
@@ -107,7 +112,7 @@ describe('a lot stopped by the lost sign-in', () => {
 
   it('owes the refused release once, and re-asks it after the sign-in', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
+    const items = [FIRST]
     const lotCalls: string[] = []
     stubRoutes({
       sent,
@@ -139,7 +144,7 @@ describe('a lot stopped by the lost sign-in', () => {
 
   it('does not restart the lot by itself after the sign-in', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       tasks: items,
@@ -167,7 +172,7 @@ describe('a lot stopped by the lost sign-in', () => {
 describe('a regular task failure is untouched by the sign-out rule', () => {
   it('a non-identity refusal still fails the lot exactly as before', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
+    const items = [FIRST, SECOND]
     stubRoutes({
       sent,
       tasks: items,
@@ -201,7 +206,7 @@ describe('the state readout names the honest stop', () => {
     // reads the lot's own outcome records to tell the two apart.
     useBatchStore.setState({
       status: 'stopped',
-      outcomes: [{ number: 1, attempt: 0, outcome: 'signed-out', moved: null }],
+      outcomes: [{ number: 1, attempt: 0, outcome: 'signed-out', markedDone: null }],
     })
     render(
       <Providers>

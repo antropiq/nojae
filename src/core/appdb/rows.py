@@ -94,7 +94,7 @@ _PROMPT_HELPER_JSON: dict[str, str] = {"color_code": "color"}
 #: integers, so the translation happens here once instead of as a ``v == 1`` in
 #: every surface that reads one.
 _BOOLEAN_COLUMNS: frozenset[str] = frozenset(
-    {"supports_vision", "mcp_enable", "lsp_enable", "readonly"}
+    {"supports_vision", "mcp_enable", "lsp_enable", "readonly", "is_big_picture"}
 )
 
 #: The finding kind the read model reports a damaged row with. The browser's

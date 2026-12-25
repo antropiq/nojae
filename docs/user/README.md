@@ -17,7 +17,7 @@ L'installation et l'authentification sont hors périmètre de cette documentatio
 1. [Démarrage](01-demarrage.md) — ouvrir l'application, choisir son dossier de travail.
 2. [L'interface](02-interface.md) — tour de l'application : barre du haut, onglets, indicateurs.
 3. [Le WorkBench](03-workbench.md) — conversation avec un agent, composer, images, indicateurs.
-4. [Le mode lot](04-mode-lot.md) — confier une série de tâches numérotées à l'agent.
+4. [Le mode lot](04-mode-lot.md) — confier une série de tâches découpées dans une spécification à l'agent.
 5. [L'édition](05-edition.md) — arborescence, éditeur, terminal, corbeille.
 6. [Les agents](06-agents.md) — créer et modifier un agent : persona, modèle, plafonds.
 7. [Les outils](07-outils.md) — ce que l'agent peut voir et faire, interrupteurs.

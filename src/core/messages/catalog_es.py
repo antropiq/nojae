@@ -129,6 +129,42 @@ CATALOG: dict[str, str] = {
     "appdb.seed_failed": (
         "el almacén de ajustes de nojae en {path} no se pudo inicializar ({error})."
     ),
+    # --- the planning store: workspace, documents, lots --------------------------
+    "planning.workspace_unknown": (
+        "Todavía no se ha planificado nada en {folder}, así que no hay nada que listar."
+    ),
+    "planning.status_unknown": (
+        "status: estado de documento desconocido {status!r} — se esperaba uno de "
+        "{expected}"
+    ),
+    "planning.documentation_unknown": (
+        "Ninguna documentación {what} en {folder}. Disponibles: {available}"
+    ),
+    "planning.title_empty": "title: una documentación necesita un título",
+    "planning.title_too_long": "title: más largo que el límite de {cap} caracteres",
+    "planning.body_too_large": (
+        "content: {size} bytes, por encima del límite de {cap} bytes de una "
+        "documentación"
+    ),
+    "planning.title_taken": (
+        "title: {folder} ya tiene una documentación titulada {title!r} — los "
+        "títulos son cómo se direcciona un documento, así que este sería ambiguo."
+    ),
+    "planning.task_unknown": "Ninguna tarea {what} en {folder}.",
+    "planning.documentation_move_refused": (
+        "Una documentación no puede pasar de {current} a {requested} aquí."
+    ),
+    "planning.task_move_refused": "Una tarea no puede pasar de {current} a {requested}.",
+    "planning.row_moved": (
+        "{what} cambió mientras se escribía; vuelve a leer e inténtalo de nuevo"
+    ),
+    "planning.remarks_too_large": (
+        "la nota dejaría {size} bytes, por encima del límite de {cap} bytes de las "
+        "notas de una tarea"
+    ),
+    "planning.history_too_large": (
+        "el hilo capturado ocupa {size} bytes, por encima del límite de {cap} bytes"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "el id debe ser una cadena no vacía",
     "agents.label_problem": "la etiqueta no puede estar vacía",
@@ -178,36 +214,27 @@ CATALOG: dict[str, str] = {
     ),
     "batches.needs_mcp_agent": (
         "El modo lote necesita que el agente {label!r} tenga herramientas MCP — "
-        "no tiene ninguna, así que una tarea no podría mover su propio archivo"
+        "no tiene ninguna, así que una tarea no podría editar el proyecto ni "
+        "marcarse como terminada"
     ),
     "batches.needs_connectors": (
         "El modo lote necesita los conectores MCP {names} — activarlos "
         "(Ajustes -> MCP) y marcarlos para esta conversación, luego lanza "
         "de nuevo"
     ),
-    # --- the batch folder and the prefix's own locks ----------------------------
-    "batches.dir_qualified": (
-        "La carpeta del lote debe ser relativa al espacio de trabajo: {path} "
-        "(espacio de trabajo {root})"
+    "batches.documentation_not_taskified": (
+        "{title!r} está en {status}, no «taskified», así que no tiene ningún "
+        "lote que ejecutar — pide al Todo builder que convierta la "
+        "especificación bloqueada en un lote, y lánzalo"
     ),
-    "batches.dir_traversal": "La carpeta del lote no debe contener '..': {path}",
-    "batches.dir_not_named": (
-        "La carpeta del lote debe ser una carpeta con nombre dentro del espacio "
-        "de trabajo: {path}"
+    "batches.lot_without_ready_task": (
+        "{title!r} no tiene ninguna tarea «ready» que ejecutar — vuelve a poner "
+        "en «ready» las tareas que quieras ejecutar, o pide al Todo builder que "
+        "escriba un lote nuevo"
     ),
-    "batches.dir_outside": (
-        "La carpeta del lote está fuera del lugar de trabajo: {path} "
-        "(espacio de trabajo {root})"
-    ),
-    "batches.dir_denied": (
-        "La carpeta del lote es rechazada por la política de rutas del conector: "
-        "{reason}"
-    ),
-    "batches.dir_not_a_directory": "La carpeta del lote no es un directorio: {path}",
-    "batches.dir_missing": "La carpeta del lote no existe: {path}",
-    "batches.prefix_invalid": (
-        "el prefijo debe coincidir con {pattern} -- una letra o dígito inicial, "
-        "luego letras, dígitos, '_' o '-'; sin caracteres de ruta ni glob"
+    "batches.documentation_missing": (
+        "documentation: la lectura necesita el id de la documentación — elige "
+        "un lote de la lista"
     ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "El agente {who} no puede ejecutar un turno de tarea: {error}",

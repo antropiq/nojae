@@ -13,10 +13,7 @@ import { useBatchStore } from '../src/store/batch'
 import { useChatStore } from '../src/store/chat'
 import { useHubStore } from '../src/store/hubs'
 import { DONE, chatResponse, jsonResponse, resetChat } from './support/chat-harness'
-import type {
-  BatchTaskEntry,
-  BatchTaskListing,
-} from '../src/shared/api/schema/batch'
+import type { BatchLot, BatchLotTask } from '../src/shared/api/schema/batch'
 
 // ---------------------------------------------------------------------------
 // The launch dialog's "Run in background" checkbox and the launch branch it
@@ -31,25 +28,24 @@ const REFUSAL_SENTENCE = 'A batch is already running in background on this works
 
 const batch = () => useBatchStore.getState()
 
-function taskEntry(number: number, name: string): BatchTaskEntry {
-  return { number, name, size: 40, taskLocation: `todos/${name}`, heading: null }
+function taskEntry(position: number): BatchLotTask {
+  return {
+    id: 100 + position,
+    position,
+    title: `Task ${position}`,
+    state: 'ready',
+    content: `# Task ${position}`,
+  }
 }
 
-function listingBody(
-  overrides: { prefix?: string; tasks?: BatchTaskEntry[] } = {},
-): BatchTaskListing {
-  const tasks = overrides.tasks ?? []
+function lotBody(): BatchLot {
   return {
-    dir: 'todos',
-    workspace: WORKSPACE,
-    prefix: overrides.prefix ?? 'doc-',
-    taskCount: Math.max(0, ...tasks.map((item) => item.number)),
-    doneFolder: true,
-    lot: null,
-    lotNote: null,
-    tasks,
-    skipped: [],
-    truncated: false,
+    id: 7,
+    title: 'Checkout',
+    status: 'taskified',
+    bigPicture: null,
+    tasks: [taskEntry(1)],
+    taskCount: 1,
   }
 }
 
@@ -81,22 +77,14 @@ function stubRoutes(): RecordedCall[] {
       // The foreground loop's task turn, answered with a completed reply.
       if (key.startsWith('/api/chat')) return chatResponse(DONE)
       if (key.startsWith('/api/workspace')) return jsonResponse({})
-      if (key.startsWith('/api/batch/prefixes')) {
+      if (key.startsWith('/api/batch/documentations')) {
         return jsonResponse({
-          dir: 'todos',
           workspace: WORKSPACE,
-          doneFolder: true,
-          prefixes: [{ prefix: 'doc-', tasks: 1, hasLot: true }],
+          documentations: [{ id: 7, title: 'Checkout', taskCount: 1 }],
         })
       }
       if (key.startsWith('/api/batch/tasks')) {
-        const query = new URLSearchParams(key.split('?')[1] ?? '')
-        return jsonResponse(
-          listingBody({
-            prefix: query.get('prefix') ?? 'doc-',
-            tasks: [taskEntry(1, 'doc-01-a.md')],
-          }),
-        )
+        return jsonResponse({ workspace: WORKSPACE, ...lotBody() })
       }
       return jsonResponse({})
     }),
@@ -110,17 +98,17 @@ function reset(): void {
   useChatStore.setState({ phase: 'idle', messages: [], error: null })
   useBatchStore.setState({
     open: false,
-    prefix: '',
-    dir: 'todos',
-    prefixes: [],
-    prefixesLoading: false,
-    listing: null,
+    documentation: null,
+    documentations: [],
+    documentationsLoading: false,
+    lot: null,
     loading: false,
     error: null,
     runInBackground: false,
     active: false,
     status: 'idle',
     pinnedAgent: null,
+    pinnedDocumentation: null,
     pinnedWorkspace: null,
   })
   useAgentsStore.setState({ current: 'doc-agent' })
@@ -131,7 +119,7 @@ function reset(): void {
   useHubStore.setState({
     mcp: {
       connectors: [],
-      enabled: { fedit: true, console: true },
+      enabled: { fedit: true, planner: true },
       loaded: true,
       locked: false,
       restarting: false,
@@ -172,15 +160,17 @@ function checkbox(): HTMLInputElement {
   return screen.getByRole('checkbox', { name: 'Run in background' }) as HTMLInputElement
 }
 
-// The dialog rendered and its open re-read run, a prefix chosen through the
-// dropdown (which lists the lot), and Launch live over the fresh listing.
+// The dialog rendered and its open re-read run, a documentation chosen through
+// the dropdown (which reads its lot), and Launch live over the fresh lot.
 async function openReadyDialog(): Promise<RecordedCall[]> {
   const calls = stubRoutes()
   renderDialog()
   await act(async () => {
     await batch().refreshLot()
   })
-  fireEvent.change(screen.getByRole('combobox', { name: 'Task lot' }), { target: { value: 'doc-' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Task lot' }), {
+    target: { value: '7' },
+  })
   await waitFor(() =>
     expect(screen.getAllByTestId('batch-launch').every((b) => !b.hasAttribute('disabled'))).toBe(true),
   )
@@ -204,13 +194,13 @@ describe('the checkbox', () => {
 
   it('is disabled exactly when the Launch button is', async () => {
     await openReadyDialog()
-    // A prefix chosen, the lot listed, Launch live — and so is the choice.
+    // A documentation chosen, its lot read, Launch live — and so is the choice.
     expect(screen.getByTestId('batch-launch')).toBeEnabled()
     expect(checkbox()).toBeEnabled()
 
     // The form falls back to nothing launchable: the choice goes inert with it.
     act(() => {
-      useBatchStore.setState({ prefix: '', listing: null })
+      useBatchStore.setState({ documentation: null, lot: null })
     })
     expect(screen.getByTestId('batch-launch')).toBeDisabled()
     expect(checkbox()).toBeDisabled()
@@ -221,8 +211,8 @@ describe('Launch with the checkbox checked', () => {
   it('posts the launch route with the pins the tab holds and closes the dialog', async () => {
     launchAnswer = jsonResponse({
       workspace: WORKSPACE,
-      prefix: 'doc-',
-      folder: 'todos',
+      documentation: 7,
+      title: 'Checkout',
       taskCount: 1,
       status: 'running',
     })
@@ -240,9 +230,8 @@ describe('Launch with the checkbox checked', () => {
     expect(launch?.headers[SESSION_HEADER]).toBeTruthy()
     expect(launch?.body).toMatchObject({
       agentMode: 'doc-agent',
-      mcpEnabled: ['fedit', 'console'],
-      prefix: 'doc-',
-      dir: 'todos',
+      mcpEnabled: ['fedit', 'planner'],
+      documentation: 7,
     })
     expect(batch().open).toBe(false)
   })
@@ -250,8 +239,8 @@ describe('Launch with the checkbox checked', () => {
   it('holds nothing the tab could keep pinned once the launch is done', async () => {
     launchAnswer = jsonResponse({
       workspace: WORKSPACE,
-      prefix: 'doc-',
-      folder: 'todos',
+      documentation: 7,
+      title: 'Checkout',
       taskCount: 1,
       status: 'running',
     })

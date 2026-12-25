@@ -3,9 +3,10 @@
 A background lot is driven here rather than in a browser tab, so it survives a
 tab close. Everything the run is about is **pinned at launch** and never re-read
 mid-run: the workspace, the agent and its connection, the conversation's
-connector filters, and the lot (prefix + folder + the tasks it holds). A
-settings edit, an agent rename or a connector toggle landing mid-lot reaches no
-task in the run.
+connector filters, and the lot (its documentation, its big picture, and the ids,
+positions, titles and bodies of the tasks it runs). A settings edit, an agent
+rename, a connector toggle or a re-taskification landing mid-lot reaches no task
+in the run.
 
 Each task's turn is an ordinary chat turn on the app's own machinery -- the
 streaming loop, the workspace's tools through the pool's live set, and the
@@ -14,11 +15,17 @@ while a task turn streams, and the pool keeps the workspace's tools alive
 between turns. The turns are internal to the run: nothing here reads a tab's
 session, so losing a browser sign-in never stops a background lot.
 
+A task is a **row**, not a file: the turn before it sets the row ``on_going``,
+its user message carries the task's identity and its body read from that row,
+and completion is the row again -- ``done`` is the only evidence the run
+accepts, and the task-runner agent writes it through the planning connector.
+
 The decision table (retry / next / abort / fail / finish) is the frontend's
 ``nextBatchAction`` spelled again: two implementations of one table, and they
 must agree.
 """
 
+import logging
 import threading
 import time
 import uuid
@@ -41,7 +48,7 @@ from src.api.routes.state import (
 )
 from src.api.routes.turn import MCP_TOOL_NAMES_KWARG, _chat_tool_kwargs
 from src.config import agent_instructions_block, network_fail_budget
-from src.core import agent_modes
+from src.core import agent_modes, appdb
 from src.core import batch as batch_core
 from src.core import skills as skills_core
 from src.core import workspace as workspace_seam
@@ -51,6 +58,21 @@ from src.core.llm import TRUNCATION_EVENT_FLAG
 from src.core.llmkit import CONTEXT_OVERFLOW_EVENT_FLAG
 from src.core.messages import Refusal
 
+_log = logging.getLogger("nojae")
+
+# The planning rules live outside ``src`` so the stdio connectors read the same
+# words, hence the connectors' own ``sys.path`` fallback.
+try:
+    from mcp_connectors import planning_shared
+except ImportError:  # pragma: no cover - depends on how the app is started
+    import sys
+
+    from src.config import PROJECT_ROOT
+
+    if str(PROJECT_ROOT) not in sys.path:
+        sys.path.insert(0, str(PROJECT_ROOT))
+    from mcp_connectors import planning_shared  # type: ignore[no-redef]
+
 # A turn the endpoint refused for exceeding the model's context window: not a
 # failed lot (the oversized prompt goes with the wiped conversation), it
 # relaunches on a fresh context under the same retry budget.
@@ -58,22 +80,30 @@ CONTEXT_OVERFLOW_OUTCOME = "context-overflow"
 
 # -- the lot's instructions, byte-identical to the frontend's -------------------
 
-#: The per-task user message. ``<task_location>`` is the listing's root-relative
-#: path; the model opens the file with its own connectors, so no body is read.
+#: Why a task is relaunched when the row is still not ``done``.
+UNMARKED = "unmarked"
+
+#: The per-task user message: the task's identity, its body **verbatim**, and
+#: the state the runner expects once the work is finished. The app hands the body
+#: over because the model can no longer open a file to find it.
 #: Byte-identical to the frontend's ``TASK_INSTRUCTION_TEMPLATE``.
 TASK_INSTRUCTION_TEMPLATE = (
-    "You've been given task: <task_location> to proceed. Do the coding tasks "
-    "needed to implement the feature. Once done move it into the todos/done "
-    "folder."
+    "You've been given task <task_position>: <task_title> (task id <task_id>) "
+    "to proceed. Do the coding tasks needed to implement the feature.\n"
+    "\n"
+    "<task_body>\n"
+    "\n"
+    "The task is `on_going` in the lot. Once done, mark it `done` with the "
+    "planning connector; if you cannot finish it, say why in a task remark."
 )
 
 #: How many times an unfinished task is relaunched before the lot aborts.
 MAX_TASK_RETRIES = 3
 
 #: How long to wait before each relaunch, indexed by the retry number about to
-#: be made (1-based). The rising schedule gives a task's trailing move time to
-#: land on each try. A module attribute, so a test can shorten it rather than
-#: wait it out.
+#: be made (1-based). The rising schedule gives a task's trailing state write
+#: time to land on each try. A module attribute, so a test can shorten it rather
+#: than wait it out.
 RELAUNCH_DELAYS_SECONDS: list[float] = [5.0, 15.0, 30.0]
 
 
@@ -89,11 +119,11 @@ def relaunch_delay_seconds(attempt: int) -> float:
     return RELAUNCH_DELAYS_SECONDS[index]
 
 
-#: Appended to a relaunched task's instruction: the file still sitting in the
-#: lot folder is the only evidence the app has that the task is unfinished.
+#: Appended to a relaunched task's instruction: the row still not ``done`` is
+#: the only evidence the app has that the task is unfinished.
 RETRY_NOTE_TEMPLATE = (
-    "Important: The task as been relaunch because *it has not been moved* to "
-    "the **todos/done** folder (retry number *<retry_number>*)"
+    "Important: The task as been relaunch because *it has not been marked* "
+    "**done** (retry number *<retry_number>*)"
 )
 
 #: The note of a relaunch after a turn the endpoint refused for exceeding its
@@ -117,14 +147,19 @@ def retry_note(reason: str, attempt: int) -> str:
 
 
 def task_instruction_for_attempt(
-    task_location: str, attempt: int = 0, reason: str = "unmoved"
+    task: "LotTask", attempt: int = 0, reason: str = UNMARKED
 ) -> str:
     """The instruction of attempt ``N``: the template plus the retry note.
 
     Attempt 0 -- the first try -- gets the plain instruction, so a lot whose
     tasks behave sends byte-identically what the foreground loop sends.
     """
-    base = TASK_INSTRUCTION_TEMPLATE.replace("<task_location>", task_location)
+    base = (
+        TASK_INSTRUCTION_TEMPLATE.replace("<task_position>", str(task.position))
+        .replace("<task_title>", task.title)
+        .replace("<task_id>", str(task.id))
+        .replace("<task_body>", task.content)
+    )
     if attempt <= 0:
         return base
     return f"{base}\n\n{retry_note(reason, attempt)}"
@@ -134,7 +169,7 @@ def task_instruction_for_attempt(
 
 
 def next_batch_action(
-    outcome: str, moved: bool | None, attempt: int, active: bool
+    outcome: str, marked_done: bool | None, attempt: int, active: bool
 ) -> str:
     """What the loop does after one attempt at a task.
 
@@ -142,11 +177,11 @@ def next_batch_action(
     ``stopped`` -- the user stopped it, which outranks a pending retry;
     ``abort`` -- the retry budget is spent, so the remaining tasks are not
     started either; ``retry`` -- relaunch this same task, one retry note
-    further; ``next`` -- nothing says unfinished: move on.
+    further; ``next`` -- the row says ``done``: move on.
 
     A turn the endpoint refused for exceeding the context window is not a failed
     lot: the oversized prompt is gone with the conversation wiped between
-    attempts, so it relaunches under the same budget as an unmoved task.
+    attempts, so it relaunches under the same budget as an unmarked task.
     """
     if outcome == "error" or outcome == "not-started":
         return "failed"
@@ -154,14 +189,14 @@ def next_batch_action(
         return "stopped"
     if outcome == CONTEXT_OVERFLOW_OUTCOME:
         return "abort" if attempt >= MAX_TASK_RETRIES else "retry"
-    if moved is False:
+    if marked_done is False:
         return "abort" if attempt >= MAX_TASK_RETRIES else "retry"
     return "next"
 
 
 def retry_reason_for(outcome: str) -> str:
     """Which failure a turn outcome explains: the retry note is written from it."""
-    return CONTEXT_OVERFLOW_OUTCOME if outcome == CONTEXT_OVERFLOW_OUTCOME else "unmoved"
+    return CONTEXT_OVERFLOW_OUTCOME if outcome == CONTEXT_OVERFLOW_OUTCOME else UNMARKED
 
 
 # -- the run ---------------------------------------------------------------------
@@ -169,11 +204,13 @@ def retry_reason_for(outcome: str) -> str:
 
 @dataclass(frozen=True)
 class LotTask:
-    """One task of the lot, as the launch's listing handed it over."""
+    """One task of the lot, pinned at launch: its identity and its body."""
 
-    number: int
-    name: str
-    location: str
+    id: int
+    position: int
+    title: str
+    content: str
+    state: str
 
 
 @dataclass
@@ -181,7 +218,9 @@ class LotPins:
     """Everything a run is about, resolved once at launch and never re-read.
 
     Built by :func:`build_pins` before the run starts; the run reads no other
-    live app state, so nothing a user edits mid-lot can split it.
+    live app state, so nothing a user edits mid-lot can split it. The task
+    bodies are read once here, so an edit or a re-taskification landing mid-run
+    reaches no task of the run.
     """
 
     workspace: str
@@ -190,8 +229,8 @@ class LotPins:
     mcp_enabled: list[str] | None
     lsp_enabled: list[str] | None
     big_picture: str | None
-    prefix: str
-    folder: str
+    documentation_id: int
+    documentation_title: str
     task_total: int
     tasks: list[LotTask] = field(default_factory=list)
     # The connection the agent runs on, frozen from the store at launch.
@@ -220,14 +259,18 @@ class PinRefusal(Exception):
         self.refusal = refusal
 
 
+def _store_listing_error(exc: appdb.AppStoreError) -> batch_core.BatchListingError:
+    """A store refusal as the lot's own, carrying the store's key and parameters."""
+    return batch_core.BatchListingError(422, exc.refusal or Refusal("refusal.unnamed", {}))
+
+
 def build_pins(
     workspace_root: str,
     agent_id: str,
     mcp_enabled: list[str] | None,
     lsp_enabled: list[str] | None,
     big_picture: str | None,
-    prefix: str,
-    folder: str,
+    documentation_id: Any,
     hub_set: Any,
 ) -> LotPins:
     """Resolve the launch pins, once, and hold them.
@@ -235,8 +278,9 @@ def build_pins(
     The agent resolves the way a chat turn resolves it (the mode, the store's
     row, the connection), the connection refuses the same way, and the tools are
     the workspace's own narrowed by the launch's allowlist -- all read here and
-    frozen into the pins. The lot is listed once, through the listing surface
-    batch mode has: its tasks and its big picture, never a task body.
+    frozen into the pins. The document must be ``taskified`` here, before
+    anything is held; its tasks are frozen by :meth:`BackgroundLotRun.prepare`
+    once the claim is taken, because the stale ``on_going`` reset comes between.
 
     ``hub_set`` is the workspace's hub set from the pool: the run keeps this
     reference, so a hub restart elsewhere cannot move the tools its tasks reach.
@@ -266,28 +310,20 @@ def build_pins(
         raise PinRefusal(
             Refusal("agents.no_model", {"who": mode.label})
         )
-    listing = batch_core.task_lot(prefix, folder)
-    tasks = [
-        LotTask(
-            number=task["number"], name=task["name"],
-            location=task["taskLocation"],
-        )
-        for task in listing["tasks"]
-    ]
-    lot_text = (listing["lot"] or {}).get("text")
+    listing = batch_core.taskified_lot(resolved_root, documentation_id)
+    picture = listing["bigPicture"]
     return LotPins(
         workspace=resolved_root,
         agent_id=mode.id,
         agent_label=mode.label,
         mcp_enabled=list(mcp_enabled) if mcp_enabled is not None else None,
         lsp_enabled=list(lsp_enabled) if lsp_enabled is not None else None,
-        # The big picture the listing found is the lot's own; the launch's text
-        # stands in only when the lot holds no 00 file.
-        big_picture=lot_text if lot_text is not None else big_picture,
-        prefix=prefix,
-        folder=listing["dir"],
+        # The big picture the lot read found is the lot's own; the launch's text
+        # stands in only when the lot holds no map row.
+        big_picture=(picture["content"] if picture is not None else big_picture),
+        documentation_id=listing["id"],
+        documentation_title=listing["title"],
         task_total=listing["taskCount"],
-        tasks=tasks,
         # An empty persona means "use the configured prompt" -- the escape hatch
         # an agent with no persona of its own takes.
         persona=mode.system_message or config.sysprompt,
@@ -384,6 +420,69 @@ class BackgroundLotRun:
         self.stop()
         return True
 
+    def abandon(self) -> None:
+        """Give a launch back what it took: the document and the workspace's slot.
+
+        The launch calls this when its own last step (arming the progress entry)
+        refused, so a claim that never became a run leaves nothing behind.
+        """
+        self._settle_document(LotStatus.STOPPED)
+        _release_lot(self._pins.workspace, LotMode.BACKGROUND)
+
+    def prepare(self) -> None:
+        """Freeze the lot once the slot is held, and put the document in the run.
+
+        The launch's last steps: the stale ``on_going`` rows go back to ``ready``
+        because the claim that would justify them is gone, a lot with no
+        ``ready`` task is refused, and the documentation moves ``in_progress``.
+        Each task's identity **and body** is frozen into the pins, so nothing
+        landing mid-run reaches a task of this run.
+
+        Called by the launch **after** the claim, so the reset can never step on
+        a running turn; a refusal here is the caller's to answer, and it frees
+        the slot it took.
+        """
+        pins = self._pins
+        try:
+            lot = appdb.planning_reset_stale_tasks(
+                pins.workspace, pins.documentation_id
+            )
+        except appdb.AppStoreError as exc:
+            raise _store_listing_error(exc) from exc
+        ready = [
+            task
+            for task in lot["tasks"]
+            if task["state"] == planning_shared.TASK_READY
+        ]
+        if not ready:
+            raise batch_core.BatchListingError(
+                422,
+                Refusal(
+                    "batches.lot_without_ready_task", {"title": lot["title"]}
+                ),
+            )
+        try:
+            # The bodies are read **here**, once: the turn that runs a task is
+            # handed its body, so nothing reads a row again during the run.
+            frozen = [
+                LotTask(
+                    id=task["id"],
+                    position=task["position"],
+                    title=task["title"],
+                    content=appdb.planning_task(pins.workspace, task["id"])["content"],
+                    state=task["state"],
+                )
+                for task in ready
+            ]
+            appdb.planning_set_documentation_status(
+                pins.workspace, pins.documentation_id, planning_shared.IN_PROGRESS
+            )
+        except appdb.AppStoreError as exc:
+            raise _store_listing_error(exc) from exc
+        pins.tasks = frozen
+        pins.task_total = len(ready)
+        pins.documentation_title = lot["title"]
+
     # -- the loop ------------------------------------------------------------------
 
     def run(self) -> LotStatus:
@@ -391,7 +490,7 @@ class BackgroundLotRun:
 
         The whole body runs inside the pinned workspace's scope: every read the
         turns and the completion check make -- the agent's instructions, the
-        skills catalogue, the lot folder -- is about the folder this run was
+        skills catalogue, the task rows -- is about the folder this run was
         launched on, never about whatever folder the calling thread is in.
 
         The loop ends exactly once: every path through it records the ending and
@@ -409,48 +508,60 @@ class BackgroundLotRun:
         for task in self._pins.tasks:
             if self._stop.is_set():
                 return self._finish(LotStatus.STOPPED)
-            REGISTRY.advance(self._pins.workspace, task.number, task.name)
+            REGISTRY.advance(self._pins.workspace, task.position, task.title)
             ending = self._run_task(task)
             if ending is not None:
                 return ending
         return self._finish(LotStatus.FINISHED)
 
     def _run_task(self, task: LotTask) -> LotStatus | None:
-        """One task, retried until its file leaves the lot folder or the budget ends.
+        """One task, retried until its row reads ``done`` or the budget ends.
 
         ``None`` means the task is done and the lot moves on; anything else is
-        the run's ending, recorded and freed here.
+        the run's ending, recorded and freed here. The row is set ``on_going``
+        before every attempt and put back to ``ready`` between two, so the row
+        always says whether a turn is running it.
         """
         attempt = 0
-        reason = "unmoved"
+        reason = UNMARKED
         while True:
             if self._stop.is_set():
                 return self._finish(LotStatus.STOPPED)
             self._renew()
+            if not self._start_task(task):
+                # The row would not move: no turn may run against it.
+                return self._finish(LotStatus.FAILED)
             outcome = self._one_attempt(task, attempt, reason)
             # The completion check only speaks about a turn that reached its
-            # end; a stop is judged by its own rule, not by the listing.
-            moved: bool | None = (
-                self._task_moved(task) if outcome != "stopped" else None
+            # end; a stop is judged by its own rule, not by the row.
+            marked: bool | None = (
+                self._task_marked_done(task) if outcome != "stopped" else None
             )
             action = next_batch_action(
-                outcome, moved, attempt, active=not self._stop.is_set()
+                outcome, marked, attempt, active=not self._stop.is_set()
             )
             self._renew()
             if action == "retry":
                 attempt += 1
                 reason = retry_reason_for(outcome)
+                if not self._release_task(task):
+                    return self._finish(LotStatus.FAILED)
                 if not self._wait_before_relaunch(attempt):
                     return self._finish(LotStatus.STOPPED)
                 continue
             if action == "next":
-                # Nothing says unfinished: the lot moves on with this task.
+                # The row says done: the lot moves on with this task.
                 return None
             if action == "abort":
+                self._fail_task(task)
                 return self._finish(LotStatus.ABORTED)
-            return self._finish(
-                LotStatus.STOPPED if action == "stopped" else LotStatus.FAILED
-            )
+            if action == "stopped":
+                self._release_task(task)
+                return self._finish(LotStatus.STOPPED)
+            # A turn that failed ends the lot, not the task: the row goes back
+            # to `ready` so no row claims a turn that is over.
+            self._release_task(task)
+            return self._finish(LotStatus.FAILED)
 
     def _one_attempt(self, task: LotTask, attempt: int, reason: str) -> str:
         """One chat turn on the pinned workspace, as the turn's outcome.
@@ -461,7 +572,7 @@ class BackgroundLotRun:
         """
         try:
             return self._run_one_turn(
-                task_instruction_for_attempt(task.location, attempt, reason)
+                task_instruction_for_attempt(task, attempt, reason)
             )
         except Exception:  # noqa: BLE001 — a turn that cannot run fails the lot
             return "not-started"
@@ -578,24 +689,62 @@ class BackgroundLotRun:
             **tool_kwargs,
         )
 
-    # -- the completion check and the waits ----------------------------------------
+    # -- the task's row and the completion check -----------------------------------
 
-    def _task_moved(self, task: LotTask) -> bool | None:
-        """Did the task file leave the lot folder? ``None`` when the check cannot run.
+    def _start_task(self, task: LotTask) -> bool:
+        """Set the row ``on_going`` before its turn; ``False`` when that failed.
 
-        The re-listing is the only completion check batch mode has: a task is
-        finished when its file is gone from the listing. ``None`` -- the folder
-        could not be listed at all -- must not be folded into ``False``:
-        retrying a finished task on an outage costs a full turn.
+        A row that will not move leaves the turn nothing honest to run against:
+        the model is told to mark it ``done`` and cannot.
         """
         self._renew()
         try:
-            fresh = batch_core.task_lot(self._pins.prefix, self._pins.folder)
-        except batch_core.BatchListingError:
+            appdb.planning_set_task_state(
+                self._pins.workspace, task.id, planning_shared.ON_GOING
+            )
+        except appdb.AppStoreError:
+            return False
+        return True
+
+    def _release_task(self, task: LotTask) -> bool:
+        """Put the row back to ``ready``: its turn ended without ``done``."""
+        self._renew()
+        try:
+            appdb.planning_set_task_state(
+                self._pins.workspace, task.id, planning_shared.TASK_READY
+            )
+        except appdb.AppStoreError:
+            return False
+        return True
+
+    def _fail_task(self, task: LotTask) -> None:
+        """Leave the row ``failed``: its retry budget is spent.
+
+        A failure to write it is logged and nothing more — the run is ending
+        either way, and a raise here would hide the ending behind a defect.
+        """
+        self._renew()
+        try:
+            appdb.planning_set_task_state(
+                self._pins.workspace, task.id, planning_shared.FAILED
+            )
+        except appdb.AppStoreError as exc:
+            _log.warning("the lot could not mark task %s failed: %s", task.id, exc)
+
+    def _task_marked_done(self, task: LotTask) -> bool | None:
+        """Does the row read ``done``? ``None`` when the check cannot run.
+
+        The row is the only completion evidence the run accepts: the task-runner
+        agent writes ``done`` through the planning connector, and the run reads
+        it back. ``None`` -- the row could not be read -- must not be folded into
+        ``False``: retrying a finished task on a store outage costs a full turn.
+        """
+        self._renew()
+        try:
+            row = appdb.planning_task(self._pins.workspace, task.id)
+        except appdb.AppStoreError:
             return None
-        return not any(
-            item["taskLocation"] == task.location for item in fresh["tasks"]
-        )
+        return row["state"] == planning_shared.TASK_DONE
 
     def _wait_before_relaunch(self, attempt: int) -> bool:
         """The pause before a relaunch; ``False`` when a stop landed in it.
@@ -619,10 +768,50 @@ class BackgroundLotRun:
         _renew_lot(self._pins.workspace, LotMode.BACKGROUND)
 
     def _finish(self, status: LotStatus) -> LotStatus:
-        """Record the run's ending and free the workspace's slot at once."""
+        """Record the run's ending, free the slot and settle the document."""
+        self._settle_document(status)
         _release_lot(self._pins.workspace, LotMode.BACKGROUND)
         REGISTRY.end(self._pins.workspace, status)
         return status
+
+    def _settle_document(self, status: LotStatus) -> None:
+        """Move the documentation where this ending leaves it.
+
+        Every task of the run ``done`` means the document is ``done``; anything
+        else puts it back to ``taskified``, so the lot is launchable again and
+        the unfinished rows stay ``ready`` or ``failed``. Only a document the
+        run had moved ``in_progress`` is settled — a run that never got that far
+        leaves its document where it found it. A store failure is logged, never
+        raised: the run's ending is already the answer.
+        """
+        finished = status is LotStatus.FINISHED and self._all_tasks_done()
+        target = planning_shared.DONE if finished else planning_shared.TASKIFIED
+        try:
+            current = appdb.planning_documentation(
+                self._pins.workspace, self._pins.documentation_id
+            )
+            if current["status"] != planning_shared.IN_PROGRESS:
+                return
+            appdb.planning_set_documentation_status(
+                self._pins.workspace, self._pins.documentation_id, target
+            )
+        except appdb.AppStoreError as exc:
+            _log.warning(
+                "the lot could not move documentation %s to %s: %s",
+                self._pins.documentation_id, target, exc,
+            )
+
+    def _all_tasks_done(self) -> bool:
+        """Does the whole lot read ``done``, every task of it?"""
+        try:
+            lot = appdb.planning_task_lot(
+                self._pins.workspace, self._pins.documentation_id
+            )
+        except appdb.AppStoreError:
+            return False
+        return bool(lot["tasks"]) and all(
+            task["state"] == planning_shared.TASK_DONE for task in lot["tasks"]
+        )
 
 
 #: One slice of a relaunch wait, so a Stop lands within it rather than after the

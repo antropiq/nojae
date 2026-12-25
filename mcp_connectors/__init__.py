@@ -7,7 +7,11 @@ from the id and always launches the module with both flags — so a module's own
 ``DEFAULT_PORT`` / argparse default is only a fallback for running it by hand.
 
 Modules: ``console_mcp`` (command execution), ``fedit_mcp`` (file edit, diff /
-SEARCH-REPLACE).
+SEARCH-REPLACE), ``planner_mcp`` (the planning store of the workspace it serves).
+
+``planner_mcp`` publishes both halves of its surface and keeps the write verbs'
+bodies in ``planner_tools``: one server, two modules, because the write half is
+its own subject.
 
 Pair ``console_mcp`` with ``fedit_mcp``: the console runs shell commands, while
 every file read and edit (path policy, backups, revert) goes through

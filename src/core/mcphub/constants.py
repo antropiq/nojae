@@ -49,6 +49,13 @@ MCP_SETTINGS_FILENAME = "mcp-settings.json"
 # every machine and across every workspace switch.
 MCP_SETTINGS_TEMPLATE = MCP_CONNECTORS_DIR / "mcp-settings.default.json"
 
+# The connectors the app itself ships, in template order. A declaration file is
+# seeded once and never overwritten, so a workspace admitted before one of these
+# existed would keep running without it: the seed **re-asserts** each of these
+# that is absent (its definition comes from the template), and leaves an entry
+# that is present exactly as the operator wrote it.
+BUILTIN_CONNECTOR_IDS: tuple[str, ...] = ("console", "fedit", "planner")
+
 # The committed catalogue of well-known connectors the wizard offers —
 # *catalogue*, never declaration: no hub reads it, no process starts because of
 # it, and it is never copied into a workspace. Looked up through this attribute

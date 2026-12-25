@@ -9,9 +9,10 @@ The promises asserted here, in the order the module states them:
 * **the path is the install root's**, built by one ``Path`` join — no platform
   branch, no separator spelled, no ``~`` expansion, no drive assumption (§4.9);
 * **the schema is the spec's** (§4.2), read back out of the file rather than
-  trusted from the statement that made it: the five tables and no sixth, every
-  column, the two ``UNIQUE`` constraints, both ``ON DELETE`` clauses, and the
-  nullable samplers that keep ``0`` and "not set" apart;
+  trusted from the statement that made it: the eight tables and no ninth, every
+  column, the ``UNIQUE`` constraints, both ``ON DELETE`` clauses, the nullable
+  samplers that keep ``0`` and "not set" apart, and the planning store's own
+  lot invariants;
 * **the version gate** (D6): a fresh file is created and versioned, an older
   level is upgraded, a **newer** one is refused with the path and the level in
   the sentence and its bytes untouched;
@@ -23,7 +24,9 @@ The promises asserted here, in the order the module states them:
   that follows a moved path), and a reader that proceeds while a writer holds
   the lock (§4.10's thread-safety test);
 * **the module is the only one that speaks SQL**, the only one that names the
-  file, takes no path from a caller, and speaks no HTTP.
+  file, takes no path from a caller, and speaks no HTTP — with one named
+  exception, the planning connector, which shares the file from its own process
+  by design (§9.2) and is listed in the guard rather than left out of it.
 
 Hermeticity: every test runs against a database under its own ``tmp_path``,
 because the fixture patches ``appdb.PROJECT_ROOT`` — the one value the whole
@@ -209,13 +212,22 @@ class TestTheSchema:
         }
         assert appdb.version_of() == appdb.SCHEMA_VERSION
 
-    def test_the_file_holds_exactly_the_five_tables(self, store_root: Path):
-        """No sixth table and no key/value bag (D5)."""
+    def test_the_file_holds_exactly_the_eight_tables(self, store_root: Path):
+        """No ninth table and no key/value bag (D5)."""
         appdb.prepare()
         with raw(store_root / "nojae.db", read_only=True) as conn:
             names = _tables(conn)
         assert names == sorted(appdb.TABLE_NAMES)
-        assert names == ["agents", "models", "preferences", "prompt_helpers", "servers"]
+        assert names == [
+            "agents",
+            "documentations",
+            "models",
+            "preferences",
+            "prompt_helpers",
+            "servers",
+            "tasks",
+            "workspaces",
+        ]
 
     def test_every_column_of_every_table_is_the_spec(self, store_root: Path):
         """Name, declared type and NOT NULL, read back from the file.
@@ -273,6 +285,35 @@ class TestTheSchema:
             "preferences": [
                 ("id", "INTEGER", False),
                 ("language", "TEXT", True),
+            ],
+            "workspaces": [
+                ("id", "INTEGER", False),
+                ("path", "TEXT", True),
+                ("label", "TEXT", True),
+                ("created_at", "TEXT", True),
+                ("last_seen_at", "TEXT", True),
+            ],
+            "documentations": [
+                ("id", "INTEGER", False),
+                ("workspace_id", "INTEGER", True),
+                ("title", "TEXT", True),
+                ("content", "TEXT", True),
+                ("status", "TEXT", True),
+                ("conversation_history", "TEXT", True),
+                ("created_at", "TEXT", True),
+                ("updated_at", "TEXT", True),
+            ],
+            "tasks": [
+                ("id", "INTEGER", False),
+                ("documentation_id", "INTEGER", True),
+                ("title", "TEXT", True),
+                ("content", "TEXT", True),
+                ("position", "INTEGER", True),
+                ("is_big_picture", "INTEGER", True),
+                ("state", "TEXT", True),
+                ("remarks", "TEXT", True),
+                ("created_at", "TEXT", True),
+                ("updated_at", "TEXT", True),
             ],
         }
 
@@ -435,6 +476,151 @@ class TestTheSchema:
             assert conn.execute("SELECT count(*) FROM prompt_helpers").fetchone() == (0,)
 
 
+# -- the planning tables (§5) --------------------------------------------------
+
+NOW = "2024-01-01T00:00:00Z"
+
+
+def planning_rows(conn: sqlite3.Connection) -> tuple[int, int]:
+    """One workspace, one documentation of it, and the ids of both."""
+    conn.execute(
+        "INSERT INTO workspaces (path, label, created_at, last_seen_at)"
+        " VALUES (?, 'P', ?, ?)",
+        ("/tmp/project", NOW, NOW),
+    )
+    workspace_id = conn.execute("SELECT id FROM workspaces").fetchone()[0]
+    conn.execute(
+        "INSERT INTO documentations (workspace_id, title, created_at, updated_at)"
+        " VALUES (?, 'Spec', ?, ?)",
+        (workspace_id, NOW, NOW),
+    )
+    return workspace_id, conn.execute("SELECT id FROM documentations").fetchone()[0]
+
+
+def add_task(conn: sqlite3.Connection, documentation_id: int, **values: object) -> None:
+    """A task row, the columns this suite varies named as keyword arguments."""
+    columns = {"position": 1, "title": "Task", "state": "ready"}
+    columns.update(values)
+    names = ", ".join(columns)
+    marks = ", ".join("?" for _ in columns)
+    conn.execute(
+        f"INSERT INTO tasks (documentation_id, created_at, updated_at, {names})"
+        f" VALUES (?, ?, ?, {marks})",
+        (documentation_id, NOW, NOW, *columns.values()),
+    )
+
+
+class TestThePlanningTables:
+    """The three tables and the two indexes, as rules the file enforces."""
+
+    def test_the_two_indexes_are_in_the_file(self, store_root: Path):
+        """The partial unique index is the "exactly one big picture" rule."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db", read_only=True) as conn:
+            indexes = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index'"
+                )
+            }
+        assert {"ux_tasks_one_big_picture", "ix_documentations_workspace_status"} <= indexes
+
+    def test_two_spellings_of_one_folder_are_one_row(self, store_root: Path):
+        """``workspaces.path`` UNIQUE: two projects for one folder is the bug."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            planning_rows(conn)
+            with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+                conn.execute(
+                    "INSERT INTO workspaces (path, created_at, last_seen_at)"
+                    " VALUES ('/tmp/project', ?, ?)",
+                    (NOW, NOW),
+                )
+            assert conn.execute("SELECT count(*) FROM workspaces").fetchone() == (1,)
+
+    def test_two_tasks_at_one_position_are_refused(self, store_root: Path):
+        """``position`` is the run order, so a duplicate is a lottery at launch."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            _, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id, position=1)
+            with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+                add_task(conn, documentation_id, position=1, title="Other")
+            # Another position is not a duplicate: the rule is per documentation.
+            add_task(conn, documentation_id, position=2)
+            assert conn.execute("SELECT count(*) FROM tasks").fetchone() == (2,)
+
+    def test_a_second_big_picture_in_one_lot_is_refused(self, store_root: Path):
+        """The partial unique index: two big pictures is two maps."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            _, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id, position=0, is_big_picture=1)
+            with pytest.raises(sqlite3.IntegrityError):
+                add_task(conn, documentation_id, position=1, is_big_picture=1)
+            # The same flag under another documentation is not a duplicate.
+            conn.execute(
+                "INSERT INTO documentations (workspace_id, title, created_at, updated_at)"
+                " VALUES ((SELECT id FROM workspaces), 'Other', ?, ?)",
+                (NOW, NOW),
+            )
+            other = conn.execute(
+                "SELECT id FROM documentations WHERE title = 'Other'"
+            ).fetchone()[0]
+            add_task(conn, other, position=0, is_big_picture=1)
+            assert conn.execute("SELECT count(*) FROM tasks").fetchone() == (2,)
+
+    def test_a_task_with_no_documentation_is_refused(self, store_root: Path):
+        """``ON DELETE CASCADE``: a lot nothing can launch is unrenderable."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn, pytest.raises(sqlite3.IntegrityError):
+            add_task(conn, 999)
+
+    def test_an_unknown_status_is_refused(self, store_root: Path):
+        """The two ``CHECK``ed columns: a typo in a verb decides whether a lot runs."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            _, documentation_id = planning_rows(conn)
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE documentations SET status = 'not_a_state' WHERE id = ?",
+                    (documentation_id,),
+                )
+            add_task(conn, documentation_id)
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE tasks SET state = 'not_started' WHERE documentation_id = ?",
+                    (documentation_id,),
+                )
+
+    def test_a_big_picture_may_not_leave_ready(self, store_root: Path):
+        """The big picture is context, never a step of the run."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            _, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id, position=0, is_big_picture=1)
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE tasks SET state = 'on_going' WHERE is_big_picture = 1"
+                )
+            # A task that is run may move, which is what makes the rule specific.
+            add_task(conn, documentation_id, position=1)
+            conn.execute("UPDATE tasks SET state = 'on_going' WHERE position = 1")
+            assert conn.execute(
+                "SELECT state FROM tasks WHERE position = 1"
+            ).fetchone() == ("on_going",)
+
+    def test_deleting_a_workspace_takes_its_documents_and_tasks(self, store_root: Path):
+        """Both cascades, as behaviour: the hierarchy is the whole model."""
+        appdb.prepare()
+        with raw(store_root / "nojae.db") as conn:
+            workspace_id, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id)
+            conn.execute("DELETE FROM workspaces WHERE id = ?", (workspace_id,))
+            assert conn.execute("SELECT count(*) FROM documentations").fetchone() == (0,)
+            assert conn.execute("SELECT count(*) FROM tasks").fetchone() == (0,)
+
+
 # -- the version gate (D6) -----------------------------------------------------
 
 class TestTheVersionGate:
@@ -563,6 +749,54 @@ class TestTheVersionGate:
         with raw(target, read_only=True) as conn:
             assert conn.execute("SELECT name FROM servers").fetchone() == ("S",)
             assert conn.execute("SELECT id FROM agents").fetchone() == ("code",)
+
+    def test_a_level_2_store_gains_the_planning_tables_and_keeps_its_rows(
+        self, store_root: Path
+    ):
+        """The real path an existing install takes, not a patched world.
+
+        The level-2 step is the shipped one, so what is asserted is its effect:
+        three empty tables beside the five that were already there, no data
+        imported and no existing column touched, so every row the install had is
+        still there.
+        """
+        target = store_root / "nojae.db"
+        with raw(target) as conn:
+            conn.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL)")
+            conn.execute("INSERT INTO servers (name, url) VALUES ('S', 'http://s')")
+            conn.execute("PRAGMA user_version = 2")
+
+        result = appdb.prepare()
+
+        assert result["upgraded_from"] == 2
+        assert result["version"] == appdb.SCHEMA_VERSION
+        assert appdb.version_of() == appdb.SCHEMA_VERSION
+        with raw(target, read_only=True) as conn:
+            assert _tables(conn) == sorted(appdb.TABLE_NAMES)
+            assert conn.execute("SELECT name FROM servers").fetchone() == ("S",)
+            for table in ("workspaces", "documentations", "tasks"):
+                assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+
+    def test_a_level_3_file_is_refused_by_an_app_that_knows_only_level_2(
+        self, store_root: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The refusal branch at the new level: a newer schema is never read."""
+        appdb.prepare()
+        target = store_root / "nojae.db"
+        with raw(target) as conn:
+            conn.execute("INSERT INTO servers (name, url) VALUES ('S', 'http://s')")
+        before = digest(target)
+        monkeypatch.setattr(appdb, "SCHEMA_VERSION", 2)
+
+        with pytest.raises(appdb.AppStoreError) as raised:
+            appdb.prepare()
+
+        sentence = str(raised.value)
+        assert str(target) in sentence
+        assert "3" in sentence and "2" in sentence
+        assert digest(target) == before
+        with raw(target, read_only=True) as conn:
+            assert conn.execute("SELECT name FROM servers").fetchone() == ("S",)
 
     def test_a_second_boot_changes_nothing(self, store_root: Path):
         """Idempotence, and the reason the boot may run this every time.
@@ -897,6 +1131,16 @@ class TestTheConnection:
 
 # -- the module's own boundaries ----------------------------------------------
 
+#: The one module outside the store package that speaks SQL, and why: the
+#: planning connector runs in its own process beside the app and writes the
+#: planning tables from there, which is the deliberate widening of "one package
+#: owns this file". It is named rather than absent, so a *second* such module
+#: still fails this guard.
+SQL_SPEAKERS_OUTSIDE_THE_STORE = {
+    str(Path("mcp_connectors") / "planner_mcp.py"),
+}
+
+
 class TestTheModuleBoundary:
     def test_nothing_else_in_the_app_writes_sql(self):
         """§4.1 as a guard: this module owns the database, so it owns the SQL.
@@ -905,6 +1149,12 @@ class TestTheModuleBoundary:
         schema, and the version gate stops meaning anything the moment a reader
         can bypass it. Parsed, not grepped, so a docstring that mentions the
         driver does not trip it and a function-local import does not pass it.
+
+        The planning connector is the named exception: two processes share this
+        file on purpose, so the connector opens its own handle, checks the schema
+        level at boot and stamps its writes with the workspace it was launched on.
+        Naming it here is what keeps the widening honest — anything else that
+        reaches for the driver still fails.
         """
         speakers: list[Path] = []
         for folder in ("src", "mcp_connectors", "lsp_connectors"):
@@ -919,10 +1169,18 @@ class TestTheModuleBoundary:
                         names.append(node.module)
                 if any(name == "sqlite3" or name.startswith("sqlite3.") for name in names):
                     speakers.append(path.relative_to(REPO_ROOT))
-        outside = [str(speaker) for speaker in speakers
-                   if not in_the_store_package(speaker)]
+        outside = [
+            str(speaker)
+            for speaker in speakers
+            if not in_the_store_package(speaker)
+            and str(speaker) not in SQL_SPEAKERS_OUTSIDE_THE_STORE
+        ]
         assert outside == [], f"a module outside the store package imports sqlite3: {outside}"
         assert speakers, "the store package holds no SQL speaker at all"
+        # And the named exception is a *real* speaker: a stale entry would let a
+        # module in under a name nothing answers for.
+        spoken = {str(speaker) for speaker in speakers}
+        assert spoken >= SQL_SPEAKERS_OUTSIDE_THE_STORE
 
     def test_the_store_module_touches_no_http_layer(self):
         """AGENTS.md: core never touches FastAPI, and nothing under ``core`` imports the API layer."""

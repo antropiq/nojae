@@ -10,6 +10,7 @@ the launch's own order, and every refusal is checked to hold nothing.
 import json
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,8 @@ from fastapi.testclient import TestClient
 from src.api.routes import background as runner
 from src.api.routes import state as routes_state
 from src.api.server import create_app
+from src.core import appdb
+from src.core import workspace as workspace_seam
 from tests.conftest import (
     WorkspaceClient,
     neutralise_store,
@@ -28,19 +31,53 @@ from tests.conftest import (
 
 LOT_AGENT = "code"
 
+#: The stamp a row this suite writes by hand carries — UTC, ISO-8601.
+NOW = datetime.now(UTC).isoformat(timespec="seconds")
 
-def make_lot(root: Path, names: list[str]) -> Path:
-    """A ``todos/`` folder under ``root`` holding the lot's files."""
-    folder = root / "todos"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "done").mkdir(exist_ok=True)
-    for name in names:
-        (folder / name).write_text(f"# {Path(name).stem}\n\nBody.\n", encoding="utf-8")
-    return folder
+
+def make_lot(
+    root: Path, titles: list[str], *, title: str = "Checkout"
+) -> dict[str, Any]:
+    """One ``taskified`` documentation with a map and one task per title."""
+    document = appdb.planning_add_documentation(root, title, "# Spec")
+    documentation_id = document["id"]
+    _add_task(documentation_id, 0, "The map", "# The map\n", picture=True)
+    ids = [
+        _add_task(documentation_id, index, title, f"# {title}\n\nBody of {title}.\n")
+        for index, title in enumerate(titles, start=1)
+    ]
+    appdb._write(
+        "UPDATE documentations SET status = ? WHERE id = ?",
+        ("ready", documentation_id),
+    )
+    appdb._write(
+        "UPDATE documentations SET status = ? WHERE id = ?",
+        ("taskified", documentation_id),
+    )
+    return {"documentation": documentation_id, "tasks": ids}
+
+
+def _add_task(
+    documentation_id: int, position: int, title: str, content: str = "",
+    *, picture: bool = False,
+) -> int:
+    """One task row of a lot, written through the store's write seam."""
+    appdb._write(
+        "INSERT INTO tasks (documentation_id, title, content, position,"
+        " is_big_picture, state, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (documentation_id, title, content, position, 1 if picture else 0, "ready",
+         NOW, NOW),
+    )
+    found = appdb._read(
+        appdb._select("tasks", ("id",), "documentation_id = ? AND position = ?"),
+        (documentation_id, position),
+    )
+    return found[0][0]
 
 
 def declare_connectors(root: Path, enabled: set[str]) -> None:
-    """Plant ``fedit`` and ``console`` in the workspace's declaration, ``enabled`` on."""
+    """Plant the lot's connectors in the workspace's declaration, ``enabled`` on."""
     folder = root / ".nojae"
     folder.mkdir(exist_ok=True)
     declaration = {
@@ -49,7 +86,7 @@ def declare_connectors(root: Path, enabled: set[str]) -> None:
             "enable": connector_id in enabled,
             "command": ["true"],
         }
-        for connector_id in ("fedit", "console")
+        for connector_id in ("fedit", "planner")
     }
     (folder / "mcp-settings.json").write_text(
         json.dumps(declaration), encoding="utf-8"
@@ -112,7 +149,7 @@ def bg_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     neutralise_store(monkeypatch, lot_root,
                      serverUrl="http://test-server:8080/v1",
                      endpoint="test-model")
-    declare_connectors(lot_root, {"fedit", "console"})
+    declare_connectors(lot_root, {"fedit", "planner"})
     double = TurnDouble()
     double.install(monkeypatch)
 
@@ -129,7 +166,7 @@ def bg_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def launch(client: Any, **fields: Any):
     """One ``POST /api/batch/background/launch`` carrying the fields given."""
-    body: dict[str, Any] = {"agentMode": LOT_AGENT, "prefix": "ed-", "dir": "todos"}
+    body: dict[str, Any] = {"agentMode": LOT_AGENT}
     body.update(fields)
     return client.post("/api/batch/background/launch", json=body)
 
@@ -161,16 +198,42 @@ def hold_the_slot(root: Any, mode: routes_state.LotMode) -> None:
     routes_state._IN_FLIGHT.claim_lot(str(root), mode)
 
 
-def _wait_for_the_run_to_end(client: Any, workspace: Any) -> None:
-    """Wait until no chat turn streams, so the client teardown finds no live run.
+def wait_for_the_run_to_end(workspace: Any) -> None:
+    """Wait until no chat turn streams, so the teardown finds no live run."""
+    assert wait_until(lambda: not routes_state._chat_streaming_on(str(workspace)))
 
-    A launch hands its run to a worker; letting it finish inside the case keeps
-    the stubbed turn from outliving the app the case built. The run is waited
-    for on its own workspace — never a folder the case merely asked about.
+
+def mark_done_turn(task_ids: list[int]):
+    """A turn hook that marks the task its instruction names, as an agent would.
+
+    The row is written straight through the store's seam: ``on_going -> done``
+    belongs to the task-runner agent's connector, never to the app's own
+    accessor, which is exactly the rule this hook has to obey too.
     """
-    assert wait_until(
-        lambda: not routes_state._chat_streaming_on(str(workspace))
+
+    def hook(turn_record: dict[str, Any]) -> None:
+        content = turn_record["messages"][0]["content"]
+        for task_id in task_ids:
+            if f"(task id {task_id})" in content:
+                appdb._write(
+                    "UPDATE tasks SET state = ? WHERE id = ?", ("done", task_id)
+                )
+                return
+
+    return hook
+
+
+def task_state(task_id: int) -> str:
+    """One task's state as its row holds it."""
+    return appdb.planning_task(workspace_seam.current_root(), task_id)["state"]
+
+
+def document_status(documentation_id: int) -> str:
+    """One document's status as its row holds it."""
+    found = appdb._read(
+        "SELECT status FROM documentations WHERE id = ?", (documentation_id,)
     )
+    return found[0][0]
 
 
 class TestTheLaunchGates:
@@ -179,10 +242,10 @@ class TestTheLaunchGates:
     def test_a_busy_workspace_is_refused_naming_it_and_what_holds_it(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         hold_the_slot(lot_root, routes_state.LotMode.FOREGROUND)
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 409
         detail = refused.json()["detail"]
@@ -192,10 +255,10 @@ class TestTheLaunchGates:
     def test_a_second_background_launch_gets_the_background_sentence(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         hold_the_slot(lot_root, routes_state.LotMode.BACKGROUND)
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 409
         assert refused.json()["detail"] == (
@@ -205,9 +268,11 @@ class TestTheLaunchGates:
     def test_an_unknown_agent_refuses_the_launch_naming_it(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
 
-        refused = launch(bg_client, agentMode="no-such-agent")
+        refused = launch(
+            bg_client, documentation=lot["documentation"], agentMode="no-such-agent"
+        )
 
         assert refused.status_code == 422
         assert "no-such-agent" in refused.json()["detail"]
@@ -215,12 +280,12 @@ class TestTheLaunchGates:
     def test_an_agent_with_no_model_refuses_the_launch(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         neutralise_store(monkeypatch, lot_root,
                          serverUrl="http://x/v1", endpoint="m",
                          agents_without_model=(LOT_AGENT,))
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 422
         assert "no model" in refused.json()["detail"]
@@ -228,27 +293,25 @@ class TestTheLaunchGates:
     def test_the_connectors_off_refuse_naming_them(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         declare_connectors(lot_root, set())
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 422
         detail = refused.json()["detail"]
         assert "fedit" in detail
-        assert "console" in detail
+        assert "planner" in detail
 
     def test_the_agent_with_no_tools_refuses_the_launch(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
-        from src.core import appdb
-
+        lot = make_lot(lot_root, ["First"])
         appdb.connection().execute(
             "UPDATE agents SET mcp_enable = 0 WHERE id = ?", (LOT_AGENT,)
         )
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 422
         assert "MCP" in refused.json()["detail"]
@@ -256,7 +319,7 @@ class TestTheLaunchGates:
     def test_a_streaming_reply_of_the_launching_tab_refuses_the_launch(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         from src.api.routes import chat as api_chat
 
         streaming = threading.Event()
@@ -281,7 +344,7 @@ class TestTheLaunchGates:
         reader.start()
         assert streaming.wait(timeout=5)
         try:
-            refused = launch(bg_client)
+            refused = launch(bg_client, documentation=lot["documentation"])
         finally:
             release.set()
             reader.join(timeout=5)
@@ -292,7 +355,7 @@ class TestTheLaunchGates:
     def test_the_pool_refusal_passes_through(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
 
         async def refuse(_request):
             from fastapi import HTTPException
@@ -306,21 +369,106 @@ class TestTheLaunchGates:
             "src.api.routes.background_lot._acquire_hub_set_async", refuse
         )
 
-        refused = launch(bg_client)
+        refused = launch(bg_client, documentation=lot["documentation"])
 
         assert refused.status_code == 429
         assert "Too many workspaces" in refused.json()["detail"]
 
-    def test_a_missing_lot_folder_refuses_the_launch(self, bg_client: Any):
-        refused = launch(bg_client)  # no lot planted at all
+    def test_a_launch_naming_no_documentation_is_refused(
+        self, bg_client: Any, lot_root: Path
+    ):
+        """No id is the catalogue's sentence, not a field error."""
+        make_lot(lot_root, ["First"])
 
-        assert refused.status_code == 404
+        refused = launch(bg_client)
+
+        assert refused.status_code == 422
+        assert "documentation" in refused.json()["detail"]
+
+    def test_a_document_that_is_not_taskified_is_refused_naming_its_status(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        appdb._write(
+            "UPDATE documentations SET status = ? WHERE id = ?",
+            ("ready", lot["documentation"]),
+        )
+
+        refused = launch(bg_client, documentation=lot["documentation"])
+
+        assert refused.status_code == 422
+        detail = refused.json()["detail"]
+        assert "ready" in detail
+        assert "taskified" in detail
+        # The refused launch holds nothing.
+        assert routes_state._lot_mode_of(lot_root) is None
+        assert document_status(lot["documentation"]) == "ready"
+
+    def test_a_lot_with_no_ready_task_is_refused(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        appdb.planning_set_task_state(
+            workspace_seam.current_root(), lot["tasks"][0], "on_going"
+        )
+        # A row whose claim is stale: no live claim exists for this workspace,
+        # so the launch resets it — unless this case marks it done first.
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?",
+            ("done", lot["tasks"][0]),
+        )
+
+        refused = launch(bg_client, documentation=lot["documentation"])
+
+        assert refused.status_code == 422
+        assert "no ready task" in refused.json()["detail"]
+        # The refused launch freed the slot it took and moved no document.
+        assert routes_state._lot_mode_of(lot_root) is None
+        assert document_status(lot["documentation"]) == "taskified"
+
+    def test_a_launch_resets_the_stale_on_going_rows(
+        self, bg_client: Any, lot_root: Path
+    ):
+        """No live claim, so a row saying `on_going` is a lie the launch clears."""
+        lot = make_lot(lot_root, ["First"])
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?",
+            ("on_going", lot["tasks"][0]),
+        )
+        bg_client.double.release.clear()
+
+        started = launch(bg_client, documentation=lot["documentation"])
+
+        assert started.status_code == 200
+        assert wait_until(lambda: progress(bg_client).json().get("running"))
+        # The row is `on_going` again — this run's turn, not the stale one.
+        assert task_state(lot["tasks"][0]) == "on_going"
+        bg_client.double.release.set()
+        wait_for_the_run_to_end(lot_root)
+
+    def test_a_launch_against_a_claimed_workspace_changes_no_row(
+        self, bg_client: Any, lot_root: Path
+    ):
+        """The claim refuses first, so the stale reset never steps on a turn."""
+        lot = make_lot(lot_root, ["First"])
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?",
+            ("on_going", lot["tasks"][0]),
+        )
+        hold_the_slot(lot_root, routes_state.LotMode.BACKGROUND)
+
+        refused = launch(bg_client, documentation=lot["documentation"])
+
+        assert refused.status_code == 409
+        # The row still says `on_going`: no reset ran.
+        assert task_state(lot["tasks"][0]) == "on_going"
+        assert document_status(lot["documentation"]) == "taskified"
 
     def test_a_refused_launch_leaves_the_workspace_launchable(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
     ):
         """Nothing is held on a refusal: the slot stays free after every gate."""
-        make_lot(lot_root, ["ed-01-a.md"])
+        make_lot(lot_root, ["First"])
         assert launch(bg_client, agentMode="no-such-agent").status_code == 422
         assert routes_state._lot_mode_of(lot_root) is None
         declare_connectors(lot_root, set())
@@ -330,89 +478,108 @@ class TestTheLaunchGates:
     def test_two_concurrent_launches_cannot_both_take_the_slot(
         self, bg_client: Any, lot_root: Path
     ):
-        """The slot is taken under its own lock, so exactly one launch wins."""
-        make_lot(lot_root, ["ed-01-a.md", "ed-02-b.md", "ed-03-c.md"])
+        """The slot is taken under its own lock, so exactly one launch wins.
+
+        Two documentations of one workspace: both pass the launch's own gates,
+        so what refuses the loser is the workspace's slot and nothing else.
+        """
+        first = make_lot(lot_root, ["First", "Second", "Third"])
+        second = make_lot(
+            lot_root, ["Other first", "Other second"], title="Other"
+        )
+        docs = (first["documentation"], second["documentation"])
         bg_client.double.release.clear()
         results: dict[int, Any] = {}
 
         def try_launch(index: int) -> None:
-            results[index] = launch(bg_client)
+            results[index] = launch(bg_client, documentation=docs[index])
 
         threads = [
             threading.Thread(target=try_launch, args=(index,)) for index in range(2)
         ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=15)
+        try:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=15)
+            codes = sorted(result.status_code for result in results.values())
+        finally:
+            bg_client.double.release.set()
 
-        codes = sorted(result.status_code for result in results.values())
         assert codes == [200, 409]
-        bg_client.double.release.set()
 
 
 class TestTheLaunch:
     def test_a_successful_launch_answers_what_runs(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md", "ed-02-b.md"])
+        lot = make_lot(lot_root, ["First", "Second"])
         # The turn is held, so the run is still alive when the answer is read.
         bg_client.double.release.clear()
 
-        started = launch(bg_client)
+        started = launch(bg_client, documentation=lot["documentation"])
 
         assert started.status_code == 200
         payload = started.json()
         assert payload["workspace"] == str(lot_root.resolve())
-        assert payload["prefix"] == "ed-"
-        assert payload["folder"] == "todos"
+        assert payload["documentation"] == lot["documentation"]
+        assert payload["title"] == "Checkout"
         assert payload["taskCount"] == 2
         assert wait_until(lambda: progress(bg_client).json().get("running"))
         bg_client.double.release.set()
-        _wait_for_the_run_to_end(bg_client, lot_root)
+        wait_for_the_run_to_end(lot_root)
+
+    def test_the_run_moves_the_document_in_progress(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        bg_client.double.release.clear()
+
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+
+        assert document_status(lot["documentation"]) == "in_progress"
+        bg_client.double.release.set()
+        wait_for_the_run_to_end(lot_root)
 
     def test_the_run_frees_the_slot_and_the_progress_entry_when_it_ends(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
-
-        def move_the_task(turn_record):
-            (lot_root / "todos" / "ed-01-a.md").rename(
-                lot_root / "todos" / "done" / "ed-01-a.md"
-            )
-
-        bg_client.double.on_turn = move_the_task
-        assert launch(bg_client).status_code == 200
+        lot = make_lot(lot_root, ["First"])
+        bg_client.double.on_turn = mark_done_turn(lot["tasks"])
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
 
         assert wait_until(
             lambda: routes_state._lot_mode_of(lot_root) is None
             and progress(bg_client).json() == {"running": False}
         )
-        _wait_for_the_run_to_end(bg_client, lot_root)
+        wait_for_the_run_to_end(lot_root)
+        # Every task done leaves the document done.
+        assert task_state(lot["tasks"][0]) == "done"
+        assert document_status(lot["documentation"]) == "done"
 
 
 class TestProgress:
     def test_the_progress_answers_the_run_fields_for_its_workspace(
         self, bg_client: Any, lot_root: Path, tmp_path: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md"])
+        lot = make_lot(lot_root, ["First"])
         bg_client.double.release.clear()
-        assert launch(bg_client).status_code == 200
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
         other = tmp_path / "project-b"
         other.mkdir()
 
         assert wait_until(lambda: progress(bg_client).json().get("running"))
         payload = progress(bg_client).json()
-        assert payload["prefix"] == "ed-"
-        assert payload["folder"] == "todos"
+        assert payload["lot"] == "Checkout"
         assert payload["agent"]
         assert payload["taskTotal"] == 1
-        assert payload["currentTaskNumber"] == 1
+        assert payload["currentTask"] == "First"
+        assert payload["currentTaskPosition"] == 1
         assert payload["status"] == "running"
         # Every other workspace: "nothing running here".
         assert progress(bg_client, about=other).json() == {"running": False}
         bg_client.double.release.set()
-        _wait_for_the_run_to_end(bg_client, lot_root)
+        wait_for_the_run_to_end(lot_root)
 
     def test_a_workspace_with_no_lot_answers_nothing_running(
         self, bg_client: Any, tmp_path: Path
@@ -427,9 +594,9 @@ class TestStop:
     def test_stop_ends_the_lot_frees_the_slot_and_is_idempotent(
         self, bg_client: Any, lot_root: Path
     ):
-        make_lot(lot_root, ["ed-01-a.md", "ed-02-b.md"])
+        lot = make_lot(lot_root, ["First", "Second"])
         bg_client.double.release.clear()
-        assert launch(bg_client).status_code == 200
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
         assert wait_until(lambda: progress(bg_client).json().get("running"))
 
         first = stop(bg_client)
@@ -446,7 +613,9 @@ class TestStop:
         assert second.json()["stopped"] in (True, False)
         # Let the ended run's held turn out, so the stub is never torn down mid-wait.
         bg_client.double.release.set()
-        _wait_for_the_run_to_end(bg_client, lot_root)
+        wait_for_the_run_to_end(lot_root)
+        # A stopped lot is launchable again.
+        assert document_status(lot["documentation"]) == "taskified"
 
     def test_stopping_a_workspace_with_nothing_running_answers_cleanly(
         self, bg_client: Any
@@ -455,3 +624,4 @@ class TestStop:
 
         assert answered.status_code == 200
         assert answered.json()["stopped"] is False
+

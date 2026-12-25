@@ -1,60 +1,62 @@
-"""The two reads of a task lot, its numbered files and its prefixes, and the
-claim a launch takes on its folder."""
+"""The two reads of the planning store's lots, and the claim a launch takes on
+its workspace."""
 
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from src.api.routes.seam import refusal_detail, require_workspace
+from src.api.routes.seam import refusal_detail, request_language, require_workspace
 from src.api.routes.state import LotMode, _claim_lot, _release_lot
 from src.core import batch as batch_core
+from src.core.messages import render
 
 router = APIRouter()
 
 
 @router.get("/batch/tasks")
 def get_batch_tasks(
-    request: Request, prefix: str = "", dir: str = ""
+    request: Request, documentation: int = 0
 ) -> dict[str, Any]:
-    """List the numbered task lot of ``prefix`` in **this request's** ``dir``.
+    """One documentation's lot, for **this request's** workspace.
 
-    Names, sizes, the first heading and the big-picture body — never a task
-    body: the model opens its task file with the connectors, which is why
-    there is no file-read route here. All the rules live in ``core/batch.py``;
-    this route only turns a :class:`core.batch.BatchListingError` into its
-    HTTP status.
+    The big picture's body and each task's id, ``position``, title, ``state`` and
+    markdown body: no file holds a lot any more, so the app hands the row over
+    and the turn that runs a task sends it verbatim. The documentation is named
+    by its id, and the workspace by the request: a row of another project answers
+    the store's refusal, which names what this one holds instead.
 
-    **The lot is the folder the request names**: ``dir`` stays relative,
-    exactly as it is, because the folder travels in the field and never in
-    the path. The field is asked for *first*, so a folder that was named and
-    refused is a 422 carrying the seam's sentence rather than a listing of
-    some other folder.
+    The id is asked for **after** the workspace, so a request that names neither
+    draws the seam's sentence about the folder rather than a field error: the
+    folder is what every read here is about.
     """
-    require_workspace(request)
+    resolved = require_workspace(request)
+    if documentation < 1:
+        raise HTTPException(
+            status_code=422,
+            detail=render(
+                "batches.documentation_missing", {}, request_language(request)
+            ),
+        )
     try:
-        return batch_core.task_lot(prefix, dir)
+        return batch_core.lot(resolved.root, documentation)
     except batch_core.BatchListingError as exc:
         raise HTTPException(
             status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
         ) from exc
 
 
-@router.get("/batch/prefixes")
-def get_batch_prefixes(request: Request, dir: str = "") -> dict[str, Any]:
-    """Every task prefix available in **this request's** workspace's ``dir``.
+@router.get("/batch/documentations")
+def get_batch_documentations(request: Request) -> dict[str, Any]:
+    """The ``taskified`` documentations of **this request's** workspace.
 
-    The batch dialog's dropdown: it lists the lots the folder actually
-    holds, so a prefix is chosen rather than typed. One ``scandir`` of the
-    same folder the task listing reads, with its same locks and its same
-    "is a lot file" rule -- so a prefix is offered exactly when listing it
-    would return a non-empty lot. Names only, no file content.
-
-    Same field, same refusal: two tabs on two folders are offered two
-    different dropdowns.
+    The batch dialog's dropdown: id, title and task count, so a lot is chosen by
+    the title the user knows rather than typed. Only a document holding a
+    well-formed lot is offered, because a document that cannot run is not an
+    option; a project nobody has planned in answers an empty list.
     """
-    require_workspace(request)
+    resolved = require_workspace(request)
     try:
-        return batch_core.task_prefixes(dir)
+        return batch_core.documentations(resolved.root)
     except batch_core.BatchListingError as exc:
         raise HTTPException(
             status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
@@ -66,10 +68,10 @@ def post_batch_lot_claim(request: Request) -> dict[str, Any]:
     """Claim **this request's** workspace for one foreground batch lot.
 
     The launch's own question, asked while the dialog is still open: two lots on
-    one workspace read each other's progress — each judges a task finished by
-    its file leaving the lot folder — so the second launch is refused, naming
-    the workspace and what holds it. Per workspace, never per tab or per lot
-    folder: a lot on A refuses nothing about B.
+    one workspace read each other's progress — each judges a task finished by a
+    row the other is writing — so the second launch is refused, naming the
+    workspace and what holds it. Per workspace, never per tab or per
+    documentation: a lot on A refuses nothing about B.
     """
     resolved = require_workspace(request)
     _claim_lot(resolved.root, LotMode.FOREGROUND, request)

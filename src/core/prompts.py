@@ -94,8 +94,8 @@ def batch_instructions_block(text: str) -> str:
     """The lot's big picture rendered as a system-message block.
 
     Framed like AGENTS.md: the wrapper says this describes a lot worked through
-    *one task at a time*, so a big-picture file reading "implement the editor
-    tab" is context, not an instruction to do the whole lot in this turn.
+    *one task at a time*, so a big picture reading "implement the editor tab" is
+    context, not an instruction to do the whole lot in this turn.
     """
     return (
         "The following is the big-picture description of the task lot being "

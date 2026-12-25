@@ -13,8 +13,9 @@ one streaming layer serve both.
 A streaming chat with your configured model, in an **agent** you pick from the
 composer: **Chat** (no tools at all), **Code** (file tools and language
 servers — the agent that implements, and leaves the tree compiling and tested),
-**Architect** (reads and asks, writes only a markdown spec), and **Todo builder**,
-which turns a spec into a numbered lot of task files and is defined by the app.
+**Architect** (reads and asks, writes only a specification into the planning
+store), and **Todo builder**, which turns a specification into a numbered lot of
+tasks and is defined by the app.
 An agent replaces the persona sent to the model, decides whether a whole tool hub
 reaches it at all, and names the model the turn runs on; it can only ever narrow
 what Settings already allows. The composer opens on the agent this browser used
@@ -32,17 +33,18 @@ here or anywhere — can drift it. An agent with no model shows a warning beside
 pencil and cannot be sent to; the fix is either to give it a model in that dialog
 or to pick an agent that has one.
 
-**Batch mode** works through a folder of task files — `todos/` by default, files
-named `01-slug.md`, `02-slug.md`, …, with `00-…` as the lot's big picture, which
-rides on every request. One task is one chat turn; the app never reads a task
-body, it only hands the model the path and lets its own connectors open it. A
-task counts as finished when its **file has left the folder** — the agent moves
-it into `todos/done`, which is its own acknowledgement — so a file still in place
-is relaunched with a note saying why, up to three times, after which the lot
-aborts. Each relaunch first waits a rising interval (5s, then 15s, then 30s), so
-a slow trailing move is absorbed rather than costing a wasted turn; Stop cuts
-that wait short. An endpoint that refuses mid-task is waited out by the round
-wait described under
+**Batch mode** runs a task lot out of the planning store: the tasks of one
+`taskified` documentation, in `position` order, with the row at position 0 as the
+lot's big picture, which rides on every request. The dialog offers one entry per
+taskified documentation of the tab's workspace, by title and with its task count.
+One task is one chat turn; the app reads the task's body from its row and puts it
+in the message, because there is no file for the model to open. A task counts as
+finished when the agent **marks its row `done`** through the planning connector —
+that write is its acknowledgement — so a row still not `done` is relaunched with
+a note saying why, up to three times, after which the lot aborts. Each relaunch
+first waits a rising interval (5s, then 15s, then 30s), so a slow trailing write
+is absorbed rather than costing a wasted turn; Stop cuts that wait short. An
+endpoint that refuses mid-task is waited out by the round wait described under
 [One configuration, one streaming layer](#one-configuration-one-streaming-layer),
 not by a relaunch: the turn is not lost, so the lot sees its usual outcome and
 its own rules are untouched — a wait that runs out of budget still ends the lot.
@@ -55,9 +57,11 @@ The agent is pinned when the lot launches
 choice would run as — so moving the composer's choice mid-lot reaches no task, and
 a lot whose selected agent is missing or has no model refuses at launch rather
 than running under an agent nobody chose. The conversation is reset between tasks,
-and continuity comes from disk: git and the files that moved.
-Batch mode refuses to start unless the connectors it depends on are on, and unless
-the selected agent can reach them.
+and continuity comes from disk and from the lot's own rows: git, the files the
+tasks changed, and the big picture re-sent on every turn.
+Batch mode refuses to start unless the connectors it depends on are on — including
+the planning connector, which is what marks a task done — and unless the selected
+agent can reach them.
 
 A **reply belongs to the tab that started it**, not to the folder it runs on. So a
 workspace where a lot is running in one tab can be talked to in another: that

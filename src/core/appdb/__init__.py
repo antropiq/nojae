@@ -2,7 +2,8 @@
 
 ``<install root>/nojae.db`` is where the app keeps the model connections
 (``servers`` + ``models``), the agent personas (``agents``), the prompt
-helpers (``prompt_helpers``) and the install's preferences (``preferences``).
+helpers (``prompt_helpers``), the install's preferences (``preferences``) and
+the planning store (``workspaces`` + ``documentations`` + ``tasks``).
 This package owns that file and **nothing else**:
 the path, the connection lifecycle, the schema and its version gate. Every other
 module asks it for data — nobody else opens the file, nobody else writes SQL, and
@@ -24,7 +25,9 @@ holds the columns and the one read seam, :mod:`appdb.writes` the one write seam
 and the copy taken before a delete, :mod:`appdb.servers` the connection's two
 tables, read and written, :mod:`appdb.agents` the personas' table, read and
 written, :mod:`appdb.prompt_helpers` the memory bullets' table, read and
-written, and :mod:`appdb.preferences` the install's one-row preference block.
+written, :mod:`appdb.preferences` the install's one-row preference block, and
+:mod:`appdb.planning` the planning store — workspaces, documentations and task
+lots, read by the app and moved by the lot run.
 
 Why the connection looks the way it does:
 
@@ -133,6 +136,7 @@ from .gate import (
     _exclusive_create,
     _migrate,
     _rollback,
+    _run_schema_statement,
     _set_user_version,
     _user_version,
     prepare,
@@ -146,6 +150,21 @@ from .paths import (
     sidecar_paths,
     test_mode,
     test_root,
+)
+from .planning import (
+    planning_add_documentation,
+    planning_append_remark,
+    planning_delete_tasks,
+    planning_documentation,
+    planning_documentations,
+    planning_ensure_workspace,
+    planning_reset_stale_tasks,
+    planning_save_conversation_history,
+    planning_set_documentation_status,
+    planning_set_task_state,
+    planning_task,
+    planning_task_lot,
+    planning_workspace,
 )
 from .preferences import (
     DEFAULT_LANGUAGE,

@@ -30,13 +30,21 @@ Aucune compétence technique n'est requise : chaque message nomme ce qui bloque,
 4. Pour changer de modèle : ouvrir le dialogue « Agents » (le crayon « Edit modes » à côté du menu « Agent mode »), sélectionner l'agent et choisir un autre modèle dans « Model » (modèle).
 5. Pour vérifier qu'un serveur de modèles répond : ouvrir le dialogue « Settings », onglet « SERVERS », sélectionner le serveur et cliquer sur « Fetch models » (récupérer les modèles) : la liste qui répond est la preuve que le serveur est joignable, le message d'échec dit l'inverse.
 
-### Relancer un dossier de lot refusé
+### Relancer un lot refusé
 
-1. Cliquer sur le bouton « Batch mode » (mode lot) pendant qu'un lot tourne déjà sur le même dossier.
+1. Cliquer sur le bouton « Batch mode » (mode lot) pendant qu'un lot tourne déjà sur le même dossier de travail.
 2. Constater que « LAUNCH » (lancer) est grisé : le dialogue refuse le second lancement tant que le premier tourne — un seul lot à la fois par dossier de travail.
 3. Cliquer sur « Cancel » (annuler) pour fermer le dialogue.
 4. Attendre la fin du lot, ou l'arrêter depuis le dialogue « Background batch » (lot en arrière-plan) avec « STOP » (voir le chapitre du mode lot).
 5. Rouvrir le dialogue « Batch mode » et relancer : le dossier est de nouveau libre.
+
+### Ne rien trouver à lancer
+
+1. Ouvrir le dialogue « Batch mode » et constater qu'il ne propose aucun lot : la liste est vide et le message renvoie aux agents.
+2. Lire le message : il dit d'où vient un lot — l'agent « Architect » écrit et verrouille une spécification, puis l'agent « Todo builder » la découpe en tâches.
+3. Vérifier que la spécification a bien été découpée : tant qu'elle ne l'est pas, la liste ne la propose pas.
+4. Constater qu'un lot déjà terminé ne réapparaît pas : ses tâches sont toutes « done », il n'y a plus rien à lancer.
+5. Revenir au WorkBench, écrire ou découper la spécification avec l'agent indiqué, puis rouvrir le dialogue.
 
 ### Demander de l'aide
 

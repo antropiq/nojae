@@ -1,9 +1,9 @@
 // The shared harness for batch mode's suites.
 //
 // The lot loop drives three routes — `/api/chat`, `/api/batch/tasks` and
-// `/api/workspace` — and its only evidence about a task is what the listing says
-// *after* a turn, so the stub models the lot folder as a set of files from which
-// a turn removes at most one: the file whose agent moved it into `done/`.
+// `/api/workspace` — and its only evidence about a task is what the lot read
+// says *after* a turn, so the stub models the lot as a set of rows whose `state`
+// a turn moves to `done` when the agent marks it.
 //
 // No case sleeps for a relaunch wait's seconds: the schedule is intercepted and
 // recorded, so a suite can assert the waits the loop actually asked for.
@@ -22,7 +22,7 @@ import { useWorkspaceStore } from '../../src/store/workspace'
 import { SESSION_HEADER } from '../../src/shared/api/tab-session'
 import { immediateClock, nextSessionId, resetChat } from './chat-harness'
 import type { AgentsPayload } from '../../src/shared/api/schema/agents'
-import type { BatchTaskEntry, BatchTaskListing } from '../../src/shared/api/schema/batch'
+import type { BatchLotPayload, BatchLotTask } from '../../src/shared/api/schema/batch'
 
 export const batch = () => useBatchStore.getState()
 export const chat = () => useChatStore.getState()
@@ -133,22 +133,24 @@ export function sseChunks(frameTexts: string[], onDelivered?: (delivered: number
 
 // -- the lot -----------------------------------------------------------------
 
-export function task(number: number, name: string): BatchTaskEntry {
-  return { number, name, size: 40, taskLocation: `todos/${name}`, heading: null }
+/** One task row: `title` says the same thing `position` does, so a case reads. */
+export function task(position: number, title = `Task ${position}`): BatchLotTask {
+  return { id: 100 + position, position, title, state: 'ready', content: `# ${title}` }
 }
 
-export function listingOf(stillInLot: readonly BatchTaskEntry[]): BatchTaskListing {
+/** A lot whose map is optional and whose tasks are the ones handed over. */
+export function lotOf(
+  tasks: readonly BatchLotTask[],
+  { bigPicture = null as string | null } = {},
+): BatchLotPayload {
   return {
-    dir: 'todos',
+    id: 7,
+    title: 'Checkout',
+    status: 'taskified',
+    bigPicture: bigPicture === null ? null : { id: 7, title: 'The map', content: bigPicture },
+    tasks: tasks.map((item) => ({ ...item })),
+    taskCount: tasks.length,
     workspace: '/srv/proj',
-    prefix: 'ed-',
-    taskCount: Math.max(0, ...stillInLot.map((item) => item.number)),
-    doneFolder: true,
-    lot: null,
-    lotNote: null,
-    tasks: stillInLot.map((item) => ({ ...item })),
-    skipped: [],
-    truncated: false,
   }
 }
 
@@ -185,9 +187,11 @@ export const LOT_WORKSPACE = '/w/tab-a'
 
 export interface StubOptions {
   sent: string[]
-  tasks: BatchTaskEntry[]
-  /** How many turns of a task it takes before its file moves (Infinity: never). */
-  movedAfter?: Record<number, number> | undefined
+  tasks: BatchLotTask[]
+  /** The lot's map body, when the case wants one to ride as `batchContext`. */
+  bigPicture?: string | null | undefined
+  /** How many turns of a task it takes before its row reads `done` (Infinity: never). */
+  markedAfter?: Record<number, number> | undefined
   failListing?: boolean | undefined
   duringTurn?: (() => void) | undefined
   payloads?: Record<string, unknown>[] | undefined
@@ -198,18 +202,18 @@ export interface StubOptions {
   /** The URL of every `/api/chat` post, so a case can say *which folder* a task
    * turn named (the folder is never in the body — it is a query parameter). */
   chatUrls?: string[] | undefined
-  /** The URL of every `/api/batch/tasks` read: the launch's own listing and the
-   * completion check's re-listing. Both are the lot's own folder's lot, which is
-   * what keeps a moved tab from judging A's lot by B's listing. */
+  /** The URL of every `/api/batch/tasks` read: the launch's own lot and the
+   * completion check's re-read. Both are the lot's own folder's lot, which is
+   * what keeps a moved tab from judging A's lot by B's lot. */
   listingCalls?: string[] | undefined
   /** The frames of one task turn's SSE body, scripted per task. `null` is the
    * plain `done` frame. */
-  framesFor?: ((item: BatchTaskEntry | undefined, turns: number) => string[] | null) | undefined
+  framesFor?: ((item: BatchLotTask | undefined, turns: number) => string[] | null) | undefined
   /** Called with the index of the frame the stream has just delivered, *before*
    * the next one is read — with that frame's effect on the app's state applied
    * and the turn still in flight. */
   onFrameApplied?: ((delivered: number, frameTexts: string[]) => unknown) | undefined
-  /** Called as the completion check's re-listing is asked — i.e. between two task
+  /** Called as the completion check's re-read is asked — i.e. between two task
    * turns, the window in which the phase is idle and the lot still owns the
    * conversation. */
   onListing?: (() => void) | undefined
@@ -246,7 +250,8 @@ export function stubRoutes(options: StubOptions): void {
   const {
     sent,
     tasks,
-    movedAfter = {},
+    bigPicture = null,
+    markedAfter = {},
     failListing = false,
     duringTurn = null,
     payloads = null,
@@ -265,7 +270,9 @@ export function stubRoutes(options: StubOptions): void {
     chatSessions = null,
     pauseSessions = null,
   } = options
-  const stillInLot = tasks.slice()
+  // The live rows: a turn moves its own task's state to `done` when the case says
+  // the agent marked it, which is the completion evidence the loop re-reads.
+  const rows = tasks.map((item) => ({ ...item }))
   const turnsOf = new Map<number, number>()
   // The on-demand sign-out: flipped from a hook mid-run (a case signs the tab
   // out while a task turn is in flight).
@@ -324,17 +331,18 @@ export function stubRoutes(options: StubOptions): void {
           // The chat route refused before any frame — a busy folder, say.
           return { ok: false, status: 409, json: async () => ({ detail: refuseTurns }) }
         }
-        const item = tasks.find((entry) => instruction.includes(`todos/${entry.name}`))
+        // The turn names its task by its position, which is how the harness
+        // recognizes which row the agent is answering about.
+        const item = rows.find((entry) =>
+          instruction.includes(`task ${entry.position}: ${entry.title}`),
+        )
         if (item) {
-          const turns = (turnsOf.get(item.number) ?? 0) + 1
-          turnsOf.set(item.number, turns)
-          if (turns >= (movedAfter[item.number] ?? 1)) {
-            const at = stillInLot.findIndex((entry) => entry === item)
-            if (at !== -1) stillInLot.splice(at, 1)
-          }
+          const turns = (turnsOf.get(item.position) ?? 0) + 1
+          turnsOf.set(item.position, turns)
+          if (turns >= (markedAfter[item.position] ?? 1)) item.state = 'done'
         }
         duringTurn?.()
-        const turns = item ? (turnsOf.get(item.number) ?? 1) : 1
+        const turns = item ? (turnsOf.get(item.position) ?? 1) : 1
         const frames = framesFor ? framesFor(item, turns) : null
         // The stream is delivered one read at a time, so a sign-out that lands
         // under a turn cuts it: the read after the refusal answers the identity
@@ -371,6 +379,18 @@ export function stubRoutes(options: StubOptions): void {
           }),
         }
       }
+      if (key.startsWith('/api/batch/documentations')) {
+        // The dropdown's source: one runnable documentation, whose id the lot
+        // reads then name.
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            workspace: LOT_WORKSPACE,
+            documentations: [{ id: lotOf(rows).id, title: 'Checkout', taskCount: rows.length }],
+          }),
+        }
+      }
       if (key.startsWith('/api/batch/tasks')) {
         listingCalls?.push(key)
         onListing?.()
@@ -378,10 +398,10 @@ export function stubRoutes(options: StubOptions): void {
           return {
             ok: false,
             status: 404,
-            json: async () => ({ detail: 'Batch folder does not exist: todos' }),
+            json: async () => ({ detail: 'Batch lot could not be read' }),
           }
         }
-        return { ok: true, status: 200, json: async () => listingOf(stillInLot) }
+        return { ok: true, status: 200, json: async () => lotOf(rows, { bigPicture }) }
       }
       throw new Error(`unexpected fetch: ${key}`)
     }),
@@ -398,10 +418,14 @@ export function stubRoutes(options: StubOptions): void {
 // one: this is the case's setup, and the refused reads the launch gate meets are
 // its subject, not its premise.
 export async function seedLot(
-  items: BatchTaskEntry[],
-  { agent = 'code' }: { agent?: string } = {},
+  items: BatchLotTask[],
+  { agent = 'code', bigPicture = null as string | null } = {},
 ): Promise<void> {
-  useBatchStore.setState({ listing: listingOf(items) })
+  useBatchStore.setState({
+    documentation: 7,
+    documentations: [{ id: 7, title: 'Checkout', taskCount: items.length }],
+    lot: lotOf(items, { bigPicture }),
+  })
   await queryClient.fetchQuery(agentsQuery()).catch(() => undefined)
   useAgentsStore.setState({ current: agent })
 }
@@ -471,11 +495,10 @@ export function resetBatch(): void {
   useAgentsStore.setState({ current: null, notice: null })
   useBatchStore.setState({
     open: false,
-    prefix: 'ed-',
-    dir: 'todos',
-    prefixes: [],
-    prefixesLoading: false,
-    listing: null,
+    documentation: null,
+    documentations: [],
+    documentationsLoading: false,
+    lot: null,
     loading: false,
     error: null,
     active: false,
@@ -485,6 +508,7 @@ export function resetBatch(): void {
     outcomes: [],
     status: 'idle',
     pinnedAgent: null,
+    pinnedDocumentation: null,
     pinnedWorkspace: null,
     agentNote: null,
     lotClaimHeld: null,

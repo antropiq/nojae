@@ -4,6 +4,20 @@ They are plain module attributes so a test can move a lookup by patching the
 façade, and the schema text lives here and nowhere else.
 """
 
+import sys
+from pathlib import Path
+
+# The planning tables' DDL is read from ``mcp_connectors/planning_shared`` — a
+# module outside ``src`` so the stdio connectors can read it too — because a
+# second copy of the text is how a create and an upgrade stop agreeing.
+try:
+    from mcp_connectors import planning_shared
+except ImportError:  # pragma: no cover - depends on how the app is started
+    _root = str(Path(__file__).resolve().parents[3])
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    from mcp_connectors import planning_shared  # type: ignore[no-redef]
+
 # -- the constants (module attributes, patchable) -------------------------------
 
 #: The database file's name, at the install root. A module attribute so a test can
@@ -33,14 +47,14 @@ WAL_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
 #:
 #: Bump it **only** together with an entry in :data:`UPGRADES` below: a file at
 #: a level with no step leading out of it is a file boot refuses to touch.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 #: How long a writer waits for the lock before giving up, in milliseconds. The
 #: writer-writer case is two browser tabs saving; a settings save is
 #: milliseconds of work, so this is generous rather than slow.
 BUSY_TIMEOUT_MS = 5000
 
-#: The schema, in creation order, at :data:`SCHEMA_VERSION`: five tables and no
+#: The schema, in creation order, at :data:`SCHEMA_VERSION`: eight tables and no
 #: key/value bag.
 #:
 #: What each constraint is for, because each one is a rule the UI relies on:
@@ -65,6 +79,12 @@ BUSY_TIMEOUT_MS = 5000
 #:   ``DEFAULT 0`` would collapse the two.
 #: * ``prompt_helpers`` has no count constraint — the row count is the user's
 #:   business.
+#:
+#: The last three tables and the two indexes are the planning store's, and their
+#: text is :data:`planning_shared.PLANNING_SCHEMA_STATEMENTS` rather than a copy
+#: here: the app and the stdio connectors have to agree on one shape, and a
+#: second copy is how they stop agreeing. What each of their constraints is for
+#: is spelled in that module.
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE servers (
@@ -116,6 +136,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
       language  TEXT NOT NULL DEFAULT 'auto'
     )
     """,
+    *planning_shared.PLANNING_SCHEMA_STATEMENTS,
 )
 
 #: How to reach :data:`SCHEMA_VERSION` from each older level: ``{level: steps}``,
@@ -131,6 +152,10 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
 #:
 #: ``1`` is the four-table schema: the step adds ``preferences`` beside it.
 #:
+#: ``2`` is the five-table schema: the step adds the three planning tables and
+#: their two indexes, and nothing else — no data is imported and no existing
+#: column is touched.
+#:
 #: Every other level needs its own entry before :data:`SCHEMA_VERSION` may name
 #: it, and a level with no entry is **refused**: an upgrade path invented under
 #: time pressure is how rows are lost, so this app never guesses at a schema it
@@ -145,15 +170,19 @@ UPGRADES: dict[int, tuple[str, ...]] = {
         )
         """,
     ),
+    2: planning_shared.PLANNING_SCHEMA_STATEMENTS,
 }
 
-#: The five tables, in schema order — the store's whole vocabulary. The tests
+#: The eight tables, in schema order — the store's whole vocabulary. The tests
 #: assert the file holds exactly these, and the accessors answer from them. A
-#: sixth table would have to be added here.
+#: ninth table would have to be added here.
 TABLE_NAMES: tuple[str, ...] = (
     "servers",
     "models",
     "agents",
     "prompt_helpers",
     "preferences",
+    "workspaces",
+    "documentations",
+    "tasks",
 )

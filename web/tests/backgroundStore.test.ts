@@ -34,21 +34,20 @@ const LAUNCH_SENTENCE = 'A batch is already running in background on this worksp
 
 function progressPayload(
   overrides: Partial<{
-    prefix: string
+    lot: string
     taskTotal: number
     currentTask: string | null
-    currentTaskNumber: number | null
+    currentTaskPosition: number | null
     status: string
   }> = {},
 ) {
   return {
     running: true,
-    prefix: 'ed-',
-    folder: 'todos',
+    lot: 'Checkout',
     agent: 'Test agent',
     taskTotal: 8,
     currentTask: 'do the thing',
-    currentTaskNumber: 2,
+    currentTaskPosition: 2,
     status: 'running',
     workspace: WORKSPACE,
     ...overrides,
@@ -88,11 +87,11 @@ function stubApi(
 function reset() {
   useBackgroundStore.getState().stopPolling()
   useBackgroundStore.setState({ progressWorkspace: null, progress: null })
-  useBatchStore.setState({ listing: null, pinnedWorkspace: WORKSPACE })
+  useBatchStore.setState({ lot: null, pinnedWorkspace: WORKSPACE })
   useHubStore.setState({
     mcp: {
       connectors: [],
-      enabled: { fedit: true, console: true, other: false },
+      enabled: { fedit: true, planner: true, other: false },
       loaded: true,
       locked: false,
       restarting: false,
@@ -146,8 +145,8 @@ describe('the progress schema', () => {
     expect(
       batchBackgroundLaunchAnswer.parse({
         workspace: WORKSPACE,
-        prefix: 'ed-',
-        folder: 'todos',
+        documentation: 7,
+        title: 'Checkout',
         taskCount: 8,
         status: 'running',
       }),
@@ -169,9 +168,9 @@ describe('the progress read', () => {
       `/api/batch/background/progress?workspace=${encodeURIComponent(WORKSPACE)}`,
     ])
     expect(state().progress).toMatchObject({
-      prefix: 'ed-',
+      lot: 'Checkout',
       taskTotal: 8,
-      currentTaskNumber: 2,
+      currentTaskPosition: 2,
       status: 'running',
     })
   })
@@ -238,15 +237,15 @@ describe('the launch', () => {
       launch: () =>
         jsonResponse({
           workspace: WORKSPACE,
-          prefix: 'ed-',
-          folder: 'todos',
+          documentation: 7,
+          title: 'Checkout',
           taskCount: 8,
           status: 'running',
         }),
       progress: () => jsonResponse({ running: false }),
     })
 
-    const result = await state().launchBackground({ prefix: 'ed-', dir: 'todos' })
+    const result = await state().launchBackground({ documentation: 7 })
 
     expect(result.ok).toBe(true)
     const launch = calls.find((call) => call.url.includes('/api/batch/background/launch'))
@@ -254,46 +253,35 @@ describe('the launch', () => {
     expect(launch?.headers[SESSION_HEADER]).toBeTruthy()
     expect(launch?.body).toMatchObject({
       agentMode: 'ed-agent',
-      mcpEnabled: ['fedit', 'console'],
-      prefix: 'ed-',
-      dir: 'todos',
+      mcpEnabled: ['fedit', 'planner'],
+      documentation: 7,
     })
   })
 
-  it('carries the lot big picture when the listing holds one', async () => {
+  it('carries the lot big picture when the lot holds one', async () => {
     const calls = stubApi({
       launch: () =>
         jsonResponse({
           workspace: WORKSPACE,
-          prefix: 'ed-',
-          folder: 'todos',
+          documentation: 7,
+          title: 'Checkout',
           taskCount: 1,
           status: 'running',
         }),
       progress: () => jsonResponse({ running: false }),
     })
     useBatchStore.setState({
-      listing: {
-        dir: 'todos',
-        workspace: WORKSPACE,
-        prefix: 'ed-',
-        taskCount: 1,
-        doneFolder: true,
-        lot: {
-          name: '00-lot.md',
-          path: 'todos/00-lot.md',
-          size: 10,
-          heading: null,
-          text: 'the big picture',
-        },
-        lotNote: null,
+      lot: {
+        id: 7,
+        title: 'Checkout',
+        status: 'taskified',
+        bigPicture: { id: 7, title: 'The map', content: 'the big picture' },
         tasks: [],
-        skipped: [],
-        truncated: false,
+        taskCount: 0,
       },
     })
 
-    await state().launchBackground({ prefix: 'ed-', dir: 'todos' })
+    await state().launchBackground({ documentation: 7 })
 
     const launch = calls.find((call) => call.url.includes('/api/batch/background/launch'))
     expect((launch?.body as { batchContext?: string }).batchContext).toBe('the big picture')
@@ -305,7 +293,7 @@ describe('the launch', () => {
       progress: () => jsonResponse({ running: false }),
     })
 
-    const result = await state().launchBackground({ prefix: 'ed-', dir: 'todos' })
+    const result = await state().launchBackground({ documentation: 7 })
 
     expect(result).toEqual({ ok: false, sentence: LAUNCH_SENTENCE })
   })
@@ -314,7 +302,7 @@ describe('the launch', () => {
     const calls = stubApi()
     useAgentsStore.setState({ current: null })
 
-    const result = await state().launchBackground({ prefix: 'ed-', dir: 'todos' })
+    const result = await state().launchBackground({ documentation: 7 })
 
     expect(result.ok).toBe(false)
     expect(calls.some((call) => call.url.includes('/launch'))).toBe(false)

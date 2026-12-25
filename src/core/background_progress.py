@@ -30,24 +30,22 @@ class LotStatus(StrEnum):
 class Progress:
     """The snapshot one read answers with, for one workspace's background lot."""
 
-    prefix: str
-    folder: str
+    lot: str
     agent: str
     taskTotal: int
     currentTask: str | None
-    currentTaskNumber: int | None
+    currentTaskPosition: int | None
     status: LotStatus
     workspace: str = field(compare=False)
 
     def as_dict(self) -> dict[str, object]:
         """The plain-dict form the status surface reads."""
         return {
-            "prefix": self.prefix,
-            "folder": self.folder,
+            "lot": self.lot,
             "agent": self.agent,
             "taskTotal": self.taskTotal,
             "currentTask": self.currentTask,
-            "currentTaskNumber": self.currentTaskNumber,
+            "currentTaskPosition": self.currentTaskPosition,
             "status": self.status.value,
             "workspace": self.workspace,
         }
@@ -65,8 +63,7 @@ class _Registry:
         self,
         workspace: str,
         *,
-        prefix: str,
-        folder: str,
+        lot: str,
         agent: str,
         task_total: int,
     ) -> bool:
@@ -82,30 +79,28 @@ class _Registry:
                 return False
             self._final.pop(root, None)
             self._entries[root] = Progress(
-                prefix=prefix,
-                folder=folder,
+                lot=lot,
                 agent=agent,
                 taskTotal=task_total,
                 currentTask=None,
-                currentTaskNumber=None,
+                currentTaskPosition=None,
                 status=LotStatus.RUNNING,
                 workspace=root,
             )
             return True
 
-    def advance(self, workspace: str, number: int, name: str) -> None:
+    def advance(self, workspace: str, position: int, name: str) -> None:
         """Move the run onto one task: the counter and the current task."""
         root = _canonical_root(workspace)
         with self._lock:
             entry = self._entries.get(root)
             if entry is not None:
                 self._entries[root] = Progress(
-                    prefix=entry.prefix,
-                    folder=entry.folder,
+                    lot=entry.lot,
                     agent=entry.agent,
                     taskTotal=entry.taskTotal,
                     currentTask=name,
-                    currentTaskNumber=number,
+                    currentTaskPosition=position,
                     status=entry.status,
                     workspace=root,
                 )

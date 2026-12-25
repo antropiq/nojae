@@ -33,11 +33,14 @@ that names the path, and a chat turn refuses with that same sentence.
 The two declaration files may carry API keys too, so they are gitignored and their
 secrets are never returned by the API. Both belong to a workspace: when a folder is
 first admitted, the app seeds the MCP declaration from its committed
-template — with the `console` and `fedit` connectors pre-declared — and leaves the
-LSP *template* beside it, a copy of `lsp_connectors/lsp_servers.example.json`. No
-seed ever overwrites an existing file. The LSP declaration is never seeded as a
-working file — its entries name machine-local paths — you write it yourself from
-the template.
+template — with the `console`, `fedit` and `planner` connectors pre-declared — and
+leaves the LSP *template* beside it, a copy of
+`lsp_connectors/lsp_servers.example.json`. No seed ever overwrites an existing
+file: a declaration that already exists is **re-asserted**, so an entry you
+deleted from the shipped set is added back from the template while every entry you
+wrote — a changed command, a renamed description, `enable: false` — keeps its own
+bytes. The LSP declaration is never seeded as a working file — its entries name
+machine-local paths — you write it yourself from the template.
 
 Nothing about the connection, the agents or the bullets travels with the folder:
 point a tab at another project and the same servers, the same agents and the same
@@ -179,11 +182,13 @@ name. Two rules of thumb anyway: the brace closes right after the variable name
 (`${NOJAE_PATH_LOCATION}/web`, never `${NOJAE_PATH_LOCATION/web}`),
 and a backslash inside a JSON string is written twice.
 
-`console` and `fedit` are the two connectors shipped with the app — the shell
-command surface and the file-edit surface (read, preview, apply, revert). Batch
-mode needs both. They take `--root-dir`, so their reach is bounded by their own
-deny-list, and `console` execs one command with no shell: no pipes, no
-redirections, no command chains. `chrome-devtools` and `context7` are third-party
+`console`, `fedit` and `planner` are the connectors shipped with the app — the
+shell command surface, the file-edit surface (read, preview, apply, revert), and
+the planning store of the workspace it is launched on. They take `--root-dir`, so
+their reach is bounded by their own deny-list, and `console` execs one command
+with no shell: no pipes, no redirections, no command chains. `planner` also takes
+`--store` and answers planning verbs only: no verb of its takes a path, a
+workspace id or a workspace name. `chrome-devtools` and `context7` are third-party
 and entirely optional.
 
 The MCP panel's **Set me up!** button is the guided way in: it offers the

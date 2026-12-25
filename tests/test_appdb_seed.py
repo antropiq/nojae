@@ -164,8 +164,8 @@ class TestTheFirstBoot:
         assert appdb.SEEDED_MAX_TOOL_ITERATION == 25
 
     def test_the_app_owned_agent_is_seeded_with_the_cap_of_500(self, seeded: Path):
-        """A lot-building turn writes a whole folder of task files, so the cap a
-        chat agent is content with would stop it mid-lot.
+        """A lot-building turn writes a whole documentation and its tasks, so the
+        cap a chat agent is content with would stop it mid-lot.
 
         Asserted as **the app-owned row only**: the three editable built-ins keep
         the number above, and a user-created agent keeps it too (task 10's
@@ -211,9 +211,10 @@ class TestTheFirstBoot:
     def test_the_lot_conventions_block_rides_in_the_reserved_row(self, seeded: Path):
         """The generated block has exactly one home: the row is refreshed from it.
 
-        ``todoBuilder``'s instructions are rendered from :mod:`core.batch`'s live
-        constants, so a second copy in the database would be a rule that can go
-        stale — which is the reason D4 makes code the source of truth for that row.
+        ``todoBuilder``'s instructions are rendered from
+        :mod:`mcp_connectors.planning_shared`'s live constants, so a second copy in
+        the database would be a rule that can go stale — which is the reason D4
+        makes code the source of truth for that row.
         """
         row = next(
             row for row in agents(seeded / "nojae.db") if row[0] == "todoBuilder"
@@ -242,6 +243,9 @@ class TestTheFirstBoot:
             "agents": len(BUILT_IN_IDS),
             "prompt_helpers": 9,
             "preferences": 0,
+            "workspaces": 0,
+            "documentations": 0,
+            "tasks": 0,
         }
 
     def test_the_seeded_values_are_the_values_the_app_still_uses(self):
@@ -587,6 +591,9 @@ class TestABootThatCannotUseTheStore:
             "agents": 0,
             "prompt_helpers": 0,
             "preferences": 0,
+            "workspaces": 0,
+            "documentations": 0,
+            "tasks": 0,
         }
 
     def test_the_state_stays_answerable_after_the_boot_that_found_it(

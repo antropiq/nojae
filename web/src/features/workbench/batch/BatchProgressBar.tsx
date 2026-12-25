@@ -5,14 +5,13 @@
 // the conversation is restarted. A lot that simply finished keeps no meter.
 //
 // The bar reads the lot's own numbers and decides nothing: `index` is the highest
-// task number whose turn ran to its end (so a gap in the numbering still fills it
-// honestly), and `current` is the task whose turn is streaming, so it reads 1/3
-// while the first turn is in flight.
+// task `position` whose turn ran to its end, and `current` is the task whose turn
+// is streaming, so it reads 1/3 while the first turn is in flight.
 //
 // What each turn outcome means: the turn's ending is only half the story, because
-// the loop also checks whether the task file left the lot folder (`moved`) — the
-// completion signal a relaunch runs on. Batch mode reads no task body, so
-// `moved: true` means "no longer listed in the lot", never "the work was good".
+// the loop also checks whether the task's row reads `done` (`markedDone`) — the
+// completion signal a relaunch runs on. `markedDone: true` means the agent
+// declared the task finished, never that the work was good.
 
 import { Box, LinearProgress, Stack, Tooltip, Typography } from '@mui/material'
 
@@ -40,8 +39,8 @@ const OUTCOME_LABEL: Record<string, string> = {
 function noteFor(record: TurnRecord): string {
   const label = i18n.t(OUTCOME_LABEL[record.outcome] ?? record.outcome)
   const suffix = record.attempt > 0 ? ` ${i18n.t('workbench.batch.retrySuffix', { attempt: record.attempt })}` : ''
-  const moved = record.moved === false ? i18n.t('workbench.batch.stillInLot') : ''
-  return `${i18n.t('workbench.batch.taskNote', { number: record.number })} ${label}${suffix}${moved}`
+  const unmarked = record.markedDone === false ? i18n.t('workbench.batch.stillUnmarked') : ''
+  return `${i18n.t('workbench.batch.taskNote', { number: record.number })} ${label}${suffix}${unmarked}`
 }
 
 function titleFor(total: number, status: string, outcomes: readonly TurnRecord[]): string {
@@ -63,8 +62,7 @@ function titleFor(total: number, status: string, outcomes: readonly TurnRecord[]
 export function BatchProgressBar() {
   const active = useBatchStore((state) => state.active)
   const status = useBatchStore((state) => state.status)
-  const prefix = useBatchStore((state) => state.prefix)
-  const dir = useBatchStore((state) => state.dir)
+  const lotTitle = useBatchStore((state) => state.lot?.title ?? null)
   const total = useBatchStore((state) => state.total)
   const index = useBatchStore((state) => state.index)
   const current = useBatchStore((state) => state.current)
@@ -84,18 +82,23 @@ export function BatchProgressBar() {
   const visible = active || status === 'stopped' || status === 'failed'
   if (!visible) return null
 
-  // The highest completed task number, so a gap in the numbering still fills the bar.
+  // The highest completed task position, so the bar never claims more than ran.
   const value = Math.min(index, total)
   // The task being worked on, so it reads 1/3 while the first turn streams. With
   // no turn in flight it falls back to that completed count.
-  const shown = current ? current.number : Math.min(index, total)
+  const shown = current ? current.position : Math.min(index, total)
 
   const label = agents?.agents.find((row) => row.id === pinnedAgent)?.label ?? pinnedAgent
   const agentLine = agentNote ?? (label ? i18n.t('workbench.batch.agentLine', { label }) : null)
 
   const title = titleFor(total, status, outcomes)
-  const taskSuffix = current ? `: ${current.name}` : ''
-  const ariaLabel = i18n.t('workbench.batch.progressAria', { prefix, shown, total, suffix: taskSuffix })
+  const taskSuffix = current ? `: ${current.title}` : ''
+  const ariaLabel = i18n.t('workbench.batch.progressAria', {
+    lot: lotTitle ?? '—',
+    shown,
+    total,
+    suffix: taskSuffix,
+  })
 
   return (
     <Box
@@ -106,7 +109,7 @@ export function BatchProgressBar() {
     >
       <Stack spacing={0.25}>
         <Typography variant="body2" color="text.secondary">
-          {`${prefix} · ${dir}`}
+          {lotTitle ?? '—'}
         </Typography>
         {agentLine ? (
           <Typography

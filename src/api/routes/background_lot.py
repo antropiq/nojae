@@ -32,11 +32,14 @@ from src.core.messages import render
 
 router = APIRouter()
 
-#: The MCP connectors a lot needs, and what each one is for — the same pair the
-#: frontend's launch guard requires (``REQUIRED_MCP_CONNECTORS`` in the batch store).
+#: The MCP connectors a lot needs, and what each one is for — the same list the
+#: frontend's launch guard requires (``REQUIRED_MCP_CONNECTORS`` in the batch
+#: store). A task runner reads a body the app hands it and writes the task's
+#: state through the planning connector; it edits the project with the file
+#: editor.
 REQUIRED_MCP_CONNECTORS: list[tuple[str, str]] = [
-    ("fedit", "read and edit the task files"),
-    ("console", "run mv into todos/done"),
+    ("fedit", "read and edit the project's files"),
+    ("planner", "read the lot and mark a task done"),
 ]
 
 #: The live runs, keyed by the workspace they were launched on. The map is
@@ -52,14 +55,26 @@ async def post_batch_background_launch(
     """Start ``this request's`` workspace's background lot.
 
     The gates run in order, server-side, **before anything is held**: the
-    launching tab's conversation idle, the required connectors on and usable by
-    the agent, the agent resolvable with a model, the pool serving the
-    workspace, and the workspace's lot slot free. Each refusal names its
-    subject. On success the pins freeze, the slot is taken, the progress entry
-    armed and the run handed to a worker; the answer names what is running.
+    documentation named, the launching tab's conversation idle, the required
+    connectors on and usable by the agent, the agent resolvable with a model,
+    the pool serving the workspace, the document `taskified` for this workspace,
+    and the workspace's lot slot free. Each refusal names its subject.
+
+    Only then is the slot taken and the lot frozen — the stale `on_going` rows
+    reset, the lot checked for a `ready` task, the document moved `in_progress`
+    and its tasks pinned. A refusal after the claim frees it, so a refused launch
+    holds nothing. On success the progress entry is armed and the run handed to a
+    worker; the answer names what is running.
     """
     resolved = require_workspace(request)
     language = request_language(request)
+    if body.documentation < 1:
+        raise HTTPException(
+            status_code=422,
+            detail=render(
+                "batches.documentation_missing", {}, request_language(request)
+            ),
+        )
     # The launching tab's conversation must be idle and empty — judged on the
     # in-flight bookkeeping, the one thing the server knows about that tab.
     session = session_of(request)
@@ -123,8 +138,7 @@ async def post_batch_background_launch(
             body.mcpEnabled,
             body.lspEnabled,
             body.batchContext,
-            body.prefix,
-            body.dir,
+            body.documentation,
             hub_set,
         )
     except runner.PinRefusal as exc:
@@ -140,16 +154,29 @@ async def post_batch_background_launch(
     _LIVE_RUNS.pop(pins.workspace, None)
     run = runner.BackgroundLotRun(pins)
     run.claim_slot()
+    # The claim is held, so the stale ``on_going`` reset cannot step on a
+    # running turn: the lot freezes here, and a refusal frees the slot it took.
+    try:
+        run.prepare()
+    except batch_core.BatchListingError as exc:
+        _release_lot(pins.workspace, LotMode.BACKGROUND)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=refusal_detail(exc.refusal, request),
+        ) from exc
+    except Exception:
+        _release_lot(pins.workspace, LotMode.BACKGROUND)
+        raise
     if not PROGRESS.arm(
         pins.workspace,
-        prefix=pins.prefix,
-        folder=pins.folder,
+        lot=pins.documentation_title,
         agent=pins.agent_label,
         task_total=pins.task_total,
     ):
         # Only reachable against a run of this process, which the slot gate
-        # above already refused — the refusal keeps the answer honest.
-        _release_lot(pins.workspace, LotMode.BACKGROUND)
+        # above already refused — the refusal keeps the answer honest, and the
+        # document goes back where the failed launch found it.
+        run.abandon()
         raise HTTPException(status_code=409, detail=background_busy_detail(request))
     _LIVE_RUNS[pins.workspace] = run
 
@@ -161,8 +188,8 @@ async def post_batch_background_launch(
     task.add_done_callback(lambda _task: settle())
     return {
         "workspace": pins.workspace,
-        "prefix": pins.prefix,
-        "folder": pins.folder,
+        "documentation": pins.documentation_id,
+        "title": pins.documentation_title,
         "taskCount": pins.task_total,
         "status": "running",
     }

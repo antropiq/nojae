@@ -2,7 +2,7 @@
 // Stop. It is its own dialog, never the launch form — a background lot locks
 // nothing in this tab, so nothing here gates and nothing here launches.
 //
-// The content is fixed: the prefix and the folder, the bar, the counter/status
+// The content is fixed: the lot's title, the bar, the counter/status
 // line, and the Stop. An ending replaces the status line in place and takes the
 // Stop's life from it, so the dialog never resizes and never loses a control.
 //
@@ -43,7 +43,7 @@ export function BatchBackgroundDialog() {
   // Nothing to stop once the lot left the running arm of the answer.
   const ended = !lot || lot.status !== 'running'
   const total = lot?.taskTotal ?? 0
-  const shown = Math.min(lot?.currentTaskNumber ?? 0, total)
+  const shown = Math.min(lot?.currentTaskPosition ?? 0, total)
 
   // One line only, so the ending replaces it in place and the dialog never
   // resizes: the progress while the lot runs, the ending once it does not, and
@@ -67,7 +67,7 @@ export function BatchBackgroundDialog() {
       <DialogContent>
         <Stack spacing={1.5} sx={{ minWidth: 360 }}>
           <Typography data-testid="batch-background-lot" component="p" variant="body2">
-            {lot ? `${lot.prefix} · ${lot.folder}` : '—'}
+            {lot ? lot.lot : '—'}
           </Typography>
 
           <Box

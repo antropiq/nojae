@@ -1252,8 +1252,8 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/fs/diff"): {"params": {"path": "README.md"}},
     ("GET", "/api/terminal"): {},
     ("GET", "/api/lsp/log"): {"params": {"server": "x"}},
-    ("GET", "/api/batch/tasks"): {},
-    ("GET", "/api/batch/prefixes"): {},
+    ("GET", "/api/batch/tasks"): {"params": {"documentation": 1}},
+    ("GET", "/api/batch/documentations"): {},
     ("POST", "/api/batch/lot/claim"): {},
     ("POST", "/api/batch/lot/release"): {},
     ("POST", "/api/batch/background/launch"): {

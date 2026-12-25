@@ -43,8 +43,9 @@ transcript and meters) and the client half of item 12 are browser facts, and
 Items 6 and 10 keep their older homes where one exists:
 
 * item 6 (a batch in A while a conversation runs in B) is the conjunction of
-  ``tests/test_batch.py::TestTheLotIsTheFoldersOwn`` (each folder's own lot) and
-  ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce`` (two concurrent turns).
+  ``tests/test_batch.py::TestTheDocumentationList`` (each workspace its own
+  documents) and ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce`` (two
+  concurrent turns).
   This file restates the conjunction once, because no existing case joins them.
 * item 10 (a closed tab cancels its own turn only) is
   ``tests/chat/test_chat_pause.py::TestAClosedTabCancelsItsOwnTurnOnly``. It is
@@ -687,8 +688,13 @@ class TestItemFiveTheTreeAndTheConnectors:
         assert offered_a.status_code == 200, offered_a.text
         assert offered_b.status_code == 200, offered_b.text
 
-        assert [row["id"] for row in offered_a.json()["connectors"]] == ["only-in-a"]
-        assert offered_b.json()["connectors"] == []
+        # The distinguishing fact is the connector each folder *declared*: the
+        # built-ins are re-asserted into both declarations by the seed.
+        offered_ids_a = [row["id"] for row in offered_a.json()["connectors"]]
+        offered_ids_b = [row["id"] for row in offered_b.json()["connectors"]]
+        assert "only-in-a" in offered_ids_a
+        assert "only-in-a" not in offered_ids_b
+        assert set(offered_ids_b) == {"console", "fedit", "planner"}
 
 
 # ---------------------------------------------------------------------------
@@ -700,7 +706,7 @@ class TestItemSixABatchAndAConversation:
     """§10.6: a batch in one tab while another holds a normal conversation.
 
     The listing half of batch-per-workspace is
-    ``tests/test_batch.py::TestTheLotIsTheFoldersOwn`` and the concurrent-turn
+    ``tests/test_batch.py::TestTheDocumentationList`` and the concurrent-turn
     half is ``tests/chat/test_chat_turns.py::TestTwoTurnsAtOnce``. This case is
     the §10 conjunction asserted once: one task turn of a lot, one ordinary turn,
     both in flight — on two folders, and on one folder (a lot's turn and a
@@ -1564,12 +1570,16 @@ class TestTheNeighbouringFolderIsUntouched:
         assert a_arrived.acquire(timeout=10), "A's second reply never started"
         try:
             # B's own tools and its own tree are its own while A streams twice.
-            assert [
+            # (The three built-ins are re-asserted into every declaration, so the
+            # distinguishing entry is the one B planted itself.)
+            offered_b = [
                 row["id"]
                 for row in client.get(
                     "/api/mcp", params=workspace_params(second)
                 ).json()["connectors"]
-            ] == ["only-in-idle"]
+            ]
+            assert "only-in-idle" in offered_b
+            assert "only-in-busy" not in offered_b
             assert set(tree_names(client, second)) == {"b-only.txt"}
             # A conversation is not a lot, so B's launch is B's own question.
             claimed = client.post(

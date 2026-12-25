@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 from src.config import max_tool_iteration
-from src.core import agent_modes
+from src.core import agent_modes, conversation_capture
 from src.core.llmkit.client import models_url
 from src.core.lsphub import all_servers
 from src.core.mcphub import load_externals
@@ -134,6 +134,7 @@ def _mcp_tool_kwargs(
     manager: Any,
     enabled: list[str] | None = None,
     agent: dict[str, Any] | None = None,
+    locks: conversation_capture.TurnLocks | None = None,
 ) -> dict[str, Any]:
     """Extra ``stream_chat`` kwargs when MCP connectors are active for chat.
 
@@ -172,7 +173,9 @@ def _mcp_tool_kwargs(
 
     return {
         "tools": tools,
-        "tool_executor": tool_executor,
+        # The turn's lock recorder rides on the one executor every MCP call goes
+        # through, so a successful lock is seen where it happens.
+        "tool_executor": conversation_capture.recording(tool_executor, locks),
         "tool_servers": tool_to_server,
         "max_tool_iterations": max_tool_iteration(agent),
         # The merged dict keeps no provenance, so the admission site is the only
@@ -228,6 +231,7 @@ def _chat_tool_kwargs(
     lsp_enabled: list[str] | None = None,
     mode: agent_modes.AgentMode | None = None,
     agent: dict[str, Any] | None = None,
+    locks: conversation_capture.TurnLocks | None = None,
 ) -> dict[str, Any]:
     """The single tool loop of ``stream_chat``, fed by both hubs.
 
@@ -257,6 +261,9 @@ def _chat_tool_kwargs(
     cap rides with it: the number is a per-agent column, so the loop is bounded
     by what the agent said when the turn began and a save that lands mid-turn
     cannot move it.
+
+    ``locks`` is the turn's lock recorder: every MCP call goes through one
+    executor, so a documentation lock is seen where the connector answers it.
     """
     # A mode with the flag false must take the hub away from the *model*, not
     # just from the prompt. ``[]`` — not ``None``, which is the "no filter"
@@ -269,7 +276,7 @@ def _chat_tool_kwargs(
     if mode is not None and not mode.lsptools:
         lsp_enabled = []
     mcp_kwargs = _mcp_tool_kwargs(
-        getattr(hub_set, "mcp", None), mcp_enabled, agent
+        getattr(hub_set, "mcp", None), mcp_enabled, agent, locks
     )
     lsp_kwargs = _lsp_tool_kwargs(getattr(hub_set, "lsp", None), lsp_enabled)
     if not mcp_kwargs and not lsp_kwargs:

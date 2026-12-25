@@ -207,10 +207,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 
     ``IF NOT EXISTS`` is not laziness: it is what lets one statement list serve
     both the empty file and the tail of an upgrade, where an older level may
-    already hold three of the four tables.
+    already hold some of the tables.
     """
     for statement in appdb.SCHEMA_STATEMENTS:
-        conn.execute(_create_if_not_exists(statement))
+        _run_schema_statement(conn, _create_if_not_exists(statement))
 
 
 def _create_if_not_exists(statement: str) -> str:
@@ -218,10 +218,31 @@ def _create_if_not_exists(statement: str) -> str:
 
     Rewritten rather than written twice so :data:`SCHEMA_STATEMENTS` stays the
     one copy of the schema — two copies is how they stop agreeing.
+
+    A statement that creates no table — an index, say — is handed back as it is:
+    it is already safe to run twice, and inventing an ``IF NOT EXISTS`` for it
+    would be a second rule about the same text.
     """
-    head, _, rest = statement.partition("CREATE TABLE")
+    head, found, rest = statement.partition("CREATE TABLE")
+    if not found:
+        return statement
     tail = rest.partition("(")
     return f"{head}CREATE TABLE IF NOT EXISTS{tail[0]}{tail[1]}{tail[2]}"
+
+
+def _run_schema_statement(conn: sqlite3.Connection, statement: str) -> None:
+    """One statement of the schema, run whether or not the file already has it.
+
+    An index is the case that needs the second attempt: the upgrade step creates
+    it, and :func:`_ensure_schema` then reaches the same text again. ``IF NOT
+    EXISTS`` is not written into the statement because the text is shared with
+    the connectors, which create the tables on their own.
+    """
+    try:
+        conn.execute(statement)
+    except sqlite3.OperationalError as exc:
+        if "already exists" not in str(exc):
+            raise
 
 
 def _set_user_version(conn: sqlite3.Connection, level: int) -> None:

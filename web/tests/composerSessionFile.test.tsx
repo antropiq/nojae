@@ -308,6 +308,26 @@ describe('the loader’s own rules', () => {
     expect(session.agentMode).toBeNull()
   })
 
+  // The stored drafting thread carries an extra `droppedTurns` key, which records
+  // how many of its oldest turns the cap forced out. Unknown keys are ignored, so
+  // one shape stays readable by both paths.
+  it('loads an envelope that records how many of its turns were dropped', () => {
+    const session = parseSessionFile(
+      JSON.stringify({
+        format: SESSION_FILE_FORMAT,
+        version: SESSION_FILE_VERSION,
+        agentMode: 'architect',
+        droppedTurns: 12,
+        messages: [
+          { role: 'user', content: 'asked' },
+          { role: 'assistant', content: 'answered' },
+        ],
+      }),
+    )
+    expect(session.agentMode).toBe('architect')
+    expect(session.messages.map((turn) => turn.content)).toEqual(['asked', 'answered'])
+  })
+
   // A hand-edited or truncated image cannot be posted, so the turn keeps a
   // placeholder instead of going empty — and an over-cap image fails loudly,
   // because the backend would refuse the very same payload on the next send.

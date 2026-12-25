@@ -39,7 +39,7 @@ export function BatchModeButton({ disabled, reason }: { disabled: boolean; reaso
         size="small"
         aria-label={t('workbench.batch.mode')}
         title={t('workbench.batch.backgroundTitle', {
-          current: lot.currentTaskNumber ?? '—',
+          current: lot.currentTaskPosition ?? '—',
           total: lot.taskTotal,
         })}
         onClick={() => useBackgroundStore.getState().openStatusDialog(workspace)}

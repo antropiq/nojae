@@ -703,6 +703,13 @@ def _note(what: str, root: str, action: Callable[[], dict[str, Any]]) -> dict[st
         return {"state": "failed", "error": str(exc)}
     if isinstance(answer, dict) and answer.get("state") == "failed":
         logger.warning("could not seed the %s of %s: %s", what, root, answer.get("error"))
+    added = answer.get("added") if isinstance(answer, dict) else None
+    if isinstance(added, list) and added:
+        # A file that existed was not left alone: say which entries it gained,
+        # so "existing" never reads as "nothing happened".
+        logger.info(
+            "added %s to the %s of %s", ", ".join(added), what, root
+        )
     return answer if isinstance(answer, dict) else {"state": "ok"}
 
 

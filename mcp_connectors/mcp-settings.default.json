@@ -24,5 +24,20 @@
       "--transport",
       "stdio"
     ]
+  },
+  "planner": {
+    "type": "local",
+    "enable": true,
+    "description": "Project planning store",
+    "command": [
+      "${NOJAE_PYTHON_ROOT}",
+      "${PROJECT_ROOT}/mcp_connectors/planner_mcp.py",
+      "--root-dir",
+      "${NOJAE_PATH_LOCATION}",
+      "--store",
+      "${PROJECT_ROOT}/nojae.db",
+      "--transport",
+      "stdio"
+    ]
   }
 }

@@ -19,8 +19,8 @@ const workspaceScoped: readonly (readonly unknown[])[] = [
   queryKeys.fsStat(ROOT, ['a.ts']),
   queryKeys.fsStatus(ROOT),
   queryKeys.fsSessionFiles(ROOT),
-  queryKeys.batchTasks(ROOT, 'FE'),
-  queryKeys.batchPrefixes(ROOT),
+  queryKeys.batchLot(ROOT, 7),
+  queryKeys.batchDocumentations(ROOT),
   queryKeys.mcp(ROOT),
   queryKeys.lsp(ROOT),
   queryKeys.lspLog(ROOT, 'pyright'),
@@ -69,7 +69,13 @@ describe('query keys', () => {
     expect(queryKeys.fsTree('/one')).not.toEqual(queryKeys.fsTree('/two'))
     expect(queryKeys.fsTree('/one', 'src')).not.toEqual(queryKeys.fsTree('/one', 'docs'))
     expect(queryKeys.fsStatus('/one')).not.toEqual(queryKeys.fsFiles('/one'))
-    expect(queryKeys.batchTasks('/one', 'FE')).not.toEqual(queryKeys.batchTasks('/one', 'BE'))
+    // One key per workspace: a stale option list must not survive a workspace
+    // switch and offer another folder's lots.
+    expect(queryKeys.batchDocumentations('/one')).not.toEqual(
+      queryKeys.batchDocumentations('/two'),
+    )
+    expect(queryKeys.batchLot('/one', 7)).not.toEqual(queryKeys.batchLot('/one', 8))
+    expect(queryKeys.batchLot('/one', 7)).not.toEqual(queryKeys.batchLot('/two', 7))
     // The tree's marks and the session's list answer each other's staleness if they
     // share a key, so they are told apart here.
     expect(queryKeys.fsSessionFiles('/one')).not.toEqual(queryKeys.fsStatus('/one'))

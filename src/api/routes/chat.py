@@ -27,7 +27,7 @@ from src.api.routes.turn import (
     turn_can_open_a_file,
 )
 from src.config import agent_instructions_block, network_fail_budget
-from src.core import agent_modes
+from src.core import agent_modes, conversation_capture
 from src.core import skills as skills_core
 from src.core.chat import stream_chat
 from src.core.messages import render
@@ -35,6 +35,9 @@ from src.core.messages import render
 # -- the chat routes ---------------------------------------------------------
 
 router = APIRouter()
+
+#: The events that end a reply: exactly one of them closes every turn.
+TERMINAL_EVENTS: tuple[str, ...] = ("done", "error", "pause_ack")
 
 
 def _unknown_agent_mode_detail(agent_id: str, language: str | None) -> str:
@@ -127,6 +130,11 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     persona = mode.system_message or config.sysprompt
 
     messages = [m.payload() for m in body.messages]
+    # The drafting thread as this turn holds it: the turns the browser posted,
+    # plus the reply about to stream. It becomes an envelope only if a document
+    # is locked, at the end of the turn.
+    thread = list(messages)
+    locks = conversation_capture.TurnLocks()
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
     cancel_event = threading.Event()
@@ -150,7 +158,8 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         # the affordance can never disagree. Order of the three levels does not
         # matter — they intersect.
         tool_kwargs = _chat_tool_kwargs(
-            hub_set, body.mcpEnabled, body.lspEnabled, mode=mode, agent=agent
+            hub_set, body.mcpEnabled, body.lspEnabled, mode=mode, agent=agent,
+            locks=locks,
         )
         # The skills catalogue is resolved **here** too — once, at the turn's
         # start — so a skill folder edited mid-turn cannot split this reply. The
@@ -175,7 +184,38 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         _clear_chat_handle(resolved.root, cancel_event, session)
         raise
 
+    #: The reply this turn streams, as the panels receive it: the second half of
+    #: the thread a lock would keep.
+    answer: list[str] = []
+
+    stamped = False
+
+    def capture() -> None:
+        """Stamp the drafting thread on every document this turn locked.
+
+        The thread is what the browser posted plus the reply that just streamed,
+        so it is stamped at the turn's **end** and not when the lock answered: the
+        message the model writes after the lock belongs to it. Runs in the worker
+        thread, before the terminal frame is queued, so the row is written by the
+        time the reply is over. ``stamp`` never raises, and a turn stamps once.
+        """
+        nonlocal stamped
+        if stamped:
+            return
+        stamped = True
+        reply = "".join(answer)
+        if reply.strip():
+            thread.append({"role": "assistant", "content": reply})
+        conversation_capture.stamp(
+            resolved.root, locks.documentation_ids, thread, body.agentMode
+        )
+
     def emit(event: Any) -> None:
+        kind = event.get("event") if isinstance(event, dict) else None
+        if kind == "token":
+            answer.append(event.get("text") or "")
+        elif kind in TERMINAL_EVENTS:
+            capture()
         loop.call_soon_threadsafe(queue.put_nowait, event)
 
     async def pump() -> None:
@@ -236,6 +276,9 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         except Exception as exc:  # noqa: BLE001 — surface any failure to the UI
             emit({"event": "error", "message": str(exc)})
         finally:
+            # A turn that ended without a terminal frame (a cancelled reply) still
+            # ends here; the flag above makes this the same one stamp.
+            capture()
             emit(None)  # sentinel: worker finished
 
     task = asyncio.create_task(pump())

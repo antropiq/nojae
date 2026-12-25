@@ -15,7 +15,7 @@ Le panneau « Tools » du WorkBench liste les deux ; ils se déclarent dans les 
 1. Regarder la colonne de gauche du WorkBench, sous le raisonnement : deux panneaux, « MCP TOOLS » (outils MCP) et « LSP TOOLS » (outils de langage).
 2. Retenir la différence vue de l'usage : les interrupteurs « MCP TOOLS » décident de ce que l'agent peut faire ; les interrupteurs « LSP TOOLS » décident de ce que l'éditeur et l'agent savent des fichiers.
 3. Constater qu'un point vert sur une ligne dit que le connecteur répond.
-4. Repérer que la première ouverture d'un dossier de travail laisse, dans son dossier réservé `.nojae/`, la déclaration des outils déjà prête — deux connecteurs livrés avec l'application, « console » et « fedit » — et un modèle à recopier pour les serveurs de langage : `.nojae/lsp-settings.template.json`.
+4. Repérer que la première ouverture d'un dossier de travail laisse, dans son dossier réservé `.nojae/`, la déclaration des outils déjà prête — trois connecteurs livrés avec l'application, « console », « fedit » et « planner » — et un modèle à recopier pour les serveurs de langage : `.nojae/lsp-settings.template.json`.
 
 ### Déclarer un serveur
 

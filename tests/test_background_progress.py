@@ -26,8 +26,7 @@ def _root(workspace: Any) -> str:
 def _arm(registry: bg._Registry, workspace: Any, total: int = 8) -> bool:
     return registry.arm(
         _root(workspace),
-        prefix="sbb-",
-        folder="todos",
+        lot="Checkout",
         agent="planner",
         task_total=total,
     )
@@ -40,12 +39,11 @@ class TestArming:
         entry = registry.read(_root(tmp_path))
 
         assert entry is not None
-        assert entry.prefix == "sbb-"
-        assert entry.folder == "todos"
+        assert entry.lot == "Checkout"
         assert entry.agent == "planner"
         assert entry.taskTotal == 8
         assert entry.currentTask is None
-        assert entry.currentTaskNumber is None
+        assert entry.currentTaskPosition is None
         assert entry.status is bg.LotStatus.RUNNING
         assert entry.as_dict()["status"] == "running"
 
@@ -59,11 +57,10 @@ class TestArming:
         assert _arm(registry, tmp_path) is True
 
         assert registry.arm(
-            _root(tmp_path), prefix="other-", folder="docs",
-            agent="coder", task_total=3,
+            _root(tmp_path), lot="Other", agent="coder", task_total=3,
         ) is False
         # The first entry is untouched.
-        assert registry.read(_root(tmp_path)).prefix == "sbb-"
+        assert registry.read(_root(tmp_path)).lot == "Checkout"
 
     def test_one_workspace_holding_a_lot_says_nothing_about_another(
         self, registry, tmp_path: Path
@@ -93,7 +90,7 @@ class TestTheRunMoves:
         registry.advance(_root(tmp_path), 2, "second task")
 
         entry = registry.read(_root(tmp_path))
-        assert entry.currentTaskNumber == 2
+        assert entry.currentTaskPosition == 2
         assert entry.currentTask == "second task"
         assert entry.status is bg.LotStatus.RUNNING
 

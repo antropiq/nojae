@@ -10,8 +10,13 @@ first.
 
 The promises this change exists to keep:
 
-* **never overwrites** — one ``O_CREAT | O_EXCL``, so a hand-edited
-  declaration survives every later seed byte for byte;
+* **never overwrites** — one ``O_CREAT | O_EXCL``, and a re-assertion that only
+  adds: a hand-edited entry survives every later seed byte for byte, with its own
+  command line and its own ``enable`` flag;
+* **the built-ins are re-asserted** — an entry of
+  ``constants.BUILTIN_CONNECTOR_IDS`` that the file lacks is added from the
+  template, so a workspace admitted before a connector existed gains it, and the
+  answer says which entries were added;
 * **the seed is the template verbatim** — the ``${NAME}`` references are
   resolved on every read (``expand_env``), never substituted at seed time,
   which is what keeps one file correct across switches and machines;
@@ -20,7 +25,7 @@ The promises this change exists to keep:
   ``${NOJAE_PYTHON_ROOT}`` is the interpreter this process runs on, and an
   answer the process cannot give is a note, not a blank;
 * **the switch seeds before it restarts** — a fresh root comes up holding
-  ``console`` and ``fedit``, not zero connectors;
+  ``console``, ``fedit`` and ``planner``, not zero connectors;
 * **a failure is a note** and **a reader never writes** — same as the policy
   and modes seeds.
 """
@@ -61,21 +66,26 @@ class TestTheSeedLands:
         assert result["state"] == "created"
         assert result["error"] is None
         assert result["path"] == str(seeded_path(workspace))
+        # A file that did not exist gained everything from the template: nothing
+        # had to be *added* to an existing declaration.
+        assert result["added"] == []
         assert seeded_path(workspace).read_bytes() == (
             constants.MCP_SETTINGS_TEMPLATE.read_bytes()
         )
 
-    def test_the_seeded_file_loads_as_the_two_shipped_connectors(
+    def test_the_seeded_file_loads_as_the_three_shipped_connectors(
         self, workspace: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        """The point of seeding: a fresh workspace's hub is console + fedit."""
+        """The point of seeding: a fresh workspace's hub is the built-ins."""
         # The interpreter is the app's own answer, so it is pinned by moving the
         # answer and not by exporting the name (which decides nothing).
         monkeypatch.setattr(config_module, "python_root", lambda: "/opt/py/python")
         seed.ensure_mcp_settings_file(str(workspace))
         connectors, errors = load_externals()
         assert errors == []
-        assert [connector["id"] for connector in connectors] == ["console", "fedit"]
+        assert [connector["id"] for connector in connectors] == [
+            "console", "fedit", "planner",
+        ]
         console = connectors[0]
         # The declaration spells a path by joining tokens with ``/``, and
         # ``${PROJECT_ROOT}`` answers as the install root's own text, so the
@@ -93,23 +103,48 @@ class TestTheSeedLands:
             "--transport",
             "stdio",
         ]
+        # The planning connector is bound by its launch: the workspace, and the
+        # store file the declaration passes — never a path a verb takes.
+        planner = connectors[2]
+        assert planner["command"] == [
+            "/opt/py/python",
+            f"{PROJECT_ROOT}/mcp_connectors/planner_mcp.py",
+            "--root-dir",
+            str(workspace),
+            "--store",
+            f"{PROJECT_ROOT}/nojae.db",
+            "--transport",
+            "stdio",
+        ]
 
     def test_the_template_is_not_a_working_file(self):
-        """The committed template keeps its tokens and ships exactly two entries."""
+        """The committed template keeps its tokens and ships the built-ins."""
         raw = constants.MCP_SETTINGS_TEMPLATE.read_text(encoding="utf-8")
         assert "${NOJAE_PYTHON_ROOT}" in raw
         assert "${PROJECT_ROOT}" in raw
         assert "${NOJAE_PATH_LOCATION}" in raw
-        assert list(json.loads(raw)) == ["console", "fedit"]
+        assert list(json.loads(raw)) == ["console", "fedit", "planner"]
 
-    def test_never_overwrites_a_hand_edited_declaration(self, workspace: Path):
+    def test_never_rewrites_a_hand_edited_entry(self, workspace: Path):
+        """The entry an operator wrote keeps its own bytes; the missing ones are added."""
         seeded_path(workspace).parent.mkdir(parents=True)
         handwritten = '{"console": {"type": "local", "enable": false, "command": ["x"]}}\n'
         seeded_path(workspace).write_text(handwritten, encoding="utf-8")
 
         result = seed.ensure_mcp_settings_file(str(workspace))
         assert result["state"] == "existing"
-        assert seeded_path(workspace).read_text(encoding="utf-8") == handwritten
+        assert sorted(result["added"]) == ["fedit", "planner"]
+        written = seeded_path(workspace).read_text(encoding="utf-8")
+        # The operator's entry is untouched, its own ``enable: false`` included.
+        assert handwritten.strip()[:-1] in written
+        declared = json.loads(written)
+        assert declared["console"] == {
+            "type": "local", "enable": False, "command": ["x"],
+        }
+        # And the entry that was added is the template's, byte for byte.
+        template = json.loads(constants.MCP_SETTINGS_TEMPLATE.read_text(encoding="utf-8"))
+        assert declared["planner"] == template["planner"]
+        assert declared["fedit"] == template["fedit"]
 
     def test_a_folder_at_the_path_is_failed_not_created(self, workspace: Path):
         seeded_path(workspace).parent.mkdir(parents=True)
@@ -136,6 +171,126 @@ class TestTheSeedLands:
 
         seed.ensure_mcp_settings_file(str(workspace))
         assert seed.mcp_settings_file_state(str(workspace))["state"] == "existing"
+
+
+class TestTheBuiltinsAreReasserted:
+    """A workspace declared before a connector existed gains it on the next seed.
+
+    An entry that **is** there is never rewritten: what the operator wrote — a
+    changed command, a renamed description, ``enable: false`` — is theirs.
+    """
+
+    def test_a_workspace_seeded_before_this_feature_gains_the_planner(
+        self, workspace: Path
+    ):
+        """The pre-feature file: ``console`` and ``fedit`` from an older template."""
+        template = json.loads(
+            constants.MCP_SETTINGS_TEMPLATE.read_text(encoding="utf-8")
+        )
+        older = json.dumps(
+            {"console": template["console"], "fedit": template["fedit"]}, indent=2
+        ) + "\n"
+        seeded_path(workspace).parent.mkdir(parents=True)
+        seeded_path(workspace).write_text(older, encoding="utf-8")
+
+        result = seed.ensure_mcp_settings_file(str(workspace))
+
+        assert result["state"] == "existing"
+        assert result["added"] == ["planner"]
+        declared = json.loads(seeded_path(workspace).read_text(encoding="utf-8"))
+        assert list(declared) == ["console", "fedit", "planner"]
+        assert declared["planner"] == template["planner"]
+        # The two entries that were already declared are still the same bytes.
+        written = seeded_path(workspace).read_text(encoding="utf-8")
+        assert older.strip()[:-1].strip() in written
+
+    def test_a_hand_edited_entry_keeps_its_command_description_and_enable(
+        self, workspace: Path
+    ):
+        template = json.loads(
+            constants.MCP_SETTINGS_TEMPLATE.read_text(encoding="utf-8")
+        )
+        mine = {
+            "type": "local",
+            "enable": False,
+            "description": "my console",
+            "command": ["my-own-binary", "--flag"],
+        }
+        seeded_path(workspace).parent.mkdir(parents=True)
+        seeded_path(workspace).write_text(
+            json.dumps({"console": mine}, indent=2) + "\n", encoding="utf-8"
+        )
+
+        seed.ensure_mcp_settings_file(str(workspace))
+
+        declared = json.loads(seeded_path(workspace).read_text(encoding="utf-8"))
+        assert declared["console"] == mine
+        assert declared["fedit"] == template["fedit"]
+        assert declared["planner"] == template["planner"]
+
+    def test_console_and_fedit_follow_the_same_add_if_absent_rule(
+        self, workspace: Path
+    ):
+        """One mechanism for three names: an empty file is re-asserted whole."""
+        seeded_path(workspace).parent.mkdir(parents=True)
+        seeded_path(workspace).write_text("{}\n", encoding="utf-8")
+
+        result = seed.ensure_mcp_settings_file(str(workspace))
+
+        assert result["state"] == "existing"
+        assert result["added"] == list(constants.BUILTIN_CONNECTOR_IDS)
+        assert sorted(json.loads(seeded_path(workspace).read_text(encoding="utf-8"))) == [
+            "console", "fedit", "planner",
+        ]
+
+    def test_a_complete_declaration_is_not_written_again(self, workspace: Path):
+        """Nothing is missing, so nothing is written — the bytes stay identical."""
+        seed.ensure_mcp_settings_file(str(workspace))
+        before = seeded_path(workspace).read_bytes()
+
+        result = seed.ensure_mcp_settings_file(str(workspace))
+
+        assert result["state"] == "existing" and result["added"] == []
+        assert seeded_path(workspace).read_bytes() == before
+
+    def test_an_unreadable_declaration_is_a_note_and_left_as_it_is(
+        self, workspace: Path
+    ):
+        """Never rebuilt from partial knowledge: an unparsable file is reported."""
+        seeded_path(workspace).parent.mkdir(parents=True)
+        broken = "{ not json\n"
+        seeded_path(workspace).write_text(broken, encoding="utf-8")
+
+        result = seed.ensure_mcp_settings_file(str(workspace))
+
+        assert result["state"] == "failed"
+        assert result["error"]
+        assert seeded_path(workspace).read_text(encoding="utf-8") == broken
+
+    def test_a_reassertion_writes_bytes_and_keeps_the_entry_it_copied(
+        self, workspace: Path
+    ):
+        """The re-asserted entry lands as the template spells it, ``\\n`` only.
+
+        A text-mode write on Windows would turn every line ending into ``\\r\\n``,
+        which the loader's byte comparison in the fresh-file case would catch on
+        one platform and never on the other.
+        """
+        seeded_path(workspace).parent.mkdir(parents=True)
+        seeded_path(workspace).write_text(
+            '{"console": {"type": "remote", "url": "https://x.invalid/mcp"}}\n',
+            encoding="utf-8",
+        )
+
+        assert seed.ensure_mcp_settings_file(str(workspace))["added"] == [
+            "fedit", "planner",
+        ]
+
+        raw = seeded_path(workspace).read_bytes()
+        assert b"\r\n" not in raw
+        template = constants.MCP_SETTINGS_TEMPLATE.read_bytes()
+        assert b'"Project planning store"' in template
+        assert b'"Project planning store"' in raw
 
 
 class TestTheInterpolation:
@@ -336,7 +491,9 @@ class TestTheEntryPoints:
         assert response.status_code == 200
         assert len(hub.restarts) == 1
         handed = list(hub.restarts[0][0])
-        assert [connector["id"] for connector in handed] == ["console", "fedit"]
+        assert [connector["id"] for connector in handed] == [
+            "console", "fedit", "planner",
+        ]
         # Proof the expansion ran on the seeded bytes: every entry's interpreter
         # is **this** process's, which is the one thing the seeded file could not
         # have known when it was written. (It used to be the opposite proof — an

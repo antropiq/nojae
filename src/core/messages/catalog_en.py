@@ -118,6 +118,39 @@ CATALOG: dict[str, str] = {
         "{found} to {known} ({error})."
     ),
     "appdb.seed_failed": "nojae's settings store at {path} could not be seeded ({error}).",
+    # --- the planning store: workspace, documents, lots --------------------------
+    "planning.workspace_unknown": (
+        "Nothing has been planned in {folder} yet, so there is nothing to list."
+    ),
+    "planning.status_unknown": (
+        "status: unknown document status {status!r} — expected one of {expected}"
+    ),
+    "planning.documentation_unknown": (
+        "No documentation {what} in {folder}. Available: {available}"
+    ),
+    "planning.title_empty": "title: a documentation needs a title",
+    "planning.title_too_long": "title: longer than the {cap}-character cap",
+    "planning.body_too_large": (
+        "content: {size} bytes, over the {cap}-byte cap a documentation loads"
+    ),
+    "planning.title_taken": (
+        "title: {folder} already has a documentation titled {title!r} — titles "
+        "are how a document is addressed, so this one would be ambiguous."
+    ),
+    "planning.task_unknown": "No task {what} in {folder}.",
+    "planning.documentation_move_refused": (
+        "A documentation cannot go from {current} to {requested} here."
+    ),
+    "planning.task_move_refused": "A task cannot go from {current} to {requested}.",
+    "planning.row_moved": (
+        "the {what} changed while the write was in flight; reload and try again"
+    ),
+    "planning.remarks_too_large": (
+        "the remark would make {size} bytes, over the {cap}-byte cap on a task's remarks"
+    ),
+    "planning.history_too_large": (
+        "the captured thread is {size} bytes, over the {cap}-byte cap"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "id must be a non-empty string",
     "agents.label_problem": "label must not be empty",
@@ -167,33 +200,25 @@ CATALOG: dict[str, str] = {
     ),
     "batches.needs_mcp_agent": (
         "Batch mode needs the agent {label!r} to have MCP tools — it has "
-        "none, so a task could not move its own file"
+        "none, so a task could neither edit the project nor mark itself done"
     ),
     "batches.needs_connectors": (
         "Batch mode needs the MCP connectors {names} — activate them "
         "(Settings -> MCP) and tick them for this conversation, then launch "
         "again"
     ),
-    # --- the batch folder and the prefix's own locks ----------------------------
-    "batches.dir_qualified": (
-        "Batch folder must be relative to the workspace: {path} "
-        "(workspace {root})"
+    "batches.documentation_not_taskified": (
+        "{title!r} is {status}, not taskified, so it holds no lot to run — have "
+        "the Todo builder turn the locked specification into a lot, then launch "
+        "it"
     ),
-    "batches.dir_traversal": "Batch folder must not contain '..': {path}",
-    "batches.dir_not_named": (
-        "Batch folder must be a named folder inside the workspace: {path}"
+    "batches.lot_without_ready_task": (
+        "{title!r} has no ready task left to run — set the tasks you want run "
+        "back to ready, or have the Todo builder write a new lot for it"
     ),
-    "batches.dir_outside": (
-        "Batch folder is outside the working location: {path} (workspace {root})"
-    ),
-    "batches.dir_denied": (
-        "Batch folder is refused by the connector path policy: {reason}"
-    ),
-    "batches.dir_not_a_directory": "Batch folder is not a directory: {path}",
-    "batches.dir_missing": "Batch folder does not exist: {path}",
-    "batches.prefix_invalid": (
-        "prefix must match {pattern} -- a leading letter or digit, then "
-        "letters, digits, '_' or '-'; no path or glob characters"
+    "batches.documentation_missing": (
+        "documentation: the read needs the documentation's id — pick a lot from "
+        "the list"
     ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "Agent {who} cannot run a task turn: {error}",

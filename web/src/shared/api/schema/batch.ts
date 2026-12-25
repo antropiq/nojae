@@ -1,82 +1,73 @@
-// The shape of the two batch reads — `GET /api/batch/tasks` and
-// `GET /api/batch/prefixes`.
+// The shape of the two batch reads — `GET /api/batch/documentations` and
+// `GET /api/batch/tasks` — and of the two background-lot answers beside them.
 //
-// Both are **names, sizes and the first heading**: the listing endpoint is the
-// whole file surface batch mode has, because the app never reads a task body —
-// the instruction names the file's path and the agent opens it with its own
-// connectors. The one body that does travel is `lot.text`, the lot's big
-// picture, which a task turn sends as `batchContext` (the cap and the note that
-// explains its absence are the server's, in `src/core/batch.py`).
+// A lot is a **documentation's tasks, and its map**: no path, no prefix, no
+// folder. `documentations` is the `taskified` documents of the request's
+// workspace with their task count; one document's lot then answers the big
+// picture's body (every task turn sends it as `batchContext`) and each task's
+// id, `position`, title, `state` and body.
 //
-// `taskLocation` is kept exactly as the server spells it: it is the string the
-// per-task instruction interpolates, so the client never assembles a path from
-// parts. `taskCount` is the **highest** task number, not a file count, which is
-// what lets a gap in the numbering fill the progress bar honestly.
+// A task's body travels because the browser's loop composes the turn itself: the
+// model has no file to open, so the app hands the row over verbatim. `state` is
+// the store's word (`ready`, `on_going`, `done`, `failed`), which is what the
+// loop's completion check reads.
 
 import { z } from 'zod'
 
-/** One numbered task file still sitting in the lot folder. */
-export const batchTaskEntry = z.object({
-  number: z.number(),
-  name: z.string(),
-  size: z.number(),
-  /** Root-relative path — the exact text the instruction names. */
-  taskLocation: z.string(),
-  heading: z.string().nullable().optional(),
+/** One task of a lot: its identity, its state and its markdown body. */
+export const batchLotTask = z.object({
+  id: z.number(),
+  position: z.number(),
+  title: z.string(),
+  state: z.string(),
+  /** The body the turn that runs this task sends, verbatim. */
+  content: z.string(),
+  /** The body's size in bytes. */
+  contentSize: z.number().optional(),
 })
 
-/** The `NN == 0` big-picture file, when the lot has one. */
-export const batchLotFile = z.object({
-  name: z.string(),
-  path: z.string(),
-  size: z.number(),
-  heading: z.string().nullable().optional(),
-  /** Null when the server dropped it (over its cap, or unreadable) and said so in `lotNote`. */
-  text: z.string().nullable().optional(),
+/** The lot's map: the one `is_big_picture` row, body included. */
+export const batchBigPicture = z.object({
+  id: z.number(),
+  title: z.string(),
+  content: z.string(),
 })
 
-/** A file the listing refused, and why — reported rather than silently dropped. */
-export const batchSkippedEntry = z.object({
-  name: z.string(),
-  reason: z.string(),
-})
-
-export const batchTaskListing = z.object({
-  /** The normalised lot folder, relative to the workspace the read named. */
-  dir: z.string(),
-  /** The canonical workspace the listing scanned — the dialog states it, never a typed one. */
-  workspace: z.string(),
-  prefix: z.string(),
+/** One documentation's lot: its map's body, and each task's identity. */
+export const batchLot = z.object({
+  id: z.number(),
+  title: z.string(),
+  status: z.string(),
+  bigPicture: batchBigPicture.nullable(),
+  tasks: z.array(batchLotTask),
   taskCount: z.number(),
-  /** The `<dir>/done` folder exists, which is what the instruction's move needs. */
-  doneFolder: z.boolean(),
-  lot: batchLotFile.nullable(),
-  lotNote: z.string().nullable(),
-  tasks: z.array(batchTaskEntry),
-  skipped: z.array(batchSkippedEntry),
-  truncated: z.boolean(),
 })
 
-/** One prefix the folder actually holds a lot for. */
-export const batchPrefixEntry = z.object({
-  prefix: z.string(),
-  tasks: z.number(),
-  hasLot: z.boolean(),
-})
-
-export const batchPrefixesPayload = z.object({
-  dir: z.string(),
+/** The payload of `GET /api/batch/tasks`: the lot, about one workspace. */
+export const batchLotPayload = batchLot.extend({
+  /** The canonical workspace the read was about — never a typed one. */
   workspace: z.string(),
-  doneFolder: z.boolean(),
-  prefixes: z.array(batchPrefixEntry),
 })
 
-/** What the launch route answers: the run it started, named. */
+/** One `taskified` documentation offered by the dropdown. */
+export const batchDocumentationEntry = z.object({
+  id: z.number(),
+  title: z.string(),
+  taskCount: z.number(),
+})
+
+export const batchDocumentationsPayload = z.object({
+  workspace: z.string(),
+  documentations: z.array(batchDocumentationEntry),
+})
+
+/** What the background launch route answers: the run it started, named. */
 export const batchBackgroundLaunchAnswer = z.object({
   /** The canonical workspace the run was pinned to. */
   workspace: z.string(),
-  prefix: z.string(),
-  folder: z.string(),
+  /** The documentation whose lot it walks, and the title it is named by. */
+  documentation: z.number(),
+  title: z.string(),
   taskCount: z.number(),
   status: z.literal('running'),
 })
@@ -97,14 +88,14 @@ export const batchBackgroundLotStatus = z.enum([
 export const batchBackgroundProgressPayload = z.discriminatedUnion('running', [
   z.object({
     running: z.literal(true),
-    prefix: z.string(),
-    folder: z.string(),
+    /** The documentation's title — what the run is about. */
+    lot: z.string(),
     agent: z.string(),
     taskTotal: z.number(),
-    /** The task's name, or null before the run opens on its first task. */
+    /** The task's title, or null before the run opens on its first task. */
     currentTask: z.string().nullable(),
-    /** The task's number for the counter, or null before the first task. */
-    currentTaskNumber: z.number().nullable(),
+    /** The task's `position` for the counter, or null before the first task. */
+    currentTaskPosition: z.number().nullable(),
     status: batchBackgroundLotStatus,
     workspace: z.string(),
   }),
@@ -119,12 +110,12 @@ export const batchBackgroundStopAnswer = z.object({
   stopped: z.boolean(),
 })
 
-export type BatchTaskEntry = z.infer<typeof batchTaskEntry>
-export type BatchLotFile = z.infer<typeof batchLotFile>
-export type BatchSkippedEntry = z.infer<typeof batchSkippedEntry>
-export type BatchTaskListing = z.infer<typeof batchTaskListing>
-export type BatchPrefixEntry = z.infer<typeof batchPrefixEntry>
-export type BatchPrefixesPayload = z.infer<typeof batchPrefixesPayload>
+export type BatchLotTask = z.infer<typeof batchLotTask>
+export type BatchBigPicture = z.infer<typeof batchBigPicture>
+export type BatchLot = z.infer<typeof batchLot>
+export type BatchLotPayload = z.infer<typeof batchLotPayload>
+export type BatchDocumentationEntry = z.infer<typeof batchDocumentationEntry>
+export type BatchDocumentationsPayload = z.infer<typeof batchDocumentationsPayload>
 export type BatchBackgroundLaunchAnswer = z.infer<typeof batchBackgroundLaunchAnswer>
 export type BatchBackgroundLotStatus = z.infer<typeof batchBackgroundLotStatus>
 export type BatchBackgroundProgressPayload = z.infer<typeof batchBackgroundProgressPayload>

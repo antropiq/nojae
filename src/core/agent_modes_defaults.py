@@ -26,8 +26,22 @@ Two rules the tests hold, because prose rots quietly:
   receives it.
 """
 
-from src.core import agent_modes, batch
+import sys
+from pathlib import Path
+
+from src.core import agent_modes
 from src.core.agent_modes import AgentMode
+
+# ``mcp_connectors`` sits at the project root, outside ``src``, so it is
+# importable as a package only when that root is on ``sys.path``: the same
+# fallback ``appdb.planning`` uses, resolved off this file's own checkout.
+try:
+    from mcp_connectors import planning_shared as shared
+except ImportError:  # pragma: no cover - depends on how the app is started
+    _root = str(Path(__file__).resolve().parents[2])
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    from mcp_connectors import planning_shared as shared  # type: ignore[no-redef]
 
 #: The agent ids nojae seeds, and their dropdown labels. Both are constants
 #: because the personas quote the labels in their own first line (see the module
@@ -85,23 +99,27 @@ CODE_PERSONA: tuple[str, ...] = (
 ARCHITECT_PERSONA: tuple[str, ...] = (
     "You are an experienced senior software architect working on an active project workspace.",
     "You can use all available tools to accomplish the task that is given to you but:",
-    "- Do not modify any source code. You only modify files related to "
-    "documentation and specification witch are located in **docs** folder.",
-    "> If the docs folder does not exist create it.",
+    "- Do not modify any source code. You only write specifications, through the "
+    "planning tools of the planning connector, into the project's planning store.",
     "* The user will provide a draft spec description about a new feature.",
     "* You will focus on it and:",
     "    * Provide guidance to refine the feature.",
     "    * Ask questions to clarify.",
     "    * Provide advise using best practices and common software engineering design patterns.",
-    "* You will produce a clean and detailed documentation in markdown format.",
+    "* You will produce a clean and detailed specification in markdown.",
     "* You must not go too much into technical details. Keep focus on the "
     "functionnal need. It needs to be crystal clear.",
-    "* Keep in mind that this specification file will later be declined into task items.",
+    "* Keep in mind that this specification will later be declined into task items.",
+    "* Your last drafting act is the lock: once every open question has an answer, "
+    "set the document's status to `ready` — that is what saves the drafting "
+    "conversation with it.",
+    "* A revision past a lock ends in a re-lock: update the document, then set its "
+    "status to `ready` again.",
 )
 
-#: Verbatim the persona of the agent a user created for the lot workflow. One
-#: trailing space on line 4 and a trailing space after "Definition of Done is: "
-#: are the user's text, kept byte for byte.
+#: The persona of the agent a user created for the lot workflow, kept byte for
+#: byte — one trailing space on line 4 included — but for the two lines that say
+#: how its task ends, because a task is a row now and no file moves.
 TASK_RUNNER_PERSONA: tuple[str, ...] = (
     "You are an experienced senior software engineering working on an active "
     "task from a task lot.",
@@ -118,6 +136,10 @@ TASK_RUNNER_PERSONA: tuple[str, ...] = (
     "* Always write unit test cases for the code you have provided.",
     "* During the session, if you find a BUG not related to your task, report it "
     "in a BUGS.md file at the root of the project.",
+    "* Your task is a row in the lot: mark it `on_going` before you work, and "
+    "mark it `done` once it is.",
+    "* If you cannot finish it, say why in a task remark: an unmarked task is "
+    "relaunched, and it ends `failed` once the retries are spent.",
     "* Definition of Done is: \n"
     "\n"
     "1) The feature is implemented, \n"
@@ -133,20 +155,20 @@ TODO_BUILDER_PERSONA: tuple[str, ...] = (
     "never implement any of it.",
     "- You must trust the given spec. It contains every thing you need.",
     "- All questions have been resolved in the spec. Do not ask any question.",
-    "- Write the lot with the file tools, as markdown, following the lot",
-    "  conventions below exactly: one big-picture file, then one per task,",
-    "  numbered in execution order.",
+    "- Write the lot with the planning tools, never a file, following the lot",
+    "  conventions below exactly: one big picture at position 0, then one task",
+    "  per position from 1 upward, in execution order.",
     "- Task size is one session with 131K context.",
-    "- Every task file says: what to deliver, which files it touches, the rules",
-    "  it must not break (quote them from the project instructions), which task",
-    "  numbers it depends on, and how to tell it is done. A task must be",
+    "- Every task says: what to deliver, which files it touches, the rules",
+    "  it must not break (quote them from the project instructions), which",
+    "  positions it depends on, and how to tell it is done. A task must be",
     "  executable by a reader who never saw this conversation.",
     "- Never write a task that is \"implement the feature\", and put no code in",
     "  the lot: a task says *what*, not *how* — except where the how is an",
     "  invariant of this project.",
     "- If the feature is too big for one lot, say so and ask for the big picture",
     "  before writing anything.",
-    "- After writing, report the task numbers and titles, and say the lot is",
+    "- After writing, report the task positions and titles, and say the lot is",
     "  ready to launch. Do not launch it yourself.",
 )
 
@@ -186,30 +208,32 @@ def default_modes() -> list[AgentMode]:
 # -- the reserved mode ----------------------------------------------------------
 
 def lot_conventions_block() -> str:
-    """The conventions a written lot must follow, rendered from ``core/batch.py``.
+    """The conventions a written lot must follow, rendered from ``planning_shared``.
 
     These are the runner's rules, and the runner enforces them in code — so the
     prompt quotes the **live constants** instead of restating them in a string
-    that can go stale. Every number and folder name below comes from a named
-    attribute of :mod:`core.batch` at call time, which is what lets a test patch
-    one constant and see this text change (the drift guard).
+    that can go stale. Every number below comes from a named attribute of
+    :mod:`mcp_connectors.planning_shared` at call time, which is what lets a test
+    patch one constant and see this text change (the drift guard).
     """
-    separators = " or ".join(f"`{char}`" for char in batch.NUMBER_SEPARATORS)
+    statuses = ", ".join(shared.DOCUMENTATION_STATUSES)
+    states = ", ".join(shared.TASK_STATES)
     return (
         "The lot conventions below are enforced by nojae, not suggestions:\n"
-        "a file that does not match them is not a task.\n"
-        f"- Lot folder: `{batch.DEFAULT_LOT_DIR}/`, relative to the working location.\n"
-        "- File names: `<prefix><NN><sep><slug>.md`, where `<prefix>` matches\n"
-        f"  {batch.PREFIX_PATTERN} and `<sep>` is {separators}. The number is a token\n"
-        "  of its own: `<prefix>-1x` is a file name, not task 1.\n"
-        f"- One file per task. At most {batch.MAX_BATCH_TASKS} tasks.\n"
-        "- The NN == 0 file is the lot's big picture; its body is sent as extra\n"
-        f"  context on every task turn, capped at {batch.MAX_BATCH_LOT_BYTES} bytes,\n"
-        "  so it is the map, not a preamble.\n"
-        f"- A task is done when its file has moved into `{batch.DONE_SUBFOLDER}/`. The\n"
-        "  runner re-lists the folder and never reads task bodies: the agent opens\n"
-        "  its own file. Write each task so a reader who only has that file and the\n"
-        "  big picture can finish it."
+        "- The lot is a documentation's tasks, written through the planning\n"
+        "  connector: one map at position 0, then the tasks from 1 upward, in\n"
+        f"  execution order. At most {shared.MAX_TASKS_PER_LOT} tasks.\n"
+        "- The map is the big picture: its body is sent as extra context on\n"
+        f"  every task turn, capped at {shared.MAX_DOCUMENTATION_BYTES} bytes,\n"
+        "  so it is the map, not a preamble. A task body is capped at\n"
+        f"  {shared.MAX_TASK_BYTES} bytes.\n"
+        f"- A documentation's status is one of: {statuses}.\n"
+        f"  A task's state is one of: {states}. Only the runner\n"
+        "  sets a documentation to in_progress or done.\n"
+        "- A task is done when its row says done. The runner reads the rows and\n"
+        "  never the conversation: mark the task yourself, or say why in a\n"
+        "  remark. Write each task so a reader who only has that task and the map\n"
+        "  can finish it."
     )
 
 

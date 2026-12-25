@@ -2,7 +2,12 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-import { MAX_TASK_RETRIES, nextBatchAction, taskCountedForProgress } from '../src/store/batch'
+import {
+  MAX_TASK_RETRIES,
+  nextBatchAction,
+  taskCountedForProgress,
+  taskLabelOf,
+} from '../src/store/batch'
 import {
   batch,
   chat,
@@ -15,10 +20,14 @@ import {
   task,
 } from './support/batch-harness'
 
+//: The two tasks of the lot these cases run.
+const FIRST = task(1, 'Wire the store')
+const SECOND = task(2, 'Retire the files')
+
 // ---------------------------------------------------------------------------
 // A task turn the endpoint refused for exceeding the context window must not
 // stop the lot: the loop relaunches it, exactly as it relaunches a task whose
-// file never left the folder. The oversized prompt is gone with the wiped
+// row was never marked done. The oversized prompt is gone with the wiped
 // conversation, so the next attempt starts on a fresh context.
 //
 // The refusal is still *not* waited on — re-sending the identical request
@@ -37,7 +46,12 @@ describe('the decision table', () => {
   it('relaunches an overflowing turn within the retry budget', () => {
     for (let attempt = 0; attempt < MAX_TASK_RETRIES; attempt += 1) {
       expect(
-        nextBatchAction({ outcome: 'context-overflow', moved: null, attempt, active: true }),
+        nextBatchAction({
+          outcome: 'context-overflow',
+          markedDone: null,
+          attempt,
+          active: true,
+        }),
       ).toBe('retry')
     }
   })
@@ -46,7 +60,7 @@ describe('the decision table', () => {
     expect(
       nextBatchAction({
         outcome: 'context-overflow',
-        moved: null,
+        markedDone: null,
         attempt: MAX_TASK_RETRIES,
         active: true,
       }),
@@ -55,12 +69,17 @@ describe('the decision table', () => {
 
   it('Stop still outranks it', () => {
     expect(
-      nextBatchAction({ outcome: 'context-overflow', moved: null, attempt: 0, active: false }),
+      nextBatchAction({
+        outcome: 'context-overflow',
+        markedDone: null,
+        attempt: 0,
+        active: false,
+      }),
     ).toBe('stopped')
   })
 
   it('an overflowing turn never fills the bar', () => {
-    expect(taskCountedForProgress({ outcome: 'context-overflow', moved: null })).toBe(false)
+    expect(taskCountedForProgress({ outcome: 'context-overflow', markedDone: null })).toBe(false)
   })
 })
 
@@ -68,30 +87,29 @@ describe('the lot relaunches a task whose context overflowed', () => {
   it('runs the task again on a fresh context, then moves on', async () => {
     const sent: string[] = []
     const threads: number[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items,
+      tasks: [FIRST, SECOND],
       duringTurn: () => threads.push(chat().messages.length),
       // Task 1's first turn is refused for exceeding the window; its retry does
-      // the work and moves the file.
+      // the work and marks its row.
       framesFor: (item, turns) =>
-        item?.number === 1 && turns === 1 ? [contextOverflowFrame()] : null,
+        item?.position === 1 && turns === 1 ? [contextOverflowFrame()] : null,
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
     expect(sent).toHaveLength(3)
     expect(sent[0]).not.toContain('relaunch')
     expect(sent[1]).toContain('(retry number *1*)')
-    expect(sent[2]).toContain('todos/ed-02-b.md')
+    expect(sent[2]).toContain(taskLabelOf(SECOND))
     // The retry ran on a wiped conversation, like the step to the next task.
     expect(threads).toEqual([2, 2, 2])
     expect(batch().outcomes).toEqual([
-      { number: 1, attempt: 0, outcome: 'context-overflow', moved: null },
-      { number: 1, attempt: 1, outcome: 'done', moved: true },
-      { number: 2, attempt: 0, outcome: 'done', moved: true },
+      { number: 1, attempt: 0, outcome: 'context-overflow', markedDone: null },
+      { number: 1, attempt: 1, outcome: 'done', markedDone: true },
+      { number: 2, attempt: 0, outcome: 'done', markedDone: true },
     ])
     expect(batch().status).toBe('finished')
     expect(batch().index).toBe(2)
@@ -100,20 +118,19 @@ describe('the lot relaunches a task whose context overflowed', () => {
   it('waits on the lot relaunch schedule, not on an endpoint wait', async () => {
     const chatUrls: string[] = []
     const errorLines: (string | null)[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent: [],
-      tasks: items,
+      tasks: [FIRST, SECOND],
       chatUrls,
-      movedAfter: { 1: 2 },
+      markedAfter: { 1: 2 },
       framesFor: (item, turns) =>
-        item?.number === 1 && turns === 1 ? [contextOverflowFrame()] : null,
+        item?.position === 1 && turns === 1 ? [contextOverflowFrame()] : null,
       onFrameApplied: (_delivered, frameTexts) => {
         if (!frameTexts.some((text) => text.includes('contextOverflow'))) return
         errorLines.push(chat().error)
       },
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
@@ -130,9 +147,8 @@ describe('the lot relaunches a task whose context overflowed', () => {
 
   it('gives up on the lot when every attempt overflows', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-    stubRoutes({ sent, tasks: items, framesFor: () => [contextOverflowFrame()] })
-    await seedLot(items)
+    stubRoutes({ sent, tasks: [FIRST, SECOND], framesFor: () => [contextOverflowFrame()] })
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
@@ -142,29 +158,30 @@ describe('the lot relaunches a task whose context overflowed', () => {
     )
     expect(batch().status).toBe('failed')
     expect(batch().active).toBe(false)
-    expect(chat().error).toContain('todos/ed-01-a.md')
+    expect(chat().error).toContain(taskLabelOf(FIRST))
     expect(chat().error).toContain('context window')
     // Task 2 was never started: the lot is one job.
-    expect(sent.every((text) => text.includes('todos/ed-01-a.md'))).toBe(true)
+    expect(sent.every((text) => text.includes(taskLabelOf(FIRST)))).toBe(true)
   })
 
   it('a plain error frame is still a failed lot', async () => {
     const sent: string[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent,
-      tasks: items,
+      tasks: [FIRST, SECOND],
       framesFor: (item) =>
-        item?.number === 1
+        item?.position === 1
           ? [frame('error', { message: 'LLM call failed: the model endpoint answered HTTP 401' })]
           : null,
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
     expect(sent).toHaveLength(1)
-    expect(batch().outcomes).toEqual([{ number: 1, attempt: 0, outcome: 'error', moved: null }])
+    expect(batch().outcomes).toEqual([
+      { number: 1, attempt: 0, outcome: 'error', markedDone: null },
+    ])
     expect(batch().status).toBe('failed')
   })
 })

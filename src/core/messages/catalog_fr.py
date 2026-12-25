@@ -136,6 +136,43 @@ CATALOG: dict[str, str] = {
     "appdb.seed_failed": (
         "le magasin de paramètres de nojae en {path} n'a pas pu être amorcé ({error})."
     ),
+    # --- the planning store: workspace, documents, lots --------------------------
+    "planning.workspace_unknown": (
+        "Rien n'a encore été planifié dans {folder} : il n'y a donc rien à lister."
+    ),
+    "planning.status_unknown": (
+        "status : statut de document inconnu {status!r} — attendu l'un de {expected}"
+    ),
+    "planning.documentation_unknown": (
+        "Aucune documentation {what} dans {folder}. Disponibles : {available}"
+    ),
+    "planning.title_empty": "title : une documentation a besoin d'un titre",
+    "planning.title_too_long": "title : plus long que la limite de {cap} caractères",
+    "planning.body_too_large": (
+        "content : {size} octets, au-delà de la limite de {cap} octets d'une "
+        "documentation"
+    ),
+    "planning.title_taken": (
+        "title : {folder} a déjà une documentation intitulée {title!r} — les "
+        "titres adressent un document, celui-ci serait donc ambigu."
+    ),
+    "planning.task_unknown": "Aucune tâche {what} dans {folder}.",
+    "planning.documentation_move_refused": (
+        "Une documentation ne peut pas passer de {current} à {requested} ici."
+    ),
+    "planning.task_move_refused": (
+        "Une tâche ne peut pas passer de {current} à {requested}."
+    ),
+    "planning.row_moved": (
+        "{what} a changé pendant l'écriture ; rechargez et réessayez"
+    ),
+    "planning.remarks_too_large": (
+        "la remarque porterait le total à {size} octets, au-delà de la limite de "
+        "{cap} octets des remarques d'une tâche"
+    ),
+    "planning.history_too_large": (
+        "le fil capturé fait {size} octets, au-delà de la limite de {cap} octets"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "l'identifiant doit être une chaîne non vide",
     "agents.label_problem": "le label ne peut pas être vide",
@@ -188,38 +225,27 @@ CATALOG: dict[str, str] = {
     ),
     "batches.needs_mcp_agent": (
         "Le mode lot a besoin que l'agent {label!r} ait des outils MCP — il "
-        "n'en a aucun, une tâche ne pourrait donc pas déplacer son propre "
-        "fichier"
+        "n'en a aucun, une tâche ne pourrait donc ni modifier le projet ni se "
+        "marquer terminée"
     ),
     "batches.needs_connectors": (
         "Le mode lot a besoin des connecteurs MCP {names} — activez-les "
         "(Paramètres -> MCP), cochez-les pour cette conversation, puis "
         "relancez"
     ),
-    # --- the batch folder and the prefix's own locks ----------------------------
-    "batches.dir_qualified": (
-        "Le dossier de lot doit être relatif à l'espace de travail : {path} "
-        "(espace de travail {root})"
+    "batches.documentation_not_taskified": (
+        "{title!r} est {status}, pas « taskified » : il n'y a donc aucun lot à "
+        "lancer — demandez au Todo builder de transformer la spécification "
+        "verrouillée en lot, puis lancez-le"
     ),
-    "batches.dir_traversal": "Le dossier de lot ne doit pas contenir '..' : {path}",
-    "batches.dir_not_named": (
-        "Le dossier de lot doit être un dossier nommé à l'intérieur de "
-        "l'espace de travail : {path}"
+    "batches.lot_without_ready_task": (
+        "{title!r} n'a plus aucune tâche « ready » à exécuter — remettez en "
+        "« ready » les tâches à exécuter, ou demandez au Todo builder d'écrire "
+        "un nouveau lot"
     ),
-    "batches.dir_outside": (
-        "Le dossier de lot est en dehors du dossier de travail : {path} "
-        "(espace de travail {root})"
-    ),
-    "batches.dir_denied": (
-        "Le dossier de lot est refusé par la politique de chemins des "
-        "connecteurs : {reason}"
-    ),
-    "batches.dir_not_a_directory": "Le dossier de lot n'est pas un dossier : {path}",
-    "batches.dir_missing": "Le dossier de lot n'existe pas : {path}",
-    "batches.prefix_invalid": (
-        "le préfixe doit correspondre à {pattern} — une lettre ou un chiffre "
-        "en tête, puis des lettres, chiffres, '_' ou '-' ; aucun caractère de "
-        "chemin ou de glob"
+    "batches.documentation_missing": (
+        "documentation : la lecture a besoin de l'identifiant de la "
+        "documentation — choisissez un lot dans la liste"
     ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "L'agent {who} ne peut pas lancer de tour de tâche : {error}",

@@ -152,16 +152,16 @@ export const queryKeys = {
   fsSessionFiles: (root: WorkspaceKey) => ['fs', 'session-files', root] as const,
 
   /**
-   * `GET /api/batch/tasks` — one task lot.
+   * `GET /api/batch/tasks?documentation=<id>` — one documentation's task lot.
    *
-   * A lot's folder is part of its pin: every re-listing names the folder the run
-   * started on, so a tab that moves afterwards re-roots nothing.
+   * The lot's folder is part of its pin: every completion check names the folder
+   * the run started on, so a tab that moves afterwards re-roots nothing.
    */
-  batchTasks: (root: WorkspaceKey, prefix: string, dir = '') =>
-    ['batch', 'tasks', root, prefix, dir] as const,
+  batchLot: (root: WorkspaceKey, documentation: number) =>
+    ['batch', 'tasks', root, documentation] as const,
 
-  /** `GET /api/batch/prefixes` — the lots this folder actually holds. */
-  batchPrefixes: (root: WorkspaceKey, dir = '') => ['batch', 'prefixes', root, dir] as const,
+  /** `GET /api/batch/documentations` — the `taskified` lots this workspace holds. */
+  batchDocumentations: (root: WorkspaceKey) => ['batch', 'documentations', root] as const,
 
   /**
    * `GET /api/mcp` — this folder's declared connectors with live status.

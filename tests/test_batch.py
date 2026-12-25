@@ -1,18 +1,20 @@
-"""Tests for batch mode's backend surface: the lot listing, ``batchContext``
-and the ``POST /run`` exclusion of a streaming chat reply.
+"""Tests for batch mode's backend surface: the two store-backed lot reads,
+``batchContext``, and the claim a launch takes on its workspace.
 
-**The lot is one folder's lot** (clws-09, spec §5.7 rule 32): every request here
-names its workspace through :func:`~tests.conftest.workspace_params` — the
-harness's one spelling of the field — so what is measured is the field and never
-the lot's interim environment fallback. The folder is always a throw-away
-``tmp_path`` one, so nothing here reads the repository's own ``todos/``.
+**The lot is one workspace's lot**: every request here names its workspace through
+:func:`~tests.conftest.workspace_params` — the harness's one spelling of the field
+— so what is measured is the field, never a fallback. Every folder is a throw-away
+``tmp_path`` one and every row is the suite's own temporary store, so nothing here
+reads the repository's own planning rows or its ``nojae.db``.
 """
 
 import ast
+import inspect
 import json
 import threading
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from mcp_connectors import planning_shared
 from src.api import routes
 from src.api.routes import SESSION_HEADER
 from src.api.routes import chat as api_chat
@@ -27,6 +30,7 @@ from src.api.routes import config as api_config
 from src.api.routes import state as routes_state
 from src.api.server import create_app
 from src.core import agent_modes_defaults as modes_defaults
+from src.core import appdb
 from src.core import batch as batch_core
 from src.core import chat as chat_core
 from src.core import workspace as workspace_seam
@@ -35,7 +39,7 @@ from tests.test_workspace_seam import routes_tree_source
 
 #: The checkout, for the one structural case below: it reads the API's sources as
 #: text to check that both batch routes go through the seam's reader. Nothing
-#: here touches this checkout's ``todos/`` — every folder under test is a
+#: here touches this checkout's planning rows — every folder under test is a
 #: ``tmp_path`` one (spec: "tests stay hermetic").
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -66,704 +70,334 @@ def route_registrations(source_text: str) -> list[dict[str, Any]]:
     return found
 
 
-def make_lot(
-    root: Path,
-    names: list[str],
-    dir: str = "todos",
-    done: bool = True,
-) -> Path:
-    """Create ``dir`` under ``root`` holding ``names`` (headings included)."""
-    folder = root / dir
-    folder.mkdir(parents=True, exist_ok=True)
-    for name in names:
-        path = folder / name
-        if path.parent != folder:  # nested name → subfolder file
-            path.parent.mkdir(parents=True, exist_ok=True)
-        title = path.stem.replace("-", " ")
-        path.write_text(f"# {title}\n\nBody of {name}.\n", encoding="utf-8")
-    if done:
-        (folder / "done").mkdir(exist_ok=True)
-    return folder
-
 
 @pytest.fixture
 def batch_client(tmp_path: Path):
     """The app, naming ``tmp_path`` on every request it makes.
 
-    Wrapped in :class:`~tests.conftest.WorkspaceClient` (clws-09): a suite whose
-    client names its folder cannot send a workspace-scoped request that names
-    none, so what these rows measure is the **field** and never the interim
-    environment fallback. A row that wants a *second* folder passes its own
-    ``workspace`` in ``params`` — the client keeps the caller's value — which is
-    how the two-folder cases below are built.
+    Wrapped in :class:`~tests.conftest.WorkspaceClient`: a suite whose client
+    names its folder cannot send a workspace-scoped request that names none, so
+    what these rows measure is the **field**. A row that wants a *second* folder
+    passes its own ``workspace`` in ``params`` — the client keeps the caller's
+    value — which is how the two-workspace cases below are built.
     """
     with TestClient(create_app()) as client:
         yield WorkspaceClient(client, tmp_path)
 
 
-def listing(
-    client: TestClient,
-    prefix: str,
-    dir: str | None = None,
+#: The stamp a row this suite writes by hand carries — UTC, ISO-8601, as the app
+#: writes its own.
+NOW = datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def add_task(
+    documentation_id: int,
+    position: int,
+    title: str,
+    content: str = "",
     *,
-    about: Any = None,
-):
+    picture: bool = False,
+    state: str = "ready",
+) -> int:
+    """One task row of a lot, written through the store's write seam."""
+    appdb._write(
+        "INSERT INTO tasks (documentation_id, title, content, position,"
+        " is_big_picture, state, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            documentation_id,
+            title,
+            content,
+            position,
+            1 if picture else 0,
+            state,
+            NOW,
+            NOW,
+        ),
+    )
+    found = appdb._read(
+        appdb._select("tasks", ("id",), "documentation_id = ? AND position = ?"),
+        (documentation_id, position),
+    )
+    return found[0][0]
+
+
+def set_status(documentation_id: int, status: str) -> None:
+    """Write a documentation's status straight to the row."""
+    appdb._write(
+        "UPDATE documentations SET status = ? WHERE id = ?",
+        (status, documentation_id),
+    )
+
+
+def make_lot(
+    folder: Path,
+    title: str = "Checkout",
+    *,
+    status: str = "taskified",
+    tasks: tuple[str, ...] = ("First", "Second"),
+    big_picture: str = "# Map",
+) -> dict[str, Any]:
+    """One documentation with its map and its tasks, and the ids involved.
+
+    The rows are written through the app's own accessors and one insert, because
+    a case about the *reads* should not depend on the connector's write verbs:
+    what the reads answer is the point, and a row no verb could have written is
+    still a row they must list.
+    """
+    document = appdb.planning_add_documentation(folder, title, "# Spec")
+    documentation_id = document["id"]
+    picture = add_task(documentation_id, 0, "The map", big_picture, picture=True)
+    ids = [
+        add_task(documentation_id, index, name, f"# {name}")
+        for index, name in enumerate(tasks, start=1)
+    ]
+    if status != "draft":
+        set_status(documentation_id, "ready")
+    if status not in ("draft", "ready"):
+        set_status(documentation_id, status)
+    return {
+        "documentation": documentation_id,
+        "picture": picture,
+        "tasks": ids,
+        "title": title,
+    }
+
+
+def documentations(client: TestClient, *, about: Any = None):
+    """One ``GET /api/batch/documentations``, about ``about`` when a row names another folder."""
+    params = workspace_params(about) if about is not None else None
+    return client.get("/api/batch/documentations", params=params)
+
+
+def listing(client: TestClient, documentation: Any, *, about: Any = None):
     """One ``GET /api/batch/tasks``, about ``about`` when a row names another folder."""
-    params: dict[str, Any] = {"prefix": prefix}
-    if dir is not None:
-        params["dir"] = dir
+    params: dict[str, Any] = {"documentation": str(documentation)}
     if about is not None:
         params.update(workspace_params(about))
     return client.get("/api/batch/tasks", params=params)
 
 
-class TestTaskNumbering:
-    def test_parses_int_normalised_and_refuses_glued_digits(self):
-        assert batch_core.parse_task_number("ed-01-workspace", "ed-") == 1
-        assert batch_core.parse_task_number("ed-007", "ed-") == 7
-        assert batch_core.parse_task_number("ed-00", "ed-") == 0
-        assert batch_core.parse_task_number("ed-10", "ed-") == 10
-        # No number, and a digit run that is not its own token.
-        assert batch_core.parse_task_number("ed-foo", "ed-") is None
-        assert batch_core.parse_task_number("ed-1x", "ed-") is None
-        assert batch_core.parse_task_number("ed", "ed-") is None
-        assert batch_core.skipped_reason("ed-foo", "ed-") == (
-            "no task number after the prefix"
-        )
-        assert "not a separate token" in batch_core.skipped_reason("ed-1x", "ed-")
+class TestTheDocumentationList:
+    """The dropdown's source: the ``taskified`` documents, with their task count."""
 
-    def test_lot_block_frames_the_text_as_context(self):
-        block = chat_core.batch_instructions_block("  build the editor  ")
-        assert block.endswith("build the editor")
-        assert "one task at a time" in block
-
-
-class TestTaskListingEndpoint:
-    def test_full_lot_counts_numbers_and_carries_the_big_picture(
+    def test_only_taskified_documents_are_offered_with_their_task_count(
         self, batch_client: TestClient, tmp_path: Path
     ):
-        names = ["ed-00-big-picture.md"] + [
-            f"ed-{n:02d}-task.md" for n in range(1, 9)
-        ]
-        make_lot(tmp_path, names)
-        body = listing(batch_client, "ed-").json()
+        kept = make_lot(tmp_path, "Checkout", tasks=("First", "Second"))
+        make_lot(tmp_path, "Still drafting", status="draft")
+        make_lot(tmp_path, "Locked only", status="ready")
+        make_lot(tmp_path, "Archived", status="archived")
 
-        assert body["dir"] == "todos"
+        body = documentations(batch_client).json()
+
         assert body["workspace"] == str(tmp_path.resolve())
-        assert body["prefix"] == "ed-"
-        assert body["taskCount"] == 8
-        assert body["doneFolder"] is True
-        assert body["truncated"] is False
-        assert body["lotNote"] is None
-        assert [task["number"] for task in body["tasks"]] == list(range(1, 9))
-        assert body["tasks"][0]["name"] == "ed-01-task.md"
-        assert body["tasks"][0]["size"] > 0
-        assert body["tasks"][0]["heading"] == "ed 01 task"
-        # The exact string the per-task message interpolates.
-        assert all(
-            task["taskLocation"] == f"todos/{task['name']}"
-            for task in body["tasks"]
-        )
-        assert body["lot"]["name"] == "ed-00-big-picture.md"
-        assert body["lot"]["path"] == "todos/ed-00-big-picture.md"
-        assert "Body of ed-00-big-picture.md." in body["lot"]["text"]
-
-    def test_gaps_leave_no_phantom_entries(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md", "ed-05-b.md"])
-        body = listing(batch_client, "ed-").json()
-        assert body["taskCount"] == 5
-        assert [task["number"] for task in body["tasks"]] == [1, 5]
-        assert body["skipped"] == []
-        assert body["lot"] is None
-
-    def test_numberless_matches_are_skipped_others_absent(
-        self, batch_client, tmp_path
-    ):
-        make_lot(
-            tmp_path,
-            [
-                "ed-1x-weird.md",
-                "ed-notes.md",
-                "opt-orphan.md",
-                "ed-03-task.txt",
-            ],
-        )
-        body = listing(batch_client, "ed-").json()
-        assert body["taskCount"] == 0
-        assert body["tasks"] == []
-        reasons = {item["name"]: item["reason"] for item in body["skipped"]}
-        assert reasons["ed-notes.md"] == "no task number after the prefix"
-        assert "not a separate token" in reasons["ed-1x-weird.md"]
-        # Outside the lot by definition: never mentioned at all.
-        assert "opt-orphan.md" not in reasons
-        assert "ed-03-task.txt" not in reasons
-
-    def test_two_and_three_digit_numbers_sort_numerically(
-        self, batch_client, tmp_path
-    ):
-        make_lot(
-            tmp_path,
-            ["ed-09-a.md", "ed-10-b.md", "ed-100-c.md", "ed-2-d.md"],
-        )
-        body = listing(batch_client, "ed-").json()
-        assert [task["number"] for task in body["tasks"]] == [2, 9, 10, 100]
-        assert body["taskCount"] == 100
-
-    def test_task_cap_truncates_and_reports_the_overflow(
-        self, batch_client, tmp_path, monkeypatch
-    ):
-        monkeypatch.setattr(batch_core, "MAX_BATCH_TASKS", 3)
-        make_lot(tmp_path, [f"ed-{n:02d}-t.md" for n in range(1, 9)])
-        body = listing(batch_client, "ed-").json()
-        assert body["truncated"] is True
-        assert len(body["tasks"]) == 3
-        assert [task["number"] for task in body["tasks"]] == [1, 2, 3]
-        # taskCount stays max(number) of the *reported* tasks, and every lost
-        # file is explained rather than silently dropped.
-        assert body["taskCount"] == 3
-        assert [item["name"] for item in body["skipped"]] == [
-            f"ed-{n:02d}-t.md" for n in range(4, 9)
-        ]
-        assert "MAX_BATCH_TASKS" in body["skipped"][0]["reason"]
-
-    def test_lot_text_over_the_cap_is_dropped_not_rejected(
-        self, batch_client, tmp_path, monkeypatch
-    ):
-        monkeypatch.setattr(batch_core, "MAX_BATCH_LOT_BYTES", 64)
-        folder = make_lot(tmp_path, ["ed-00-big-picture.md", "ed-01-a.md"])
-        (folder / "ed-00-big-picture.md").write_text("x" * 200, encoding="utf-8")
-        response = listing(batch_client, "ed-")
-        assert response.status_code == 200
-        body = response.json()
-        assert body["lot"]["text"] is None
-        assert body["lot"]["size"] == 200
-        assert "too large to inject" in body["lotNote"]
-        assert body["taskCount"] == 1
-
-    def test_no_big_picture_file_means_lot_null(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-02-a.md", "ed-07-b.md"])
-        body = listing(batch_client, "ed-").json()
-        assert body["lot"] is None
-        assert body["lotNote"] is None
-        assert body["taskCount"] == 7
-
-    def test_subfolders_are_never_listed(self, batch_client, tmp_path):
-        make_lot(
-            tmp_path,
-            ["ed-04-live.md", "done/ed-04-live.md", "sub/ed-99-x.md"],
-        )
-        body = listing(batch_client, "ed-").json()
-        assert [task["number"] for task in body["tasks"]] == [4]
-        assert body["skipped"] == []
-        assert body["taskCount"] == 4
-        # The done/ folder is observed (the instruction's mv target) but its
-        # contents stay invisible.
-        assert body["doneFolder"] is True
-
-    def test_missing_done_folder_is_reported(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"], done=False)
-        body = listing(batch_client, "ed-").json()
-        assert body["doneFolder"] is False
-
-    def test_empty_lot_is_200_with_zero_tasks(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["nothing-here.md"])
-        response = listing(batch_client, "ed-")
-        assert response.status_code == 200
-        body = response.json()
-        assert body["taskCount"] == 0
-        assert body["tasks"] == []
-        assert body["skipped"] == []
-        assert body["truncated"] is False
-
-
-def prefixes(client: TestClient, dir: str | None = None, *, about: Any = None):
-    """One ``GET /api/batch/prefixes``, about ``about`` when a row names another folder."""
-    params: dict[str, Any] = {}
-    if dir is not None:
-        params["dir"] = dir
-    if about is not None:
-        params.update(workspace_params(about))
-    return client.get("/api/batch/prefixes", params=params)
-
-
-class TestPrefixListingEndpoint:
-    """The dropdown's source: one entry per prefix that has a task."""
-
-    def test_two_lots_are_two_entries_with_their_task_counts(
-        self, batch_client, tmp_path
-    ):
-        make_lot(
-            tmp_path,
-            [
-                "doc-00-big-picture.md",
-                "doc-01-a.md",
-                "doc-02-b.md",
-                "oth-01-c.md",
-            ],
-        )
-        response = prefixes(batch_client)
-        assert response.status_code == 200
-        body = response.json()
-        assert body["dir"] == "todos"
-        assert body["workspace"] == str(tmp_path.resolve())
-        assert body["doneFolder"] is True
-        assert body["prefixes"] == [
-            {"prefix": "doc-", "tasks": 2, "hasLot": True},
-            {"prefix": "oth-", "tasks": 1, "hasLot": False},
+        # The map is context, not a step of the run: it is not counted.
+        assert body["documentations"] == [
+            {
+                "id": kept["documentation"],
+                "title": "Checkout",
+                "taskCount": 2,
+            }
         ]
 
-    def test_a_prefix_offered_here_lists_a_non_empty_lot(
-        self, batch_client, tmp_path
+    def test_a_workspace_nobody_planned_in_answers_an_empty_list(
+        self, batch_client: TestClient
     ):
-        # The two endpoints must agree: an option that launches nothing would be
-        # a dead entry in the dropdown.
-        make_lot(tmp_path, ["doc-00-lot.md", "doc-01-a.md", "doc-02-b.md"])
-        offered = prefixes(batch_client).json()["prefixes"]
-        listed = listing(batch_client, "doc-").json()
-        assert [item["tasks"] for item in offered] == [len(listed["tasks"])]
-        assert listed["taskCount"] > 0
+        """There is no folder to be missing: "nothing here yet" is a 200 and []."""
+        response = documentations(batch_client)
 
-    def test_a_lot_only_file_offers_nothing(self, batch_client, tmp_path):
-        # E13's shape: a 00 file alone is not a runnable lot, so the dialog must
-        # not offer a prefix whose Launch would do nothing.
-        make_lot(tmp_path, ["ed-00-big-picture.md"])
-        assert prefixes(batch_client).json()["prefixes"] == []
+        assert response.status_code == 200
+        assert response.json()["documentations"] == []
 
-    def test_numberless_and_unparsable_names_are_not_prefixes(
-        self, batch_client, tmp_path
+    def test_each_workspace_is_offered_its_own_documents(
+        self, batch_client: TestClient, tmp_path: Path
     ):
-        make_lot(
-            tmp_path,
-            ["ed-foo.md", "ed-1x.md", "notes.md", "README.txt", "zz-01-a.md"],
-        )
-        body = prefixes(batch_client).json()
-        # Only zz- is a task: `ed-foo`/`ed-1x` carry no usable number, `notes.md`
-        # has no separator at all (so no prefix), `README.txt` is not markdown.
-        # None of them is a lot file, so none of them is offered.
-        assert [item["prefix"] for item in body["prefixes"]] == ["zz-"]
+        other = tmp_path / "project-b"
+        other.mkdir()
+        make_lot(tmp_path, "Mine")
+        make_lot(other, "Theirs")
 
-    def test_subfolders_are_not_descended_into(self, batch_client, tmp_path):
-        # done/ is where finished tasks go: listing it would offer a lot that is
-        # already over.
-        folder = make_lot(tmp_path, ["ed-01-a.md"])
-        (folder / "done" / "ed-02-b.md").write_text("# done\n", encoding="utf-8")
-        body = prefixes(batch_client).json()
-        assert body["prefixes"] == [{"prefix": "ed-", "tasks": 1, "hasLot": False}]
+        mine = documentations(batch_client).json()["documentations"]
+        theirs = documentations(batch_client, about=other).json()["documentations"]
 
-    @pytest.mark.requires_symlink(
-        "a symlinked lot task is never offered as a runnable prefix: the "
-        "prefix listing skips it the same way the task listing does"
-    )
-    def test_a_symlinked_task_does_not_offer_its_prefix(
-        self, batch_client, tmp_path
+        assert [row["title"] for row in mine] == ["Mine"]
+        assert [row["title"] for row in theirs] == ["Theirs"]
+
+    def test_a_refused_workspace_is_the_seams_sentence(
+        self, batch_client: TestClient, tmp_path: Path
     ):
-        folder = make_lot(tmp_path, ["zz-00-real.md"])
-        (folder / "zz-01-link.md").symlink_to(folder / "zz-00-real.md")
-        # The real file is the 00 big picture, the only task is a symlink: nothing
-        # runnable, so nothing offered (same refusal as the task listing).
-        assert prefixes(batch_client).json()["prefixes"] == []
-
-    def test_missing_dir_returns_404(self, batch_client, tmp_path):
-        response = prefixes(batch_client, dir="nope")
-        assert response.status_code == 404
-
-    def test_dir_above_the_workspace_returns_422(self, batch_client, tmp_path):
-        assert prefixes(batch_client, dir="../secrets").status_code == 422
-
-    def test_dir_naming_a_file_returns_422(self, batch_client, tmp_path):
-        (tmp_path / "afile").write_text("x", encoding="utf-8")
-        assert prefixes(batch_client, dir="afile").status_code == 422
-
-    def test_nested_lot_dir_is_listed(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"], dir="work/todos")
-        body = prefixes(batch_client, dir="work/todos").json()
-        assert body["dir"] == "work/todos"
-        assert [item["prefix"] for item in body["prefixes"]] == ["ed-"]
-
-
-class TestListingPathGuards:
-    @pytest.mark.parametrize(
-        "prefix",
-        [
-            "ed-;rm -rf",
-            "*",
-            "../",
-            "ed/",
-            "ed ",
-            "",
-            "é",
-            ".hidden",
-        ],
-    )
-    def test_illegal_prefix_returns_422(self, batch_client, tmp_path, prefix):
-        make_lot(tmp_path, ["ed-01-a.md"])
-        response = listing(batch_client, prefix)
-        assert response.status_code == 422
-        assert "^[A-Za-z0-9][A-Za-z0-9_-]*$" in response.json()["detail"]
-
-    def test_legal_prefixes_are_accepted(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["bt_1-a.md", "x2.md"])
-        assert listing(batch_client, "bt_").status_code == 200
-        assert listing(batch_client, "x2").status_code == 200
-
-    def test_dir_above_the_workspace_returns_422(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"])
-        response = listing(batch_client, "ed-", dir="../.ssh")
-        assert response.status_code == 422
-        assert "must not contain '..'" in response.json()["detail"]
-
-    def test_dir_on_the_connector_deny_list_returns_422(
-        self, batch_client, tmp_path
-    ):
-        # The third lock is what a `..` check cannot do: a secret store *named*
-        # inside the workspace stays unreachable, so batch mode never becomes a
-        # GUI for reading a tree the connectors may not read either.
-        make_lot(tmp_path, ["ed-01-a.md"])
-        (tmp_path / ".ssh").mkdir()
-        response = listing(batch_client, "ed-", dir=".ssh")
-        assert response.status_code == 422
-        assert "path policy" in response.json()["detail"]
-
-    def test_dir_traversal_and_absolute_are_422(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"])
-        for bad in ("..", "todos/../../etc", "/etc", "~/"):
-            response = listing(batch_client, "ed-", dir=bad)
-            assert response.status_code == 422, bad
-
-    # win-04 §4 (A-D1's last row): the lot folder is normalised by the same
-    # ``path_norm.canonical_rel`` as every other path in the app, so a Windows
-    # user typing ``todos\drafts`` means the folder the Linux user names
-    # ``todos/drafts`` -- and the ``taskLocation`` strings handed to the model
-    # stay ``/``-joined either way.
-    def test_a_backslash_shaped_dir_names_the_same_folder(
-        self, batch_client, tmp_path
-    ):
-        make_lot(tmp_path, ["ed-01-a.md"], dir="todos/drafts")
-        body = listing(batch_client, "ed-", dir="todos\\drafts").json()
-        assert body["dir"] == "todos/drafts"
-        assert body["tasks"][0]["taskLocation"] == "todos/drafts/ed-01-a.md"
-        assert body["lot"] is None
-
-    def test_a_backslash_shaped_traversal_is_refused_like_a_slashed_one(
-        self, batch_client, tmp_path
-    ):
-        r"""The ``..`` lock reads the *normalised* text, so both spellings land.
-
-        ``os.path.normpath`` left a backslash alone on either platform, so
-        ``a\..\..\b`` was one odd *name* whose escape this check could not see
-        (it would have answered 404, "create the folder").
-        """
-        make_lot(tmp_path, ["ed-01-a.md"])
-        for bad in ("a\\..\\..\\b", "todos\\..\\..\\etc", "..\\"):
-            response = listing(batch_client, "ed-", dir=bad)
-            assert response.status_code == 422, bad
-            assert "must not contain '..'" in response.json()["detail"], bad
-
-    def test_a_traversal_that_cancels_inside_the_lot_stays_legal(
-        self, batch_client, tmp_path
-    ):
-        """What the normalise-before-check ordering buys: only a *surviving*
-        ``..`` is refused, the property ``editorfs.policy.normalise_rel`` holds."""
-        make_lot(tmp_path, ["ed-01-a.md"], dir="plans/next")
-        body = listing(batch_client, "ed-", dir="plans/../plans/next").json()
-        assert body["dir"] == "plans/next"
-
-    def test_missing_dir_returns_404(self, batch_client, tmp_path):
-        response = listing(batch_client, "ed-", dir="nope")
-        assert response.status_code == 404
-        assert "does not exist" in response.json()["detail"]
-
-    def test_dir_naming_a_file_returns_422(self, batch_client, tmp_path):
-        (tmp_path / "todos").write_text("not a folder", encoding="utf-8")
-        response = listing(batch_client, "ed-", dir="todos")
-        assert response.status_code == 422
-        assert "not a directory" in response.json()["detail"]
-
-    def test_dir_default_is_todos(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"])
-        body = listing(batch_client, "ed-", dir="").json()
-        assert body["dir"] == "todos"
-        assert len(body["tasks"]) == 1
-
-    def test_dot_dir_is_refused(self, batch_client, tmp_path):
-        # A named folder keeps every taskLocation a clean root-relative path.
-        make_lot(tmp_path, ["ed-01-a.md"], dir="")
-        response = listing(batch_client, "ed-", dir=".")
-        assert response.status_code == 422
-
-    def test_nested_lot_dir_is_listed(self, batch_client, tmp_path):
-        make_lot(tmp_path, ["ed-01-a.md"], dir="plans/next")
-        body = listing(batch_client, "ed-", dir="plans/next").json()
-        assert body["dir"] == "plans/next"
-        assert body["tasks"][0]["taskLocation"] == "plans/next/ed-01-a.md"
-
-    @pytest.mark.requires_symlink(
-        "a symlinked lot file must never be read: it is skipped and named in "
-        "`skipped`, and no byte from outside the workspace reaches the listing"
-    )
-    def test_a_symlinked_task_file_is_skipped_not_read(
-        self, batch_client, tmp_path
-    ):
-        outside = tmp_path.parent / f"{tmp_path.name}-elsewhere"
-        outside.mkdir(exist_ok=True)
-        secret = outside / "secret.md"
-        secret.write_text("# the heading of a file outside the lot\n", encoding="utf-8")
-        folder = make_lot(tmp_path, ["ed-01-a.md"])
-        (folder / "ed-02-link.md").symlink_to(secret)
-        body = listing(batch_client, "ed-").json()
-        assert [task["number"] for task in body["tasks"]] == [1]
-        assert "ed-02-link.md" in [item["name"] for item in body["skipped"]]
-        assert "secret" not in json.dumps(body)
-
-    @pytest.mark.requires_symlink(
-        "a symlinked lot folder cannot escape the workspace: the listing "
-        "refuses it instead of walking the target"
-    )
-    def test_a_symlinked_dir_cannot_escape_the_workspace(
-        self, batch_client, tmp_path
-    ):
-        outside = tmp_path.parent / f"{tmp_path.name}-outside"
-        outside.mkdir(exist_ok=True)
-        (outside / "ed-01-secret.md").write_text("# no\n", encoding="utf-8")
-        (tmp_path / "todos").symlink_to(outside, target_is_directory=True)
-        response = listing(batch_client, "ed-")
-        assert response.status_code == 422
-        assert "outside the working location" in response.json()["detail"]
-
-    @pytest.mark.requires_symlink(
-        "the lot folder's containment is the one folded rule: a target spelled "
-        "outside the workspace stays outside under either answer of the probe"
-    )
-    def test_a_lot_dir_outside_is_refused_under_both_answers_of_the_fold(
-        self, batch_client, tmp_path, monkeypatch: pytest.MonkeyPatch
-    ):
-        r"""win-06 §4: this site asks the shared rule *with* the fold, and the
-        fold does not loosen it.
-
-        A folder whose resolved target is elsewhere cannot be folded into the
-        workspace: the components differ by more than case, and a case difference
-        is the only thing ``fold`` may bridge (A-D3). So the sentence and the 422
-        are the same on both answers of the probe — the pair the fold is *not*
-        allowed to change, pinned here because this is one of the five sites that
-        now consult the shared helper.
-        """
-        from src.core.editorfs import fscase
-
-        outside = tmp_path.parent / f"{tmp_path.name}-far"
-        outside.mkdir(exist_ok=True)
-        (outside / "ed-01-secret.md").write_text("# no\n", encoding="utf-8")
-        (tmp_path / "todos").symlink_to(outside, target_is_directory=True)
-
-        monkeypatch.setattr(fscase, "case_folded", lambda _root: False)
-        exact = listing(batch_client, "ed-")
-        assert exact.status_code == 422
-        assert "outside the working location" in exact.json()["detail"]
-        folded = listing(batch_client, "ed-")
-        assert folded.status_code == 422
-        assert "outside the working location" in folded.json()["detail"]
-
-    def test_a_lot_folder_is_contained_by_the_shared_rule_not_a_built_prefix(
-        self, batch_client, tmp_path
-    ):
-        """The site itself: an ordinary folder inside the workspace still lists.
-
-        A cheap pin on the migration rather than a new behaviour: the containment
-        check here is now the shared ``_is_within``, and a lot folder nested
-        several deep stays exactly as contained as the old
-        ``str(workspace) + os.sep`` prefix had it. The helper's own pairs — the
-        sibling trap included — are pinned in ``tests/test_editorfs.py``.
-        """
-        make_lot(tmp_path, ["ed-01-a.md"], dir="plans/next/week")
-        body = listing(batch_client, "ed-", dir="plans/next/week").json()
-        assert body["dir"] == "plans/next/week"
-        assert body["tasks"][0]["taskLocation"] == "plans/next/week/ed-01-a.md"
-
-
-class TestTheLotIsTheFoldersOwn:
-    """Spec §5.7 rule 32: two workspaces are two lots, proven side by side.
-
-    The whole change is that the two routes ask the seam which folder the request
-    names (clws-09). What that buys is what these rows measure: two ``tmp_path``
-    folders holding **different** lots — different prefixes, different task
-    counts — each answering about itself, in either order, with ``dir`` staying
-    relative throughout (the folder travels in the field, never in ``dir``).
-    """
-
-    @pytest.fixture
-    def two_lots(self, tmp_path: Path) -> tuple[Path, Path]:
-        """Two folders whose lots differ in prefix *and* in size.
-
-        A and B differ in both dimensions on purpose: one difference alone could
-        pass on a shallow reading (the same prefix found in two folders, or the
-        same count from two different prefixes), and the point of the pair is
-        that **neither** answer comes from the other folder.
-        """
-        first = tmp_path / "project-a"
-        second = tmp_path / "project-b"
-        for root in (first, second):
-            root.mkdir()
-        make_lot(
-            first,
-            [
-                "alpha-00-big-picture.md",
-                "alpha-01-a.md",
-                "alpha-02-b.md",
-                "alpha-03-c.md",
-            ],
-        )
-        make_lot(second, ["beta-00-big-picture.md", "beta-01-a.md"])
-        return first, second
-
-    def test_each_folder_lists_its_own_lot(
-        self, batch_client: TestClient, two_lots: tuple[Path, Path]
-    ):
-        first, second = two_lots
-        answers = {}
-        for name, root, prefix in (
-            ("a", first, "alpha-"),
-            ("b", second, "beta-"),
-            ("again-a", first, "alpha-"),
-        ):
-            response = listing(batch_client, prefix, about=root)
-            assert response.status_code == 200, (name, response.text)
-            answers[name] = response.json()
-
-        assert answers["a"]["workspace"] == str(first)
-        assert answers["a"]["prefix"] == "alpha-"
-        assert answers["a"]["taskCount"] == 3
-        assert [task["name"] for task in answers["a"]["tasks"]] == [
-            "alpha-01-a.md", "alpha-02-b.md", "alpha-03-c.md",
-        ]
-        assert answers["b"]["workspace"] == str(second)
-        assert answers["b"]["prefix"] == "beta-"
-        assert answers["b"]["taskCount"] == 1
-        assert [task["name"] for task in answers["b"]["tasks"]] == ["beta-01-a.md"]
-        # The same folder answers the same way twice: no state is left over from
-        # the other one (§5.3 rule 3).
-        assert answers["again-a"] == answers["a"]
-
-    def test_dir_stays_relative_in_both(
-        self, batch_client: TestClient, two_lots: tuple[Path, Path]
-    ):
-        """The folder travels in the field, so ``dir`` is the same word for both.
-
-        §D9's one-name-one-place rule: ``dir`` is a *folder inside* the workspace,
-        and both workspaces here answer ``todos`` for it while their
-        ``taskLocation``s are relative to their own root — which is what the
-        model's connectors resolve against, so the task a lot sends opens A's file
-        in A and B's in B.
-        """
-        first, second = two_lots
-        body_a = listing(batch_client, "alpha-", about=first).json()
-        body_b = listing(batch_client, "beta-", about=second).json()
-
-        assert body_a["dir"] == body_b["dir"] == "todos"
-        assert body_a["tasks"][0]["taskLocation"] == "todos/alpha-01-a.md"
-        assert body_b["tasks"][0]["taskLocation"] == "todos/beta-01-a.md"
-        assert body_a["workspace"] != body_b["workspace"]
-
-    def test_each_folder_is_offered_its_own_prefixes(
-        self, batch_client: TestClient, two_lots: tuple[Path, Path]
-    ):
-        """The dialog's dropdown, per folder: A's lots in A, B's in B."""
-        first, second = two_lots
-        body_a = prefixes(batch_client, about=first).json()
-        body_b = prefixes(batch_client, about=second).json()
-
-        assert [item["prefix"] for item in body_a["prefixes"]] == ["alpha-"]
-        assert [item["prefix"] for item in body_b["prefixes"]] == ["beta-"]
-        assert body_a["prefixes"][0]["tasks"] == 3
-        assert body_b["prefixes"][0]["tasks"] == 1
-        # Same relative ``dir``, two absolute workspaces.
-        assert body_a["dir"] == body_b["dir"] == "todos"
-        assert body_a["workspace"] == str(first)
-        assert body_b["workspace"] == str(second)
-
-    def test_a_prefix_from_the_other_folder_lists_nothing(
-        self, batch_client: TestClient, two_lots: tuple[Path, Path]
-    ):
-        """Asking A for B's prefix is not an error — A simply holds no such lot."""
-        first, second = two_lots
-        body = listing(batch_client, "beta-", about=first).json()
-        assert body["workspace"] == str(first)
-        assert body["taskCount"] == 0
-        assert body["tasks"] == []
-
-    @pytest.mark.parametrize("route", ["tasks", "prefixes"])
-    def test_a_refused_folder_is_the_seams_sentence_from_both_routes(
-        self, batch_client: TestClient, tmp_path: Path, route: str
-    ):
-        """Spec §5.2 rules 10-12: one sentence, whatever is asked about the folder.
-
-        The field is asked **first**, so a folder that was named and refused is a
-        422 carrying the seam's own sentence rather than a listing of the interim
-        default — from the listing and from the dropdown's read alike.
-        """
         ghost = tmp_path / "gone-project"
-        resolved, sentence = workspace_seam.resolve(str(ghost))
-        assert resolved is None and sentence is not None
-        params: dict[str, Any] = workspace_params(ghost)
-        if route == "tasks":
-            params["prefix"] = "ed-"
-        response = batch_client.get(f"/api/batch/{route}", params=params)
-        assert response.status_code == 422, response.text
+        _resolved, sentence = workspace_seam.resolve(str(ghost))
+
+        response = documentations(batch_client, about=ghost)
+
+        assert response.status_code == 422
         assert response.json()["detail"] == sentence
 
-    @pytest.mark.parametrize(
-        ("bad", "sentence", "names_workspace"),
-        [
-            ("..", "must not contain '..'", False),
-            ("../secrets", "must not contain '..'", False),
-            ("/etc", "must be relative to the workspace", True),
-            ("~/x", "must be relative to the workspace", True),
-        ],
-    )
-    def test_the_lot_folder_still_cannot_escape_another_workspace(
-        self,
-        batch_client: TestClient,
-        tmp_path: Path,
-        bad: str,
-        sentence: str,
-        names_workspace: bool,
+
+class TestTheLotRead:
+    """The lot: the map's body and each task's identity — never a task body."""
+
+    def test_the_lot_carries_the_map_body_and_each_task_identity(
+        self, batch_client: TestClient, tmp_path: Path
     ):
-        """The three locks are measured against the request's folder, as before.
+        lot = make_lot(tmp_path, big_picture="# The map\n\nEvery step, in order.")
 
-        ``batch_client``'s folder is a ``tmp_path`` one, i.e. **not** the
-        installation, so this is the shape the rule has to hold in: an absolute
-        ``dir`` or a surviving ``..`` is refused **with the sentence it always
-        was** — moving the folder into the field changes which folder the lock is
-        measured against, never the words a user reads.
+        body = listing(batch_client, lot["documentation"]).json()
 
-        The two absolute forms quote the folder the lock was measured against, so
-        a tab on A is never told about B (spec §5.2 rules 10-12); the ``..``
-        refusal needs none, and the sentence it says is unchanged.
-        """
-        make_lot(tmp_path, ["ed-01-a.md"])
-        response = listing(batch_client, "ed-", dir=bad)
-        assert response.status_code == 422, bad
+        assert body["workspace"] == str(tmp_path.resolve())
+        assert body["id"] == lot["documentation"]
+        assert body["title"] == "Checkout"
+        assert body["status"] == "taskified"
+        assert body["bigPicture"]["content"] == "# The map\n\nEvery step, in order."
+        assert [task["position"] for task in body["tasks"]] == [1, 2]
+        assert [task["title"] for task in body["tasks"]] == ["First", "Second"]
+        assert [task["id"] for task in body["tasks"]] == lot["tasks"]
+        assert {task["state"] for task in body["tasks"]} == {"ready"}
+        assert body["taskCount"] == 2
+
+    def test_each_task_travels_with_its_body(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        """A task's markdown **is** its turn's message: the lot read hands it over."""
+        lot = make_lot(tmp_path, tasks=("First",))
+        appdb._write(
+            "UPDATE tasks SET content = ? WHERE id = ?",
+            ("# the body the turn sends verbatim", lot["tasks"][0]),
+        )
+
+        body = listing(batch_client, lot["documentation"]).json()
+
+        assert body["tasks"][0]["content"] == "# the body the turn sends verbatim"
+        assert body["tasks"][0]["contentSize"] > 0
+        # The map's body travels beside them, and no task body hides anywhere else.
+        assert body["bigPicture"]["content"] == "# Map"
+
+    def test_a_lot_that_is_not_this_workspaces_is_refused_saying_so(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        other = tmp_path / "project-b"
+        other.mkdir()
+        theirs = make_lot(other, "Theirs")
+
+        response = listing(batch_client, theirs["documentation"])
+
+        assert response.status_code == 422
         detail = response.json()["detail"]
-        assert sentence in detail, (bad, detail)
-        if names_workspace:
-            assert str(tmp_path) in detail, (bad, detail)
+        assert str(theirs["documentation"]) in detail
+        # And it says what this workspace does hold instead.
+        make_lot(tmp_path, "Mine")
+        detail = listing(batch_client, theirs["documentation"]).json()["detail"]
+        assert "Mine" in detail
+
+    def test_an_unknown_documentation_is_refused(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        make_lot(tmp_path, "Mine")
+
+        response = listing(batch_client, 9999)
+
+        assert response.status_code == 422
+        assert "9999" in response.json()["detail"]
+
+    def test_a_read_naming_no_documentation_is_refused_in_the_catalogue(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        """The id is required; the refusal is a catalogue sentence, not a field error."""
+        response = batch_client.get("/api/batch/tasks")
+
+        assert response.status_code == 422
+        assert "documentation" in response.json()["detail"]
+
+    def test_the_lot_read_is_the_request_workspaces(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        """Two workspaces, two lots: each answers about itself, in either order."""
+        other = tmp_path / "project-b"
+        other.mkdir()
+        mine = make_lot(tmp_path, "Mine", tasks=("Only one",))
+        theirs = make_lot(other, "Theirs", tasks=("B1", "B2", "B3"))
+
+        mine_body = listing(batch_client, mine["documentation"]).json()
+        theirs_body = listing(
+            batch_client, theirs["documentation"], about=other
+        ).json()
+
+        assert mine_body["taskCount"] == 1
+        assert theirs_body["taskCount"] == 3
+        assert mine_body["workspace"] != theirs_body["workspace"]
+
+
+class TestTheLaunchRules:
+    """Acceptance 18: a launch says what to do next, in two refusals."""
+
+    def test_a_document_that_is_not_taskified_is_refused_naming_its_status(
+        self, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, "Not yet", status="ready")
+
+        with pytest.raises(batch_core.BatchListingError) as refused:
+            batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert refused.value.status_code == 422
+        assert refused.value.refusal.key == "batches.documentation_not_taskified"
+        assert refused.value.refusal.params == {
+            "title": "Not yet",
+            "status": "ready",
+        }
+
+    def test_a_lot_with_no_ready_task_is_refused_naming_the_way_forward(
+        self, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First",))
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?", ("done", lot["tasks"][0])
+        )
+
+        with pytest.raises(batch_core.BatchListingError) as refused:
+            batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert refused.value.refusal.key == "batches.lot_without_ready_task"
+        assert refused.value.refusal.params == {"title": "Checkout"}
+
+    def test_a_taskified_lot_with_a_ready_task_is_launchable(self, tmp_path: Path):
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+
+        found = batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert found["id"] == lot["documentation"]
+        assert found["status"] == "taskified"
+
+
+class TestTheBatchModulesSurface:
+    def test_the_store_reads_take_no_path_and_no_workspace_name(self):
+        """The folder is the seam's: a read's own argument is an id and nothing else."""
+        for read in (
+            batch_core.documentations,
+            batch_core.lot,
+            batch_core.launchable_lot,
+        ):
+            names = list(inspect.signature(read).parameters)
+            assert names[0] == "folder", read.__name__
+            assert not {"path", "dir", "prefix", "workspace"}.intersection(names)
 
     def test_both_routes_ask_the_one_reader(self):
-        """Structure, as code: neither route can fall back to another folder.
+        """Structure, as code: neither read can fall back to another folder.
 
         A route that skipped :func:`require_workspace` would still answer — about
         whatever folder the process's interim default happens to be — and the
-        cases above would only catch that for the folders they name. The listing
-        and the dropdown are the whole backend surface batch mode has, so the
-        pair is walked rather than sampled. Read as an AST, so a docstring naming
-        the helper cannot satisfy it.
+        cases above would only catch that for the folders they name. Read as an
+        AST, so a docstring naming the helper cannot satisfy it.
         """
         source = routes_tree_source()
         handlers = {
             registration["path"]: registration["handler"]
             for registration in route_registrations(source)
             if registration["verb"] == "get"
-            and registration["path"] in ("/batch/tasks", "/batch/prefixes")
+            and registration["path"] in ("/batch/tasks", "/batch/documentations")
         }
-        assert set(handlers) == {"/batch/tasks", "/batch/prefixes"}
+        assert set(handlers) == {"/batch/tasks", "/batch/documentations"}
         for path, handler in handlers.items():
             called = {
                 node.func.id
@@ -771,6 +405,39 @@ class TestTheLotIsTheFoldersOwn:
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             }
             assert "require_workspace" in called, path
+
+    def test_no_other_batch_route_remains(self):
+        """The file-lot surface is gone: two store reads and the claim/release pair.
+
+        Read as the registrations the API tree holds, so a compat shim, a redirect
+        or a resurrected prefix listing fails here rather than answering 404 in
+        production.
+        """
+        registered = {
+            (registration["verb"], registration["path"])
+            for registration in route_registrations(routes_tree_source())
+            if registration["path"].startswith("/batch")
+        }
+        assert registered == {
+            ("get", "/batch/tasks"),
+            ("get", "/batch/documentations"),
+            ("post", "/batch/lot/claim"),
+            ("post", "/batch/lot/release"),
+            ("get", "/batch/background/progress"),
+            ("post", "/batch/background/launch"),
+            ("post", "/batch/background/stop"),
+        }
+
+    def test_the_file_lot_rules_are_gone(self):
+        """The retired reader and its vocabulary have no home in the module."""
+        for retired in (
+            "PREFIX_PATTERN",
+            "parse_task_number",
+            "DONE_SUBFOLDER",
+            "task_lot",
+            "resolve_lot_dir",
+        ):
+            assert not hasattr(batch_core, retired), retired
 
 
 def claim_lot(client: TestClient, about: Any = None, session: str | None = None):
@@ -795,7 +462,7 @@ class TestTheLotGate:
     """One lot per folder, refused at launch, naming the folder (§5.4).
 
     Two lots on one folder read each other's progress — each judges a task
-    finished by its file leaving the lot folder — so the second launch is
+    finished by reading a row the other is writing — so the second launch is
     refused. The rule is the folder's, never the tab's: a lot on A says nothing
     about B.
     """
@@ -1030,9 +697,9 @@ class TestTheWorkspaceLotSlot:
     """One slot per workspace, both modes: the unit is never the folder.
 
     A lot — foreground or background — on a workspace refuses any new lot there
-    whatever its lot folder, and refuses nothing on any other workspace. Within
-    one mode the slot still holds exactly one claim, and a second background
-    launch gets the background mode's own refusal sentence.
+    whatever its documentation, and refuses nothing on any other workspace.
+    Within one mode the slot still holds exactly one claim, and a second
+    background launch gets the background mode's own refusal sentence.
     """
 
     def _take(self, root: Any, mode: str) -> None:
@@ -1234,7 +901,7 @@ class TestBatchContextOnChat:
 
     def test_batch_context_over_the_cap_returns_422(self, chat_client,
                                                     monkeypatch):
-        monkeypatch.setattr(batch_core, "MAX_BATCH_LOT_BYTES", 32)
+        monkeypatch.setattr(planning_shared, "MAX_DOCUMENTATION_BYTES", 32)
         response = _post_chat(chat_client, {"batchContext": "x" * 33})
         assert response.status_code == 422
         assert "batchContext is too large" in response.json()["detail"][0]["msg"]

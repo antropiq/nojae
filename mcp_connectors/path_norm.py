@@ -55,7 +55,7 @@ def canonical_rel(text: str) -> str:
     separators, applies ``..`` **lexically**, and re-joins with ``/``. So
     ``src\config.py`` becomes ``src/config.py``, ``a//b`` and ``a\/b`` become
     ``a/b``, ``a\..\b`` becomes ``b``, and a Windows user typing
-    ``todos\drafts`` gets the same folder as ``todos/drafts``.
+    ``src\drafts`` gets the same folder as ``src/drafts``.
 
     What it deliberately does *not* do:
 
@@ -71,8 +71,7 @@ def canonical_rel(text: str) -> str:
       surviving ``..`` is refused.
     * **Touch whitespace.** The lock strips before calling.
 
-    Idempotent, because a caller may hand it text that is already canonical
-    (``batch.py`` re-normalises a lot folder it may have produced itself).
+    Idempotent, because a caller may hand it text it has already normalised.
     ``""`` and ``"."`` both give ``""`` -- how the workspace root is spelled
     everywhere else in the app.
     """
@@ -162,9 +161,9 @@ def path_parts(text: str) -> tuple[str, ...]:
 
     Exactly ``canonical_rel(text).split("/")``, so the ancestor walk of the strict
     write gate, the parent of a create, the ``.gitignore`` prune in the search, the
-    batch lot folder and the matcher's own segment list agree **by construction**
-    instead of by a coincidence of separator -- which is what silently degraded on
-    Windows.
+    editor's own resolution and the matcher's segment list agree **by
+    construction** instead of by a coincidence of separator -- which is what
+    silently degraded on Windows.
 
     The contract is a *pre-normalised* input: callers pass what
     ``normalise_rel`` returned, so no leading separator and no surviving ``..``.

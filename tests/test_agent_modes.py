@@ -27,7 +27,8 @@ from typing import Any
 
 import pytest
 
-from src.core import agent_modes, appdb, batch
+from mcp_connectors import planning_shared
+from src.core import agent_modes, appdb
 from src.core import agent_modes_defaults as defaults
 
 # -- helpers --------------------------------------------------------------------
@@ -433,9 +434,10 @@ class TestTheSeededDefinition:
         for mode_id, lines in lines_by_id.items():
             assert mode_of(mode_id).system_message == "\n".join(lines)
 
-    def test_the_task_runner_persona_is_verbatim_the_users_agent(self):
+    def test_the_task_runner_persona_keeps_the_users_wording(self):
         """The built-in reproduces the agent the user created for the lot workflow,
-        byte for byte — including its trailing spaces."""
+        byte for byte — trailing spaces included — plus the two lines that say how
+        a task ends, which the file-based lot no longer answers."""
         expected = (
             "You are an experienced senior software engineering working on an "
             "active task from a task lot.\n"
@@ -454,12 +456,24 @@ class TestTheSeededDefinition:
             "* Always write unit test cases for the code you have provided.\n"
             "* During the session, if you find a BUG not related to your task, "
             "report it in a BUGS.md file at the root of the project.\n"
+            "* Your task is a row in the lot: mark it `on_going` before you work, "
+            "and mark it `done` once it is.\n"
+            "* If you cannot finish it, say why in a task remark: an unmarked task "
+            "is relaunched, and it ends `failed` once the retries are spent.\n"
             "* Definition of Done is: \n"
             "\n"
             "1) The feature is implemented, \n"
             "2) all tests are green."
         )
         assert mode_of(defaults.TASK_RUNNER_MODE_ID).system_message == expected
+
+    def test_the_task_runner_persona_states_the_lot_rule(self):
+        """What the runner reads is how its task closes: state, not a file move."""
+        text = mode_of(defaults.TASK_RUNNER_MODE_ID).system_message
+        assert "`on_going`" in text
+        assert "`done`" in text
+        assert "remark" in text
+        assert "`failed`" in text
 
     def test_only_the_reserved_agent_carries_generated_blocks(self):
         builder = mode_of("todoBuilder")
@@ -473,30 +487,50 @@ class TestTheSeededDefinition:
 class TestLotConventionsBlock:
     """The block that cannot be allowed to go stale: the runner enforces these."""
 
-    def test_it_quotes_the_live_batch_constants(self):
+    def test_it_quotes_the_live_planning_constants(self):
         block = defaults.lot_conventions_block()
-        assert batch.DEFAULT_LOT_DIR in block
-        assert batch.PREFIX_PATTERN in block
-        assert str(batch.MAX_BATCH_TASKS) in block
-        assert str(batch.MAX_BATCH_LOT_BYTES) in block
-        assert batch.DONE_SUBFOLDER in block
-        for separator in batch.NUMBER_SEPARATORS:
-            assert f"`{separator}`" in block
+        assert str(planning_shared.MAX_TASKS_PER_LOT) in block
+        assert str(planning_shared.MAX_DOCUMENTATION_BYTES) in block
+        assert str(planning_shared.MAX_TASK_BYTES) in block
+        for state in planning_shared.TASK_STATES:
+            assert state in block
 
     def test_a_patched_constant_changes_the_text(self, monkeypatch):
         """The drift guard: pasting the numbers back in as literals fails here."""
         before = defaults.lot_conventions_block()
-        monkeypatch.setattr(batch, "MAX_BATCH_TASKS", 7)
-        monkeypatch.setattr(batch, "DEFAULT_LOT_DIR", "tasks")
-        monkeypatch.setattr(batch, "DONE_SUBFOLDER", "completed")
+        monkeypatch.setattr(planning_shared, "MAX_TASKS_PER_LOT", 7)
+        monkeypatch.setattr(planning_shared, "MAX_TASK_BYTES", 1234)
         after = defaults.lot_conventions_block()
         assert after != before
         assert "At most 7 tasks" in after
-        assert "`tasks/`" in after
-        assert "`completed/`" in after
+        assert "1234 bytes" in after
         # The values that were live when the *other* text was rendered are gone,
         # so the block is re-rendered per call rather than frozen at import.
-        assert "`todos/`" not in after and "At most 100 tasks" not in after
+        assert "At most 100 tasks" not in after
+
+    def test_a_patched_documentation_cap_changes_the_text(self, monkeypatch):
+        """The big picture's cap is the documentation cap, quoted live."""
+        before = defaults.lot_conventions_block()
+        monkeypatch.setattr(planning_shared, "MAX_DOCUMENTATION_BYTES", 4096)
+        after = defaults.lot_conventions_block()
+        assert after != before
+        assert "4096 bytes" in after
+
+    def test_it_states_the_positions_and_the_two_vocabularies(self):
+        block = defaults.lot_conventions_block()
+        assert "position 0" in block
+        assert "from 1 upward" in block
+        for status in planning_shared.DOCUMENTATION_STATUSES:
+            assert status in block
+
+    def test_it_says_done_is_the_row_saying_done(self):
+        assert "its row says done" in defaults.lot_conventions_block()
+
+    def test_it_names_no_file_and_no_move(self):
+        """The block is about rows now: a move would be a rule nothing performs."""
+        block = defaults.lot_conventions_block().lower()
+        for word in ("move", "folder", "file path", "prefix"):
+            assert word not in block, word
 
     def test_the_reserved_agent_carries_it(self):
         assert defaults.todo_builder_mode().instructions == (
@@ -505,7 +539,65 @@ class TestLotConventionsBlock:
     def test_the_persona_points_at_the_block_it_does_not_restate(self):
         """The persona says "the lot conventions below"; the block is below it."""
         assert "conventions below" in defaults.todo_builder_mode().system_message
-        assert "MAX_BATCH_TASKS" not in "\n".join(defaults.TODO_BUILDER_PERSONA)
+        assert "MAX_TASKS_PER_LOT" not in "\n".join(defaults.TODO_BUILDER_PERSONA)
+
+
+#: The words the file-based lot used to teach. A prompt that still carries one of
+#: them sends an agent looking for a file that no longer decides anything.
+FILE_LOT_WORDS = ("`docs`", "docs/", "todos", "todos/", "done/", "`<prefix>",
+                  "todos/done", "file has moved", "moved into")
+
+
+#: The three personas the lot workflow runs on: the writer of the spec, the
+#: builder of the lot, and the agent that executes one task of it.
+LOT_PERSONAS = ("ARCHITECT_PERSONA", "TODO_BUILDER_PERSONA", "TASK_RUNNER_PERSONA")
+
+
+class TestTheLotIsARowNotAFile:
+    """The prose half of the retirement: no lot persona names a file or a move."""
+
+    def _texts(self) -> dict[str, str]:
+        texts = {
+            attribute: "\n".join(persona_lines(attribute))
+            for attribute in LOT_PERSONAS
+        }
+        texts["lot_conventions_block"] = defaults.lot_conventions_block()
+        return texts
+
+    def test_no_persona_and_no_block_teaches_the_file_convention(self):
+        for name, text in self._texts().items():
+            for word in FILE_LOT_WORDS:
+                assert word not in text, f"{name} still says {word!r}"
+
+    def test_no_lot_persona_names_a_folder(self):
+        """A lot lives in the store now: a folder word would send it looking."""
+        for name, text in self._texts().items():
+            for word in ("folder", "directory", "subfolder", "dossier"):
+                assert word not in text.lower(), f"{name} still says {word!r}"
+
+    def test_the_architect_ends_drafting_with_a_lock(self):
+        text = "\n".join(persona_lines("ARCHITECT_PERSONA"))
+        assert "`ready`" in text
+        assert "lock" in text.lower()
+
+    def test_the_architect_relocks_after_a_revision(self):
+        text = "\n".join(persona_lines("ARCHITECT_PERSONA"))
+        assert "again" in text
+        assert "revision past a lock" in text
+
+    def test_the_architect_writes_through_the_planning_tools(self):
+        text = "\n".join(persona_lines("ARCHITECT_PERSONA"))
+        assert "planning tools" in text
+
+    def test_the_todo_builder_writes_through_the_planning_tools(self):
+        text = "\n".join(persona_lines("TODO_BUILDER_PERSONA"))
+        assert "planning tools" in text
+        assert "never a file" in text
+
+    def test_the_block_names_the_task_states_the_runner_reads(self):
+        block = defaults.lot_conventions_block()
+        for state in planning_shared.TASK_STATES:
+            assert state in block
 
 
 class TestPersonaProse:
@@ -620,12 +712,12 @@ class TestTheContentModuleIsStillCoreOnly:
         assert "O_CREAT" not in source
         assert "ensure_agent_modes_file" not in source
 
-    def test_it_imports_only_the_read_model_and_the_batch_constants(self):
-        """The seam is ``agent_modes``, the constants are ``core.batch``.
+    def test_it_imports_only_the_read_model_and_the_shared_rules(self):
+        """The seam is ``agent_modes``, the lot's rules are ``planning_shared``.
 
-        ``from src.core import agent_modes, batch`` is one ``ImportFrom`` of
-        ``src.core``, so the pinned set names the package, not each submodule —
-        the point is that no route, hub, model client or config module appears.
+        The pinned set names the package rather than each submodule, so the point
+        is that no route, hub, model client or store module appears; the shared
+        rules module lives outside ``src`` and is pure constants.
         """
         tree = ast.parse(Path(defaults.__file__).read_text(encoding="utf-8"))
         imported: set = set()
@@ -634,9 +726,14 @@ class TestTheContentModuleIsStillCoreOnly:
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
-        assert imported == {"src.core", "src.core.agent_modes"}
+        # The in-app imports are pinned exactly; everything else is the standard
+        # library, which carries no transport and no model.
+        assert {name for name in imported if "." in name} == {
+            "src.core", "src.core.agent_modes",
+        }
+        assert "mcp_connectors" in imported
         forbidden = ("fastapi", "litellm", "src.api", "mcphub", "lsphub",
-                     "termhub", "editorfs", "config", "llmkit", "appdb")
+                     "termhub", "editorfs", "llmkit", "appdb", "batch")
         assert not any(any(part in name for part in forbidden) for name in imported)
 
     def test_the_read_model_is_the_only_thing_that_builds_the_shape(self):

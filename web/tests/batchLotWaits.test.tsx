@@ -6,6 +6,8 @@ import {
   MAX_TASK_RETRIES,
   nextBatchAction,
   taskCountedForProgress,
+  taskInstruction,
+  taskLabelOf,
   type TurnOutcome,
 } from '../src/store/batch'
 import { tr } from '../src/shared/i18n'
@@ -25,7 +27,12 @@ import {
   stubRoutes,
   task,
 } from './support/batch-harness'
-import type { BatchTaskEntry } from '../src/shared/api/schema/batch'
+import type { BatchLotTask } from '../src/shared/api/schema/batch'
+
+//: The two tasks of the lot these cases run, and the instruction each is given.
+const FIRST = task(1, 'Wire the store')
+const SECOND = task(2, 'Retire the files')
+const taskInstructionOf = (item: BatchLotTask): string => taskInstruction(item, item.content)
 
 // ---------------------------------------------------------------------------
 // The batch loop and the **endpoint wait**.
@@ -66,15 +73,14 @@ async function runLotOver({
   chatUrls,
   payloads,
 }: {
-  framesFor?: (item: BatchTaskEntry | undefined, turns: number) => string[] | null
+  framesFor?: (item: BatchLotTask | undefined, turns: number) => string[] | null
   chatUrls?: string[]
   payloads?: Record<string, unknown>[]
 } = {}) {
   resetBatch()
   const sent: string[] = []
-  const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
-  stubRoutes({ sent, tasks: items, framesFor, chatUrls, payloads })
-  await seedLot(items)
+  stubRoutes({ sent, tasks: [FIRST, SECOND], framesFor, chatUrls, payloads })
+  await seedLot([FIRST, SECOND])
 
   await batch().launch()
 
@@ -94,30 +100,28 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
   it('a lot whose task turn waited reads exactly as the same lot without the wait', async () => {
     const waited = await runLotOver({
       framesFor: (item) =>
-        item?.number === 1
+        item?.position === 1
           ? [reconnectingFrame({ attempt: 3, budget: 3 }), WAIT_TOKEN_FRAME, doneFrameWithWait(30)]
           : null,
     })
     const clean = await runLotOver({})
 
     // The loop asked each task once, with the plain instruction: the wait cost the
-    // lot no relaunch and no retry note (that vocabulary is for a task file that
-    // never left the folder, and the wait is not that).
+    // lot no relaunch and no retry note (that vocabulary is for a row the agent did
+    // not mark, and the wait is not that).
     expect(waited.sent).toEqual(clean.sent)
     expect(waited.sent).toEqual([
-      "You've been given task: todos/ed-01-a.md to proceed. Do the coding tasks " +
-        'needed to implement the feature. Once done move it into the todos/done folder.',
-      "You've been given task: todos/ed-02-b.md to proceed. Do the coding tasks " +
-        'needed to implement the feature. Once done move it into the todos/done folder.',
+      taskInstructionOf(FIRST),
+      taskInstructionOf(SECOND),
     ])
     // One record per turn, with the loop's own outcome word — no new one.
     expect(waited.outcomes).toEqual(clean.outcomes)
     expect(waited.outcomes).toEqual([
-      { number: 1, attempt: 0, outcome: 'done', moved: true },
-      { number: 2, attempt: 0, outcome: 'done', moved: true },
+      { number: 1, attempt: 0, outcome: 'done', markedDone: true },
+      { number: 2, attempt: 0, outcome: 'done', markedDone: true },
     ])
     for (const record of waited.outcomes) {
-      expect(Object.keys(record).sort()).toEqual(['attempt', 'moved', 'number', 'outcome'])
+      expect(Object.keys(record).sort()).toEqual(['attempt', 'markedDone', 'number', 'outcome'])
     }
     expect(waited.status).toBe('finished')
     expect(waited.status).toBe(clean.status)
@@ -132,8 +136,8 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
     // The record the waited turn leaves and the record a turn with no wait in its
     // stream leave are the same shape and the same values, so the two shared
     // functions answer them alike — no new branch, no new word.
-    const clean = { outcome: 'done' as TurnOutcome, moved: true, attempt: 0, active: true }
-    const waited = { outcome: 'done' as TurnOutcome, moved: true, attempt: 0, active: true }
+    const clean = { outcome: 'done' as TurnOutcome, markedDone: true, attempt: 0, active: true }
+    const waited = { outcome: 'done' as TurnOutcome, markedDone: true, attempt: 0, active: true }
     expect(nextBatchAction(waited)).toBe(nextBatchAction(clean))
     expect(nextBatchAction(waited)).toBe('next')
     expect(taskCountedForProgress(waited)).toBe(taskCountedForProgress(clean))
@@ -150,7 +154,7 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
       chatUrls,
       payloads,
       framesFor: (item) =>
-        item?.number === 1 ? [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()] : null,
+        item?.position === 1 ? [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()] : null,
     })
 
     expect(run.sent).toHaveLength(2)
@@ -164,12 +168,11 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
   // outcome from is unpolluted by it.
   it('writes nothing into the thread for the wait', async () => {
     const midTurn: { messages: number; text: string }[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent: [],
-      tasks: items,
+      tasks: [FIRST, SECOND],
       framesFor: (item) =>
-        item?.number === 1
+        item?.position === 1
           ? [reconnectingFrame({ attempt: 1, budget: 3 }), WAIT_TOKEN_FRAME, doneFrameWithWait()]
           : null,
       // Only the watched stream is read: the observer is told which frames the
@@ -189,7 +192,7 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
         })
       },
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
     await batch().launch()
 
     expect(midTurn).toHaveLength(1)
@@ -208,12 +211,14 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
     const chatUrls: string[] = []
     const run = await runLotOver({
       chatUrls,
-      framesFor: (item) => (item?.number === 1 ? exhaustedFrames({ waits: 3 }) : null),
+      framesFor: (item) => (item?.position === 1 ? exhaustedFrames({ waits: 3 }) : null),
     })
 
     expect(chatUrls).toHaveLength(1)
     expect(run.sent).toHaveLength(1) // task 2 never started
-    expect(run.outcomes).toEqual([{ number: 1, attempt: 0, outcome: 'error', moved: null }])
+    expect(run.outcomes).toEqual([
+      { number: 1, attempt: 0, outcome: 'error', markedDone: null },
+    ])
     expect(run.status).toBe('failed')
     expect(batch().active).toBe(false)
     expect(batch().current).toBeNull()
@@ -223,11 +228,14 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
     expect(run.error).toContain('Bad Gateway')
     expect(run.error).toContain('3 further attempts')
     expect(run.error).not.toBe(
-      tr('workbench.batch.abortUnmoved', { task: 'todos/ed-01-a.md', retries: MAX_TASK_RETRIES }),
+      tr('workbench.batch.abortUnmarked', {
+        task: taskLabelOf(FIRST),
+        retries: MAX_TASK_RETRIES,
+      }),
     )
     expect(run.error).not.toBe(
       tr('workbench.batch.abortContextOverflow', {
-        task: 'todos/ed-01-a.md',
+        task: taskLabelOf(FIRST),
         retries: MAX_TASK_RETRIES,
       }),
     )
@@ -237,11 +245,11 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
   // lot behind. The wait changed the sentence, not the lot's ending.
   it('ends it identically to a turn that errored with no wait in its stream', async () => {
     const exhausted = await runLotOver({
-      framesFor: (item) => (item?.number === 1 ? exhaustedFrames({ waits: 3 }) : null),
+      framesFor: (item) => (item?.position === 1 ? exhaustedFrames({ waits: 3 }) : null),
     })
     const plain = await runLotOver({
       framesFor: (item) =>
-        item?.number === 1
+        item?.position === 1
           ? [frame('error', { message: 'LLM call failed: the model endpoint answered HTTP 502' })]
           : null,
     })
@@ -250,9 +258,9 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
     expect(exhausted.status).toBe(plain.status)
     expect(exhausted.index).toBe(plain.index)
     expect(exhausted.sent).toEqual(plain.sent)
-    expect(nextBatchAction({ outcome: 'error', moved: null, attempt: 0, active: true })).toBe(
-      'failed',
-    )
+    expect(
+      nextBatchAction({ outcome: 'error', markedDone: null, attempt: 0, active: true }),
+    ).toBe('failed')
   })
 })
 
@@ -269,12 +277,11 @@ describe('the batch meter holds still through a wait', () => {
       counter: string
       aria: string
     }[] = []
-    const items = [task(1, 'ed-01-a.md'), task(2, 'ed-02-b.md')]
     stubRoutes({
       sent: [],
-      tasks: items,
+      tasks: [FIRST, SECOND],
       framesFor: (item) =>
-        item?.number === 1
+        item?.position === 1
           ? [
               reconnectingFrame({ attempt: 1, budget: 3, waitSeconds: 10 }),
               WAIT_TOKEN_FRAME,
@@ -294,7 +301,7 @@ describe('the batch meter holds still through a wait', () => {
         })
       },
     })
-    await seedLot(items)
+    await seedLot([FIRST, SECOND])
 
     // The bar is mounted before the launch, and the launch is what makes it
     // render: it shows nothing for an idle lot.
@@ -343,7 +350,7 @@ describe('the batch files grew no part of the round wait', () => {
   it('the lot loop records a waited turn with no new word and no extra record', async () => {
     const waited = await runLotOver({
       framesFor: (item) =>
-        item?.number === 1 ? [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()] : null,
+        item?.position === 1 ? [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()] : null,
     })
     const clean = await runLotOver({})
 
@@ -359,19 +366,18 @@ describe('the batch files grew no part of the round wait', () => {
     const titles: string[] = []
     for (const waited of [true, false]) {
       resetBatch()
-      const items = [task(1, 'ed-01-a.md')]
       stubRoutes({
         sent: [],
-        tasks: items,
+        tasks: [FIRST],
         // The lot is read *after* it ended, which is when the bar keeps its
         // record: a lot that merely finished puts no meter on screen.
-        movedAfter: { 1: Infinity },
+        markedAfter: { 1: Infinity },
         framesFor: (item) =>
-          waited && item?.number === 1
+          waited && item?.position === 1
             ? [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()]
             : null,
       })
-      await seedLot(items)
+      await seedLot([FIRST])
       const view = render(
         <Providers>
           <BatchProgressBar />
@@ -386,21 +392,20 @@ describe('the batch files grew no part of the round wait', () => {
     expect(titles[0]).toContain('task 1: turn finished')
   })
 
-  it('the completion check reads only the listing, whatever the stream carried', async () => {
+  it('the completion check reads only the lot, whatever the stream carried', async () => {
     const listingCalls: string[] = []
-    const items = [task(1, 'ed-01-a.md')]
     stubRoutes({
       sent: [],
-      tasks: items,
+      tasks: [FIRST],
       listingCalls,
       framesFor: () => [reconnectingFrame(), WAIT_TOKEN_FRAME, doneFrameWithWait()],
     })
-    await seedLot(items)
+    await seedLot([FIRST])
     await batch().launch()
 
-    // One re-listing per turn, judged on `taskLocation` alone: the wait changed
-    // nothing about how the check runs.
+    // One lot re-read per turn, judged on the row's `state` alone: the wait
+    // changed nothing about how the check runs.
     expect(listingCalls).toHaveLength(1)
-    expect(batch().outcomes[0]?.moved).toBe(true)
+    expect(batch().outcomes[0]?.markedDone).toBe(true)
   })
 })

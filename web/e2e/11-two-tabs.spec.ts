@@ -560,7 +560,7 @@ async function declareLotConnectors(page: import('@playwright/test').Page): Prom
     async (route) => {
       const body = await (await route.fetch()).json()
       const row = (id: string) => ({ id, label: id, active: true, status: 'running' })
-      body.connectors = [row('fedit'), row('console')]
+      body.connectors = [row('fedit'), row('planner')]
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -570,14 +570,71 @@ async function declareLotConnectors(page: import('@playwright/test').Page): Prom
   )
 }
 
+/** The documentation id the seeded lot answers under. */
+const LOT_ID = 1
+
 /**
- * Pick a lot in an open dialog and wait for Launch to become live: the option list
- * and the count come from the folder's own listing, so both are awaited.
+ * Seed the lot where the app itself reads it: one `taskified` documentation
+ * holding one `ready` task, answered on the dialog's two reads.
+ *
+ * A lot is rows in the server's own store and **no route writes planning data** —
+ * that is the feature's rule, not a gap — so the two reads are the seam a lot
+ * reaches the WorkBench through, and serving them is how a browser-only spec seeds
+ * one. Everything else the launch does runs against the real API: the claim on the
+ * workspace, the turn, and the refusal a second tab gets. The lot is not what this
+ * case asserts; the claim is.
  */
-async function chooseLot(page: import('@playwright/test').Page, prefix: string): Promise<void> {
+async function serveLot(page: import('@playwright/test').Page): Promise<void> {
+  const json = (body: unknown) => ({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  })
+  await page.route(
+    (url) => url.pathname === '/api/batch/documentations',
+    (route) =>
+      route.fulfill(
+        json({
+          workspace: ROOT_A,
+          documentations: [{ id: LOT_ID, title: 'A seeded lot', taskCount: 1 }],
+        }),
+      ),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/batch/tasks',
+    (route) =>
+      route.fulfill(
+        json({
+          workspace: ROOT_A,
+          id: LOT_ID,
+          title: 'A seeded lot',
+          status: 'taskified',
+          bigPicture: { id: LOT_ID + 1, title: 'The map', content: '# The map\n' },
+          tasks: [
+            {
+              id: LOT_ID + 2,
+              position: 1,
+              title: 'A task',
+              // Never marked `done`: the lot's retry ladder is what the Stop at
+              // the end of the case cuts short.
+              state: 'ready',
+              content: '# A task\n\nWrite the file the instruction names.\n',
+            },
+          ],
+          taskCount: 1,
+        }),
+      ),
+  )
+}
+
+/**
+ * Pick the seeded lot in an open dialog and wait for Launch to become live: the
+ * option and the count both come from the read, so both are awaited.
+ */
+async function chooseLot(page: import('@playwright/test').Page): Promise<void> {
   const lot = page.getByLabel('Task lot')
-  await expect(lot.locator(`option[value="${prefix}"]`)).toHaveCount(1)
-  await lot.selectOption(prefix)
+  await expect(lot.locator(`option[value="${LOT_ID}"]`)).toHaveCount(1)
+  await lot.selectOption(String(LOT_ID))
   await expect(page.getByTestId('batch-launch')).toBeEnabled()
 }
 
@@ -585,22 +642,19 @@ test('a lot in one tab runs while the sibling talks, and a second launch is refu
   context,
   request,
 }) => {
-  // The lot Tab A runs: one numbered task file in the folder both tabs are on. Its
-  // file never leaves the lot here, so the lot's own retry schedule is what the
-  // Stop at the end cuts short.
-  fs.mkdirSync(path.join(ROOT_A, 'todos', 'done'), { recursive: true })
-  fs.writeFileSync(
-    path.join(ROOT_A, 'todos', 'ed-01-a-task.md'),
-    '# A task\n\nWrite the file the instruction names.\n',
-    'utf8',
-  )
-
-  const { pageA, pageB } = await twoTabsOnOneFolder(context, request, declareLotConnectors)
+  // The lot both tabs can launch: one `taskified` documentation with one `ready`
+  // task, served on the dialog's two reads. Its task is never marked `done`, so the
+  // lot's own retry schedule is what the Stop at the end cuts short.
+  const prepare = async (page: import('@playwright/test').Page) => {
+    await declareLotConnectors(page)
+    await serveLot(page)
+  }
+  const { pageA, pageB } = await twoTabsOnOneFolder(context, request, prepare)
 
   // Tab A launches the lot on the folder both tabs are on.
   await pageA.getByTestId('composer-batch').click()
   await expect(pageA.getByTestId('batch-dialog')).toBeVisible()
-  await chooseLot(pageA, 'ed-')
+  await chooseLot(pageA)
   await pageA.getByTestId('batch-launch').click()
 
   // The lot owns tab A from here: its meter is on screen and Stop is live.
@@ -626,7 +680,7 @@ test('a lot in one tab runs while the sibling talks, and a second launch is refu
   // folder's claim, not a reply's.
   await pageB.getByTestId('composer-batch').click()
   await expect(pageB.getByTestId('batch-dialog')).toBeVisible()
-  await chooseLot(pageB, 'ed-')
+  await chooseLot(pageB)
   await pageB.getByTestId('batch-launch').click()
   // The server names the folder in its own spelling, which on Windows carries
   // backslashes, so the sentence is folded too — a path comparison folds both

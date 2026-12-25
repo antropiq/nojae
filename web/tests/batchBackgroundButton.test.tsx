@@ -30,12 +30,11 @@ const background = () => useBackgroundStore.getState()
 function lotPayload(overrides: Record<string, unknown> = {}) {
   return {
     running: true,
-    prefix: 'ed-',
-    folder: 'todos',
+    lot: 'Checkout',
     agent: 'Ed',
     taskTotal: 8,
     currentTask: 'do the thing',
-    currentTaskNumber: 2,
+    currentTaskPosition: 2,
     status: 'running',
     workspace: LOT_WORKSPACE,
     ...overrides,
@@ -151,7 +150,7 @@ describe('the button resolves for the tab workspace', () => {
   })
 
   it('follows the tab onto a workspace with its own lot', async () => {
-    stubProgress(lotPayload({ workspace: OTHER_WORKSPACE, prefix: 'oth-' }))
+    stubProgress(lotPayload({ workspace: OTHER_WORKSPACE, lot: 'Release notes' }))
     seedView(LOT_WORKSPACE, lotPayload())
     renderSurface()
     expect(button()).toHaveAttribute('title', 'Batch is running in background (task 2/8)')
@@ -161,7 +160,7 @@ describe('the button resolves for the tab workspace', () => {
     })
 
     await waitFor(() => expect(background().progressWorkspace).toBe(OTHER_WORKSPACE))
-    expect(background().progress?.prefix).toBe('oth-')
+    expect(background().progress?.lot).toBe('Release notes')
     expect(button()).toHaveAttribute('title', 'Batch is running in background (task 2/8)')
   })
 
@@ -215,7 +214,7 @@ describe('the status dialog', () => {
       background().openStatusDialog(LOT_WORKSPACE)
     })
     await waitFor(() =>
-      expect(screen.getByTestId('batch-background-lot')).toHaveTextContent('ed- · todos'),
+      expect(screen.getByTestId('batch-background-lot')).toHaveTextContent('Checkout'),
     )
     expect(screen.getByTestId('batch-background-status').textContent).toContain('2/8 task')
     expect(screen.getByTestId('batch-background-status').textContent).toContain('do the thing')
@@ -257,7 +256,7 @@ describe('the status dialog', () => {
     await waitFor(() => expect(screen.getByTestId('batch-background-stop')).toBeEnabled())
 
     // The server's next answer says the lot finished; the Stop goes inert on it.
-    progressAnswer = lotPayload({ status: 'finished', currentTaskNumber: 8 })
+    progressAnswer = lotPayload({ status: 'finished', currentTaskPosition: 8 })
     fireEvent.click(screen.getByTestId('batch-background-stop'))
 
     await waitFor(() => expect(screen.getByTestId('batch-background-stop')).toBeDisabled())

@@ -3,14 +3,26 @@
 import base64
 import binascii
 import re
+import sys
+from pathlib import Path
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.core import agent_modes, appdb, prompt_helpers
-from src.core import batch as batch_core
 from src.core.llmkit.sanitize import sanitize_content
 from src.core.models import ReasoningEffort
+
+# The planning store's caps live outside ``src`` so the stdio connectors read the
+# same numbers, hence the connectors' own ``sys.path`` fallback. Read through the
+# module at call time, so a patch of a cap moves what the bodies accept.
+try:
+    from mcp_connectors import planning_shared
+except ImportError:  # pragma: no cover - depends on how the app is started
+    _root = str(Path(__file__).resolve().parents[3])
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    from mcp_connectors import planning_shared  # type: ignore[no-redef]
 
 
 class SettingsFieldsMixin(BaseModel):
@@ -776,7 +788,7 @@ class ChatIn(BaseModel):
         if value is None:
             return None
         # Read through the module so a patch of the cap (the tests) applies.
-        cap = batch_core.MAX_BATCH_LOT_BYTES
+        cap = planning_shared.MAX_DOCUMENTATION_BYTES
         if len(value.encode("utf-8")) > cap:
             raise ValueError(
                 f"batchContext is too large ({len(value.encode('utf-8'))} "
@@ -840,10 +852,10 @@ class BatchBackgroundLaunchIn(BaseModel):
     """A background lot launch: the pins only the launching tab knows.
 
     Exact fields, no tolerant scalar handling — the launch pins are frozen for
-    the whole run, so they are read exactly as sent. The lot's prefix and
-    relative folder ride here; the rules over them (the prefix pattern, the
-    folder locks) are the listing's own and enforced by ``core/batch.py`` when
-    the pins resolve. The workspace travels in the query field, never here.
+    the whole run, so they are read exactly as sent. The chosen documentation
+    rides here as its id; what this section owns is the cap on the big-picture
+    text, which is the planning store's own. The workspace travels in the query
+    field, never here.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -857,8 +869,9 @@ class BatchBackgroundLaunchIn(BaseModel):
     lspEnabled: list[str] | None = None
     # The chosen lot's big-picture text, when the tab holds one.
     batchContext: str | None = None
-    prefix: str = ""
-    dir: str = ""
+    # The documentation whose lot this launch runs. Never a path and never a
+    # name: the id is the row's, and the workspace is the request's.
+    documentation: int = 0
 
     @field_validator("agentMode")
     @classmethod
@@ -885,7 +898,7 @@ class BatchBackgroundLaunchIn(BaseModel):
         if value is None:
             return None
         # Read through the module so a patch of the cap (the tests) applies.
-        cap = batch_core.MAX_BATCH_LOT_BYTES
+        cap = planning_shared.MAX_DOCUMENTATION_BYTES
         if len(value.encode("utf-8")) > cap:
             raise ValueError(
                 f"batchContext is too large ({len(value.encode('utf-8'))} "

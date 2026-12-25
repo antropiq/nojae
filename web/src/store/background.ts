@@ -42,8 +42,8 @@ import { hubAllowlists } from './hubs'
 export const BACKGROUND_POLL_MS = 2000
 
 export interface BackgroundLaunchRequest {
-  prefix: string
-  dir: string
+  /** The documentation whose lot the server-side run walks. */
+  documentation: number
 }
 
 /** What the launch answered with, or the refusal's sentence. */
@@ -80,19 +80,18 @@ export interface BackgroundStore {
 
 // The pins only this tab knows: the agent the composer's dropdown shows, the
 // conversation's connector allowlists, the chosen lot's big picture, and the
-// lot itself. A pin the tab cannot hold is refused before anything is posted —
-// the server's answer would only repeat what this tab already knows.
+// documentation itself. A pin the tab cannot hold is refused before anything is
+// posted — the server's answer would only repeat what this tab already knows.
 function launchBody(request: BackgroundLaunchRequest): Record<string, unknown> | null {
   const payload = queryClient.getQueryData<AgentsPayload>(queryKeys.agents())
   const agentId = useAgentsStore.getState().current
   if (!payload || !agentId) return null
-  const listing = useBatchStore.getState().listing
+  const picture = useBatchStore.getState().lot?.bigPicture?.content
   return {
     agentMode: agentId,
     ...hubAllowlists(),
-    ...(listing?.lot?.text ? { batchContext: listing.lot.text } : {}),
-    prefix: request.prefix.trim(),
-    dir: request.dir.trim(),
+    ...(picture ? { batchContext: picture } : {}),
+    documentation: request.documentation,
   }
 }
 

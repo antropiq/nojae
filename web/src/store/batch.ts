@@ -1,6 +1,6 @@
-// Batch mode: feed a numbered lot of markdown task files to the WorkBench, one
-// task per chat turn, then stop — at the end of the lot, on the first turn that
-// ends in error, or when a task stays unfinished for too many attempts.
+// Batch mode: feed one documentation's task lot to the WorkBench, one task per
+// chat turn, then stop — at the end of the lot, on the first turn that ends in
+// error, or when a task stays unmarked for too many attempts.
 //
 // This slice owns *only* the batch: the conversation, the stream and the
 // measurements stay in `store/chat.ts`, and every task turn goes through that
@@ -10,21 +10,20 @@
 //
 // Three invariants the rest of the design rests on:
 //
-//   * the app never reads a task body: the instruction names the file's path and
-//     the model opens it with its own connectors, so the listing endpoint stays
-//     the only file surface batch mode has;
-//   * a task is only *finished* when its file left the lot folder. The move into
-//     `<dir>/done` is the agent's own acknowledgement of completeness and, with
-//     the rule above, the re-listing is the only way the app can read it. So
-//     after every turn the loop checks it: a task whose file is still in the lot
-//     is relaunched with a retry note appended to its instruction instead of the
-//     lot moving on — up to MAX_TASK_RETRIES times, after which the lot aborts.
+//   * the app **does** carry a task's body: the lot read hands it over and the
+//     instruction contains it verbatim, because the model can no longer open a
+//     file to find it;
+//   * a task is only *finished* when its row reads `done`. The task-runner agent
+//     writes that through the planning connector, and the lot re-read is what the
+//     loop checks after every turn: a task not marked `done` is relaunched with a
+//     retry note appended to its instruction instead of the lot moving on — up to
+//     MAX_TASK_RETRIES times, after which the lot aborts;
 //   * the LLM context is reset per task: a task turn posts one message, and the
 //     screen is wiped between tasks (the chat store's `reset`) so a task is shown
 //     on a clean conversation too — chat stream, reasoning/tool panel, ctx badge
-//     and stopwatch included. Continuity between tasks comes from disk (git,
-//     todos/done/) plus the system prompt — which is why the lot's big picture
-//     rides on every request as `batchContext`.
+//     and stopwatch included. Continuity between tasks comes from the store's
+//     rows plus the system prompt — which is why the lot's big picture rides on
+//     every request as `batchContext`.
 //
 // The loop reads the conversation **through the chat slice**, never through a
 // registry: the two `register*Guard` hooks the old composable needed to stay
@@ -48,16 +47,17 @@ import { queryKeys } from '../shared/api/keys'
 import { tr } from '../shared/i18n'
 import { useSessionStore } from '../shared/api/session-seam'
 import {
-  batchPrefixesPayload,
-  batchTaskListing,
-  type BatchPrefixEntry,
-  type BatchTaskEntry,
-  type BatchTaskListing,
+  batchDocumentationsPayload,
+  batchLotPayload,
+  type BatchDocumentationEntry,
+  type BatchLot,
+  type BatchLotTask,
 } from '../shared/api/schema/batch'
 import type { AgentRow, AgentsPayload } from '../shared/api/schema/agents'
 import { agentCanRun, agentNoModelSentence } from '../shared/domain/agent-rules'
 import {
-  PREFIX_PATTERN,
+  TASK_DONE,
+  TASK_READY,
   TURN_COMPLETED,
   canLaunchOf,
   lotAbortSentence,
@@ -69,7 +69,7 @@ import {
   taskInstructionForAttempt,
   type LotStatus,
   type RetryReason,
-  type TaskMoved,
+  type TaskMarkedDone,
   type TurnOutcome,
   type TurnRecord,
 } from '../shared/domain/batch-lot-rules'
@@ -85,14 +85,15 @@ import { useWorkspaceStore } from './workspace'
 // here whole, so a caller still imports one thing.
 export * from '../shared/domain/batch-lot-rules'
 
-// The connectors the instruction depends on: reading and editing the task's
-// files, and moving them into done/. With either off, every task would fail the
-// same way, so Launch refuses rather than burning the whole lot to prove the
-// point. These are the connector ids declared in the workspace's
+// The connectors a lot depends on: the task turn's body is handed over by the
+// app, so the agent reads and edits the **project** with the file editor and
+// marks its task with the planning connector. With either off, every task would
+// fail the same way, so Launch refuses rather than burning the whole lot to
+// prove the point. These are the connector ids declared in the workspace's
 // .nojae/mcp-settings.json.
 export const REQUIRED_MCP_CONNECTORS = [
-  { id: 'fedit', what: 'read and edit the task files' },
-  { id: 'console', what: 'run mv into todos/done' },
+  { id: 'fedit', what: "read and edit the project's files" },
+  { id: 'planner', what: 'read the lot and mark a task done' },
 ] as const
 
 // A lot runs its tasks in **the agent the composer's dropdown shows** — there is
@@ -116,17 +117,15 @@ export const REQUIRED_MCP_CONNECTORS = [
 export interface BatchSnapshot {
   // --- dialog state ---
   open: boolean
-  /** The prefix picked in the dropdown ('ed-'). Chosen, never typed. */
-  prefix: string
-  /** The lot folder, relative to the workspace the tab is on. */
-  dir: string
-  /** The dropdown's options, from `GET /api/batch/prefixes`: one entry per prefix
-   * that has at least one task in `dir`. Names only — batch mode reads no file body. */
-  prefixes: BatchPrefixEntry[]
-  prefixesLoading: boolean
-  /** Payload of `GET /api/batch/tasks` for the chosen prefix. */
-  listing: BatchTaskListing | null
-  /** The lot listing fetch. */
+  /** The documentation id picked in the dropdown. Chosen, never typed. */
+  documentation: number | null
+  /** The dropdown's options, from `GET /api/batch/documentations`: the
+   * `taskified` documents of the tab's workspace, with their task count. */
+  documentations: BatchDocumentationEntry[]
+  documentationsLoading: boolean
+  /** Payload of `GET /api/batch/tasks?documentation=<id>` for the chosen lot. */
+  lot: BatchLot | null
+  /** The lot fetch. */
   loading: boolean
   /** Fetch / validation message inside the dialog. */
   error: string | null
@@ -136,19 +135,22 @@ export interface BatchSnapshot {
   // --- run state ---
   /** batch_in_progress — the one flag the UI locks on. */
   active: boolean
-  /** taskCount: the highest task number, not a file count. */
+  /** How many tasks this run has to walk, in `position` order. */
   total: number
-  /** Highest task number whose turn ran to its end: a numbering gap still fills
-   * the bar honestly, and a stopped turn does not advance it. */
+  /** The highest task `position` whose turn ran to its end: a stopped turn does
+   * not advance it, so the bar never claims progress the lot has not made. */
   index: number
   /** The task whose turn is streaming. */
-  current: BatchTaskEntry | null
+  current: BatchLotTask | null
   /** One record per turn, so a relaunched task reads as several lines. */
   outcomes: TurnRecord[]
   status: LotStatus
   /** The agent id this lot's task turns run in, read once at launch. Set only
    * once the launch gate has accepted it. */
   pinnedAgent: string | null
+  /** The documentation this run belongs to, read once at launch and named by
+   * every completion check. A dropdown moved mid-lot reaches no task of the run. */
+  pinnedDocumentation: number | null
   /** The folder this run belongs to, read once at launch and named by every task
    * turn, re-listing and pool gate. It is the text the tab holds (the server's
    * canonical realpath), never what was typed. */
@@ -170,9 +172,9 @@ export interface BatchSnapshot {
 export interface BatchStore extends BatchSnapshot {
   /** Re-read the option list, then the surviving selection's lot. */
   refreshLot: () => Promise<void>
-  /** Fetch the prefixes of the lot folder. Answers whether they arrived. */
-  fetchPrefixes: () => Promise<boolean>
-  /** Fetch the lot listing for the current prefix/dir. Answers whether it is usable. */
+  /** Fetch the workspace's `taskified` documentations. Answers whether they arrived. */
+  fetchDocumentations: () => Promise<boolean>
+  /** Fetch the chosen documentation's lot. Answers whether it is usable. */
   validate: () => Promise<boolean>
   openDialog: () => void
   closeDialog: (options?: { reset?: boolean }) => void
@@ -205,96 +207,92 @@ function lotUrl(url: string, pinned: string | null): string {
 
 // -- the two reads ------------------------------------------------------------
 
-// The dropdown's options: every prefix with at least one task in `dir`, of the
-// folder `lotWorkspace` answers. A folder that cannot be listed is reported on
-// the dialog's error line: an empty dropdown next to a silent failure would read
-// as "no tasks", a much less actionable statement.
-async function readPrefixes(): Promise<BatchPrefixEntry[] | null> {
-  const { dir, pinnedWorkspace } = useBatchStore.getState()
+// The dropdown's options: the `taskified` documentations of the workspace
+// `lotWorkspace` answers. A read that fails is reported on the dialog's error
+// line: an empty dropdown next to a silent failure would read as "nothing
+// planned here", a much less actionable statement.
+async function readDocumentations(): Promise<BatchDocumentationEntry[] | null> {
+  const { pinnedWorkspace } = useBatchStore.getState()
   const root = lotWorkspace(pinnedWorkspace)
-  const folder = dir.trim()
   try {
-    const query = new URLSearchParams({ dir: folder })
     const body = await queryClient.fetchQuery({
-      queryKey: queryKeys.batchPrefixes(root, folder),
+      queryKey: queryKeys.batchDocumentations(root),
       queryFn: async () =>
         parseResponse(
-          batchPrefixesPayload,
-          await apiGet(lotUrl(`/api/batch/prefixes?${query}`, pinnedWorkspace)),
+          batchDocumentationsPayload,
+          await apiGet(lotUrl('/api/batch/documentations', pinnedWorkspace)),
         ),
-      // The dialog re-reads on every open: a lot whose files moved into done/
-      // must not stay offered, and a folder the tab has left is a different key.
+      // The dialog re-reads on every open: a document that left `taskified` must
+      // not stay offered, and a folder the tab has left is a different key.
       staleTime: 0,
     })
-    return body.prefixes
+    return body.documentations
   } catch (exc) {
     useBatchStore.setState({
-      prefixes: [],
+      documentations: [],
       error: exc instanceof Error ? exc.message : String(exc),
     })
     return null
   }
 }
 
-// Fetch the lot listing for the current prefix/dir. Fires when a prefix is
-// picked, when `dir` changes, and once more right before Launch (the listing
-// could be stale by then).
-async function readListing(prefix: string, dir: string): Promise<BatchTaskListing | null> {
+// Fetch the chosen documentation's lot. Fires when a documentation is picked and
+// once more right before Launch (the lot could be stale by then).
+async function readLot(documentation: number): Promise<BatchLot | null> {
   const pinned = useBatchStore.getState().pinnedWorkspace
-  const query = new URLSearchParams({ prefix, dir })
+  const query = new URLSearchParams({ documentation: String(documentation) })
   try {
     return await queryClient.fetchQuery({
-      queryKey: queryKeys.batchTasks(lotWorkspace(pinned), prefix, dir),
+      queryKey: queryKeys.batchLot(lotWorkspace(pinned), documentation),
       queryFn: async () =>
-        parseResponse(batchTaskListing, await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned))),
-      // A task that moved into done/ must not be launchable a second time off a
-      // stale listing, and the tab's folder may have moved since the last read.
+        parseResponse(batchLotPayload, await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned))),
+      // A task the agent marked `done` must not be launchable again off a stale
+      // lot, and the tab's folder may have moved since the last read.
       staleTime: 0,
     })
   } catch (exc) {
     useBatchStore.setState({
-      listing: null,
+      lot: null,
       error: exc instanceof Error ? exc.message : String(exc),
     })
     return null
   }
 }
 
-// A second, quiet listing of the same lot — the completion check's only source.
+// A second, quiet read of the same lot — the completion check's only source.
 // Deliberately *not* the dialog's read above: the dialog is closed while a lot
-// runs, so a failed fetch must not write into the dialog's `error`/`listing` and
-// leave the launch-time listing inconsistent with the loop iterating it. Returns
-// the payload, or null when the folder could not be listed.
-async function relistLot(prefix: string, dir: string): Promise<BatchTaskListing | null> {
+// runs, so a failed fetch must not write into the dialog's `error`/`lot` and
+// leave the launch-time lot inconsistent with the loop iterating it. Answers the
+// lot, or null when it could not be read.
+async function rereadLot(documentation: number): Promise<BatchLot | null> {
   const pinned = useBatchStore.getState().pinnedWorkspace
   try {
-    const query = new URLSearchParams({ prefix, dir })
-    return parseResponse(
-      batchTaskListing,
-      await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned)),
-    )
+    const query = new URLSearchParams({ documentation: String(documentation) })
+    return parseResponse(batchLotPayload, await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned)))
   } catch {
     return null
   }
 }
 
-// Did the task file leave the lot folder? That move into `<dir>/done` is the
-// agent's own acknowledgement of completeness, and — because batch mode reads no
-// task body and has no stat route — the re-listing above is the only way the app
-// can see it.
+// Did the task's row come back `done`? The task-runner agent declares that
+// through the planning connector, and — the row being the only completion
+// evidence the run accepts — the re-read above is how the app sees it.
 //
-// `false` when the fresh listing still carries the task's `taskLocation`
-// (unfinished: relaunch it), `true` when it is gone, `null` when the check could
-// not run at all. `null` must not be folded into `false`: retrying a finished
-// task on an outage costs a full turn.
+// `false` when the fresh lot still carries the task in any other state
+// (unfinished: relaunch it), `true` when it reads `done`, `null` when the check
+// could not run at all. `null` must not be folded into `false`: retrying a
+// finished task on a store outage costs a full turn.
 //
-// "Gone from the listing" is the honest limit: a file renamed inside the lot
-// folder to a name the prefix no longer matches also reads as moved.
-async function taskMovedOutOfLot(task: BatchTaskEntry): Promise<TaskMoved> {
-  const { prefix, dir } = useBatchStore.getState()
-  const fresh = await relistLot(prefix.trim(), dir.trim())
+// A task the fresh lot no longer holds is `null` too: the run pinned its task
+// list at launch, so a lot re-taskified mid-run says nothing about this task.
+async function taskMarkedDone(task: BatchLotTask): Promise<TaskMarkedDone> {
+  const documentation = useBatchStore.getState().pinnedDocumentation
+  if (!documentation) return null
+  const fresh = await rereadLot(documentation)
   if (!fresh) return null
-  return !fresh.tasks.some((item) => item.taskLocation === task.taskLocation)
+  const found = fresh.tasks.find((item) => item.id === task.id)
+  if (!found) return null
+  return found.state === TASK_DONE
 }
 
 // -- the launch gates ---------------------------------------------------------
@@ -441,9 +439,9 @@ async function ensureWorkspaceToolsAvailable(): Promise<boolean> {
 // -- the lot's slot on its workspace -------------------------------------------
 
 // A lot runs its tasks on one workspace, and two lots on one workspace would
-// read each other's progress as their own — a task is judged finished by its
-// file leaving the lot folder, which a neighbour's turn can do. So the launch
-// takes the workspace's lot slot on the server and every ending gives it back.
+// read each other's progress as their own — a task is judged by its row's state,
+// which a neighbour's turn can write. So the launch takes the workspace's lot
+// slot on the server and every ending gives it back.
 //
 // Only a **refusal** refuses: an unreachable API is left to the first task turn,
 // exactly as the pool gate leaves it, so a dead server is explained once.
@@ -510,8 +508,8 @@ export function retryOwedLotRelease(): Promise<void> {
 
 // -- the waits ----------------------------------------------------------------
 
-// The pause before a relaunch, long enough for a task's trailing `mv` (or a brief
-// network blip) to land before the loop re-judges the lot. It wakes on the timer,
+// The pause before a relaunch, long enough for a task's trailing state write (or a
+// brief network blip) to land before the loop re-judges the lot. It wakes on the timer,
 // but a Stop must not have to wait out the remaining seconds: it also resolves
 // the moment `active` drops, and the loop's own guard then stops it from launching
 // the retry.
@@ -568,14 +566,16 @@ function waitUntilIdle(): Promise<void> {
 // explicitly, so whatever the dropdown or the tab shows mid-lot reaches neither
 // this turn nor the next one.
 async function runOneTurn(
-  task: BatchTaskEntry,
+  task: BatchLotTask,
   attempt: number,
   reason: RetryReason,
   pinnedAgent: string,
   pinnedWorkspace: string,
 ): Promise<TurnOutcome> {
-  const instruction = taskInstructionForAttempt(task.taskLocation, attempt, reason)
-  const lotText = useBatchStore.getState().listing?.lot?.text ?? null
+  // The task's markdown body is its turn's message, and it is sent verbatim: the
+  // model has no file to open, so the app is the one that hands the row over.
+  const instruction = taskInstructionForAttempt(task, task.content, attempt, reason)
+  const lotText = useBatchStore.getState().lot?.bigPicture?.content ?? null
   // A turn that never fires would hang the loop on a phase change that never
   // happens, so the store's boolean decides immediately.
   const started = await useChatStore.getState().send({
@@ -583,7 +583,7 @@ async function runOneTurn(
       {
         // The card's handle, not a transcript position: one task can have
         // several turns, and each of them is its own bubble.
-        id: `lot-${task.number}-${attempt}`,
+        id: `lot-${task.id}-${attempt}`,
         role: 'user',
         raw: instruction,
         streaming: false,
@@ -593,8 +593,8 @@ async function runOneTurn(
     // The task's turn is its own instruction alone: `messages` never builds a
     // batch request, so task N+1 arrives with no trace of task N's transcript.
     history: [{ role: 'user', content: instruction }],
-    // The lot's big picture rides on every task turn whenever the listing found
-    // one: there is no opt-out — a 00 file is the lot's context, and the per-task
+    // The lot's big picture rides on every task turn whenever the lot holds one:
+    // there is no opt-out — the map is the lot's context, and the per-task
     // context reset is exactly why it must not be left to a checkbox.
     ...(lotText ? { batchContext: lotText } : {}),
     agentMode: pinnedAgent,
@@ -660,16 +660,14 @@ async function launchInBackground(): Promise<void> {
   if (!ensureFreshChat()) return
   if (!ensureToolsAvailable()) return
   if (!ensureSelectedAgentRunnable()) return
-  const { prefix, dir } = useBatchStore.getState()
+  const documentation = useBatchStore.getState().documentation
+  if (!documentation) return
   // The slice reads the launch's workspace from the pin: the tab's folder as
   // this form lists it, frozen for the post. Nothing else is pinned — a
   // background lot owns neither the conversation nor a folder slot.
   useBatchStore.setState({ pinnedWorkspace: useWorkspaceStore.getState().workspace })
   const { useBackgroundStore } = await import('./background')
-  const result = await useBackgroundStore.getState().launchBackground({
-    prefix,
-    dir: dir.trim(),
-  })
+  const result = await useBackgroundStore.getState().launchBackground({ documentation })
   useBatchStore.setState({ pinnedWorkspace: null })
   if (!result.ok) {
     useBatchStore.setState({ error: result.sentence })
@@ -683,11 +681,10 @@ async function launchInBackground(): Promise<void> {
 
 export const useBatchStore = create<BatchStore>()((set, get) => ({
   open: false,
-  prefix: '',
-  dir: 'todos',
-  prefixes: [],
-  prefixesLoading: false,
-  listing: null,
+  documentation: null,
+  documentations: [],
+  documentationsLoading: false,
+  lot: null,
   loading: false,
   error: null,
   runInBackground: false,
@@ -698,63 +695,58 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   outcomes: [],
   status: 'idle',
   pinnedAgent: null,
+  pinnedDocumentation: null,
   pinnedWorkspace: null,
   agentNote: null,
   lotClaimHeld: null,
   owedLotRelease: null,
 
-  fetchPrefixes: async () => {
-    set({ error: null, prefixesLoading: true })
-    const prefixes = await readPrefixes()
-    set({ prefixesLoading: false })
-    if (prefixes === null) return false
-    set({ prefixes })
-    // A prefix that no longer has a lot (its files moved into done/, or the
-    // folder changed) must not stay selected: Launch would have nothing to run,
-    // and the dropdown would show a value that is not among its options.
-    if (!prefixes.some((item) => item.prefix === get().prefix)) {
-      set({ prefix: '', listing: null })
+  fetchDocumentations: async () => {
+    set({ error: null, documentationsLoading: true })
+    const documentations = await readDocumentations()
+    set({ documentationsLoading: false })
+    if (documentations === null) return false
+    set({ documentations })
+    // A document that left `taskified` (or a workspace that changed) must not
+    // stay selected: Launch would have nothing to run, and the dropdown would
+    // show a value that is not among its options.
+    if (!documentations.some((item) => item.id === get().documentation)) {
+      set({ documentation: null, lot: null })
     }
     return true
   },
 
   validate: async () => {
-    const prefix = get().prefix.trim()
+    const documentation = get().documentation
     set({ error: null })
-    if (!prefix) {
-      set({ listing: null })
-      return false
-    }
-    if (!PREFIX_PATTERN.test(prefix)) {
-      set({
-        error: tr('workbench.batch.prefixInvalid'),
-        listing: null,
-      })
+    if (!documentation) {
+      set({ lot: null })
       return false
     }
     set({ loading: true })
-    const listing = await readListing(prefix, get().dir.trim())
+    const lot = await readLot(documentation)
     set({ loading: false })
-    if (!listing) return false
-    set({ listing })
+    if (!lot) return false
+    set({ lot })
     return true
   },
 
-  // The lot folder changed (or the dialog opened): the option list is the first
-  // thing to re-read, because it is what the selected prefix belongs to. Only a
-  // prefix that survived the re-fetch is worth listing — `fetchPrefixes` clears
-  // the selection when it did not.
+  // The dialog opened (or a workspace changed): the option list is the first
+  // thing to re-read, because it is what the selected documentation belongs to.
+  // Only a selection that survived the re-fetch is worth reading — the fetch
+  // clears it when it did not.
   refreshLot: async () => {
-    await get().fetchPrefixes()
-    if (get().prefix.trim()) await get().validate()
+    await get().fetchDocumentations()
+    if (get().documentation) await get().validate()
   },
 
   openDialog: () => {
     if (get().active) return
     set({ error: null, open: true })
-    // A lot that just ran left its tasks in `done/`, so both the option list and
-    // the count are re-read: a prefix whose lot is empty now must disappear from
-    // the dropdown, keeping a finished task from being launched a second time.
+    // A lot that just ran left its tasks `done`, so both the option list and the
+    // count are re-read: a document whose lot holds no `ready` task now must
+    // disappear from the dropdown, keeping a finished lot from being launched a
+    // second time.
     void get().refreshLot()
   },
 
@@ -763,11 +755,10 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     set({ open: false })
     if (!reset) return
     set({
-      prefix: '',
-      dir: 'todos',
-      prefixes: [],
-      prefixesLoading: false,
-      listing: null,
+      documentation: null,
+      documentations: [],
+      documentationsLoading: false,
+      lot: null,
       loading: false,
       error: null,
       runInBackground: false,
@@ -793,21 +784,35 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
 
     // Both pins are read after the refusals — a lot that never launched owns
     // neither an agent nor a folder — and together, because they are one
-    // decision: which folder, as which agent.
+    // decision: which lot, in which folder, as which agent.
     const agent = lotAgent()
-    const listing = get().listing
-    if (!agent || !listing) {
+    const lot = get().lot
+    const documentation = get().documentation
+    if (!agent || !lot || !documentation) {
       releaseLotSlot()
       return
     }
     const pinnedAgent = agent.id
     const pinnedWorkspace = useWorkspaceStore.getState().workspace
 
+    // The tasks this run is about, **pinned now**: a lot re-taskified mid-run
+    // must not change what the run walks. Only `ready` tasks run — a `failed`
+    // row is the user's lever to re-run one task by hand.
+    const tasks = lot.tasks
+      .filter((task) => task.state === TASK_READY)
+      .sort((left, right) => left.position - right.position)
+    if (!tasks.length) {
+      releaseLotSlot()
+      return
+    }
+    const lastPosition = tasks[tasks.length - 1]?.position ?? 0
+
     set({
       pinnedAgent,
+      pinnedDocumentation: documentation,
       pinnedWorkspace,
       agentNote: null,
-      total: listing.taskCount,
+      total: tasks.length,
       index: 0,
       outcomes: [],
       status: 'running',
@@ -817,49 +822,47 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     // between two task turns when the phase is back to 'idle'.
     useChatStore.getState().setLotActive(true)
 
-    const tasks = listing.tasks
     try {
       for (const task of tasks) {
         if (!get().active) return // Stop won between the turns
         set({ current: task })
         let attempt = 0
-        let reason: RetryReason = 'unmoved'
-        // One task, retried until its file leaves the lot folder (or until the
-        // retry budget is spent). `attempt` is also the retry number quoted in
-        // the instruction of the next try, and `reason` is the failure that
-        // instruction explains.
+        let reason: RetryReason = 'unmarked'
+        // One task, retried until its row reads `done` (or until the retry budget
+        // is spent). `attempt` is also the retry number quoted in the instruction
+        // of the next try, and `reason` is the failure that instruction explains.
         for (;;) {
           const outcome = await runOneTurn(task, attempt, reason, pinnedAgent, pinnedWorkspace)
-          const record: TurnRecord = { number: task.number, attempt, outcome, moved: null }
+          const record: TurnRecord = { number: task.position, attempt, outcome, markedDone: null }
           // The completion check only speaks about a turn that reached its end; a
           // Stop, an error or a turn that never started is judged by its own rule,
-          // not by the listing.
+          // not by the lot re-read.
           if (TURN_COMPLETED.includes(outcome)) {
-            record.moved = await taskMovedOutOfLot(task)
+            record.markedDone = await taskMarkedDone(task)
           }
           set((run) => ({ outcomes: [...run.outcomes, record] }))
-          if (taskCountedForProgress(record)) set({ index: task.number })
+          if (taskCountedForProgress(record)) set({ index: task.position })
 
           const action = nextBatchAction({
             outcome,
-            moved: record.moved,
+            markedDone: record.markedDone,
             attempt,
             active: get().active, // Stop between frames wins over a pending retry
           })
           if (action === 'retry') {
             attempt += 1
             reason = retryReasonFor(outcome)
-            // Pause before re-judging the lot, so the task's own trailing `mv` —
-            // or a brief network blip that left the file in place — has time to
-            // land rather than costing a wasted turn. Stop cuts the wait short,
-            // and because a stopped lot must keep its transcript rather than wipe
-            // it, `active` is re-checked *before* the fresh slate below, not just
-            // at the next turn.
+            // Pause before re-judging the lot, so the task's own trailing state
+            // write — or a brief network blip that left the row untouched — has
+            // time to land rather than costing a wasted turn. Stop cuts the wait
+            // short, and because a stopped lot must keep its transcript rather
+            // than wipe it, `active` is re-checked *before* the fresh slate
+            // below, not just at the next turn.
             await waitBeforeRelaunch(attempt)
             if (!get().active) return
             // A retry is a fresh turn on a fresh context, exactly like the step to
             // the next task: the model gets a clean conversation carrying one more
-            // piece of information — the note that the move never happened.
+            // piece of information — the note that the row was not marked done.
             startNextTaskOnCleanSlate()
             continue
           }
@@ -869,13 +872,13 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
             // is closed by then, and the progress bar's `outcomes` already name
             // the task and its attempts. The sentence is the reason the budget
             // ran out, which is what the last attempt was.
-            fail(lotAbortSentence(task.taskLocation, retryReasonFor(outcome)))
+            fail(lotAbortSentence(task, retryReasonFor(outcome)))
           }
           if (outcome === 'signed-out') {
             // The lot's own place, its own sentence: the sign-in was lost, so the
-            // lot stopped. The task file was never judged (the completion check
-            // could not run), so no re-listing was asked of the refused server.
-            fail(lotSignOutSentence(task.taskLocation))
+            // lot stopped. The task's row was never judged (the completion check
+            // could not run), so no re-read was asked of the refused server.
+            fail(lotSignOutSentence(task))
           }
           set({ status: action === 'stopped' ? 'stopped' : 'failed' })
           return
@@ -883,7 +886,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
         // The lot moves on: hand the next task a clean screen. The last task of
         // the lot is not wiped — its transcript is the lot's outcome, and the user
         // can still save it or read what the last turn did.
-        if (get().active && task !== tasks[tasks.length - 1]) {
+        if (get().active && task.position !== lastPosition) {
           startNextTaskOnCleanSlate()
         }
       }
@@ -894,7 +897,12 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       // folder the tab is on **now** rather than the one this run started on.
       // Releasing it here is what keeps a re-opened dialog from offering a lot
       // belonging to a folder the user has left.
-      set({ active: false, current: null, pinnedWorkspace: null })
+      set({
+        active: false,
+        current: null,
+        pinnedWorkspace: null,
+        pinnedDocumentation: null,
+      })
       useChatStore.getState().setLotActive(false)
       // Every ending of a lot — finished, stopped, aborted, thrown — frees the
       // folder here, so a finished lot never leaves a folder refused.
@@ -915,10 +923,8 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   // second time.
   requestLaunch: async () => {
     if (get().active || get().loading) return
-    if (!PREFIX_PATTERN.test(get().prefix.trim())) {
-      await get().validate() // shows the message in the dialog, launches nothing
-      return
-    }
+    // The lot is re-read first, so Launch judges the rows as they are now rather
+    // than as the dropdown read them: a task marked `done` since must not run.
     await get().validate()
     if (!canLaunchOf(get())) return
     if (get().runInBackground) {
@@ -961,9 +967,10 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       index: 0,
       current: null,
       outcomes: [],
-      // Both pins belong to one run and die with it: a re-launched lot resolves
+      // Every pin belongs to one run and dies with it: a re-launched lot resolves
       // them again, and a re-opened dialog must list the folder the tab is on now.
       pinnedAgent: null,
+      pinnedDocumentation: null,
       pinnedWorkspace: null,
       agentNote: null,
     })
