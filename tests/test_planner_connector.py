@@ -461,6 +461,7 @@ class TestTheVerbSurface:
             "append_task_remark",
             "delete_task",
             "discard_task_lot",
+            "delete_documentation",
         ]
 
 
@@ -915,6 +916,37 @@ class TestTheLotDiscard:
         assert "draft" in refused
 
 
+class TestTheDocumentationDeletion:
+    def test_deleting_a_document_takes_its_lot_with_it(
+        self, folder: Path, store: str
+    ):
+        """The cascade is the store's: no task row is left behind."""
+        document = _taskified(appdb, str(folder))
+        bound(folder, store)
+        deleted = answer(planner.delete_documentation(document["id"]))
+        assert deleted["deleted"] is True
+        assert deleted["deleted_tasks"] == 2
+        assert is_refusal(planner.read_documentation(document["id"]))
+        assert appdb._read(
+            "SELECT count(*) FROM tasks WHERE documentation_id = ?", (document["id"],)
+        )[0][0] == 0
+
+    def test_a_document_with_no_lot_is_deleted_too(self, folder: Path, store: str):
+        """No status guards the deletion, so a draft goes as easily as a lot."""
+        bound(folder, store)
+        document = answer(planner.create_documentation("Checkout", "# Spec"))
+        deleted = answer(planner.delete_documentation(document["id"]))
+        assert deleted["deleted"] is True
+        assert deleted["deleted_tasks"] == 0
+        assert answer(planner.list_documentations()) == []
+
+    def test_an_unknown_document_id_is_a_refusal(self, folder: Path, store: str):
+        bound(folder, store)
+        refused = planner.delete_documentation(9999)
+        assert is_refusal(refused)
+        assert "9999" in refused
+
+
 class TestTheWriteRefusalsWriteNothing:
     def test_an_unknown_row_is_a_refusal_not_a_traceback(self, folder: Path, store: str):
         bound(folder, store)
@@ -941,6 +973,7 @@ class TestTheWriteRefusalsWriteNothing:
             planner.append_task_remark(their_task, "mine"),
             planner.delete_task(theirs["id"], their_task),
             planner.discard_task_lot(theirs["id"]),
+            planner.delete_documentation(theirs["id"]),
         ):
             assert is_refusal(refused), refused
         assert appdb.planning_documentation(

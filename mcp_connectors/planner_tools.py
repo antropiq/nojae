@@ -620,3 +620,31 @@ def discard_task_lot(
     moved["discarded_tasks"] = int(removed)
     moved["locked"] = False
     return moved
+
+
+def delete_documentation(
+    conn: Connection, workspace: str, documentation_id: Any
+) -> dict[str, Any]:
+    """Delete one documentation; the task lot built from it goes with it.
+
+    No status guards this: a document is deleted from whatever state it is in.
+    The tasks are not deleted by hand — ``tasks.documentation_id`` is
+    ``ON DELETE CASCADE`` and the connector's handle turns foreign keys on, so
+    the store takes them with the document. Their count is answered, because a
+    cascade the caller cannot see is a cascade it cannot report.
+    """
+    documentation = _documentation(conn, workspace, documentation_id)
+    went_with = conn.execute(
+        "SELECT count(*) FROM tasks WHERE documentation_id = ?",
+        (documentation["id"],),
+    ).fetchone()[0]
+    _guarded_update(
+        conn,
+        "DELETE FROM documentations WHERE id = ?",
+        (documentation["id"],),
+        f"documentation {documentation['id']}",
+    )
+    deleted = dict(documentation)
+    deleted["deleted"] = True
+    deleted["deleted_tasks"] = int(went_with)
+    return deleted

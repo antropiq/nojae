@@ -812,6 +812,23 @@ def discard_task_lot(documentation_id: int) -> str:
     return _run(planner_tools.discard_task_lot, documentation_id)
 
 
+@server.tool()
+def delete_documentation(documentation_id: int) -> str:
+    """Delete one specification, and the task lot built from it.
+
+    The document's tasks go with it: ``tasks.documentation_id`` cascades, so no
+    lot is ever left behind. No status guards the deletion — a document is
+    deleted from whatever state it is in.
+
+    Args:
+        documentation_id: The documentation's id
+
+    Returns:
+        JSON with the deleted document, and how many task rows went with it
+    """
+    return _run(planner_tools.delete_documentation, documentation_id)
+
+
 # -- the process ---------------------------------------------------------------
 
 
