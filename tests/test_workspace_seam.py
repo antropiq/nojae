@@ -1264,9 +1264,11 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/batch/tasks"): {"params": {"documentation": 1}},
     ("GET", "/api/batch/documentations"): {},
     ("POST", "/api/batch/lot/claim"): {},
+    ("POST", "/api/batch/lot/open"): {"json": {"documentation": 1}},
+    ("POST", "/api/batch/lot/close"): {"json": {"documentation": 1}},
     ("POST", "/api/batch/lot/release"): {},
     ("POST", "/api/batch/background/launch"): {
-        "json": {"agentMode": "code", "prefix": "", "dir": ""}
+        "json": {"documentation": 1, "mcpEnabled": [], "lspEnabled": []}
     },
     ("GET", "/api/batch/background/progress"): {},
     ("POST", "/api/batch/background/stop"): {},

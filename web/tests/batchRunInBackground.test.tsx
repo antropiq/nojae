@@ -13,7 +13,12 @@ import { useBatchStore } from '../src/store/batch'
 import { useChatStore } from '../src/store/chat'
 import { useHubStore } from '../src/store/hubs'
 import { DONE, chatResponse, jsonResponse, resetChat } from './support/chat-harness'
-import { SERVED_CONNECTORS } from './support/batch-harness'
+import {
+  RUNNER_ROW_ID,
+  SERVED_CONNECTORS,
+  seededAgentsBody,
+  servedRunner,
+} from './support/batch-harness'
 import type { BatchLot, BatchLotTask } from '../src/shared/api/schema/batch'
 
 // ---------------------------------------------------------------------------
@@ -78,11 +83,15 @@ function stubRoutes(): RecordedCall[] {
       // The foreground loop's task turn, answered with a completed reply.
       if (key.startsWith('/api/chat')) return chatResponse(DONE)
       if (key.startsWith('/api/workspace')) return jsonResponse({})
+      // The installation's agent rows, the runner's among them: the lot reads the
+      // runner's row from this cache, so a stub without it cannot launch at all.
+      if (key.startsWith('/api/agents')) return jsonResponse(seededAgentsBody())
       if (key.startsWith('/api/batch/documentations')) {
         return jsonResponse({
           workspace: WORKSPACE,
           documentations: [{ id: 7, title: 'Checkout', taskCount: 1 }],
           requiredConnectors: SERVED_CONNECTORS,
+          runnerAgent: servedRunner(),
         })
       }
       if (key.startsWith('/api/batch/tasks')) {
@@ -110,15 +119,18 @@ function reset(): void {
     runInBackground: false,
     active: false,
     status: 'idle',
+    runnerAgent: null,
     pinnedAgent: null,
     pinnedDocumentation: null,
     pinnedWorkspace: null,
   })
-  useAgentsStore.setState({ current: 'doc-agent' })
+  // A selection that is **not** the runner: the launch is expected to move the
+  // composer onto the runner row the list read named.
+  useAgentsStore.setState({ current: 'code' })
   queryClient.clear()
-  queryClient.setQueryData(queryKeys.agents(), {
-    agents: [{ id: 'doc-agent', label: 'Doc', modelId: 'test-model', modelName: 'Test', mcpEnable: true }],
-  })
+  // The installation's rows, the Task runner's among them — the cache the lot
+  // resolves its runner against.
+  queryClient.setQueryData(queryKeys.agents(), seededAgentsBody())
   useHubStore.setState({
     mcp: {
       connectors: [],
@@ -232,10 +244,14 @@ describe('Launch with the checkbox checked', () => {
     expect(launch?.url).toContain(encodeURIComponent(WORKSPACE))
     expect(launch?.headers[SESSION_HEADER]).toBeTruthy()
     expect(launch?.body).toMatchObject({
-      agentMode: 'doc-agent',
       mcpEnabled: ['fedit', 'planner'],
       documentation: 7,
     })
+    // No agent travels on a lot launch: the run resolves the Task runner itself,
+    // whatever this tab's dropdown was showing.
+    expect(launch?.body).not.toHaveProperty('agentMode')
+    // And the tab's composer says what the run is using.
+    expect(useAgentsStore.getState().current).toBe(RUNNER_ROW_ID)
     expect(batch().open).toBe(false)
   })
 

@@ -15,6 +15,7 @@ import { BatchProgressBar } from '../src/features/workbench/batch/BatchProgressB
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import {
+  RUNNER_ROW_ID,
   WAIT_TOKEN_FRAME,
   batch,
   chat,
@@ -161,7 +162,12 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
     // Two tasks, two posts: task 1's turn spent its whole budget inside its own
     // stream and never came back around to the loop.
     expect(chatUrls).toHaveLength(2)
-    expect(payloads.map((payload) => payload.agentMode)).toEqual(['code', 'code'])
+    // The two turns ran in the lot's runner, one POST each: the client retried
+    // nothing of its own around the endpoint's wait.
+    expect(payloads.map((payload) => payload.agentMode)).toEqual([
+      RUNNER_ROW_ID,
+      RUNNER_ROW_ID,
+    ])
   })
 
   // The wait is a status line, not content, so the transcript the loop reads its

@@ -68,6 +68,13 @@ MIN_TOOL_ITERATION = 1
 #: A row for one cannot be deleted, and only its ``model_id`` is the user's.
 RESERVED_MODE_IDS: tuple[str, ...] = ("todoBuilder",)
 
+#: The agent every task lot runs its turns in. It is never the composer's
+#: selection: the built-in Task runner is the one shaped for the job — a persona
+#: written for a single task at a time, both hubs on, and ``readonly``, so the only
+#: column of its row the user owns is which model it runs on. The id is the
+#: seeder's ``taskRunner``; the guard test keeps the two spellings agreeing.
+LOT_RUNNER_MODE_ID = "taskRunner"
+
 #: The shape of an agent id. It is the table's primary key, the value of
 #: ``ChatIn.agentMode``, and the id the batch runner pins a task turn to — so it
 #: is matched against this pattern per call, which keeps a patch of it meaningful.
@@ -325,6 +332,17 @@ def resolve_mode(
         if mode.id == wanted:
             return (mode, findings)
     return (None, findings)
+
+
+def lot_runner_mode() -> AgentMode | None:
+    """The one agent a task lot may run in, or nothing when it cannot be named.
+
+    A lot has no agent of its own to choose and no agent of its own to fall back
+    on: the caller that gets ``None`` refuses the launch, and the caller that gets
+    a mode still has to find a model on its row before a task can run.
+    """
+    mode, _findings = resolve_mode(LOT_RUNNER_MODE_ID)
+    return mode
 
 
 # -- self-check ----------------------------------------------------------------

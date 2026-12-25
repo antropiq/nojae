@@ -231,6 +231,29 @@ class TestResolvingOneAgent:
         assert mode is not None and mode.id == "chat"
         assert len(findings) == 1
 
+    def test_the_lot_runner_is_the_builtin_the_seeder_writes(self):
+        """The lot's agent is one id, spelled in one place, and it is readonly.
+
+        The lot contract pins an agent, so a second literal for its id is how the
+        launcher, the dialog and the seeder stop naming the same row — and the row
+        has to keep the two hubs on, or no task could edit the project or mark
+        itself done.
+        """
+        assert agent_modes.LOT_RUNNER_MODE_ID == defaults.TASK_RUNNER_MODE_ID
+
+        mode = agent_modes.lot_runner_mode()
+
+        assert mode is not None
+        assert mode.id == agent_modes.LOT_RUNNER_MODE_ID
+        assert mode.readonly is True
+        assert mode.mcptools is True and mode.lsptools is True
+
+    def test_a_runner_agent_the_store_cannot_answer_is_no_agent_at_all(self):
+        """The lot has no fallback: an unreadable row answers ``None``."""
+        damage("DELETE FROM agents WHERE id = 'taskRunner'")
+
+        assert agent_modes.lot_runner_mode() is None
+
 
 # -- the validator (the rules the editor's form and the route share) -------------
 

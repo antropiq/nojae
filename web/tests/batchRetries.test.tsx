@@ -23,6 +23,7 @@ import { BatchProgressBar } from '../src/features/workbench/batch/BatchProgressB
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import {
+  RUNNER_ROW_LABEL,
   batch,
   chat,
   frame,
@@ -468,8 +469,10 @@ describe('the loop relaunches a task whose row was never marked done', () => {
     // The transcript survives, like an interactive Stop's.
     expect(chat().messages.length).toBeGreaterThan(0)
     expect(screen.getByTestId('batch-progress')).toBeInTheDocument()
+    // The bar names the agent the run really uses: the lot's Task runner, not the
+    // selection this tab happened to be showing.
     expect(screen.getByTestId('batch-progress-agent').textContent).toBe(
-      'tasks run in Architect mode',
+      `tasks run in ${RUNNER_ROW_LABEL} mode`,
     )
     // A stopped turn advances nothing, so the counter holds at the completed count;
     // the record of what the lot got through is in the title.

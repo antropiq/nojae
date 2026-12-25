@@ -30,6 +30,8 @@ export const batchLotTask = z.object({
 export const batchBigPicture = z.object({
   id: z.number(),
   title: z.string(),
+  /** Its state: the row that says whether the lot itself is in a run. */
+  state: z.string(),
   content: z.string(),
 })
 
@@ -62,12 +64,26 @@ export const batchRequiredConnector = z.object({
   what: z.string(),
 })
 
+/**
+ * The agent a lot runs its tasks in, named by the server rather than spelled by
+ * the client: no agent id is written anywhere in this tree. `runnable` is the
+ * launch's first question about it — an agent with no model runs no task, and no
+ * other agent stands in for it.
+ */
+export const batchRunnerAgent = z.object({
+  id: z.string().nullable(),
+  label: z.string().nullable(),
+  runnable: z.boolean(),
+})
+
 export const batchDocumentationsPayload = z.object({
   workspace: z.string(),
   documentations: z.array(batchDocumentationEntry),
   /** The connectors the launch gate requires, in the order it names them. The
    * dialog's guard reads this list rather than keeping a copy of its own. */
   requiredConnectors: z.array(batchRequiredConnector),
+  /** The agent every task turn of every lot here runs as. */
+  runnerAgent: batchRunnerAgent,
 })
 
 /** What the background launch route answers: the run it started, named. */
@@ -126,6 +142,7 @@ export type BatchLotPayload = z.infer<typeof batchLotPayload>
 export type BatchDocumentationEntry = z.infer<typeof batchDocumentationEntry>
 export type BatchRequiredConnector = z.infer<typeof batchRequiredConnector>
 export type BatchDocumentationsPayload = z.infer<typeof batchDocumentationsPayload>
+export type BatchRunnerAgent = z.infer<typeof batchRunnerAgent>
 export type BatchBackgroundLaunchAnswer = z.infer<typeof batchBackgroundLaunchAnswer>
 export type BatchBackgroundLotStatus = z.infer<typeof batchBackgroundLotStatus>
 export type BatchBackgroundProgressPayload = z.infer<typeof batchBackgroundProgressPayload>

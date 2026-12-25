@@ -497,6 +497,28 @@ def planning_rows(conn: sqlite3.Connection) -> tuple[int, int]:
     return workspace_id, conn.execute("SELECT id FROM documentations").fetchone()[0]
 
 
+#: The ``tasks`` table as the level-3 store held it — the map row pinned to
+#: ``ready`` — spelled here rather than read from the shipped text, because it is
+#: the historical shape the level-4 rebuild has to accept.
+LEVEL_3_TASKS_DDL = """
+    CREATE TABLE tasks (
+      id               INTEGER PRIMARY KEY,
+      documentation_id INTEGER NOT NULL REFERENCES documentations(id) ON DELETE CASCADE,
+      title            TEXT    NOT NULL,
+      content          TEXT    NOT NULL DEFAULT '',
+      position         INTEGER NOT NULL,
+      is_big_picture   INTEGER NOT NULL DEFAULT 0,
+      state            TEXT    NOT NULL DEFAULT 'ready'
+                       CHECK (state IN ('ready','on_going','done','failed')),
+      remarks          TEXT    NOT NULL DEFAULT '',
+      created_at       TEXT    NOT NULL,
+      updated_at       TEXT    NOT NULL,
+      UNIQUE (documentation_id, position),
+      CHECK (is_big_picture = 0 OR state = 'ready')
+    )
+    """
+
+
 def add_task(conn: sqlite3.Connection, documentation_id: int, **values: object) -> None:
     """A task row, the columns this suite varies named as keyword arguments."""
     columns = {"position": 1, "title": "Task", "state": "ready"}
@@ -593,15 +615,27 @@ class TestThePlanningTables:
                     (documentation_id,),
                 )
 
-    def test_a_big_picture_may_not_leave_ready(self, store_root: Path):
-        """The big picture is context, never a step of the run."""
+    def test_a_big_picture_travels_the_run_and_never_fails(self, store_root: Path):
+        """The map row is in the run without being a step of it.
+
+        It may say the lot is running and that the lot finished; ``failed`` is a
+        verdict about a step, so the schema keeps it off the map row whatever the
+        writer believes.
+        """
         appdb.prepare()
         with raw(store_root / "nojae.db") as conn:
             _, documentation_id = planning_rows(conn)
             add_task(conn, documentation_id, position=0, is_big_picture=1)
+            for state in ("on_going", "done"):
+                conn.execute(
+                    "UPDATE tasks SET state = ? WHERE is_big_picture = 1", (state,)
+                )
+                assert conn.execute(
+                    "SELECT state FROM tasks WHERE is_big_picture = 1"
+                ).fetchone() == (state,)
             with pytest.raises(sqlite3.IntegrityError):
                 conn.execute(
-                    "UPDATE tasks SET state = 'on_going' WHERE is_big_picture = 1"
+                    "UPDATE tasks SET state = 'failed' WHERE is_big_picture = 1"
                 )
             # A task that is run may move, which is what makes the rule specific.
             add_task(conn, documentation_id, position=1)
@@ -776,6 +810,58 @@ class TestTheVersionGate:
             assert conn.execute("SELECT name FROM servers").fetchone() == ("S",)
             for table in ("workspaces", "documentations", "tasks"):
                 assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+
+    def test_a_level_3_lot_survives_and_its_map_row_finally_moves(
+        self, store_root: Path
+    ):
+        """The path an install that has run a lot takes, judged on its rows.
+
+        The rebuild is not a rewrite of somebody's lot: every task keeps its id,
+        its position, its state and its remarks, the one-big-picture index is
+        still in force, and the one thing that changes is what the map row's
+        ``state`` column accepts — which is the whole reason for the level.
+        """
+        target = store_root / "nojae.db"
+        appdb.prepare()
+        with raw(target) as conn:
+            # The file as level 3 left it: the same tables, the pinned map row.
+            conn.execute("DROP TABLE tasks")
+            conn.execute(LEVEL_3_TASKS_DDL)
+            conn.execute(
+                "CREATE UNIQUE INDEX ux_tasks_one_big_picture"
+                " ON tasks(documentation_id) WHERE is_big_picture = 1"
+            )
+            _, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id, position=0, title="The map",
+                     is_big_picture=1)
+            add_task(conn, documentation_id, position=1, title="First",
+                     state="done")
+            add_task(conn, documentation_id, position=2, title="Second",
+                     state="failed", remarks="- kept")
+            conn.execute("PRAGMA user_version = 3")
+
+        result = appdb.prepare()
+
+        assert result["upgraded_from"] == 3
+        assert result["version"] == appdb.SCHEMA_VERSION
+        with raw(target, read_only=True) as conn:
+            assert conn.execute(
+                "SELECT id, position, state, remarks FROM tasks ORDER BY position"
+            ).fetchall() == [
+                (1, 0, "ready", ""),
+                (2, 1, "done", ""),
+                (3, 2, "failed", "- kept"),
+            ]
+        with raw(target) as conn:
+            # The rule the level exists for, and the rule it keeps.
+            conn.execute("UPDATE tasks SET state = 'on_going' WHERE position = 0")
+            assert conn.execute(
+                "SELECT state FROM tasks WHERE position = 0"
+            ).fetchone() == ("on_going",)
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute("UPDATE tasks SET state = 'failed' WHERE position = 0")
+            with pytest.raises(sqlite3.IntegrityError):
+                add_task(conn, documentation_id, position=3, is_big_picture=1)
 
     def test_a_level_3_file_is_refused_by_an_app_that_knows_only_level_2(
         self, store_root: Path, monkeypatch: pytest.MonkeyPatch

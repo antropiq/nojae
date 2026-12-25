@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
+from src.api.routes.inputs import BatchLotRunIn
 from src.api.routes.seam import refusal_detail, request_language, require_workspace
 from src.api.routes.state import LotMode, _claim_lot, _release_lot
 from src.core import batch as batch_core
@@ -100,3 +101,63 @@ def post_batch_lot_release(request: Request) -> dict[str, Any]:
     """
     resolved = require_workspace(request)
     return {"workspace": resolved.root, "released": _release_lot(resolved.root)}
+
+
+def _documentation_or_refusal(body: BatchLotRunIn, request: Request) -> int:
+    """The documentation one of the run's writes is about, or the 422 naming it."""
+    if body.documentation < 1:
+        raise HTTPException(
+            status_code=422,
+            detail=render("batches.documentation_missing", {}, request_language(request)),
+        )
+    return body.documentation
+
+
+@router.post("/batch/lot/open")
+def post_batch_lot_open(body: BatchLotRunIn, request: Request) -> dict[str, Any]:
+    """Move **this request's** workspace's lot into the run that is starting.
+
+    The foreground loop's counterpart of what the server-side runner does inside
+    its own launch: the stale ``on_going`` rows of a lot whose tab died go back to
+    ``ready``, the lot's **map** moves ``ready -> on_going`` — the row that says
+    the lot itself is running — and the **document** moves
+    ``taskified -> in_progress``, which is what takes it out of the dialog's list
+    for as long as the run lasts. The three writes are the core's, shared with the
+    background run, so the two runners cannot drift about what a launched lot
+    looks like in the store.
+    """
+    resolved = require_workspace(request)
+    try:
+        lot = batch_core.open_lot(resolved.root, _documentation_or_refusal(body, request))
+    except batch_core.BatchListingError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
+        ) from exc
+    return {"workspace": resolved.root, "documentation": lot["id"], "status": lot["status"]}
+
+
+@router.post("/batch/lot/close")
+def post_batch_lot_close(body: BatchLotRunIn, request: Request) -> dict[str, Any]:
+    """Settle **this request's** workspace's lot at the end of a run.
+
+    Judged by the task rows and by nothing the client claims: every task ``done``
+    closes the lot — its map moves ``on_going -> done`` and its document
+    ``in_progress -> done``, so the finished lot is no longer offered for launch.
+    Anything else is a lot that stopped short: its document goes back to
+    ``taskified`` and its map row stays ``on_going``, which is how the next launch
+    and the user both read an unfinished run.
+    """
+    resolved = require_workspace(request)
+    try:
+        settled = batch_core.close_lot(
+            resolved.root, _documentation_or_refusal(body, request)
+        )
+    except batch_core.BatchListingError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)
+        ) from exc
+    return {
+        "workspace": resolved.root,
+        "documentation": settled["id"],
+        "status": settled["status"],
+    }

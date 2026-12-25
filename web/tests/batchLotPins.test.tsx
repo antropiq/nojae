@@ -13,6 +13,8 @@ import { useWorkspaceStore } from '../src/store/workspace'
 import { tr } from '../src/shared/i18n'
 import {
   LOT_WORKSPACE,
+  RUNNER_ROW_ID,
+  RUNNER_ROW_LABEL,
   batch,
   chat,
   lotOf,
@@ -20,6 +22,7 @@ import {
   resetBatch,
   seedLot,
   seededAgentsBody,
+  servedRunner,
   stubRoutes,
   task,
 } from './support/batch-harness'
@@ -31,12 +34,13 @@ const SECOND = task(2, 'Retire the files')
 // ---------------------------------------------------------------------------
 // What a lot **owns** for its whole run, and what refuses to start one.
 //
-// A lot runs in the agent the composer's dropdown shows and in the folder of the
-// tab that started it. Both are read once, at launch, and named by every task
-// turn — so a dropdown moved mid-lot or a tab pointed somewhere else reaches no
-// task in the run. Either one unresolvable, an agent with no model, or a folder
-// the hub pool refused is a **launch refusal**: the lot never runs under an agent
-// nobody chose, and never with no connectors to move a file with.
+// A lot runs in the **Task runner** the list read named — never in whatever the
+// composer shows — and in the folder of the tab that started it. Both are read
+// once, at launch, and named by every task turn, so a dropdown moved mid-lot or a
+// tab pointed somewhere else reaches no task in the run. A runner that cannot be
+// resolved, one with no model, or a folder the hub pool refused is a **launch
+// refusal**: the lot runs as that agent or it does not run at all, and never with
+// no connectors to move a file with.
 //
 // "A batch is running" is a fact about **one tab**: jsdom has one module
 // instance, so the second tab below is a fresh state of this store — which is
@@ -51,11 +55,11 @@ afterEach(() => {
   queryClient.clear()
 })
 
-describe('the lot runs in the selected agent', () => {
-  // The reported bug: pick a non-`code` agent in the dropdown, launch a lot.
-  // Every task turn must carry *that* agent — the same persona, model and hub
-  // gating as a standard session of the same selection.
-  it('the agent selected in the dropdown runs every task turn', async () => {
+describe('the lot runs in the Task runner', () => {
+  // The rule behind the pin: only the runner may run a task. Whatever the
+  // dropdown was showing when Launch was pressed, every turn carries the agent the
+  // list read named, and the dropdown is put on it so the screen says the same.
+  it('the runner the list names runs every task turn, not the selection', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
     stubRoutes({ sent, payloads, tasks: [FIRST, SECOND] })
@@ -63,17 +67,18 @@ describe('the lot runs in the selected agent', () => {
 
     await batch().launch()
 
-    expect(batch().pinnedAgent).toBe('architect')
+    expect(batch().pinnedAgent).toBe(RUNNER_ROW_ID)
     expect(batch().agentNote).toBeNull()
     expect(payloads).toHaveLength(2)
     for (const payload of payloads) {
-      expect(payload.agentMode).toBe('architect')
+      expect(payload.agentMode).toBe(RUNNER_ROW_ID)
     }
+    expect(useAgentsStore.getState().current).toBe(RUNNER_ROW_ID)
   })
 
-  // The selection is never a default either: with nothing chosen by hand, the
-  // list's first row answers — the same selection a standard session sends.
-  it("a lot launched on the list's first agent sends that one", async () => {
+  // A tab with no agent chosen at all still runs its lot: the agent a lot needs
+  // was never the tab's to choose.
+  it('a lot launched with nothing selected still runs as the runner', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
     stubRoutes({
@@ -83,15 +88,18 @@ describe('the lot runs in the selected agent', () => {
       modes: seededAgentsBody({ chatMcpTools: true }),
     })
     await queryClient.fetchQuery(agentsQuery())
-    // No agent selection: the list's first row answers.
-    useBatchStore.setState({ documentation: 7, lot: lotOf([FIRST]) })
-    useAgentsStore.getState().adopt(seededAgentsBody({ chatMcpTools: true }).agents)
-    expect(useAgentsStore.getState().current).toBe('chat')
+    // No agent selection at all: the lot has an agent regardless.
+    useBatchStore.setState({
+      documentation: 7,
+      lot: lotOf([FIRST]),
+      runnerAgent: servedRunner(),
+    })
+    useAgentsStore.setState({ current: null })
 
     await batch().launch()
 
     expect(payloads).toHaveLength(1)
-    expect(payloads[0]?.agentMode).toBe('chat')
+    expect(payloads[0]?.agentMode).toBe(RUNNER_ROW_ID)
   })
 
   // The reason the selection is held in state and not read per turn: a dropdown
@@ -112,21 +120,21 @@ describe('the lot runs in the selected agent', () => {
     await batch().launch()
 
     expect(payloads).toHaveLength(2)
-    expect(payloads[0]?.agentMode).toBe('code')
-    expect(payloads[1]?.agentMode).toBe('code')
+    expect(payloads[0]?.agentMode).toBe(RUNNER_ROW_ID)
+    expect(payloads[1]?.agentMode).toBe(RUNNER_ROW_ID)
+    // The dropdown is left where the human put it mid-run: it is the pinned id,
+    // not the selection, that ran the second task.
     expect(useAgentsStore.getState().current).toBe('chat')
   })
 
   // A selection naming a row the list does not hold (a remembered id after a
   // delete) is a refusal: the app cannot name the agent the lot would run under,
   // and choosing one for the user is exactly what the rule forbids.
-  it('an unresolvable selection refuses to launch', async () => {
+  it('a runner row the list does not hold refuses to launch', async () => {
     const sent: string[] = []
     const payloads: Record<string, unknown>[] = []
     stubRoutes({ sent, payloads, tasks: [FIRST] })
-    await queryClient.fetchQuery(agentsQuery())
-    useBatchStore.setState({ documentation: 7, lot: lotOf([FIRST]) })
-    useAgentsStore.setState({ current: 'gone-agent' })
+    await seedLot([FIRST], { runner: { id: 'gone-runner', label: 'Task runner', runnable: true } })
 
     await batch().launch()
 
@@ -163,40 +171,40 @@ describe('the lot runs in the selected agent', () => {
     )
   })
 
-  // The selected agent's model is the model every task turn runs on, so a null
-  // one stops the lot — with the sentence naming that agent.
-  it('a selected agent with no model refuses with the sentence naming it', async () => {
+  // The runner's model is the model every task turn runs on, so a null one stops
+  // the lot — with the sentence naming that agent, and no other agent tried.
+  it('a runner agent with no model refuses with the sentence naming it', async () => {
     const sent: string[] = []
     const items = [FIRST]
-    stubRoutes({ sent, tasks: items, modes: seededAgentsBody({ noModelFor: 'architect' }) })
+    stubRoutes({ sent, tasks: items, modes: seededAgentsBody({ noModelFor: RUNNER_ROW_ID }) })
     useHubStore.setState((state) => ({
       mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: true } },
     }))
-    await seedLot(items, { agent: 'architect' })
+    await seedLot(items, { runner: servedRunner(false) })
 
     await batch().launch()
 
     expect(sent).toEqual([])
     expect(batch().active).toBe(false)
     expect(batch().pinnedAgent).toBeNull()
-    expect(chat().error).toBe(tr('agents.noModelSentence', { who: 'Architect' }))
+    expect(chat().error).toBe(tr('agents.noModelSentence', { who: RUNNER_ROW_LABEL }))
   })
 
   // The agent gate joins the *existing* connector list rather than becoming a
   // second guard, so one message explains one dead lot. Here the connectors are
-  // all ticked, so the selected agent's own hub switch is the only thing wrong.
-  it('a selected agent with no MCP tools is reported in the launch guard', async () => {
+  // all ticked, so the runner row's own hub switch is the only thing wrong.
+  it('a runner agent with no MCP tools is reported in the launch guard', async () => {
     const sent: string[] = []
     const items = [FIRST]
-    stubRoutes({ sent, tasks: items })
+    stubRoutes({ sent, tasks: items, modes: seededAgentsBody({ runnerMcpTools: false }) })
     useHubStore.setState((state) => ({
       mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: true } },
     }))
-    await seedLot(items, { agent: 'chat' }) // the tools-off row of the seeded list
+    await seedLot(items)
 
     await batch().launch()
 
-    expect(chat().error).toContain('Chat')
+    expect(chat().error).toContain(RUNNER_ROW_LABEL)
     expect(chat().error).toContain('MCP tools')
     // Nothing ran, and no agent was kept for a lot that never launched.
     expect(sent).toEqual([])
@@ -209,17 +217,17 @@ describe('the lot runs in the selected agent', () => {
   it('a missing connector and a tools-off agent are one message', async () => {
     const sent: string[] = []
     const items = [FIRST]
-    stubRoutes({ sent, tasks: items })
+    stubRoutes({ sent, tasks: items, modes: seededAgentsBody({ runnerMcpTools: false }) })
     useHubStore.setState((state) => ({
       mcp: { ...state.mcp, loaded: true, enabled: { fedit: true, planner: false } },
     }))
-    await seedLot(items, { agent: 'chat' })
+    await seedLot(items)
 
     await batch().launch()
 
     const error = chat().error ?? ''
     expect(error).toContain('planner')
-    expect(error).toContain('Chat')
+    expect(error).toContain(RUNNER_ROW_LABEL)
     // One sentence, not two refusals: the connector clause and the agent clause
     // are joined, and both fixes are in the same tail.
     expect(error).toBe(
@@ -228,7 +236,7 @@ describe('the lot runs in the selected agent', () => {
           tr('workbench.batch.needConnectors', {
             names: "planner (read the lot and mark a task done)",
           }),
-          tr('workbench.batch.needAgent', { label: 'Chat' }),
+          tr('workbench.batch.needAgent', { label: RUNNER_ROW_LABEL }),
         ].join(' and '),
         fixes: `${tr('workbench.batch.fixConnectors')}; ${tr('workbench.batch.fixAgent')}`,
       }),
@@ -302,8 +310,8 @@ describe('the lot runs in the selected agent', () => {
     expect(sent).toHaveLength(1)
   })
 
-  // The held agent belongs to one run: Restart forgets it, so the next lot reads
-  // the dropdown again.
+  // The held agent belongs to one run: Restart forgets it, and the next lot
+  // resolves the runner again from the list read.
   it('clearing a run drops the held agent', async () => {
     const sent: string[] = []
     const items = [FIRST]
@@ -311,7 +319,7 @@ describe('the lot runs in the selected agent', () => {
     await seedLot(items, { agent: 'code' })
 
     await batch().launch()
-    expect(batch().pinnedAgent).toBe('code')
+    expect(batch().pinnedAgent).toBe(RUNNER_ROW_ID)
 
     batch().clearLotRun()
     expect(batch().pinnedAgent).toBeNull()
@@ -696,8 +704,13 @@ describe("a lot takes its folder's slot", () => {
     const sent: string[] = []
     const lotCalls: string[] = []
     const items = [FIRST]
-    stubRoutes({ sent, tasks: items, lotCalls, modes: seededAgentsBody({ noModelFor: 'code' }) })
-    await seedLot(items, { agent: 'code' })
+    stubRoutes({
+      sent,
+      tasks: items,
+      lotCalls,
+      modes: seededAgentsBody({ noModelFor: RUNNER_ROW_ID }),
+    })
+    await seedLot(items, { runner: servedRunner(false) })
 
     await batch().requestLaunch()
 

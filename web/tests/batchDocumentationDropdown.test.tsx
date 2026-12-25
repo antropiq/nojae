@@ -10,7 +10,7 @@ import { i18n } from '../src/shared/i18n'
 import { useChatStore } from '../src/store/chat'
 import { useWorkspaceStore } from '../src/store/workspace'
 import { resetChat, workspaceOf } from './support/chat-harness'
-import { SERVED_CONNECTORS } from './support/batch-harness'
+import { SERVED_CONNECTORS, servedRunner } from './support/batch-harness'
 import type {
   BatchDocumentationEntry,
   BatchLot,
@@ -53,7 +53,10 @@ function lotBody({
     id: 7,
     title: 'Checkout',
     status: 'taskified',
-    bigPicture: bigPicture === null ? null : { id: 7, title: 'The map', content: bigPicture },
+    bigPicture:
+      bigPicture === null
+        ? null
+        : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
     tasks,
     taskCount: tasks.length,
   }
@@ -86,6 +89,7 @@ function stubRoutes({
           workspace: workspaceOf(key),
           documentations,
           requiredConnectors: requiredConnectors ?? SERVED_CONNECTORS,
+          runnerAgent: servedRunner(),
         })
       }
       if (key.startsWith('/api/batch/tasks')) {
@@ -176,6 +180,20 @@ describe('the documentation dropdown', () => {
     expect(optionTexts()[1]).toContain('3 tasks')
     expect(optionTexts()[2]).toContain('Reports')
     expect(optionTexts()[2]).toContain('1 task')
+  })
+
+  // The same read answers the other half of what a launch needs: which agent its
+  // task turns run in. The dialog keeps it beside the options, because a lot has
+  // no agent of its own and the client spells none.
+  it('keeps the runner agent the lots run in beside the options it serves', async () => {
+    stubRoutes({ documentations: [documentationEntry(7, 'Checkout', 1)] })
+
+    await act(async () => {
+      batch().openDialog()
+    })
+    await waitFor(() => expect(batch().documentations).toHaveLength(1))
+
+    expect(batch().runnerAgent).toEqual(servedRunner())
   })
 
   it('keeps the connectors the server requires beside the options it serves', async () => {
@@ -367,6 +385,7 @@ describe("the dialog lists the tab's workspace", () => {
           workspace: workspaceOf(key),
           documentations,
           requiredConnectors: SERVED_CONNECTORS,
+          runnerAgent: servedRunner(),
         })
       }),
     )

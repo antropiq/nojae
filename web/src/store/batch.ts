@@ -36,24 +36,27 @@
 
 import { create } from 'zustand'
 
-import {
-  describeRefusal,
-  fetchOnce,
-  apiGet,
-  parseResponse,
-  withWorkspace,
-} from '../shared/api/client'
+import { describeRefusal, fetchOnce } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
 import { tr } from '../shared/i18n'
 import { useSessionStore } from '../shared/api/session-seam'
 import {
-  batchDocumentationsPayload,
-  batchLotPayload,
+  claimLotSlotRequest,
+  closeLotRequest,
+  readDocumentations,
+  readLot,
+  rereadLot,
+  lotUrl,
+  lotWorkspace,
+  openLotRequest,
+  releaseLotRequest,
+} from './batch-lot-requests'
+import {
   type BatchDocumentationEntry,
-  type BatchDocumentationsPayload,
   type BatchLot,
   type BatchLotTask,
   type BatchRequiredConnector,
+  type BatchRunnerAgent,
 } from '../shared/api/schema/batch'
 import type { AgentRow, AgentsPayload } from '../shared/api/schema/agents'
 import { agentCanRun, agentNoModelSentence } from '../shared/domain/agent-rules'
@@ -62,6 +65,7 @@ import {
   TASK_READY,
   TURN_COMPLETED,
   canLaunchOf,
+  launchGuardSentence,
   lotAbortSentence,
   lotSignOutSentence,
   nextBatchAction,
@@ -87,11 +91,14 @@ import { useWorkspaceStore } from './workspace'
 // here whole, so a caller still imports one thing.
 export * from '../shared/domain/batch-lot-rules'
 
-// A lot runs its tasks in **the agent the composer's dropdown shows** — there is
-// no agent a lot picks for itself — and in **the folder of the tab that started
-// it**; both are pinned at launch, so a dropdown or a folder moved mid-lot
-// reaches no task in the run. Either one unresolvable, or an agent with no model,
-// is a **launch refusal**: the lot never runs under an agent nobody chose.
+// A lot runs its tasks in **the Task runner** — nojae's own technical agent, the
+// one its turns may run in and the only one shaped for a single task at a time —
+// and in **the folder of the tab that started it**. The runner's id is served with
+// the lots (`runnerAgent`) and never spelled here, and it is pinned at launch, so
+// a dropdown or a folder moved mid-lot reaches no task in the run. The composer is
+// switched to that agent as the lot launches, so the screen says what is running.
+// A runner the app cannot name, or one with no model, is a **launch refusal**:
+// there is no second agent a lot may fall back to.
 //
 // "A batch is running" is therefore a fact about **one tab**, never about the
 // app: this slice's `active` flag and the mirrors it writes are per tab, and a
@@ -139,8 +146,12 @@ export interface BatchSnapshot {
   /** One record per turn, so a relaunched task reads as several lines. */
   outcomes: TurnRecord[]
   status: LotStatus
-  /** The agent id this lot's task turns run in, read once at launch. Set only
-   * once the launch gate has accepted it. */
+  /** The agent every task turn runs in, as the list read named it — `{ id, label,
+   * runnable }` — or null until that read has answered. The id is served, never
+   * spelled in this tree. */
+  runnerAgent: BatchRunnerAgent | null
+  /** The id this lot's task turns were pinned to, which is the runner's. Read
+   * once at launch, and set only once the launch gate has accepted it. */
   pinnedAgent: string | null
   /** The documentation this run belongs to, read once at launch and named by
    * every completion check. A dropdown moved mid-lot reaches no task of the run. */
@@ -182,92 +193,7 @@ export interface BatchStore extends BatchSnapshot {
   clearLotRun: () => void
 }
 
-// -- the lot's folder ---------------------------------------------------------
-
-// The folder this lot belongs to: the run's **pin** while one is going, the
-// tab's workspace otherwise. One answer for every batch request, so a two-tab
-// pair cannot list one folder's lot and turn into another's. `''` is a value
-// here (the interim "no field"), which is why the test is `??` and not `||`: a
-// run that pinned "no folder" keeps it.
-function lotWorkspace(pinned: string | null): string {
-  return pinned ?? useWorkspaceStore.getState().workspace
-}
-
-// A batch request's URL: the lot's folder on the field, spelled by the one
-// helper, so no call site names the parameter.
-function lotUrl(url: string, pinned: string | null): string {
-  return withWorkspace(url, lotWorkspace(pinned))
-}
-
-// -- the two reads ------------------------------------------------------------
-
-// The dropdown's options: the `taskified` documentations of the workspace
-// `lotWorkspace` answers, and the connectors the launch gate requires. A read
-// that fails is reported on the dialog's error line: an empty dropdown next to a
-// silent failure would read as "nothing planned here", a much less actionable
-// statement.
-async function readDocumentations(): Promise<BatchDocumentationsPayload | null> {
-  const { pinnedWorkspace } = useBatchStore.getState()
-  const root = lotWorkspace(pinnedWorkspace)
-  try {
-    return await queryClient.fetchQuery({
-      queryKey: queryKeys.batchDocumentations(root),
-      queryFn: async () =>
-        parseResponse(
-          batchDocumentationsPayload,
-          await apiGet(lotUrl('/api/batch/documentations', pinnedWorkspace)),
-        ),
-      // The dialog re-reads on every open: a document that left `taskified` must
-      // not stay offered, and a folder the tab has left is a different key.
-      staleTime: 0,
-    })
-  } catch (exc) {
-    useBatchStore.setState({
-      documentations: [],
-      requiredConnectors: [],
-      error: exc instanceof Error ? exc.message : String(exc),
-    })
-    return null
-  }
-}
-
-// Fetch the chosen documentation's lot. Fires when a documentation is picked and
-// once more right before Launch (the lot could be stale by then).
-async function readLot(documentation: number): Promise<BatchLot | null> {
-  const pinned = useBatchStore.getState().pinnedWorkspace
-  const query = new URLSearchParams({ documentation: String(documentation) })
-  try {
-    return await queryClient.fetchQuery({
-      queryKey: queryKeys.batchLot(lotWorkspace(pinned), documentation),
-      queryFn: async () =>
-        parseResponse(batchLotPayload, await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned))),
-      // A task the agent marked `done` must not be launchable again off a stale
-      // lot, and the tab's folder may have moved since the last read.
-      staleTime: 0,
-    })
-  } catch (exc) {
-    useBatchStore.setState({
-      lot: null,
-      error: exc instanceof Error ? exc.message : String(exc),
-    })
-    return null
-  }
-}
-
-// A second, quiet read of the same lot — the completion check's only source.
-// Deliberately *not* the dialog's read above: the dialog is closed while a lot
-// runs, so a failed fetch must not write into the dialog's `error`/`lot` and
-// leave the launch-time lot inconsistent with the loop iterating it. Answers the
-// lot, or null when it could not be read.
-async function rereadLot(documentation: number): Promise<BatchLot | null> {
-  const pinned = useBatchStore.getState().pinnedWorkspace
-  try {
-    const query = new URLSearchParams({ documentation: String(documentation) })
-    return parseResponse(batchLotPayload, await apiGet(lotUrl(`/api/batch/tasks?${query}`, pinned)))
-  } catch {
-    return null
-  }
-}
+// -- the completion check --------------------------------------------------------
 
 // Did the task's row come back `done`? The task-runner agent declares that
 // through the planning connector, and — the row being the only completion
@@ -283,7 +209,7 @@ async function rereadLot(documentation: number): Promise<BatchLot | null> {
 async function taskMarkedDone(task: BatchLotTask): Promise<TaskMarkedDone> {
   const documentation = useBatchStore.getState().pinnedDocumentation
   if (!documentation) return null
-  const fresh = await rereadLot(documentation)
+  const fresh = await rereadLot(documentation, useBatchStore.getState().pinnedWorkspace)
   if (!fresh) return null
   const found = fresh.tasks.find((item) => item.id === task.id)
   if (!found) return null
@@ -314,62 +240,30 @@ function ensureFreshChat(): boolean {
   return true
 }
 
-/** The facts the launch guard reads, as one narrow object so its sentence is a
- * pure function a test can call with plain data. */
-export interface LaunchGuardFacts {
-  /** The agent the composer's dropdown holds, or null when none can be named. */
-  agent: AgentRow | null
-  /** The conversation's MCP snapshot. Not loaded means the request carries no
-   * filter at all (the server keeps every activated connector), so there is
-   * nothing to judge. */
-  mcpLoaded: boolean
-  mcpEnabled: Record<string, boolean>
-  /** The gate's own connectors, served with the documentations. Empty means that
-   * read failed, where the server gate is the authority and refuses the launch. */
-  requiredConnectors: readonly BatchRequiredConnector[]
-}
-
-// The batch posts the conversation's current mcpEnabled allowlist, so a connector
-// switched off here stays off for every task. Checked against the
-// conversation-scoped filters, not the Settings-activated set.
-//
-// The agent's own `mcpEnable` belongs to the **same** check: false makes those
-// connectors unreachable for every task — one list, one reason, one place the
-// user learns why Launch is disabled. This only judges.
-export function launchGuardSentence(facts: LaunchGuardFacts): string | null {
-  const needs: string[] = []
-  const fixes: string[] = []
-  if (facts.mcpLoaded) {
-    const missing = facts.requiredConnectors.filter(
-      (connector) => facts.mcpEnabled[connector.id] !== true,
-    )
-    if (missing.length) {
-      const names = missing.map((connector) => `${connector.id} (${connector.what})`)
-      needs.push(tr('workbench.batch.needConnectors', { names: names.join(' and ') }))
-      fixes.push(tr('workbench.batch.fixConnectors'))
-    }
-  }
-  if (facts.agent && facts.agent.mcpEnable === false) {
-    needs.push(tr('workbench.batch.needAgent', { label: facts.agent.label }))
-    fixes.push(tr('workbench.batch.fixAgent'))
-  }
-  if (!needs.length) return null
-  return tr('workbench.batch.guardSentence', {
-    needs: needs.join(' and '),
-    fixes: fixes.join('; '),
-  })
-}
-
-// The agent a lot runs its tasks in — the composer's dropdown selection — or null
-// when there is none to run as: the agents list could not be read, or the
-// selection names a row the list no longer holds. Never a guess and never an
-// agent of the runner's own choosing. The list is the installation-scoped Query
-// read the shell issued at boot, so this reads the cache entry rather than
-// keeping a second copy of it.
-function lotAgent(): AgentRow | null {
+// The row of the agent a lot runs its tasks in — the one the list read named
+// beside the lots — or null when no runner can be named at all: that read never
+// arrived, it named no id, the agents list could not be read, or the id names a
+// row the list no longer holds. Never a guess, and never the dropdown's selection:
+// a lot runs as the Task runner or it does not run. The list is the
+// installation-scoped Query read the shell issued at boot, so this reads the cache
+// entry rather than keeping a second copy of it.
+function lotRunnerRow(): AgentRow | null {
+  const served = useBatchStore.getState().runnerAgent
+  if (!served?.id) return null
   const payload = queryClient.getQueryData<AgentsPayload>(queryKeys.agents())
   if (!payload) return null
-  return payload.agents.find((row) => row.id === useAgentsStore.getState().current) ?? null
+  return payload.agents.find((row) => row.id === served.id) ?? null
+}
+
+// Putting the composer on the agent the lot is about to run: the screen then says
+// what is running, and a lot launched while the user was chatting as another agent
+// leaves that choice behind on purpose. The id comes from the served runner, so no
+// agent id is spelled here.
+function putComposerOnLotRunner(): void {
+  const served = useBatchStore.getState().runnerAgent
+  const payload = queryClient.getQueryData<AgentsPayload>(queryKeys.agents())
+  if (!served?.id || !payload) return
+  useAgentsStore.getState().select(served.id, payload.agents)
 }
 
 // The batch posts the conversation's current mcpEnabled allowlist, so a connector
@@ -378,7 +272,7 @@ function lotAgent(): AgentRow | null {
 function ensureToolsAvailable(): boolean {
   const hubs = useHubStore.getState()
   const sentence = launchGuardSentence({
-    agent: lotAgent(),
+    agent: lotRunnerRow(),
     mcpLoaded: hubs.mcp.loaded,
     mcpEnabled: hubs.mcp.enabled,
     requiredConnectors: useBatchStore.getState().requiredConnectors,
@@ -388,15 +282,14 @@ function ensureToolsAvailable(): boolean {
   return false
 }
 
-// The launch gate for the agent: the lot must have one, and that agent must have
-// a model. A lot has no agent of its own to fall back on, so both refusals are
-// about the selection the user is looking at.
+// The launch gate for the runner agent: the lot must have one, and that agent must
+// have a model. A lot has no agent of its own to fall back on — the refusal says
+// so about the Task runner rather than about the selection the user is looking at.
 //
-// An unreadable list is the same refusal as an unresolvable selection: either way
-// the app cannot name the agent the lot would run under, and running the lot
-// under an agent nobody chose is what the rule forbids.
-function ensureSelectedAgentRunnable(): boolean {
-  const agent = lotAgent()
+// An unreadable list is the same refusal as an unnameable runner: either way the
+// app cannot say which agent the lot would run as, and it invents none.
+function ensureLotRunnerRunnable(): boolean {
+  const agent = lotRunnerRow()
   if (agent) {
     if (agentCanRun(agent)) return true
     fail(agentNoModelSentence(agent))
@@ -448,20 +341,16 @@ async function claimLotSlot(): Promise<boolean> {
   // Claimed before the pins exist, so the workspace is the tab's own: the one
   // the launch is about to pin.
   const root = lotWorkspace(null)
-  try {
-    const res = await fetchOnce(lotUrl('/api/batch/lot/claim', null), { method: 'POST' })
-    if (res.ok) {
-      useBatchStore.setState({ lotClaimHeld: root })
-      return true
-    }
-    const body: unknown = await res.json().catch(() => null)
-    useBatchStore.setState({
-      error: describeRefusal(body, tr('workbench.batch.lotSlotTaken')),
-    })
-    return false
-  } catch {
+  const claim = await claimLotSlotRequest(null, tr('workbench.batch.lotSlotTaken'))
+  if (claim.outcome === 'answered') {
+    useBatchStore.setState({ lotClaimHeld: root })
     return true
   }
+  if (claim.outcome === 'refused') {
+    useBatchStore.setState({ error: claim.sentence })
+    return false
+  }
+  return true
 }
 
 // Give the slot back, once: the first caller clears the held folder and posts
@@ -482,9 +371,9 @@ function releaseLotSlot(): void {
 // frees a claim nothing is behind.
 function postLotRelease(held: string): void {
   useBatchStore.setState({ owedLotRelease: held })
-  void fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' })
-    .then(() => clearOwedRelease(held))
-    .catch(() => undefined)
+  void releaseLotRequest(held, tr('workbench.batch.lotSlotTaken')).then(() =>
+    clearOwedRelease(held),
+  )
 }
 
 // Drop the owed record when the release it waits for has answered.
@@ -500,9 +389,40 @@ function clearOwedRelease(held: string): void {
 export function retryOwedLotRelease(): Promise<void> {
   const held = useBatchStore.getState().owedLotRelease
   if (!held) return Promise.resolve()
-  return fetchOnce(lotUrl('/api/batch/lot/release', held), { method: 'POST' })
-    .catch(() => undefined)
-    .then(() => clearOwedRelease(held))
+  return releaseLotRequest(held, tr('workbench.batch.lotSlotTaken')).then(() =>
+    clearOwedRelease(held),
+  )
+}
+
+// -- the lot's own two writes ---------------------------------------------------
+//
+// A lot's **document** and its **map row** are the lot's own state — the task rows
+// say how far the run got — and the server-side runner moves both inside its own
+// launch. A foreground lot has no server-side run to owe that to, so the loop asks
+// for the same two writes over these routes: same core calls behind them, so a lot
+// launched from a tab and a lot launched in background leave the store in the same
+// shape.
+//
+// The open is asked **after** the slot is held and before the first turn is sent:
+// a lot with nothing to run is refused there, with the server's own sentence on the
+// WorkBench's error line and no turn spent on it. The close is asked at every
+// ending — finished, stopped, aborted, thrown — and answers nothing back into the
+// loop: the server judges the lot by its task rows, so the loop says only which
+// documentation it walked.
+
+async function postLotOpen(documentation: number, pinned: string | null): Promise<boolean> {
+  const opened = await openLotRequest(pinned, documentation, tr('workbench.batch.lotNotOpened'))
+  if (opened.outcome === 'refused') {
+    fail(opened.sentence)
+    return false
+  }
+  // Only a refusal refuses: an unreachable server reports itself at the first
+  // task turn, exactly as the pool gate and the slot gate leave it.
+  return true
+}
+
+function postLotClose(documentation: number, pinned: string | null): void {
+  closeLotRequest(pinned, documentation, tr('workbench.batch.lotNotOpened'))
 }
 
 // -- the waits ----------------------------------------------------------------
@@ -658,9 +578,13 @@ function startNextTaskOnCleanSlate(): void {
 async function launchInBackground(): Promise<void> {
   if (!ensureFreshChat()) return
   if (!ensureToolsAvailable()) return
-  if (!ensureSelectedAgentRunnable()) return
+  if (!ensureLotRunnerRunnable()) return
   const documentation = useBatchStore.getState().documentation
   if (!documentation) return
+  // The composer says which agent the server-side run is using, exactly as it
+  // does for a foreground lot. The run itself never reads the selection: the
+  // launch route carries no agent, and the runner is the server's to resolve.
+  putComposerOnLotRunner()
   // The slice reads the launch's workspace from the pin: the tab's folder as
   // this form lists it, frozen for the post. Nothing else is pinned — a
   // background lot owns neither the conversation nor a folder slot.
@@ -694,6 +618,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   current: null,
   outcomes: [],
   status: 'idle',
+  runnerAgent: null,
   pinnedAgent: null,
   pinnedDocumentation: null,
   pinnedWorkspace: null,
@@ -703,12 +628,17 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
 
   fetchDocumentations: async () => {
     set({ error: null, documentationsLoading: true })
-    const answer = await readDocumentations()
+    // The read answers; where its failure is shown is this slice's business.
+    const answer = await readDocumentations(get().pinnedWorkspace, (message) =>
+      set({ documentations: [], requiredConnectors: [], error: message }),
+    )
     set({ documentationsLoading: false })
     if (answer === null) return false
     set({
       documentations: answer.documentations,
       requiredConnectors: answer.requiredConnectors,
+      // The other half of the same read: which agent the lots it lists run in.
+      runnerAgent: answer.runnerAgent,
     })
     // A document that left `taskified` (or a workspace that changed) must not
     // stay selected: Launch would have nothing to run, and the dropdown would
@@ -727,7 +657,9 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       return false
     }
     set({ loading: true })
-    const lot = await readLot(documentation)
+    const lot = await readLot(documentation, get().pinnedWorkspace, (message) =>
+      set({ lot: null, error: message }),
+    )
     set({ loading: false })
     if (!lot) return false
     set({ lot })
@@ -766,6 +698,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       loading: false,
       error: null,
       runInBackground: false,
+      runnerAgent: null,
     })
   },
 
@@ -773,9 +706,10 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     if (get().active || !canLaunchOf(get())) return // one batch at a time
     if (!ensureFreshChat()) return
     if (!ensureToolsAvailable()) return
-    // An agent with no model — or no agent at all — cannot run a task, so both
-    // refusals stop the lot here, before anything is held or sent.
-    if (!ensureSelectedAgentRunnable()) return
+    // A runner agent with no model — or no runner agent at all — cannot run a
+    // task, and no other agent stands in, so both refusals stop the lot here,
+    // before anything is held or sent.
+    if (!ensureLotRunnerRunnable()) return
     // ...and neither can a folder the pool refused: its tasks would run with no
     // connectors at all, which is a lot that cannot move a file. The refusal is
     // the pool's sentence, and it stops the lot here — before the pins, so a lot
@@ -789,7 +723,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     // Both pins are read after the refusals — a lot that never launched owns
     // neither an agent nor a folder — and together, because they are one
     // decision: which lot, in which folder, as which agent.
-    const agent = lotAgent()
+    const agent = lotRunnerRow()
     const lot = get().lot
     const documentation = get().documentation
     if (!agent || !lot || !documentation) {
@@ -798,6 +732,9 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     }
     const pinnedAgent = agent.id
     const pinnedWorkspace = useWorkspaceStore.getState().workspace
+    // The composer moves onto the agent every turn of this run uses, so the
+    // dropdown the user is looking at names what is really running.
+    putComposerOnLotRunner()
 
     // The tasks this run is about, **pinned now**: a lot re-taskified mid-run
     // must not change what the run walks. Only `ready` tasks run — a `failed`
@@ -827,6 +764,14 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     useChatStore.getState().setLotActive(true)
 
     try {
+      // ...and the store is told the lot is running, before a turn is spent on it:
+      // the document moves `in_progress` and its map row `on_going`. A refusal here
+      // is a lot that never started: no turn is sent, and the `finally` ends the run
+      // and gives the folder back, exactly as it does for an ended one.
+      if (!(await postLotOpen(documentation, pinnedWorkspace))) {
+        set({ status: 'failed' })
+        return
+      }
       for (const task of tasks) {
         if (!get().active) return // Stop won between the turns
         set({ current: task })
@@ -901,6 +846,8 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       // folder the tab is on **now** rather than the one this run started on.
       // Releasing it here is what keeps a re-opened dialog from offering a lot
       // belonging to a folder the user has left.
+      const endedDocumentation = get().pinnedDocumentation
+      const endedWorkspace = get().pinnedWorkspace
       set({
         active: false,
         current: null,
@@ -908,6 +855,11 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
         pinnedDocumentation: null,
       })
       useChatStore.getState().setLotActive(false)
+      // The lot's own ending goes first, while the pins still say which lot this
+      // was: the server reads the task rows and closes the lot — map row and
+      // document `done` — when every one of them reads `done`, and puts the
+      // document back to `taskified` when they do not.
+      if (endedDocumentation) postLotClose(endedDocumentation, endedWorkspace)
       // Every ending of a lot — finished, stopped, aborted, thrown — frees the
       // folder here, so a finished lot never leaves a folder refused.
       releaseLotSlot()
@@ -973,6 +925,8 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       outcomes: [],
       // Every pin belongs to one run and dies with it: a re-launched lot resolves
       // them again, and a re-opened dialog must list the folder the tab is on now.
+      // The served runner is not one of them — it belongs to the list read, and a
+      // Restart re-launches the same lot in the same agent.
       pinnedAgent: null,
       pinnedDocumentation: null,
       pinnedWorkspace: null,

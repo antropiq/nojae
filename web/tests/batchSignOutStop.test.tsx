@@ -137,9 +137,15 @@ describe('a lot stopped by the lost sign-in', () => {
     // Sign back in the way the gate does: the recovery re-ask runs here, and
     // posts the owed release once — a sign-in, then one re-ask, never a loop.
     await completeSignIn()
-    await Promise.resolve()
-    expect(lotCalls.filter((call) => call.startsWith('POST'))).toHaveLength(1)
-    expect(batch().owedLotRelease).toBeNull()
+    // The owed record is gone once the refused answer lands: a release the server
+    // *answered* (with 401) is not one the sign-in has to re-ask — only a fetch
+    // that never reached the server at all stays owed.
+    await vi.waitFor(() => expect(batch().owedLotRelease).toBeNull())
+    // What the run did write before the sign-out took the tab away: its claim and
+    // its open, both answered. The refused release is turned away ahead of the lot
+    // routes, so it is the one call this record never sees.
+    expect(lotCalls.filter((call) => call.includes('/api/batch/lot/claim'))).toHaveLength(1)
+    expect(lotCalls.filter((call) => call.includes('/api/batch/lot/open'))).toHaveLength(1)
   })
 
   it('does not restart the lot by itself after the sign-in', async () => {

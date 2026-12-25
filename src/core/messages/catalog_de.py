@@ -240,6 +240,11 @@ CATALOG: dict[str, str] = {
         "documentation: die Abfrage braucht die Id der Dokumentation — wählen "
         "Sie einen Lot aus der Liste"
     ),
+    "batches.runner_missing": (
+        "ein Aufgaben-Lot läuft als nojaes eigener Task-runner-Agent "
+        "({mode!r}) und als sonst nichts, und dieser Agent fehlt im "
+        "Einstellungsspeicher"
+    ),
     "batches.needs_mcp_agent": (
         "Der Batch-Modus braucht, dass der Agent {label!r} MCP-Tools hat — er "
         "hat keine, eine Aufgabe könnte das Projekt also weder bearbeiten noch "

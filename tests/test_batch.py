@@ -35,7 +35,12 @@ from src.core import appdb
 from src.core import batch as batch_core
 from src.core import chat as chat_core
 from src.core import workspace as workspace_seam
-from tests.conftest import WorkspaceClient, endpoint_stub, workspace_params
+from tests.conftest import (
+    WorkspaceClient,
+    endpoint_stub,
+    neutralise_store,
+    workspace_params,
+)
 from tests.test_workspace_seam import routes_tree_source
 
 #: The checkout, for the one structural case below: it reads the API's sources as
@@ -189,6 +194,10 @@ class TestTheDocumentationList:
         make_lot(tmp_path, "Still drafting", status="draft")
         make_lot(tmp_path, "Locked only", status="ready")
         make_lot(tmp_path, "Archived", status="archived")
+        # A lot a run is inside, and a lot a run finished: neither is a lot to
+        # launch, and the second one is the state a completed lot ends in.
+        make_lot(tmp_path, "Running", status="in_progress")
+        make_lot(tmp_path, "Already ran", status="done")
 
         body = documentations(batch_client).json()
 
@@ -201,6 +210,43 @@ class TestTheDocumentationList:
                 "taskCount": 2,
             }
         ]
+
+    def test_the_list_names_the_agent_its_lots_run_in(
+        self, batch_client: TestClient, tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """A lot has no agent of its own, and the client never spells one either.
+
+        The runner's id is served with the lots it will run, which is what lets the
+        dialog put the composer on it at the launch without naming it.
+        """
+        make_lot(tmp_path, tasks=("First",))
+        neutralise_store(monkeypatch, tmp_path,
+                         serverUrl="http://test-server:8080/v1",
+                         endpoint="test-model")
+
+        body = documentations(batch_client).json()
+
+        assert body["runnerAgent"] == {
+            "id": modes_defaults.TASK_RUNNER_MODE_ID,
+            "label": modes_defaults.TASK_RUNNER_LABEL,
+            "runnable": True,
+        }
+
+    def test_a_runner_agent_with_no_model_is_reported_as_unrunnable(
+        self, batch_client: TestClient, tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """No model on the runner's row is a refused launch, said in the list."""
+        make_lot(tmp_path, tasks=("First",))
+        neutralise_store(monkeypatch, tmp_path,
+                         serverUrl="http://test-server:8080/v1",
+                         endpoint="test-model",
+                         agents_without_model=(modes_defaults.TASK_RUNNER_MODE_ID,))
+
+        body = documentations(batch_client).json()
+
+        assert body["runnerAgent"]["runnable"] is False
 
     def test_a_workspace_nobody_planned_in_answers_an_empty_list(
         self, batch_client: TestClient
@@ -398,6 +444,224 @@ class TestTheLaunchRules:
         assert found["status"] == "taskified"
 
 
+def state_of(documentation_id: int, position: int) -> str:
+    """One row of one lot, by its position: the map is the one at 0."""
+    found = appdb._read(
+        "SELECT state FROM tasks WHERE documentation_id = ? AND position = ?",
+        (documentation_id, position),
+    )
+    return found[0][0]
+
+
+def status_of(documentation_id: int) -> str:
+    """One document's status, read from the row."""
+    return appdb._read(
+        "SELECT status FROM documentations WHERE id = ?", (documentation_id,)
+    )[0][0]
+
+
+def mark_tasks_done(lot: dict[str, Any]) -> None:
+    """Every task of one lot ``done``, which is what its agent declares."""
+    for task_id in lot["tasks"]:
+        appdb._write("UPDATE tasks SET state = ? WHERE id = ?", ("done", task_id))
+
+
+class TestTheRunsOwnWrites:
+    """``open_lot`` and ``close_lot``: the two moves every lot run owes the store.
+
+    The document's status and its map row are the lot's own state — the task rows
+    say how far the run got — and both runners pay them through these two calls,
+    so a foreground lot and a background one leave the same file behind.
+    """
+
+    def test_an_opened_lot_reads_as_running_in_both_of_its_rows(
+        self, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+
+        found = batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert found["status"] == "in_progress"
+        assert found["bigPicture"]["state"] == "on_going"
+        assert status_of(lot["documentation"]) == "in_progress"
+        assert state_of(lot["documentation"], 0) == "on_going"
+        # The steps are the run's to walk, and they start where they were.
+        assert [task["state"] for task in found["tasks"]] == ["ready", "ready"]
+
+    def test_a_launch_frees_the_rows_a_dead_run_left_behind(self, tmp_path: Path):
+        """A row saying ``on_going`` with no live claim behind it is a stale one."""
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        appdb.planning_set_task_state(str(tmp_path), lot["tasks"][0], "on_going")
+
+        found = batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert [task["state"] for task in found["tasks"]] == ["ready", "ready"]
+
+    def test_a_lot_stopped_mid_run_reopens_with_its_map_still_open(
+        self, tmp_path: Path
+    ):
+        """A stopped lot leaves its map ``on_going``, and a relaunch keeps it."""
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        batch_core.open_lot(str(tmp_path), lot["documentation"])
+        stopped = batch_core.close_lot(str(tmp_path), lot["documentation"])
+        assert stopped["status"] == "taskified"
+        assert state_of(lot["documentation"], 0) == "on_going"
+
+        found = batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert found["status"] == "in_progress"
+        assert state_of(lot["documentation"], 0) == "on_going"
+
+    def test_a_lot_with_nothing_to_run_is_refused_and_moves_nothing(
+        self, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First",))
+        mark_tasks_done(lot)
+
+        with pytest.raises(batch_core.BatchListingError) as raised:
+            batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert raised.value.status_code == 422
+        assert status_of(lot["documentation"]) == "taskified"
+        assert state_of(lot["documentation"], 0) == "ready"
+
+    def test_a_document_that_is_not_taskified_is_refused_naming_its_status(
+        self, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, "Finished", status="done", tasks=("First",))
+
+        with pytest.raises(batch_core.BatchListingError) as raised:
+            batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert "not taskified" in str(raised.value)
+        assert status_of(lot["documentation"]) == "done"
+
+    def test_a_finished_lot_closes_its_map_and_its_document_together(
+        self, tmp_path: Path
+    ):
+        """No task left to run is the whole rule: both rows move, at once."""
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        batch_core.open_lot(str(tmp_path), lot["documentation"])
+        for task_id in lot["tasks"]:
+            appdb.planning_set_task_state(str(tmp_path), task_id, "on_going")
+        mark_tasks_done(lot)
+
+        settled = batch_core.close_lot(str(tmp_path), lot["documentation"])
+
+        assert settled["status"] == "done"
+        assert status_of(lot["documentation"]) == "done"
+        assert state_of(lot["documentation"], 0) == "done"
+
+    def test_a_run_that_never_opened_its_document_leaves_it_alone(
+        self, tmp_path: Path
+    ):
+        """A close reaching a lot that never got ``in_progress`` writes nothing."""
+        lot = make_lot(tmp_path, tasks=("First",))
+
+        settled = batch_core.close_lot(str(tmp_path), lot["documentation"])
+
+        assert settled["status"] == "taskified"
+        assert state_of(lot["documentation"], 0) == "ready"
+
+
+def lot_open(client: TestClient, documentation: Any) -> Any:
+    """One ``POST /api/batch/lot/open`` about the client's own workspace."""
+    return client.post("/api/batch/lot/open", json={"documentation": documentation})
+
+
+def lot_close(client: TestClient, documentation: Any) -> Any:
+    """One ``POST /api/batch/lot/close`` about the client's own workspace."""
+    return client.post("/api/batch/lot/close", json={"documentation": documentation})
+
+
+class TestTheRunWritesOverTheWire:
+    """The browser's loop asks for the same two writes the server-side run makes.
+
+    A foreground lot has no server-side run to owe them to, so it asks for them
+    over these two routes — and both routes reach the core calls above, which is
+    why a lot launched from a tab and a lot launched in background leave the
+    store in the same shape.
+    """
+
+    def test_the_open_write_moves_the_document_and_its_map(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+
+        answer = lot_open(batch_client, lot["documentation"])
+
+        assert answer.status_code == 200
+        assert answer.json() == {
+            "workspace": str(tmp_path.resolve()),
+            "documentation": lot["documentation"],
+            "status": "in_progress",
+        }
+        assert status_of(lot["documentation"]) == "in_progress"
+        assert state_of(lot["documentation"], 0) == "on_going"
+
+    def test_the_close_write_of_a_finished_lot_closes_the_lot(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        lot_open(batch_client, lot["documentation"])
+        mark_tasks_done(lot)
+
+        answer = lot_close(batch_client, lot["documentation"])
+
+        assert answer.status_code == 200
+        assert answer.json()["status"] == "done"
+        assert status_of(lot["documentation"]) == "done"
+        assert state_of(lot["documentation"], 0) == "done"
+
+    def test_the_close_write_of_an_unfinished_lot_reopens_it(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        lot_open(batch_client, lot["documentation"])
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?", ("done", lot["tasks"][0])
+        )
+
+        answer = lot_close(batch_client, lot["documentation"])
+
+        assert answer.json()["status"] == "taskified"
+        assert status_of(lot["documentation"]) == "taskified"
+        # Left mid-run: the map row keeps saying the lot is open.
+        assert state_of(lot["documentation"], 0) == "on_going"
+
+    def test_a_run_write_naming_no_documentation_is_refused(
+        self, batch_client: TestClient
+    ):
+        refused = batch_client.post("/api/batch/lot/open", json={})
+
+        assert refused.status_code == 422
+        assert "documentation" in refused.json()["detail"]
+
+    def test_the_run_writes_reach_no_other_workspaces_lot(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        other = tmp_path / "project-b"
+        other.mkdir()
+        theirs = make_lot(other, "Theirs")
+
+        refused = lot_open(batch_client, theirs["documentation"])
+
+        assert refused.status_code == 422
+        assert status_of(theirs["documentation"]) == "taskified"
+        assert state_of(theirs["documentation"], 0) == "ready"
+
+    def test_a_lot_that_is_not_taskified_cannot_be_opened(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        lot = make_lot(tmp_path, "Draft", status="ready", tasks=("First",))
+
+        refused = lot_open(batch_client, lot["documentation"])
+
+        assert refused.status_code == 422
+        assert "not taskified" in refused.json()["detail"]
+        assert status_of(lot["documentation"]) == "ready"
+
+
 class TestTheBatchModulesSurface:
     def test_the_store_reads_take_no_path_and_no_workspace_name(self):
         """The folder is the seam's: a read's own argument is an id and nothing else."""
@@ -435,7 +699,7 @@ class TestTheBatchModulesSurface:
             assert "require_workspace" in called, path
 
     def test_no_other_batch_route_remains(self):
-        """The file-lot surface is gone: two store reads and the claim/release pair.
+        """The batch surface, as a set: two reads, four run writes, three background.
 
         Read as the registrations the API tree holds, so a compat shim, a redirect
         or a resurrected prefix listing fails here rather than answering 404 in
@@ -450,6 +714,8 @@ class TestTheBatchModulesSurface:
             ("get", "/batch/tasks"),
             ("get", "/batch/documentations"),
             ("post", "/batch/lot/claim"),
+            ("post", "/batch/lot/open"),
+            ("post", "/batch/lot/close"),
             ("post", "/batch/lot/release"),
             ("get", "/batch/background/progress"),
             ("post", "/batch/background/launch"),

@@ -845,6 +845,23 @@ class ChatIn(BaseModel):
         return value
 
 
+# -- the foreground lot run's own two writes -----------------------------------
+
+
+class BatchLotRunIn(BaseModel):
+    """The lot one of the foreground run's two bookkeeping calls is about.
+
+    ``open`` takes the lot into the run and ``close`` settles it, and both are
+    about one documentation of the request's own workspace. The id is asked for
+    as a field rather than a query parameter because the call writes: it names the
+    rows the run owns.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    documentation: int = 0
+
+
 # -- the background lot launch's body -----------------------------------------
 
 
@@ -856,12 +873,13 @@ class BatchBackgroundLaunchIn(BaseModel):
     rides here as its id; what this section owns is the cap on the big-picture
     text, which is the planning store's own. The workspace travels in the query
     field, never here.
+
+    No agent travels here: a lot runs its tasks as the built-in Task runner, which
+    the server resolves for itself, so the tab's selection decides nothing.
     """
 
     model_config = ConfigDict(extra="ignore")
 
-    # The agent the composer's dropdown shows (same shape rule as ``agentMode``).
-    agentMode: str = ""
     # The conversation's MCP allowlist; ``None`` is "no filter", exactly as on
     # a chat turn.
     mcpEnabled: list[str] | None = None
@@ -872,25 +890,6 @@ class BatchBackgroundLaunchIn(BaseModel):
     # The documentation whose lot this launch runs. Never a path and never a
     # name: the id is the row's, and the workspace is the request's.
     documentation: int = 0
-
-    @field_validator("agentMode")
-    @classmethod
-    def _require_agent_id(cls, value: str) -> str:
-        """The shape rule as :class:`ChatIn` holds it, with the field's own name."""
-        if not value or not value.strip():
-            raise ValueError(
-                "agentMode is required: the agent the lot runs in — nojae has "
-                "no default agent to fall back to"
-            )
-        if len(value) > agent_modes.MAX_MODE_ID_CHARS or re.match(
-            agent_modes.MODE_ID_PATTERN, value
-        ) is None:
-            raise ValueError(
-                "agentMode must be an agent id: a lowercase letter, then "
-                "letters, digits, '_' or '-' (up to "
-                f"{agent_modes.MAX_MODE_ID_CHARS} characters)"
-            )
-        return value
 
     @field_validator("batchContext")
     @classmethod

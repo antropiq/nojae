@@ -29,7 +29,12 @@ from typing import Any
 # -- the schema -----------------------------------------------------------------
 
 #: The three planning tables and the two indexes, in creation order: the text the
-#: store creates them from and the text its level-3 upgrade step runs.
+#: store creates them from, the text its level-3 upgrade step runs, and the shape
+#: the level-4 rebuild copies into.
+#:
+#: The last ``CHECK`` is the map row's half of the lot run: the big picture is not
+#: a step of the run, but it *is* in the run, so it travels ``ready -> on_going ->
+#: done`` with its lot and never ``failed``.
 PLANNING_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE workspaces (
@@ -70,7 +75,7 @@ PLANNING_SCHEMA_STATEMENTS: tuple[str, ...] = (
       created_at       TEXT    NOT NULL,
       updated_at       TEXT    NOT NULL,
       UNIQUE (documentation_id, position),
-      CHECK (is_big_picture = 0 OR state = 'ready')
+      CHECK (is_big_picture = 0 OR state IN ('ready','on_going','done'))
     )
     """,
     """
@@ -91,10 +96,29 @@ PLANNING_TABLE_STATEMENTS: dict[str, str] = {
     "tasks": PLANNING_SCHEMA_STATEMENTS[2],
 }
 
+#: The level-4 step: the statements that give an existing ``tasks`` table the
+#: current shape. SQLite relaxes no ``CHECK`` in place, so the table is rebuilt
+#: beside itself -- created from :data:`PLANNING_TABLE_STATEMENTS` so a create and
+#: an upgrade cannot drift apart -- every row copied with its own id, the old
+#: table dropped, and the partial unique index (which went with it) recreated.
+PLANNING_TASKS_REBUILD: tuple[str, ...] = (
+    PLANNING_TABLE_STATEMENTS["tasks"].replace(
+        "CREATE TABLE tasks", "CREATE TABLE tasks_level_4", 1
+    ),
+    "INSERT INTO tasks_level_4 (id, documentation_id, title, content, position,"
+    " is_big_picture, state, remarks, created_at, updated_at)"
+    " SELECT id, documentation_id, title, content, position, is_big_picture,"
+    " state, remarks, created_at, updated_at FROM tasks",
+    "DROP TABLE tasks",
+    "ALTER TABLE tasks_level_4 RENAME TO tasks",
+    "CREATE UNIQUE INDEX ux_tasks_one_big_picture"
+    " ON tasks(documentation_id) WHERE is_big_picture = 1",
+)
+
 #: The level at which those tables exist, recorded in ``PRAGMA user_version``.
 #: The app writes it and the connector refuses every other level, so the two
 #: processes cannot disagree about which file they may serve.
-SCHEMA_LEVEL = 3
+SCHEMA_LEVEL = 4
 
 #: How long this file's writers wait for the lock before giving up, in
 #: milliseconds: the one timeout both processes carry.
@@ -163,7 +187,9 @@ DOCUMENTATION_MOVES: dict[str, tuple[str, ...]] = {
     DONE: (ARCHIVED,),
 }
 
-#: ``tasks.state``: ``{from: (to, ...)}``.
+#: ``tasks.state``: ``{from: (to, ...)}``. The map row walks the same machine, but
+#: only its run half -- ``ready -> on_going -> done``, never ``failed`` -- which is
+#: the lot runner's own rule, spelled where the runner writes.
 TASK_MOVES: dict[str, tuple[str, ...]] = {
     TASK_READY: (ON_GOING,),
     ON_GOING: (TASK_DONE, TASK_READY, FAILED),
@@ -472,10 +498,10 @@ REFUSAL_TASK_MOVE = (
     "untouched."
 )
 
-#: The one row the run never picks up, so its state is not a state of a step.
+#: The map row's state is the lot run's to write, never the agent's.
 REFUSAL_MAP_NOT_RUN = (
-    "The big picture is the lot's map, not a step of the run: its state stays "
-    "ready and nothing was written."
+    "The big picture is the lot's map: the lot run moves its state, an agent "
+    "cannot, and nothing was written."
 )
 
 #: A state word that is not one of the four.

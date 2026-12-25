@@ -21,6 +21,7 @@ from src.api.routes import background as runner
 from src.api.routes import state as routes_state
 from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
 from src.api.server import create_app
+from src.core import agent_modes_defaults as modes_defaults
 from src.core import appdb
 from src.core import workspace as workspace_seam
 from src.core.mcphub import set_externals_enabled
@@ -32,7 +33,9 @@ from tests.conftest import (
     workspace_params,
 )
 
-LOT_AGENT = "code"
+#: A lot runs as nojae's own Task runner, whatever the launching tab holds, so the
+#: agent every gate below judges is that one row.
+LOT_AGENT = "taskRunner"
 
 #: The stamp a row this suite writes by hand carries — UTC, ISO-8601.
 NOW = datetime.now(UTC).isoformat(timespec="seconds")
@@ -170,8 +173,12 @@ def bg_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def launch(client: Any, **fields: Any):
-    """One ``POST /api/batch/background/launch`` carrying the fields given."""
-    body: dict[str, Any] = {"agentMode": LOT_AGENT}
+    """One ``POST /api/batch/background/launch`` carrying the fields given.
+
+    No agent is among them: the launch names the documentation, and the server
+    resolves the agent the lot runs as.
+    """
+    body: dict[str, Any] = {}
     body.update(fields)
     return client.post("/api/batch/background/launch", json=body)
 
@@ -270,17 +277,23 @@ class TestTheLaunchGates:
             "A batch is already running in background on this workspace"
         )
 
-    def test_an_unknown_agent_refuses_the_launch_naming_it(
+    def test_the_launch_runs_its_turns_as_the_task_runner(
         self, bg_client: Any, lot_root: Path
     ):
+        """No agent is the launch's to choose: the Task runner runs the tasks.
+
+        The turn double is where this is read — the persona a turn streams with
+        is the resolved agent's, and those words belong to the built-in runner's
+        row and to no other.
+        """
         lot = make_lot(lot_root, ["First"])
 
-        refused = launch(
-            bg_client, documentation=lot["documentation"], agentMode="no-such-agent"
-        )
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        assert bg_client.double.started.wait(timeout=5)
 
-        assert refused.status_code == 422
-        assert "no-such-agent" in refused.json()["detail"]
+        assert bg_client.double.turns[0]["sysprompt"] == "\n".join(
+            modes_defaults.TASK_RUNNER_PERSONA
+        )
 
     def test_an_agent_with_no_model_refuses_the_launch(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
@@ -514,7 +527,7 @@ class TestTheLaunchGates:
     ):
         """Nothing is held on a refusal: the slot stays free after every gate."""
         make_lot(lot_root, ["First"])
-        assert launch(bg_client, agentMode="no-such-agent").status_code == 422
+        assert launch(bg_client).status_code == 422
         assert routes_state._lot_mode_of(lot_root) is None
         declare_connectors(lot_root, set())
         assert launch(bg_client).status_code == 422

@@ -47,7 +47,7 @@ WAL_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
 #:
 #: Bump it **only** together with an entry in :data:`UPGRADES` below: a file at
 #: a level with no step leading out of it is a file boot refuses to touch.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 #: How long a writer waits for the lock before giving up, in milliseconds. The
 #: writer-writer case is two browser tabs saving; a settings save is
@@ -156,6 +156,11 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
 #: their two indexes, and nothing else — no data is imported and no existing
 #: column is touched.
 #:
+#: ``3`` is the lot run's map row: the step rebuilds ``tasks`` so its state may
+#: leave ``ready``, which is how a lot says it is running. Every row and every id
+#: is carried over by the rebuild text the store creates from, so no lot is
+#: rewritten by the upgrade.
+#:
 #: Every other level needs its own entry before :data:`SCHEMA_VERSION` may name
 #: it, and a level with no entry is **refused**: an upgrade path invented under
 #: time pressure is how rows are lost, so this app never guesses at a schema it
@@ -171,6 +176,7 @@ UPGRADES: dict[int, tuple[str, ...]] = {
         """,
     ),
     2: planning_shared.PLANNING_SCHEMA_STATEMENTS,
+    3: planning_shared.PLANNING_TASKS_REBUILD,
 }
 
 #: The eight tables, in schema order — the store's whole vocabulary. The tests

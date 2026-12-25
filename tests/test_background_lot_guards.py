@@ -185,8 +185,12 @@ def guard_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def launch(client: Any, **fields: Any):
-    """One ``POST /api/batch/background/launch`` carrying the fields given."""
-    body: dict[str, Any] = {"agentMode": LOT_AGENT}
+    """One ``POST /api/batch/background/launch`` carrying the fields given.
+
+    No agent travels here: a lot runs as the built-in Task runner, which the
+    server resolves for itself.
+    """
+    body: dict[str, Any] = {}
     body.update(fields)
     return client.post("/api/batch/background/launch", json=body)
 

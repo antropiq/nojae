@@ -98,6 +98,15 @@ def mark_done(task_id: int) -> None:
     _write("UPDATE tasks SET state = ? WHERE id = ?", ("done", task_id))
 
 
+def picture_state(documentation_id: int) -> str:
+    """The lot's map row, which is the run's to write and the run's alone."""
+    found = appdb._read(
+        "SELECT state FROM tasks WHERE documentation_id = ? AND is_big_picture = 1",
+        (documentation_id,),
+    )
+    return found[0][0]
+
+
 def document_status(documentation_id: int) -> str:
     """One document's status as its row holds it."""
     found = appdb._read(
@@ -293,8 +302,10 @@ class TestTheLoop:
         assert status is LotStatus.FINISHED
         assert len(double.turns) == 2
         assert [task_state(task_id) for task_id in lot["tasks"]] == ["done", "done"]
-        # Every task done is the document's ending too.
+        # Every task done is the document's ending too, and the map row says so
+        # beside it: nothing is left to run, so the lot itself is over.
         assert document_status(lot["documentation"]) == "done"
+        assert picture_state(lot["documentation"]) == "done"
         # The run freed its own slot; a second release finds nothing to free.
         assert not routes_state._IN_FLIGHT.release_lot(
             run._pins.workspace, routes_state.LotMode.BACKGROUND
@@ -349,8 +360,10 @@ class TestTheLoop:
         assert len(double.turns) == runner.MAX_TASK_RETRIES + 1
         assert task_state(lot["tasks"][0]) == "failed"
         assert task_state(lot["tasks"][1]) == "ready"
-        # The lot is launchable again.
+        # The lot is launchable again, and its map row still says it was left
+        # mid-run: an unfinished lot is an open one.
         assert document_status(lot["documentation"]) == "taskified"
+        assert picture_state(lot["documentation"]) == "on_going"
 
     def test_an_errored_turn_fails_the_lot(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
@@ -370,6 +383,7 @@ class TestTheLoop:
         # No row claims a turn that is over.
         assert task_state(lot["tasks"][0]) == "ready"
         assert document_status(lot["documentation"]) == "taskified"
+        assert picture_state(lot["documentation"]) == "on_going"
 
     def test_a_turn_that_cannot_run_fails_the_lot(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
@@ -450,8 +464,10 @@ class TestTheStop:
             root, routes_state.LotMode.BACKGROUND
         )
         assert routes_state._lot_mode_of(root) is None
-        # A stopped lot goes back to `taskified`: it is launchable again.
+        # A stopped lot goes back to `taskified`: it is launchable again, and its
+        # map row keeps saying the lot is open until a run finishes it.
         assert document_status(lot["documentation"]) == "taskified"
+        assert picture_state(lot["documentation"]) == "on_going"
 
     def test_a_stop_landing_between_tasks_ends_the_lot_without_a_turn(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
@@ -608,6 +624,8 @@ class TestTheLaunchPreparation:
         run = build_run(tmp_path, lot["documentation"])
 
         assert document_status(lot["documentation"]) == "in_progress"
+        # The map row is the row that says the lot is running.
+        assert picture_state(lot["documentation"]) == "on_going"
         assert run._pins.task_total == 2
         assert [(task.position, task.title) for task in run._pins.tasks] == [
             (1, "First"),

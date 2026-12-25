@@ -252,10 +252,12 @@ describe('the launch', () => {
     expect(launch?.url).toBe(`/api/batch/background/launch?workspace=${encodeURIComponent(WORKSPACE)}`)
     expect(launch?.headers[SESSION_HEADER]).toBeTruthy()
     expect(launch?.body).toMatchObject({
-      agentMode: 'ed-agent',
       mcpEnabled: ['fedit', 'planner'],
       documentation: 7,
     })
+    // No agent travels on a lot launch: a lot runs as the built-in Task runner,
+    // which the server resolves for itself, so this tab's selection is not a pin.
+    expect(launch?.body).not.toHaveProperty('agentMode')
   })
 
   it('carries the lot big picture when the lot holds one', async () => {
@@ -275,7 +277,7 @@ describe('the launch', () => {
         id: 7,
         title: 'Checkout',
         status: 'taskified',
-        bigPicture: { id: 7, title: 'The map', content: 'the big picture' },
+        bigPicture: { id: 7, title: 'The map', state: 'ready', content: 'the big picture' },
         tasks: [],
         taskCount: 0,
       },
@@ -298,14 +300,28 @@ describe('the launch', () => {
     expect(result).toEqual({ ok: false, sentence: LAUNCH_SENTENCE })
   })
 
-  it('refuses before posting when the tab cannot name its agent', async () => {
-    const calls = stubApi()
+  // The pin question this slice used to ask — "can this tab name its agent?" —
+  // is gone with the field: a lot runs as the built-in Task runner, so the server
+  // resolves the agent and a tab with no selection launches like any other.
+  it('posts with no agent selected, and names no agent in the body', async () => {
+    const calls = stubApi({
+      launch: () =>
+        jsonResponse({
+          workspace: WORKSPACE,
+          documentation: 7,
+          title: 'Checkout',
+          taskCount: 1,
+          status: 'running',
+        }),
+      progress: () => jsonResponse({ running: false }),
+    })
     useAgentsStore.setState({ current: null })
 
     const result = await state().launchBackground({ documentation: 7 })
 
-    expect(result.ok).toBe(false)
-    expect(calls.some((call) => call.url.includes('/launch'))).toBe(false)
+    expect(result.ok).toBe(true)
+    const launch = calls.find((call) => call.url.includes('/launch'))
+    expect(launch?.body).not.toHaveProperty('agentMode')
   })
 })
 

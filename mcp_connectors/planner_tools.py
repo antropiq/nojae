@@ -512,7 +512,8 @@ def set_task_state(
 
     ``on_going -> done`` is the task-runner agent's declaration and the only
     completion evidence the run accepts; ``failed -> ready`` is the user's lever
-    for one task. The map is never run, so its state stays ``ready``.
+    for one task. The map row's state belongs to the lot run, so no agent moves
+    it through this verb.
     """
     if state not in shared.TASK_STATES:
         raise _refuse(
@@ -521,7 +522,7 @@ def set_task_state(
             expected=", ".join(shared.TASK_STATES),
         )
     task = _task(conn, workspace, task_id)
-    if task["is_big_picture"] and state != shared.TASK_READY:
+    if task["is_big_picture"]:
         raise _refuse(shared.REFUSAL_MAP_NOT_RUN)
     current = task["state"]
     move = shared.task_move(current, state)

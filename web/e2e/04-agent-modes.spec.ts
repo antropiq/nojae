@@ -266,10 +266,11 @@ test.describe('Agent mode dropdown: the composer, the gate, the hint', () => {
   }) => {
     const payload = await readAgents(page.request)
     expect(payload.agents.length, 'the seeded store offers agents').toBeGreaterThan(1)
-    // The app-owned agent is last and the only `readonly` one — the flag the
-    // client must read instead of naming the id.
+    // The app's own rows are the `readonly` ones and sort last — the Task runner
+    // and the app-owned agent — and `readonly` is the flag the client must read
+    // instead of naming an id.
     expect(payload.agents.at(-1)?.readonly, 'the last agent is the app-owned one').toBe(true)
-    expect(payload.agents.filter((agent) => agent.readonly)).toHaveLength(1)
+    expect(payload.agents.filter((agent) => agent.readonly)).toHaveLength(2)
     // A mode that switches MCP off, and one that leaves it on: the pair the gate
     // is about. These hold of the seeded store, which is why they are assertions
     // rather than assumptions about someone's rows.

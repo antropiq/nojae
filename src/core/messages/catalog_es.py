@@ -240,6 +240,11 @@ CATALOG: dict[str, str] = {
         "documentation: la lectura necesita el id de la documentación — elige "
         "un lote de la lista"
     ),
+    "batches.runner_missing": (
+        "un lote de tareas se ejecuta como el agente Task runner propio de nojae "
+        "({mode!r}) y como ningún otro, y ese agente no está en el almacén de "
+        "ajustes"
+    ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "El agente {who} no puede ejecutar un turno de tarea: {error}",
     # --- the tab's session header --------------------------------------------------

@@ -400,11 +400,38 @@ class TestTheRunnerTaskMoves:
         assert current in sentence and requested in sentence
         assert appdb.planning_task(str(folder), lot["first"])["state"] == current
 
-    def test_the_big_picture_never_runs(self, folder: Path, lot):
+    def test_the_map_row_travels_with_its_run(self, folder: Path, lot):
+        """The runner opens a lot by moving its map, and closes it the same way."""
+        going = appdb.planning_set_task_state(str(folder), lot["picture"], "on_going")
+        assert going["state"] == "on_going"
+        closed = appdb.planning_set_task_state(str(folder), lot["picture"], "done")
+        assert closed["state"] == "done"
+
+    @pytest.mark.parametrize(
+        ("current", "requested"),
+        [
+            ("ready", "done"),
+            ("on_going", "ready"),
+            ("done", "on_going"),
+            ("done", "ready"),
+        ],
+    )
+    def test_the_map_row_has_the_narrower_machine(
+        self, folder: Path, lot, current: str, requested: str
+    ):
+        """A map row is never skipped, never released and never re-opened.
+
+        The three pairs are each legal for a **step** row or each follow one
+        another the run does not walk — which is what makes the map's own table
+        the thing under test. ``failed`` is not asked for: the schema keeps it off
+        a map row, so no accessor is reached with it.
+        """
+        appdb._write("UPDATE tasks SET state = ? WHERE id = ?", (current, lot["picture"]))
         with pytest.raises(appdb.AppStoreError) as caught:
-            appdb.planning_set_task_state(str(folder), lot["picture"], "on_going")
-        assert caught.value.refusal is not None
-        assert appdb.planning_task(str(folder), lot["picture"])["state"] == "ready"
+            appdb.planning_set_task_state(str(folder), lot["picture"], requested)
+        sentence = str(caught.value)
+        assert current in sentence and requested in sentence
+        assert appdb.planning_task(str(folder), lot["picture"])["state"] == current
 
 
 class TestTheStaleReset:

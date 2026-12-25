@@ -129,9 +129,10 @@ _DOCUMENTATION_LIST_JSON: dict[str, str] = {
 
 # -- the lot run's half of the two machines -------------------------------------
 #
-# ``planning_shared`` decides whether a move is legal; these two maps say which
-# of the legal moves belong to the run, so a caller cannot reach, say, the
-# taskification the connector validates the lot shape for.
+# ``planning_shared`` decides whether a move is legal; these maps say which of the
+# legal moves belong to the run, so a caller cannot reach, say, the taskification
+# the connector validates the lot shape for. The lot's map row has its own map,
+# because the run moves it and nothing else does.
 
 #: ``taskified -> in_progress`` at a launch, ``in_progress -> done``/``taskified``
 #: at the end of one.
@@ -145,6 +146,16 @@ _RUNNER_DOCUMENTATION_MOVES: dict[str, tuple[str, ...]] = {
 _RUNNER_TASK_MOVES: dict[str, tuple[str, ...]] = {
     shared.TASK_READY: (shared.ON_GOING,),
     shared.ON_GOING: (shared.TASK_READY, shared.FAILED),
+}
+
+#: The map row's half of the machine, and the whole of it: the run opens the lot
+#: by moving the map ``ready -> on_going``, and closes it by moving it ``done``
+#: once no task is left to run. A stopped lot leaves it ``on_going`` -- the lot is
+#: not over until a launch finishes it or the user discards the lot -- and a map
+#: row never fails, because a failure is about a step.
+_RUNNER_MAP_MOVES: dict[str, tuple[str, ...]] = {
+    shared.TASK_READY: (shared.ON_GOING,),
+    shared.ON_GOING: (shared.TASK_DONE,),
 }
 
 
@@ -408,11 +419,13 @@ def planning_task_lot(
 ) -> dict[str, Any]:
     """One documentation's lot: the map's body, and each task's identity.
 
-    ``{id, title, status, bigPicture: {id, title, content} | None, tasks: [{id,
-    position, title, state, contentSize}], taskCount}``, the tasks in ``position``
-    order. The big picture's body travels because every task turn is given it as
-    context; a task's body does **not** by default, because a listing is metadata
-    plus the map and the turn that runs one reads it with :func:`planning_task`.
+    ``{id, title, status, bigPicture: {id, title, state, content} | None, tasks:
+    [{id, position, title, state, contentSize}], taskCount}``, the tasks in
+    ``position`` order. The big picture's body travels because every task turn is
+    given it as context, and its ``state`` because it is the row that says whether
+    the lot itself is in a run; a task's body does **not** by default, because a
+    listing is metadata plus the map and the turn that runs one reads it with
+    :func:`planning_task`.
 
     ``with_bodies`` adds each task's ``content``: the browser's loop composes the
     task turn itself, so it reads the bodies with the lot rather than per turn.
@@ -449,6 +462,7 @@ def planning_task_lot(
         else {
             "id": map_row["id"],
             "title": map_row["title"],
+            "state": map_row["state"],
             "content": map_row["content"],
         },
         "tasks": tasks,
@@ -513,22 +527,23 @@ def planning_set_documentation_status(
 
 
 def planning_set_task_state(folder: Folder, task_id: Any, state: str) -> dict[str, Any]:
-    """Move a task through the three moves the lot run owns.
+    """Move a task, or the lot's map, through the moves the lot run owns.
 
-    ``ready -> on_going`` before its turn, ``on_going -> ready`` when the turn
-    ended without ``done`` and retries remain, ``on_going -> failed`` when the
-    budget is spent or the run is aborted. ``on_going -> done`` is the
+    For a step: ``ready -> on_going`` before its turn, ``on_going -> ready`` when
+    the turn ended without ``done`` and retries remain, ``on_going -> failed``
+    when the budget is spent or the run is aborted. ``on_going -> done`` is the
     task-runner agent's through the connector and ``failed -> ready`` is the
-    user's lever, so both are refused here. The big picture is never run.
+    user's lever, so both are refused here.
+
+    For the map row the run is the **only** writer, and it owns the two moves that
+    book a lot as running and as finished: ``ready -> on_going`` when a launch
+    takes the lot, ``on_going -> done`` when its last task came back ``done``.
     """
     task = planning_task(folder, task_id)
     current = task["state"]
+    moves = _RUNNER_MAP_MOVES if task["isBigPicture"] else _RUNNER_TASK_MOVES
     move = shared.task_move(current, state)
-    if (
-        move.reason is not None
-        or state not in _RUNNER_TASK_MOVES.get(current, ())
-        or (task["isBigPicture"] and state != shared.TASK_READY)
-    ):
+    if move.reason is not None or state not in moves.get(current, ()):
         raise _refused(
             "planning.task_move_refused", {"current": current, "requested": state}
         )
@@ -547,8 +562,8 @@ def planning_reset_stale_tasks(folder: Folder, documentation_id: Any) -> dict[st
     The stale claim of a restart: a turn can end without asking, so a launch on a
     workspace that holds **no** live lot claim clears the rows that say they are
     running. The claim itself is the caller's to check — this module never hears
-    of it — and the map is never touched, both because its state is ``ready`` by
-    the schema and because it is not a step of the run.
+    of it — and the map is left alone: it is not a step of the run, and its
+    ``on_going`` says the lot itself is still open, which is what a relaunch reads.
     """
     documentation = planning_documentation(folder, documentation_id)
     appdb._write(

@@ -251,6 +251,11 @@ CATALOG: dict[str, str] = {
         "documentation : la lecture a besoin de l'identifiant de la "
         "documentation — choisissez un lot dans la liste"
     ),
+    "batches.runner_missing": (
+        "un lot de tâches s'exécute avec l'agent Task runner de nojae "
+        "({mode!r}) et avec aucun autre, et cet agent est absent du magasin de "
+        "paramètres"
+    ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "L'agent {who} ne peut pas lancer de tour de tâche : {error}",
     # --- the tab's session header --------------------------------------------------

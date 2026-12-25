@@ -224,6 +224,10 @@ CATALOG: dict[str, str] = {
         "documentation: the read needs the documentation's id — pick a lot from "
         "the list"
     ),
+    "batches.runner_missing": (
+        "a task lot runs as nojae's own Task runner agent ({mode!r}) and nothing "
+        "else, and that agent is not in the settings store"
+    ),
     # --- the background lot's frozen pins ---------------------------------------
     "pins.connection": "Agent {who} cannot run a task turn: {error}",
     # --- the tab's session header --------------------------------------------------

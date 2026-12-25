@@ -432,11 +432,12 @@ class BackgroundLotRun:
     def prepare(self) -> None:
         """Freeze the lot once the slot is held, and put the document in the run.
 
-        The launch's last steps: the stale ``on_going`` rows go back to ``ready``
-        because the claim that would justify them is gone, a lot with no
-        ``ready`` task is refused, and the documentation moves ``in_progress``.
-        Each task's identity **and body** is frozen into the pins, so nothing
-        landing mid-run reaches a task of this run.
+        The launch's last steps are the core's :func:`src.core.batch.open_lot` —
+        the same three writes the browser's loop asks for over its own endpoint,
+        so a launched lot reads the same in the store whichever runner launched it:
+        the stale ``on_going`` rows back to ``ready``, the map ``on_going``, the
+        document ``in_progress``. Each task's identity **and body** is then frozen
+        into the pins, so nothing landing mid-run reaches a task of this run.
 
         Called by the launch **after** the claim, so the reset can never step on
         a running turn; a refusal here is the caller's to answer, and it frees
@@ -444,24 +445,12 @@ class BackgroundLotRun:
         """
         pins = self._pins
         try:
-            lot = appdb.planning_reset_stale_tasks(
-                pins.workspace, pins.documentation_id
-            )
-        except appdb.AppStoreError as exc:
-            raise _store_listing_error(exc) from exc
-        ready = [
-            task
-            for task in lot["tasks"]
-            if task["state"] == planning_shared.TASK_READY
-        ]
-        if not ready:
-            raise batch_core.BatchListingError(
-                422,
-                Refusal(
-                    "batches.lot_without_ready_task", {"title": lot["title"]}
-                ),
-            )
-        try:
+            lot = batch_core.open_lot(pins.workspace, pins.documentation_id)
+            ready = [
+                task
+                for task in lot["tasks"]
+                if task["state"] == planning_shared.TASK_READY
+            ]
             # The bodies are read **here**, once: the turn that runs a task is
             # handed its body, so nothing reads a row again during the run.
             frozen = [
@@ -474,13 +463,10 @@ class BackgroundLotRun:
                 )
                 for task in ready
             ]
-            appdb.planning_set_documentation_status(
-                pins.workspace, pins.documentation_id, planning_shared.IN_PROGRESS
-            )
         except appdb.AppStoreError as exc:
             raise _store_listing_error(exc) from exc
         pins.tasks = frozen
-        pins.task_total = len(ready)
+        pins.task_total = len(frozen)
         pins.documentation_title = lot["title"]
 
     # -- the loop ------------------------------------------------------------------
@@ -777,41 +763,20 @@ class BackgroundLotRun:
     def _settle_document(self, status: LotStatus) -> None:
         """Move the documentation where this ending leaves it.
 
-        Every task of the run ``done`` means the document is ``done``; anything
-        else puts it back to ``taskified``, so the lot is launchable again and
-        the unfinished rows stay ``ready`` or ``failed``. Only a document the
-        run had moved ``in_progress`` is settled — a run that never got that far
-        leaves its document where it found it. A store failure is logged, never
-        raised: the run's ending is already the answer.
+        The same close the foreground loop asks for over its own endpoint —
+        :func:`src.core.batch.close_lot` — so a lot ends the same way in the store
+        whichever runner ran it: every task ``done`` closes the map row and the
+        document, and anything else puts the document back to ``taskified`` while
+        the map stays ``on_going``, because the lot was left mid-run. A store
+        failure is logged, never raised: the run's ending is already the answer.
         """
-        finished = status is LotStatus.FINISHED and self._all_tasks_done()
-        target = planning_shared.DONE if finished else planning_shared.TASKIFIED
         try:
-            current = appdb.planning_documentation(
-                self._pins.workspace, self._pins.documentation_id
-            )
-            if current["status"] != planning_shared.IN_PROGRESS:
-                return
-            appdb.planning_set_documentation_status(
-                self._pins.workspace, self._pins.documentation_id, target
-            )
-        except appdb.AppStoreError as exc:
+            batch_core.close_lot(self._pins.workspace, self._pins.documentation_id)
+        except (appdb.AppStoreError, batch_core.BatchListingError) as exc:
             _log.warning(
-                "the lot could not move documentation %s to %s: %s",
-                self._pins.documentation_id, target, exc,
+                "the lot could not settle documentation %s after %s: %s",
+                self._pins.documentation_id, status.value, exc,
             )
-
-    def _all_tasks_done(self) -> bool:
-        """Does the whole lot read ``done``, every task of it?"""
-        try:
-            lot = appdb.planning_task_lot(
-                self._pins.workspace, self._pins.documentation_id
-            )
-        except appdb.AppStoreError:
-            return False
-        return bool(lot["tasks"]) and all(
-            task["state"] == planning_shared.TASK_DONE for task in lot["tasks"]
-        )
 
 
 #: One slice of a relaunch wait, so a Stop lands within it rather than after the

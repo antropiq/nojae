@@ -586,9 +586,11 @@ const LOT_ID = 1
  * A lot is rows in the server's own store and **no route writes planning data** —
  * that is the feature's rule, not a gap — so the two reads are the seam a lot
  * reaches the WorkBench through, and serving them is how a browser-only spec seeds
- * one. Everything else the launch does runs against the real API: the claim on the
- * workspace, the turn, and the refusal a second tab gets. The lot is not what this
- * case asserts; the claim is.
+ * one. The run's own two writes are served the same way: the real store holds no
+ * documentation for a lot this spec seeded on the wire, so those routes would
+ * refuse a lot that is on screen. Everything else the launch does runs against the
+ * real API: the claim on the workspace, the turn, and the refusal a second tab
+ * gets. The lot is not what this case asserts; the claim is.
  */
 async function serveLot(page: import('@playwright/test').Page): Promise<void> {
   const json = (body: unknown) => ({
@@ -598,8 +600,11 @@ async function serveLot(page: import('@playwright/test').Page): Promise<void> {
   })
   await page.route(
     (url) => url.pathname === '/api/batch/documentations',
-    (route) =>
-      route.fulfill(
+    async (route) => {
+      // The agent a lot runs in is the server's to name, so the spec carries the
+      // real route's own answer through rather than spelling an id of its own.
+      const real = (await (await route.fetch()).json()) as { runnerAgent?: unknown }
+      await route.fulfill(
         json({
           workspace: ROOT_A,
           documentations: [{ id: LOT_ID, title: 'A seeded lot', taskCount: 1 }],
@@ -607,9 +612,24 @@ async function serveLot(page: import('@playwright/test').Page): Promise<void> {
             { id: 'fedit', what: "read and edit the project's files" },
             { id: 'planner', what: 'read the lot and mark a task done' },
           ],
+          runnerAgent: real.runnerAgent,
         }),
-      ),
+      )
+    },
   )
+  for (const write of ['/api/batch/lot/open', '/api/batch/lot/close']) {
+    await page.route(
+      (url) => url.pathname === write,
+      (route) =>
+        route.fulfill(
+          json({
+            workspace: ROOT_A,
+            documentation: LOT_ID,
+            status: write.endsWith('/open') ? 'in_progress' : 'done',
+          }),
+        ),
+    )
+  }
   await page.route(
     (url) => url.pathname === '/api/batch/tasks',
     (route) =>
@@ -619,7 +639,12 @@ async function serveLot(page: import('@playwright/test').Page): Promise<void> {
           id: LOT_ID,
           title: 'A seeded lot',
           status: 'taskified',
-          bigPicture: { id: LOT_ID + 1, title: 'The map', content: '# The map\n' },
+          bigPicture: {
+            id: LOT_ID + 1,
+            title: 'The map',
+            state: 'ready',
+            content: '# The map\n',
+          },
           tasks: [
             {
               id: LOT_ID + 2,

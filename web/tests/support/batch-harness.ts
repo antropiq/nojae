@@ -23,6 +23,7 @@ import { SESSION_HEADER } from '../../src/shared/api/tab-session'
 import { immediateClock, nextSessionId, resetChat } from './chat-harness'
 import type { AgentsPayload } from '../../src/shared/api/schema/agents'
 import type { BatchLotPayload, BatchLotTask } from '../../src/shared/api/schema/batch'
+import type { BatchRunnerAgent } from '../../src/shared/api/schema/batch'
 
 export const batch = () => useBatchStore.getState()
 export const chat = () => useChatStore.getState()
@@ -33,6 +34,18 @@ export const SERVED_CONNECTORS = [
   { id: 'fedit', what: "read and edit the project's files" },
   { id: 'planner', what: 'read the lot and mark a task done' },
 ]
+
+// The id the **stub's** agent list uses for the row a lot runs in. The app never
+// spells it: it reads it back from the `runnerAgent` field of the list read, which
+// is exactly the contract the cases below are about.
+export const RUNNER_ROW_ID = 'runner-row'
+export const RUNNER_ROW_LABEL = 'Task runner'
+
+/** The `runnerAgent` field as the documentations read answers it: the row above,
+ * and whether its model is there to run a task with. */
+export function servedRunner(runnable = true): BatchRunnerAgent {
+  return { id: RUNNER_ROW_ID, label: RUNNER_ROW_LABEL, runnable }
+}
 
 // -- the wire ----------------------------------------------------------------
 
@@ -154,7 +167,10 @@ export function lotOf(
     id: 7,
     title: 'Checkout',
     status: 'taskified',
-    bigPicture: bigPicture === null ? null : { id: 7, title: 'The map', content: bigPicture },
+    bigPicture:
+      bigPicture === null
+        ? null
+        : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
     tasks: tasks.map((item) => ({ ...item })),
     taskCount: tasks.length,
     workspace: '/srv/proj',
@@ -166,11 +182,25 @@ export function lotOf(
 export function seededAgentsBody({
   noModelFor,
   chatMcpTools = false,
-}: { noModelFor?: string | undefined; chatMcpTools?: boolean | undefined } = {}): AgentsPayload {
+  runnerMcpTools,
+}: {
+  noModelFor?: string | undefined
+  chatMcpTools?: boolean | undefined
+  /** The runner row with its hub switched off — a damaged row, since that row's
+   * tools are the app's to give. A guard is what judges it here. */
+  runnerMcpTools?: boolean | undefined
+} = {}): AgentsPayload {
   const rows = [
     { id: 'chat', label: 'Chat', mcpEnable: chatMcpTools, lspEnable: false, readonly: false },
     { id: 'code', label: 'Code', mcpEnable: true, lspEnable: true, readonly: false },
     { id: 'architect', label: 'Architect', mcpEnable: true, lspEnable: false, readonly: false },
+    {
+      id: RUNNER_ROW_ID,
+      label: RUNNER_ROW_LABEL,
+      mcpEnable: runnerMcpTools ?? true,
+      lspEnable: true,
+      readonly: true,
+    },
   ]
   return {
     agents: rows.map((row, index) => {
@@ -233,8 +263,11 @@ export interface StubOptions {
   /** The server's refusal sentence for the launch's lot claim, as a 409 with no
    * body otherwise. `null` admits the folder. */
   lotTaken?: string | null | undefined
-  /** The `/api/batch/lot/*` calls, in the order the app made them. */
+  /** The `/api/batch/lot/*` calls, in the order the app made them. The run's two
+   * writes are recorded with the body they posted. */
   lotCalls?: string[] | undefined
+  /** The open route's refusal sentence: a lot the store will not let run. */
+  lotOpenRefusal?: string | null | undefined
   /** The session header of every `/api/chat` POST and every Pause POST: the id
    * each turn was addressed by, so a case can say which tab it belonged to. */
   chatSessions?: string[] | undefined
@@ -242,6 +275,11 @@ export interface StubOptions {
   /** The connectors the documentations read serves. An empty list stands for a
    * read that never arrived, which is the server gate's own business. */
   requiredConnectors?: readonly { id: string; what: string }[] | undefined
+  /** Whether the served runner agent has a model to run with. `false` is the
+   * unrunnable runner: the launch refuses, and no other agent stands in. */
+  runnerRunnable?: boolean | undefined
+  /** Set when the list read names no runner at all. */
+  runnerAbsent?: boolean | undefined
 }
 
 /** The session header of one request, whatever form its headers came in. */
@@ -280,6 +318,9 @@ export function stubRoutes(options: StubOptions): void {
     chatSessions = null,
     pauseSessions = null,
     requiredConnectors = SERVED_CONNECTORS,
+    runnerRunnable = true,
+    runnerAbsent = false,
+    lotOpenRefusal = null,
   } = options
   // The live rows: a turn moves its own task's state to `done` when the case says
   // the agent marked it, which is the completion evidence the loop re-reads.
@@ -374,11 +415,22 @@ export function stubRoutes(options: StubOptions): void {
         }
       }
       if (key.startsWith('/api/batch/lot/')) {
-        // The launch's claim on the folder, and every ending's release. A claimed
-        // folder answers 409 with the server's own sentence.
-        lotCalls?.push(`${String(init?.method ?? 'GET')} ${key}`)
+        // The claim, the run's two writes, and every ending's release. A claimed
+        // folder answers 409 with the server's own sentence, and an unopenable lot
+        // answers the refusal sentence the open route carries.
+        //
+        // The two writes name the documentation in their body, so the recorded line
+        // carries it too: a case can say *which* lot was opened and closed.
+        const bodyText = typeof init?.body === 'string' ? init.body : ''
+        const isRunWrite = key.includes('/lot/open') || key.includes('/lot/close')
+        lotCalls?.push(
+          `${String(init?.method ?? 'GET')} ${key}${isRunWrite && bodyText ? ` ${bodyText}` : ''}`,
+        )
         if (key.startsWith('/api/batch/lot/claim') && lotTaken) {
           return { ok: false, status: 409, json: async () => ({ detail: lotTaken }) }
+        }
+        if (key.includes('/lot/open') && lotOpenRefusal) {
+          return { ok: false, status: 422, json: async () => ({ detail: lotOpenRefusal }) }
         }
         return {
           ok: true,
@@ -387,6 +439,8 @@ export function stubRoutes(options: StubOptions): void {
             workspace: LOT_WORKSPACE,
             claimed: true,
             released: true,
+            documentation: 7,
+            status: key.includes('/lot/open') ? 'in_progress' : 'done',
           }),
         }
       }
@@ -400,6 +454,10 @@ export function stubRoutes(options: StubOptions): void {
             workspace: LOT_WORKSPACE,
             documentations: [{ id: lotOf(rows).id, title: 'Checkout', taskCount: rows.length }],
             requiredConnectors,
+            // The other half of the same read: the agent every task turn runs in.
+            runnerAgent: runnerAbsent
+              ? { id: null, label: null, runnable: false }
+              : servedRunner(runnerRunnable),
           }),
         }
       }
@@ -420,11 +478,12 @@ export function stubRoutes(options: StubOptions): void {
   )
 }
 
-// A lot runs in the agent the composer's dropdown shows, and refuses to launch
-// when that agent cannot run, so every case that intends to run one starts from
-// the readable list its stub answers *and* a selection that has tools and a
-// model. A case that wants another selection sets it after this call; a case that
-// wants the unreadable list loads `modes: null` itself.
+// A lot runs in the Task runner the list read names — never in whatever the
+// composer shows — so every case that intends to run one starts from the readable
+// list its stub answers *and* the runner row that read names. A case that wants
+// another selection sets it after this call; a case that wants the unreadable list
+// loads `modes: null` itself, and a case that wants an unrunnable runner passes
+// `servedRunner(false)` with `noModelFor` set to the same row on the route stub.
 //
 // A refused tab answers the identity refusal here too, so the seed read tolerates
 // one: this is the case's setup, and the refused reads the launch gate meets are
@@ -435,13 +494,16 @@ export async function seedLot(
     agent = 'code',
     bigPicture = null as string | null,
     requiredConnectors = SERVED_CONNECTORS,
+    runner = servedRunner(),
   } = {},
 ): Promise<void> {
   useBatchStore.setState({
     documentation: 7,
     documentations: [{ id: 7, title: 'Checkout', taskCount: items.length }],
-    // What the list read answers beside the options: the gate's connectors.
+    // What the list read answers beside the options: the gate's connectors, and
+    // the agent every task turn of every lot here runs in.
     requiredConnectors: [...requiredConnectors],
+    runnerAgent: runner,
     lot: lotOf(items, { bigPicture }),
   })
   await queryClient.fetchQuery(agentsQuery()).catch(() => undefined)

@@ -29,12 +29,7 @@ import {
   type BatchBackgroundLaunchAnswer,
   type BatchBackgroundProgressPayload,
 } from '../shared/api/schema/batch'
-import { queryClient } from '../app/query-client'
-import { queryKeys } from '../shared/api/keys'
-import { tr } from '../shared/i18n'
 import { sessionHeaders, sessionRefusal, tabSessionId } from '../shared/api/tab-session'
-import type { AgentsPayload } from '../shared/api/schema/agents'
-import { useAgentsStore } from './agents'
 import { useBatchStore } from './batch'
 import { hubAllowlists } from './hubs'
 
@@ -78,17 +73,14 @@ export interface BackgroundStore {
   closeStatusDialog: () => void
 }
 
-// The pins only this tab knows: the agent the composer's dropdown shows, the
-// conversation's connector allowlists, the chosen lot's big picture, and the
-// documentation itself. A pin the tab cannot hold is refused before anything is
-// posted — the server's answer would only repeat what this tab already knows.
-function launchBody(request: BackgroundLaunchRequest): Record<string, unknown> | null {
-  const payload = queryClient.getQueryData<AgentsPayload>(queryKeys.agents())
-  const agentId = useAgentsStore.getState().current
-  if (!payload || !agentId) return null
+// The pins only this tab knows: the conversation's connector allowlists, the
+// chosen lot's big picture, and the documentation itself. **No agent travels
+// here** — a lot runs its tasks as the built-in Task runner, which the server
+// resolves for itself and refuses to fall back from, so the tab's selection
+// decides nothing about the run.
+function launchBody(request: BackgroundLaunchRequest): Record<string, unknown> {
   const picture = useBatchStore.getState().lot?.bigPicture?.content
   return {
-    agentMode: agentId,
     ...hubAllowlists(),
     ...(picture ? { batchContext: picture } : {}),
     documentation: request.documentation,
@@ -150,9 +142,6 @@ export const useBackgroundStore = create<BackgroundStore>()((set, get) => ({
 
   launchBackground: async (request) => {
     const body = launchBody(request)
-    if (!body) {
-      return { ok: false, sentence: tr('workbench.batch.agentUnrunnableBackground') }
-    }
     // The launch names the launching tab like the chat pair does: the server
     // refuses a tab with a reply streaming, which only its session id can say.
     const session = await tabSessionId()

@@ -55,7 +55,8 @@ async def post_batch_background_launch(
 
     The gates run in order, server-side, **before anything is held**: the
     documentation named, the launching tab's conversation idle, the required
-    connectors on and usable by the agent, the agent resolvable with a model,
+    connectors on and usable by the **Task runner** — the one agent a lot may run
+    in, never whatever the composer shows — that runner resolvable with a model,
     the pool serving the workspace, the document `taskified` for this workspace,
     and the workspace's lot slot free. Each refusal names its subject.
 
@@ -84,22 +85,22 @@ async def post_batch_background_launch(
                 "batches.tab_streaming", {"root": resolved.root}, language
             ),
         )
-    # The connectors, the agent and its row: resolved here so the connector gate
-    # can judge the agent that would run the lot.
+    # The connectors and the runner agent and its row: resolved here so the
+    # connector gate can judge the agent the lot runs in. The launch carries no
+    # agent of its own — a lot runs as the Task runner or it does not run.
     connectors, _errors = load_externals()
     active = {
         connector["id"] for connector in connectors if connector["enable"]
     }
-    mode, _findings = agent_modes.resolve_mode(body.agentMode)
+    mode = agent_modes.lot_runner_mode()
     if mode is None:
-        available = ", ".join(
-            entry.id for entry in agent_modes.resolve_modes()["modes"]
-        )
+        # The built-in is missing from a store that cannot answer at all. There
+        # is no second agent to run the lot as, so the launch refuses.
         raise HTTPException(
             status_code=422,
             detail=render(
-                "agents.unknown_mode",
-                {"mode": body.agentMode, "available": available},
+                "batches.runner_missing",
+                {"mode": agent_modes.LOT_RUNNER_MODE_ID},
                 language,
             ),
         )
@@ -133,7 +134,7 @@ async def post_batch_background_launch(
     try:
         pins = runner.build_pins(
             resolved.root,
-            body.agentMode,
+            mode.id,
             body.mcpEnabled,
             body.lspEnabled,
             body.batchContext,

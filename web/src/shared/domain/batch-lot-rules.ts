@@ -4,7 +4,8 @@
 // No store, no fetch, no React — the loop in `store/batch.ts` reads its decisions
 // here, so the retry rule is one testable function rather than inline branches.
 
-import type { BatchLot, BatchLotTask } from '../api/schema/batch'
+import type { AgentRow } from '../api/schema/agents'
+import type { BatchLot, BatchLotTask, BatchRequiredConnector } from '../api/schema/batch'
 import { tr } from '../i18n'
 
 // The two task states the lot's decisions read. They are the store's vocabulary
@@ -192,6 +193,54 @@ export function nextBatchAction({
   if (outcome === 'context-overflow') return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
   if (markedDone === false) return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
   return 'next'
+}
+
+/** The facts the launch guard reads, as one narrow object so its sentence is a
+ * pure function a test can call with plain data. */
+export interface LaunchGuardFacts {
+  /** The lot's runner agent — the row the served runner id names — or null when
+   * no runner can be named. */
+  agent: AgentRow | null
+  /** The conversation's MCP snapshot. Not loaded means the request carries no
+   * filter at all (the server keeps every activated connector), so there is
+   * nothing to judge. */
+  mcpLoaded: boolean
+  mcpEnabled: Record<string, boolean>
+  /** The gate's own connectors, served with the documentations. Empty means that
+   * read failed, where the server gate is the authority and refuses the launch. */
+  requiredConnectors: readonly BatchRequiredConnector[]
+}
+
+// The batch posts the conversation's current mcpEnabled allowlist, so a connector
+// switched off here stays off for every task. Checked against the
+// conversation-scoped filters, not the Settings-activated set.
+//
+// The runner agent's own `mcpEnable` belongs to the **same** check: false makes
+// those connectors unreachable for every task — one list, one reason, one place
+// the user learns why Launch is disabled. This only judges; the launch's gate is
+// in the slice, and the server's gate is the authority over it.
+export function launchGuardSentence(facts: LaunchGuardFacts): string | null {
+  const needs: string[] = []
+  const fixes: string[] = []
+  if (facts.mcpLoaded) {
+    const missing = facts.requiredConnectors.filter(
+      (connector) => facts.mcpEnabled[connector.id] !== true,
+    )
+    if (missing.length) {
+      const names = missing.map((connector) => `${connector.id} (${connector.what})`)
+      needs.push(tr('workbench.batch.needConnectors', { names: names.join(' and ') }))
+      fixes.push(tr('workbench.batch.fixConnectors'))
+    }
+  }
+  if (facts.agent && facts.agent.mcpEnable === false) {
+    needs.push(tr('workbench.batch.needAgent', { label: facts.agent.label }))
+    fixes.push(tr('workbench.batch.fixAgent'))
+  }
+  if (!needs.length) return null
+  return tr('workbench.batch.guardSentence', {
+    needs: needs.join(' and '),
+    fixes: fixes.join('; '),
+  })
 }
 
 // Whether the form's Launch can be pressed at all: a chosen documentation whose
