@@ -1,9 +1,8 @@
 """The words behind the agents: the built-in personas and the app-owned one.
 
-This module holds the definitions nojae ships — the personas a user may edit and
-the one agent it never lets them edit — plus the batch-conventions block that
-agent carries. Nothing here reads a file, opens a route or calls a model: it is
-vocabulary and rendering.
+This module holds the definitions nojae ships — the built-in personas, including
+the read-only ones — plus the batch-conventions block that agent carries. Nothing
+here reads a file, opens a route or calls a model: it is vocabulary and rendering.
 
 Why a Python literal rather than rows in the store: the **seeder** reads this
 module and the **fallback** reads it too, so a store seeded at boot and a read
@@ -61,7 +60,7 @@ TASK_RUNNER_LABEL = "Task runner"
 TODO_BUILDER_MODE_ID = "todoBuilder"
 TODO_BUILDER_LABEL = "Todo builder"
 
-# -- the three editable personas ------------------------------------------------
+# -- the built-in personas ------------------------------------------------------
 #
 # Second-person instructions, not role descriptions: an agent's job is to remove
 # options. Each first line names its own agent through the label constant, so a
@@ -173,10 +172,9 @@ TODO_BUILDER_PERSONA: tuple[str, ...] = (
 )
 
 
-#: The editable built-ins, in the order the seeder writes them — which is also
-#: the dropdown's order. ``todoBuilder`` is deliberately absent: the app-owned
-#: agent is rendered from :func:`todo_builder_mode` and sorted last, whatever a
-#: table says.
+#: The built-ins, in the order the seeder writes them — which is also the
+#: dropdown's order. ``taskRunner`` is read-only; ``todoBuilder`` is deliberately
+#: absent because it is rendered from :func:`todo_builder_mode` and sorted last.
 BUILT_IN_MODES: tuple[tuple[str, str, bool, bool, tuple[str, ...]], ...] = (
     (CHAT_MODE_ID, CHAT_LABEL, False, False, CHAT_PERSONA),
     (CODE_MODE_ID, CODE_LABEL, True, True, CODE_PERSONA),
@@ -186,7 +184,7 @@ BUILT_IN_MODES: tuple[tuple[str, str, bool, bool, tuple[str, ...]], ...] = (
 
 
 def default_modes() -> list[AgentMode]:
-    """The editable built-in agents — the seeder's and the fallback's one list.
+    """The built-in agents — the seeder's and the fallback's one list.
 
     The store's seeder inserts these rows and :func:`core.agent_modes.resolve_modes`
     answers them when a row is missing, so both read this function rather than a
@@ -200,6 +198,7 @@ def default_modes() -> list[AgentMode]:
             system_message="\n".join(persona),
             mcptools=mcptools,
             lsptools=lsptools,
+            readonly=mode_id == TASK_RUNNER_MODE_ID,
         )
         for mode_id, label, mcptools, lsptools, persona in BUILT_IN_MODES
     ]

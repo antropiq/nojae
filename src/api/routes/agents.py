@@ -24,8 +24,8 @@ def _agent_payload() -> dict[str, Any]:
     a key that always answered "nothing" would be read as meaningful.
 
     ``deletable`` is a **flag** because ``readonly`` cannot answer it: the
-    app's own rows refuse deletion, yet none of them is ``readonly``. Keeping
-    it per-row is what lets the client offer the button without ever holding an
+    app's own rows refuse deletion independently of whether they are readonly.
+    Keeping it per-row lets the client offer the button without ever holding an
     agent id to compare against (``web/src`` names no reserved agent, and
     ``readonly`` stays the flag that disables a field).
 

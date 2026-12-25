@@ -250,12 +250,11 @@ def agent_max_tool_iteration(agent: Mapping[str, Any]) -> int:
 #: The two refusal **codes** this module raises, one per rule. The sentence is
 #: the catalogue's, in the request's language; the rule — and therefore the code
 #: — is this module's. Deletion is *not* the readonly code: the two rules cover
-#: different sets. Only the app-owned agent is ``readonly`` (the other three are
-#: personas the user may edit), while every built-in is undeletable, because the
+#: different sets. The app-owned agent and Task runner are ``readonly``; the
+#: other built-ins remain editable. Every built-in is undeletable, because the
 #: seeder owns those ids and a dropdown that could lose `code` would turn the
-#: lot's pin into a mystery. The one agent that is both answers the delete code
-#: to a delete and the readonly one to an edit — two rules for two operations,
-#: not one rule reached two ways.
+#: lot's pin into a mystery. An agent that is both answers the delete code to a
+#: delete and the readonly one to an edit — two rules for two operations.
 READONLY_AGENT_REFUSAL_KEY = "agents.readonly_write"
 BUILT_IN_AGENT_REFUSAL_KEY = "agents.built_in_delete"
 

@@ -162,7 +162,7 @@ class TestThePerAgentCapIsNeutralToo:
         monkeypatch.setenv("MAX_TOOL_ITERATION", "3")
         monkeypatch.setenv("MAX_MCP_ITERATION", "3")
         assert config_module.max_tool_iteration(agent_row()) == (
-            DEFAULT_MAX_TOOL_ITERATION
+            appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION
         )
 
     def test_no_language_server_is_active_from_an_ambient_declaration(

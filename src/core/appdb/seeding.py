@@ -14,18 +14,10 @@ import src.core.appdb as appdb
 
 # -- seeding -------------------------------------------------------------------
 
-#: The tool-loop cap an **editable** built-in agent is seeded with: what the app
-#: has always defaulted to, so a fresh install behaves exactly as it did. The
-#: per-agent column carries the same default in its DDL; naming it here is what
-#: lets the seeder say it rather than rely on the column list omitting it.
+#: The ordinary tool-loop cap for chat and user-created agents.
 SEEDED_MAX_TOOL_ITERATION = 25
 
-#: The cap the **app-owned** agent is seeded with. It is not the number above: a
-#: lot-building turn writes a whole documentation and its tasks through the
-#: planning tools, so the cap a chat agent is content with would stop it
-#: mid-lot. That row is ``readonly``, so this is code's number rather than the
-#: user's — which is what lets the boot re-assert it on every column but
-#: ``model_id``.
+#: The cap seeded with every built-in agent except chat.
 SEEDED_RESERVED_MAX_TOOL_ITERATION = 500
 
 #: How many prompt-helper rows a **created** store starts with, and the colour
@@ -51,14 +43,11 @@ def _agent_definitions() -> list[dict[str, Any]]:
 
     Read from :data:`AGENT_DEFAULTS_MODULE_NAME`, in that module's own order —
     the declared modes then the app-owned one — which is also the dropdown order,
-    since agents come back in insertion order. Nothing here names an agent id:
-    ``readonly`` comes from the definition's own flag, so the row says what the
-    definition says.
+    since agents come back in insertion order. ``readonly`` comes from the
+    definition's own flag, so the row says what the definition says.
 
-    The tool-loop cap follows the same ``readonly`` discriminator as every other
-    column: the app-owned agent is seeded with
-    :data:`SEEDED_RESERVED_MAX_TOOL_ITERATION`, the editable built-ins with
-    :data:`SEEDED_MAX_TOOL_ITERATION`.
+    The tool-loop cap is :data:`SEEDED_MAX_TOOL_ITERATION` for chat and
+    :data:`SEEDED_RESERVED_MAX_TOOL_ITERATION` for every other built-in.
 
     ``system_message`` is the whole text the agent is told, so the reserved mode's
     **generated** lot-conventions block rides in it. That is what lets the block
@@ -75,9 +64,9 @@ def _agent_definitions() -> list[dict[str, Any]]:
                 "id": mode.id,
                 "label": mode.label,
                 "max_tool_iteration": (
-                    appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION
-                    if mode.readonly
-                    else appdb.SEEDED_MAX_TOOL_ITERATION
+                    appdb.SEEDED_MAX_TOOL_ITERATION
+                    if mode.id == defaults.CHAT_MODE_ID
+                    else appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION
                 ),
                 "mcp_enable": 1 if mode.mcptools else 0,
                 "lsp_enable": 1 if mode.lsptools else 0,

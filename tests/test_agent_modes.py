@@ -109,7 +109,7 @@ class TestTheAnswerShape:
     def test_readonly_replaces_editable_and_names_no_agent(self):
         """§4.4: one flag, answering one question — which fields are disabled."""
         modes = resolved()["modes"]
-        assert [mode.readonly for mode in modes] == [False, False, False, False, True]
+        assert [mode.readonly for mode in modes] == [False, False, False, True, True]
         # The flag is data: nothing here compares an id to name the app-owned one.
         assert not hasattr(agent_modes, "APP_OWNED_MODE_ID")
 
@@ -400,7 +400,7 @@ class TestTheSeededDefinition:
             defaults.TASK_RUNNER_LABEL,
         ]
         for mode in modes:
-            assert mode.readonly is False
+            assert mode.readonly is (mode.id == defaults.TASK_RUNNER_MODE_ID)
 
     def test_the_app_owned_agent_is_readonly_and_carries_the_conventions(self):
         builder = defaults.todo_builder_mode()
