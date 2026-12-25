@@ -13,6 +13,10 @@
 //
 // `built` is the visible-restart flag: true when this answer came from a hub set
 // that was just admitted or rebuilt. The app bar's one line reads it.
+//
+// An MCP row answers `appOwned` — true for the connectors Nojaé defines in code —
+// so no surface here spells the ids the app owns. The LSP route answers no such
+// field, which is why the two row shapes are not one shape.
 
 import { z } from 'zod'
 
@@ -30,6 +34,20 @@ export const hubRow = z.object({
   toolCount: z.number().optional(),
 })
 
+/**
+ * An MCP row: a `hubRow` that says whether Nojaé itself brings the connector.
+ *
+ * `appOwned` is the mark the route puts on every row, so this side never has to
+ * know the three ids the app owns; an app-owned row also answers with its human
+ * `label` and its `description`, and carries no secret-bearing key at all.
+ */
+export const mcpRow = hubRow.extend({
+  appOwned: z.boolean(),
+  /** The one line saying what an app-owned connector is for. A user row's
+   * description is its own and is not this panel's to print. */
+  description: z.string().optional(),
+})
+
 /** The pair of reads share: is the hub installed at all, and was it just rebuilt. */
 const hubEnvelope = z.object({
   installed: z.boolean().optional(),
@@ -37,7 +55,7 @@ const hubEnvelope = z.object({
 })
 
 export const mcpPayload = hubEnvelope.extend({
-  connectors: z.array(hubRow),
+  connectors: z.array(mcpRow),
   /** The declaration file's validation errors, joined by the route. */
   externalsError: z.string().nullable(),
 })
@@ -48,5 +66,6 @@ export const lspPayload = hubEnvelope.extend({
 })
 
 export type HubRow = z.infer<typeof hubRow>
+export type McpRow = z.infer<typeof mcpRow>
 export type McpPayload = z.infer<typeof mcpPayload>
 export type LspPayload = z.infer<typeof lspPayload>

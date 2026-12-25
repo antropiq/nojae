@@ -67,6 +67,10 @@ CATALOG: dict[str, str] = {
     "wizard.unknown_entry": (
         "candidate: entrada de catálogo desconocida {entry!r} — {reason}"
     ),
+    "wizard.reserved_id": (
+        "candidate: el id {entry!r} pertenece a la aplicación — Nojaé define "
+        "ese conector él mismo, así que elige otro id."
+    ),
     # --- the agents dialog ----------------------------------------------------
     "agents.row_missing": (
         "ningún agente con id {id!r} — no puede ser {what}; vuelve a leer los agentes."

@@ -82,16 +82,18 @@ def _add_task(
 
 
 def declare_connectors(root: Path, enabled: set[str]) -> None:
-    """Plant the lot's connectors in the workspace's declaration, ``enabled`` on."""
+    """Record the lot's connector switches in the workspace's declaration.
+
+    The two ids are reserved, so the file may carry their **switch** and nothing
+    else — a definition there is not read. Absence means on, so only a
+    switched-off connector needs an entry.
+    """
     folder = root / ".nojae"
     folder.mkdir(exist_ok=True)
     declaration = {
-        connector_id: {
-            "type": "local",
-            "enable": connector_id in enabled,
-            "command": ["true"],
-        }
+        connector_id: {"enable": connector_id in enabled}
         for connector_id in ("fedit", "planner")
+        if connector_id not in enabled
     }
     (folder / "mcp-settings.json").write_text(
         json.dumps(declaration), encoding="utf-8"

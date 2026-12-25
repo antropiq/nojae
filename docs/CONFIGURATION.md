@@ -18,7 +18,7 @@ down (see [The install's technical settings](#the-installs-technical-settings--t
 |---|---|---|
 | `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agents dialogs — and nothing else |
 | the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--user` and `--password` (the sign-in credential), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
-| `.nojae/mcp-settings.json` (seeded from `mcp_connectors/mcp-settings.default.json`) | The MCP connectors the agent may call. | by hand; the dialog's toggles write each entry's `enable` flag |
+| `.nojae/mcp-settings.json` | The MCP connectors **you** declared, and every connector's `enable` switch — the app's own three included. | by hand, and by the dialog's toggles, which write each `enable` flag; the first write with something to record creates the file |
 | `.nojae/lsp-settings.json` (written from the seeded `.nojae/lsp-settings.template.json`) | The language servers. | by hand; same |
 
 The database is **binary and single-writer**: never hand-edited, and with no
@@ -31,16 +31,25 @@ store the app cannot open is a
 that names the path, and a chat turn refuses with that same sentence.
 
 The two declaration files may carry API keys too, so they are gitignored and their
-secrets are never returned by the API. Both belong to a workspace: when a folder is
-first admitted, the app seeds the MCP declaration from its committed
-template — with the `console`, `fedit` and `planner` connectors pre-declared — and
-leaves the LSP *template* beside it, a copy of
-`lsp_connectors/lsp_servers.example.json`. No seed ever overwrites an existing
-file: a declaration that already exists is **re-asserted**, so an entry you
-deleted from the shipped set is added back from the template while every entry you
-wrote — a changed command, a renamed description, `enable: false` — keeps its own
-bytes. The LSP declaration is never seeded as a working file — its entries name
-machine-local paths — you write it yourself from the template.
+secrets are never returned by the API. Both belong to a workspace; only the LSP
+*template* is seeded.
+
+What the MCP file holds is the **user's** connectors: the app **brings**
+`console`, `fedit` and `planner` instead of declaring them. Their definition is
+the running process's own — its interpreter, its install folder, the workspace the
+request named and the store this install opened — so it is produced from code in
+every workspace and never read from a file. What a workspace keeps of them is the
+`enable` switch, in `mcp-settings.json`, beside the user's entries. That file is
+written **by you** — by the first connector you declare, or the first switch you
+turn off — and until then there is no file, which is a normal state and not
+something to fix.
+
+The LSP side is unchanged: when a folder is first admitted, the app leaves its
+*template* in the reserved folder, a copy of
+`lsp_connectors/lsp_servers.example.json`. No seed ever overwrites an existing file:
+the template is left as it is on every later admission. The LSP declaration is never
+seeded as a working file — its entries name machine-local paths — you write it
+yourself from the template.
 
 Nothing about the connection, the agents or the bullets travels with the folder:
 point a tab at another project and the same servers, the same agents and the same
@@ -96,12 +105,36 @@ built-in agents and no servers.
 
 ### The MCP setup file — `.nojae/mcp-settings.json`
 
-One entry per connector id, each with an `enable` flag that is the only switch
-that counts. Two kinds:
+The file holds two kinds of row. One is a connector **you** declared: one entry per
+connector id, each with an `enable` flag that is the only switch that counts, and one
+of two shapes:
 
 - **`remote`** — a Streamable HTTP endpoint (`url` plus optional `headers`);
 - **`local`** — a stdio child the hub starts and owns (`command` as an argv list,
   e.g. launched through `npx`).
+
+The other kind is a row carrying **only a switch**, for one of the app's own three.
+`console`, `fedit` and `planner` belong to the app, so those ids are reserved: the
+app defines those connectors, and an entry naming one is never read as a definition.
+Its `enable` flag is read, though — the app's three are switched per workspace with
+that same flag, so it is how a workspace turns one of them off, and how a folder that
+already recorded the preference keeps it. An entry that also tries to define one (a
+command, a URL, a type, another description) earns one sentence per id in **Settings
+→ MCP**: the app starts this connector itself, so the entry is not read and may be
+deleted. The app's own row is drawn there too, under its label — **Console**, **File
+editor**, **Planner** — with its switch as the only control: it cannot be edited or
+removed there. Deleting a stale entry is your act, and an empty object left behind is
+a valid file.
+
+A workspace with **no** such file is a normal one: nothing is declared there, and the
+app's three simply run — **Settings → MCP** says there are no user connectors yet,
+and that declaring one creates the file. Nothing creates it at admission: it appears
+the first time something is written into it, a connector you declare or a switch you
+turn off. A file that cannot be parsed — not JSON, not an object, a folder at that
+path — is **damage**, and it is reported as damage: it costs **your** connectors and
+their switches, never the app's tools, which keep running on the switch's default,
+which is on. Absence and damage are therefore two different facts, and the panel says
+which one it is looking at.
 
 Any `url`, `command`, `headers` or `env` value may reference an environment
 variable as `${NAME}`, or `${NAME:-fallback}` when the variable is optional. The
@@ -133,20 +166,12 @@ than blanked.
     "command": ["npx", "-y", "chrome-devtools-mcp@latest",
                 "--executablePath=/usr/bin/chromium", "--headless"]
   },
-  "console": {
+  "my-python-tool": {
     "type": "local",
     "enable": true,
-    "description": "Console command",
-    "command": ["/home/me/.pyenv/versions/nojae/bin/python",
-                "${NOJAE_PATH_LOCATION}/mcp_connectors/console_mcp.py",
-                "--root-dir", "${NOJAE_PATH_LOCATION}", "--transport", "stdio"]
-  },
-  "fedit": {
-    "type": "local",
-    "enable": true,
-    "description": "File editor",
-    "command": ["/home/me/.pyenv/versions/nojae/bin/python",
-                "${NOJAE_PATH_LOCATION}/mcp_connectors/fedit_mcp.py",
+    "description": "A connector of my own, run on the app's own interpreter",
+    "command": ["${NOJAE_PYTHON_ROOT}",
+                "${PROJECT_ROOT}/my_connector.py",
                 "--root-dir", "${NOJAE_PATH_LOCATION}", "--transport", "stdio"]
   }
 }
@@ -157,20 +182,25 @@ venv lays out — and nothing else about the file changes:
 
 ```json
 {
-  "console": {
-    "type": "local",
+  "context7": {
+    "type": "remote",
     "enable": true,
-    "description": "Console command",
-    "command": ["${NOJAE_PATH_LOCATION}\\.venv\\Scripts\\python.exe",
-                "${NOJAE_PATH_LOCATION}\\mcp_connectors\\console_mcp.py",
-                "--root-dir", "${NOJAE_PATH_LOCATION}", "--transport", "stdio"]
+    "url": "${MCP_BASE_URL:-https://mcp.context7.com/mcp}",
+    "headers": { "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}" }
   },
-  "fedit": {
+  "chrome-devtools": {
     "type": "local",
     "enable": true,
-    "description": "File editor",
-    "command": ["${NOJAE_PATH_LOCATION}\\.venv\\Scripts\\python.exe",
-                "${NOJAE_PATH_LOCATION}\\mcp_connectors\\fedit_mcp.py",
+    "command": ["npx", "-y", "chrome-devtools-mcp@latest",
+                "--executablePath=C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+                "--headless"]
+  },
+  "my-python-tool": {
+    "type": "local",
+    "enable": true,
+    "description": "A connector of my own, run on the app's own interpreter",
+    "command": ["C:\\Users\\me\\venvs\\nojae\\Scripts\\python.exe",
+                "${PROJECT_ROOT}/my_connector.py",
                 "--root-dir", "${NOJAE_PATH_LOCATION}", "--transport", "stdio"]
   }
 }
@@ -182,27 +212,40 @@ name. Two rules of thumb anyway: the brace closes right after the variable name
 (`${NOJAE_PATH_LOCATION}/web`, never `${NOJAE_PATH_LOCATION/web}`),
 and a backslash inside a JSON string is written twice.
 
+Naming an interpreter is the one field of a local entry that is easy to get wrong,
+which is why `${NOJAE_PYTHON_ROOT}` answers from the app itself: written instead of
+a path, it runs the entry on the interpreter that started `nojae`, on either
+system, with no per-machine line to keep true — or leave a path in, as the Windows
+example above does, to run the entry on another Python. That placeholder is exactly
+how the app starts its own connectors: its three are built that way, from the
+running process, by construction.
+
 `console`, `fedit` and `planner` are the connectors shipped with the app — the
 shell command surface, the file-edit surface (read, preview, apply, revert), and
-the planning store of the workspace it is launched on. They take `--root-dir`, so
-their reach is bounded by their own deny-list, and `console` execs one command
-with no shell: no pipes, no redirections, no command chains. `planner` also takes
-`--store` and answers planning verbs only: no verb of its takes a path, a
-workspace id or a workspace name. `chrome-devtools` and `context7` are third-party
-and entirely optional.
+the planning store of the workspace it is launched on. Their definition is the app's:
+no command, URL or description of theirs is written in this file — only their switch
+— and a hand-written entry naming one of their ids is not read as a definition. They
+take `--root-dir`, so their reach is bounded by their own deny-list, and `console`
+execs one command with no shell: no pipes, no redirections, no command chains.
+`planner` also takes `--store` — the store **this install** uses, test and throw-away
+ones included, never a path spelled in a file — and answers planning verbs only: no
+verb of its takes a path, a workspace id or a workspace name. `chrome-devtools` and
+`context7` are third-party and entirely optional.
 
 The MCP panel's **Set me up!** button is the guided way in: it offers the
 committed catalogue (`mcp_connectors/catalog-mcp.json`), prepares the chosen
 entry for this machine and this folder, and hands over a JSON **member** to
 paste into this file. The member is put through the app's own loader and the
 page prints its verdict in the loader's own words, so a member the loader would
-refuse is refused there, naming the field to change, before any restart. Nothing
-in the wizard writes this file for you: the paste is yours, and the panel's
-**restart** is what applies it, since the hub reads the declaration at
-start-up. One rule at the paste: a slot spelling `__put_your_api_key_here__`
-must be replaced with your key before the entry authenticates, and a snippet
-never carries a key the app has seen — the `${…}` form above is the
-alternative when the key belongs outside the file.
+refuse is refused there, naming the field to change, before any restart. The
+wizard never offers an id the app owns, and an id that spells one is refused in
+its own words: it belongs to the app, so choose another. Nothing in the wizard
+writes this file for you — it is created when you first write into it, and that
+paste is often the write — and the panel's **restart** is what applies it, since
+the hub reads the declaration at start-up. One rule at the paste: a slot spelling
+`__put_your_api_key_here__` must be replaced with your key before the entry
+authenticates, and a snippet never carries a key the app has seen — the `${…}`
+form above is the alternative when the key belongs outside the file.
 
 ### The LSP setup file — `.nojae/lsp-settings.json`
 

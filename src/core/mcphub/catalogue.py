@@ -2,10 +2,12 @@
 
 ``mcp_connectors/catalog-mcp.json`` is the wizard's **only** source of a package
 name: nothing under ``src`` knows one, so adding a connector is a data change
-and a review, never a new module. It sits beside ``mcp-settings.default.json``,
-where the app's committed connector data already lives, and it is *catalogue*,
-never declaration — no hub reads this file, no process starts because of it, and
-nothing in it lands in a workspace.
+and a review, never a new module. It sits in ``mcp_connectors``, where the
+connector scripts already live, and it is *catalogue*, never declaration — no
+hub reads this file, no process starts because of it, and nothing in it lands in
+a workspace. A workspace's declaration file declares the **user's** connectors
+and records every connector's switch; the app's own connectors are defined in
+code.
 
 The read mirrors the two declaration loaders (:mod:`mcphub.discovery`,
 :mod:`lsphub.discovery`) on purpose, because a user meets the same sentences:

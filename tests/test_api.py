@@ -1445,6 +1445,79 @@ class TestWorkspaceEndpoint:
                 "existing" if order[1] == first else "absent"
             )
 
+    def test_the_mcp_settings_block_answers_absent_for_a_folder_that_declared_nothing(
+        self, hub_client, tmp_path
+    ):
+        """No file is the normal state, and it carries no sentence."""
+        root = tmp_path / "never-declared"
+        root.mkdir()
+
+        block = hub_client.get(
+            "/api/workspace", params=workspace_params(root)
+        ).json()["mcpSettings"]
+
+        assert block["state"] == "absent"
+        assert block["error"] is None
+        assert list(root.iterdir()) == []
+
+    def test_the_mcp_settings_block_answers_existing_for_a_valid_object(
+        self, hub_client, tmp_path
+    ):
+        from src.core.mcphub import constants as mcp_constants
+
+        root = tmp_path / "declared"
+        folder = root / mcp_constants.POLICY_DIRNAME
+        folder.mkdir(parents=True)
+        (folder / mcp_constants.MCP_SETTINGS_FILENAME).write_text(
+            '{"mine": {"type": "remote", "url": "https://example.invalid/mcp"}}\n',
+            encoding="utf-8",
+        )
+
+        block = hub_client.get(
+            "/api/workspace", params=workspace_params(root)
+        ).json()["mcpSettings"]
+
+        assert block["state"] == "existing"
+        assert block["error"] is None
+
+    @pytest.mark.parametrize("content", ["{oops", "[]"])
+    def test_the_mcp_settings_block_answers_unreadable_for_damage(
+        self, hub_client, tmp_path, content: str
+    ):
+        from src.core.mcphub import constants as mcp_constants
+
+        root = tmp_path / "damaged"
+        folder = root / mcp_constants.POLICY_DIRNAME
+        folder.mkdir(parents=True)
+        path = folder / mcp_constants.MCP_SETTINGS_FILENAME
+        path.write_text(content, encoding="utf-8")
+
+        block = hub_client.get(
+            "/api/workspace", params=workspace_params(root)
+        ).json()["mcpSettings"]
+
+        assert block["state"] == "unreadable"
+        assert block["error"]
+        # A read wrote nothing: the damaged bytes are still the folder's.
+        assert path.read_text(encoding="utf-8") == content
+
+    def test_the_mcp_settings_block_answers_unreadable_for_a_folder(
+        self, hub_client, tmp_path
+    ):
+        from src.core.mcphub import constants as mcp_constants
+
+        root = tmp_path / "folder-at-the-path"
+        folder = root / mcp_constants.POLICY_DIRNAME
+        folder.mkdir(parents=True)
+        (folder / mcp_constants.MCP_SETTINGS_FILENAME).mkdir()
+
+        block = hub_client.get(
+            "/api/workspace", params=workspace_params(root)
+        ).json()["mcpSettings"]
+
+        assert block["state"] == "unreadable"
+        assert "folder" in block["error"]
+
     @pytest.mark.parametrize("verb", ["GET", "POST", "PUT", "DELETE"])
     def test_the_working_location_route_pair_is_gone(self, hub_client, verb):
         """Nothing sets the process's folder any more (spec §5.1 rule 7).
@@ -1562,9 +1635,14 @@ class TestHubListingsAreModeBlind:
         for mode in resolved:
             assert isinstance(mode.mcptools, bool)
             assert isinstance(mode.lsptools, bool)
-        # And the hub listings carry no mode anywhere (keys pinned above).
-        assert "mode" not in str(hub_client.get("/api/mcp").json()).lower()
-        assert "mode" not in str(hub_client.get("/api/lsp").json()).lower()
+        # And no row of either hub listing carries a mode field (the paths a row
+        # spells are its own, so the question is asked of the keys).
+        for body in (
+            hub_client.get("/api/mcp").json(),
+            hub_client.get("/api/lsp").json(),
+        ):
+            for row in body.get("connectors", []) + body.get("servers", []):
+                assert not [key for key in row if "mode" in key.lower()], row
 
 
 # -- the agents routes (appdb-10) -----------------------------------------------

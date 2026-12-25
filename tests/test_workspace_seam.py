@@ -44,7 +44,7 @@ from src import config as config_module
 from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.server import create_app
-from src.core import lsphub, workspace
+from src.core import lsphub, mcphub, workspace
 from src.core.messages import render
 from tests.conftest import SESSION_HEADER, workspace_params
 
@@ -790,6 +790,8 @@ class TestGetWorkspaceReportsTheNamedFolder:
         )
         assert response.status_code == 200
         assert response.json()["policy"]["state"] == "absent"
+        # No declaration file, and that is a normal answer rather than damage.
+        assert response.json()["mcpSettings"]["state"] == "absent"
         assert list(browsed.iterdir()) == []
 
     def test_the_default_is_the_installation_folder(
@@ -832,8 +834,9 @@ class TestGetWorkspaceReportsTheNamedFolder:
         workspaces, the bound, whether it is reached).
 
         The read does **not** admit, so a folder whose tools are not alive yet
-        is answered with an empty catalogue rather than a started hub — which is
-        the same shape as "no connectors are declared here" but a different fact,
+        is answered without a started hub: the rows are listed (the app's own
+        three are every workspace's), the manager behind them is not — which is
+        the same shape as "no connectors are running here" but a different fact,
         and the reason the panel routes admit on their own.
         """
         root = tmp_path / "hubbed"
@@ -844,9 +847,15 @@ class TestGetWorkspaceReportsTheNamedFolder:
         # The pool summary is the interface's data; the ceiling's sentence is
         # the API's refusal, rendered per request, never a stored field.
         assert set(body["hubs"]["pool"]) == {"workspaces", "limit", "atLimit"}
-        # A folder nobody admitted is not alive, and says so without a process.
+        # A folder nobody admitted is not alive, and says so without a process:
+        # the rows are declared, but nothing runs them.
         assert body["hubs"]["mcp"]["installed"] is False
-        assert body["hubs"]["mcp"]["connectors"] == []
+        assert [row["id"] for row in body["hubs"]["mcp"]["connectors"]] == list(
+            mcphub.APP_OWNED_CONNECTOR_IDS
+        )
+        assert all(
+            row["status"] == "stopped" for row in body["hubs"]["mcp"]["connectors"]
+        )
         assert body["hubs"]["mcp"]["built"] is False
         assert str(root) not in [
             row["root"] for row in body["hubs"]["pool"]["workspaces"]

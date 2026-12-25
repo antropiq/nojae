@@ -302,8 +302,9 @@ function refreshStatuses(kind: HubKind, body: McpPayload | LspPayload, set: Sett
 }
 
 /**
- * Restart a hub: tear every session down and rebuild it from a fresh scan of its
- * declaration file, so a hand-edited `.nojae/mcp-settings.json` or
+ * Restart a hub: tear every session down and rebuild it. The app's own connectors
+ * are re-launched from their code definition and the declared ones from a fresh
+ * scan of the declaration file, so a hand-edited `.nojae/mcp-settings.json` or
  * `.nojae/lsp-settings.json` takes effect without restarting the web app.
  *
  * Awaited by the server, so on return the refreshed statuses are real. Errors

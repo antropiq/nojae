@@ -240,19 +240,15 @@ describe('the only gate is the model', () => {
   })
 })
 
-describe('the empty state invites the click and still names its file', () => {
-  const PANELS = [
-    { kind: 'mcp' as const, files: ['.nojae/mcp-settings.json'] },
-    {
-      kind: 'lsp' as const,
-      files: ['.nojae/lsp-settings.template.json', '.nojae/lsp-settings.json'],
-    },
-  ]
-
-  for (const { kind, files } of PANELS) {
-    it(`does both in the ${kind.toUpperCase()} panel`, async () => {
-      // The hub reads answer with nothing declared, which is the fresh-workspace
-      // case the empty line exists for.
+describe('the empty state invites the click', () => {
+  // Both lines point at that button, by the name the button has, and both say
+  // where the switches are. What each line names after that is its own fact: the
+  // language-server declaration's files, and — for MCP — nothing, because the
+  // app's own connectors are rows whatever any file holds.
+  for (const kind of ['mcp', 'lsp'] as const) {
+    it(`points at the button in the ${kind.toUpperCase()} panel`, async () => {
+      // The hub reads answer with nothing switched on, which is the case the
+      // empty line exists for.
       stubRoutes()
       useHubStore.setState({
         mcp: {
@@ -276,13 +272,40 @@ describe('the empty state invites the click and still names its file', () => {
       await liveEntry(kind)
 
       const line = screen.getByTestId(`${kind}-panel-empty`)
-      // The reworded half: it points at that button, by the name the button has.
       expect(line.textContent).toContain(setMeUpLabel())
-      // The information it already carried, kept.
-      for (const file of files) expect(line.textContent).toContain(file)
       expect(line.textContent).toContain('Settings')
     })
   }
+
+  it('names the language-server declaration’s files, and not an MCP one', async () => {
+    stubRoutes()
+    useHubStore.setState({
+      mcp: {
+        connectors: [],
+        enabled: {},
+        loaded: true,
+        locked: false,
+        restarting: false,
+        error: null,
+      },
+      lsp: {
+        servers: [],
+        enabled: {},
+        loaded: true,
+        locked: false,
+        restarting: false,
+        error: null,
+      },
+    })
+    mountDock()
+    await liveEntry('lsp')
+    await liveEntry('mcp')
+
+    for (const file of ['.nojae/lsp-settings.template.json', '.nojae/lsp-settings.json']) {
+      expect(screen.getByTestId('lsp-panel-empty').textContent).toContain(file)
+    }
+    expect(screen.getByTestId('mcp-panel-empty').textContent).not.toContain('.nojae/')
+  })
 })
 
 describe('one dialog for both panels, surviving a tab move', () => {

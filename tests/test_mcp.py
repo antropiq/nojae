@@ -51,8 +51,14 @@ def _write_externals(path: Path, doc: Any) -> Path:
 
 
 class TestLoadExternals:
-    def test_missing_file_is_empty_and_silent(self, tmp_path):
-        assert load_externals(tmp_path / "mcp-settings.json") == ([], [])
+    def test_missing_file_yields_the_app_owned_rows_and_no_notes(self, tmp_path):
+        """No declaration file is a normal workspace, not a connector-less one."""
+        connectors, errors = load_externals(tmp_path / "mcp-settings.json")
+        assert errors == []
+        assert [connector["id"] for connector in connectors] == list(
+            mcphub.APP_OWNED_CONNECTOR_IDS
+        )
+        assert all(connector["enable"] for connector in connectors)
 
     def test_parses_remote_and_local_entries(self, tmp_path):
         path = _write_externals(
@@ -72,6 +78,12 @@ class TestLoadExternals:
         )
         connectors, errors = load_externals(path)
         assert errors == []
+        # The app's own rows come first, then the file's entries by id.
+        assert [connector["id"] for connector in connectors] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "chrome-devtools",
+            "context7",
+        ]
         by_id = {c["id"]: c for c in connectors}
         remote = by_id["context7"]
         assert remote["kind"] == "remote"
@@ -90,19 +102,67 @@ class TestLoadExternals:
         )
         connectors, errors = load_externals(path)
         assert errors == []
-        assert connectors[0]["command"] == ["npx", "-y", "chrome devtools", "--stdio"]
+        devtools = {c["id"]: c for c in connectors}["devtools"]
+        assert devtools["command"] == ["npx", "-y", "chrome devtools", "--stdio"]
 
-    def test_invalid_json_reports_and_yields_nothing(self, tmp_path):
+    def test_invalid_json_reports_and_still_yields_the_app_owned_rows(self, tmp_path):
+        """Damage costs the user connectors, never the app's tools."""
         path = tmp_path / "mcp-settings.json"
         path.write_text("{oops", encoding="utf-8")
         connectors, errors = load_externals(path)
-        assert connectors == [] and len(errors) == 1 and "JSON" in errors[0]
+        assert [c["id"] for c in connectors] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
+        assert len(errors) == 1 and "JSON" in errors[0]
 
-    def test_non_object_root_reports(self, tmp_path):
+    def test_non_object_root_reports_and_still_yields_the_app_owned_rows(self, tmp_path):
         path = tmp_path / "mcp-settings.json"
         path.write_text("[]", encoding="utf-8")
-        _, errors = load_externals(path)
+        connectors, errors = load_externals(path)
+        assert [c["id"] for c in connectors] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
         assert "object" in errors[0]
+
+    def test_an_empty_object_is_a_normal_declaration(self, tmp_path):
+        """A file the user emptied is valid, and reports nothing."""
+        path = _write_externals(tmp_path / "mcp-settings.json", {})
+        connectors, errors = load_externals(path)
+        assert [c["id"] for c in connectors] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
+        assert errors == []
+
+    def test_a_folder_at_the_path_is_damage_with_the_app_owned_rows(self, tmp_path):
+        path = tmp_path / "mcp-settings.json"
+        path.mkdir()
+        connectors, errors = load_externals(path)
+        assert [c["id"] for c in connectors] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
+        assert len(errors) == 1
+        assert path.name in errors[0]
+
+    def test_a_reserved_id_is_never_loaded_from_the_file(self, tmp_path):
+        """The app's own definition wins, and one note names the retired entry."""
+        path = _write_externals(
+            tmp_path / "mcp-settings.json",
+            {
+                "fedit": {
+                    "type": "local",
+                    "enable": True,
+                    "description": "mine",
+                    "command": ["some-other-binary"],
+                }
+            },
+        )
+        connectors, errors = load_externals(path)
+        fedit = {c["id"]: c for c in connectors}["fedit"]
+        assert fedit["app_owned"] is True
+        assert "some-other-binary" not in fedit["command"]
+        assert fedit["description"] != "mine"
+        assert len(errors) == 1
+        assert "fedit" in errors[0]
+
+    def test_a_switch_only_reserved_entry_earns_no_note(self, tmp_path):
+        path = _write_externals(
+            tmp_path / "mcp-settings.json", {"console": {"enable": False}}
+        )
+        connectors, errors = load_externals(path)
+        assert errors == []
+        assert {c["id"]: c for c in connectors}["console"]["enable"] is False
 
     def test_bad_entries_skipped_with_notes(self, tmp_path):
         path = _write_externals(
@@ -116,7 +176,7 @@ class TestLoadExternals:
             },
         )
         connectors, errors = load_externals(path)
-        assert connectors == []
+        assert [c["id"] for c in connectors] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
         assert len(errors) == 5
 
     def test_valid_entries_survive_bad_neighbours(self, tmp_path):
@@ -128,8 +188,11 @@ class TestLoadExternals:
             },
         )
         connectors, errors = load_externals(path)
-        assert [c["id"] for c in connectors] == ["good"]
-        assert connectors[0]["description"] == "Docs."
+        assert [c["id"] for c in connectors] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "good",
+        ]
+        assert {c["id"]: c for c in connectors}["good"]["description"] == "Docs."
         assert len(errors) == 1
 
     def test_env_references_are_expanded(self, tmp_path, monkeypatch):
@@ -179,7 +242,9 @@ class TestLoadExternals:
         )
         connectors, errors = load_externals(path)
         assert errors == []
-        assert connectors[0]["endpoint"] == "https://mcp.example.com/mcp"
+        assert {c["id"]: c for c in connectors}["ctx"]["endpoint"] == (
+            "https://mcp.example.com/mcp"
+        )
 
     def test_unresolved_env_reference_is_kept_and_reported(self, tmp_path, monkeypatch):
         """An unset name is left written verbatim plus one note, never blanked."""
@@ -189,8 +254,8 @@ class TestLoadExternals:
             {"remote": {"type": "remote", "url": "https://x/mcp", "headers": {"K": "${NO_SUCH_CONNECTOR_KEY}"}}},
         )
         connectors, errors = load_externals(path)
-        assert len(connectors) == 1
-        assert connectors[0]["headers"] == {"K": "${NO_SUCH_CONNECTOR_KEY}"}
+        declared = {c["id"]: c for c in connectors}["remote"]
+        assert declared["headers"] == {"K": "${NO_SUCH_CONNECTOR_KEY}"}
         assert len(errors) == 1
         assert "NO_SUCH_CONNECTOR_KEY" in errors[0]
         assert "not set in the environment" in errors[0]
@@ -662,6 +727,7 @@ class TestLocalReachRefusal:
         # The entries stay loaded — a card naming the gap beats a vanished
         # connector — and only the one that *asks to run* is noted.
         assert [connector["id"] for connector in connectors] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
             "local_live",
             "local_off",
             "remote_live",
@@ -687,7 +753,8 @@ class TestLocalReachRefusal:
             },
         )
         connectors, errors = load_externals(path)
-        assert connectors[0]["command"] == ["python", "${NOT_SET_ANYWHERE_MARKER}/x_mcp.py"]
+        declared = {c["id"]: c for c in connectors}["local_live"]
+        assert declared["command"] == ["python", "${NOT_SET_ANYWHERE_MARKER}/x_mcp.py"]
         assert len(errors) == 2
         assert any("is not set in the environment" in note for note in errors)
         assert any(mcphub.constants.LOCAL_REACH_REFUSAL in note for note in errors)
@@ -700,7 +767,7 @@ class TestLocalReachRefusal:
         _write_externals(
             tmp_path / "mcp_connectors" / "mcp-settings.json",
             {
-                "console": {
+                "mine": {
                     "type": "local",
                     "enable": True,
                     "command": [
@@ -845,10 +912,12 @@ class TestLocalReachRefusal:
         del original  # the fixture's app already booted with the switch set
         monkeypatch.delenv("NOJAE_DISABLE_MCP", raising=False)
         _unbounded_guardrails(monkeypatch, mcphub)
+        # A user connector, because the app-owned ids are never loaded from the
+        # file any more — the refusal under test is the reader's, on a declared row.
         _write_externals(
             tmp_path / "mcp_connectors" / "mcp-settings.json",
             {
-                "console": {
+                "marker": {
                     "type": "local",
                     "enable": True,
                     "command": [
@@ -869,7 +938,7 @@ class TestLocalReachRefusal:
             from tests.conftest import workspace_hubs
 
             hub = workspace_hubs(app).mcp
-            entry = {item["id"]: item for item in hub.status()}["console"]
+            entry = {item["id"]: item for item in hub.status()}["marker"]
             assert entry["status"] == "error"
             assert entry["error"] == mcphub.constants.LOCAL_REACH_REFUSAL
         assert not marker.exists(), "the refused connector was spawned anyway"
@@ -1047,14 +1116,59 @@ class TestMcpEndpoints:
             EXTERNALS_DOC if doc is None else doc,
         )
 
-    def test_get_without_declaration_file_lists_nothing(self, mcp_client):
+    def test_get_without_declaration_file_lists_the_app_owned_rows(self, mcp_client):
         client, _ = mcp_client
         body = client.get("/api/mcp").json()
-        assert body["connectors"] == []
+        assert [c["id"] for c in body["connectors"]] == list(
+            mcphub.APP_OWNED_CONNECTOR_IDS
+        )
         # No tool-loop cap here any more: it is an agent column now (D9), edited
         # on that agent's tab, so this section neither reports nor writes one.
         assert "maxIterations" not in body
+        # No declaration file is a normal workspace: nothing is reported wrong.
         assert body["externalsError"] is None
+
+    def test_every_row_says_whether_the_app_owns_it(self, mcp_client, tmp_path):
+        """The mark is on the row, so the browser never spells the three ids."""
+        self._externals_file(tmp_path)
+        client, _ = mcp_client
+
+        rows = client.get("/api/mcp").json()["connectors"]
+
+        by_id = {row["id"]: row for row in rows}
+        for connector_id in mcphub.APP_OWNED_CONNECTOR_IDS:
+            assert by_id[connector_id]["appOwned"] is True
+        assert by_id["context7"]["appOwned"] is False
+        assert by_id["chrome-devtools"]["appOwned"] is False
+        # One spelling on the wire: the internal key does not travel beside it.
+        assert not [row for row in rows if "app_owned" in row]
+
+    def test_an_app_owned_row_answers_its_label_and_description(
+        self, mcp_client, tmp_path
+    ):
+        """A label is the app's own rows' to carry; a user row's stays its id."""
+        self._externals_file(tmp_path)
+        client, _ = mcp_client
+
+        by_id = {row["id"]: row for row in client.get("/api/mcp").json()["connectors"]}
+
+        assert by_id["console"]["label"] == "Console"
+        assert by_id["fedit"]["label"] == "File editor"
+        assert by_id["planner"]["label"] == "Planner"
+        for connector_id in mcphub.APP_OWNED_CONNECTOR_IDS:
+            assert by_id[connector_id]["description"]
+        assert by_id["context7"]["label"] == "context7"
+
+    def test_an_app_owned_row_carries_no_secret_bearing_key(self, mcp_client):
+        client, _ = mcp_client
+
+        rows = client.get("/api/mcp").json()["connectors"]
+
+        app_rows = [row for row in rows if row["appOwned"]]
+        assert app_rows
+        for row in app_rows:
+            assert "headers" not in row
+            assert "env" not in row
 
     def test_get_lists_declared_connectors_with_enable_as_active(
         self, mcp_client, tmp_path
@@ -1062,8 +1176,12 @@ class TestMcpEndpoints:
         self._externals_file(tmp_path)
         client, _ = mcp_client
         body = client.get("/api/mcp").json()
-        # Sorted by id, only what mcp-settings.json declares.
-        assert [c["id"] for c in body["connectors"]] == ["chrome-devtools", "context7"]
+        # The app's own rows first, then the file's entries sorted by id.
+        assert [c["id"] for c in body["connectors"]] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "chrome-devtools",
+            "context7",
+        ]
         by_id = {c["id"]: c for c in body["connectors"]}
         remote = by_id["context7"]
         assert remote["kind"] == "remote"
@@ -1095,6 +1213,22 @@ class TestMcpEndpoints:
         assert "ctx7sk-secret-value" not in response.text
         assert "CONTEXT7_API_KEY" not in response.text
 
+    def test_a_retired_entry_answers_the_app_row_and_one_note(self, mcp_client, tmp_path):
+        """The file's console definition is ignored, and reported once."""
+        self._externals_file(
+            tmp_path,
+            {"console": {"type": "local", "command": ["my-own-binary"], "enable": True}},
+        )
+        client, _ = mcp_client
+
+        body = client.get("/api/mcp").json()
+
+        rows = {row["id"]: row for row in body["connectors"]}
+        assert rows["console"]["appOwned"] is True
+        assert "my-own-binary" not in rows["console"]["command"]
+        notes = body["externalsError"].splitlines()
+        assert len([note for note in notes if "console" in note]) == 1
+
     def test_post_writes_enable_back_and_nothing_else(
         self, mcp_client, tmp_path
     ):
@@ -1124,6 +1258,27 @@ class TestMcpEndpoints:
         assert data["chrome-devtools"]["enable"] is True
         assert data["context7"]["enable"] is False
 
+    def test_post_switches_an_app_owned_connector_and_creates_the_file(
+        self, mcp_client, tmp_path
+    ):
+        """An app-owned id is known to the route, so its switch reaches the writer."""
+        path = tmp_path / "mcp_connectors" / "mcp-settings.json"
+        assert not path.exists()
+        client, _ = mcp_client
+
+        response = client.get("/api/mcp")
+        assert response.status_code == 200
+        response = client.post("/api/mcp", json={"enabled": ["fedit", "planner"]})
+
+        assert response.status_code == 200
+        data = json.loads(path.read_text(encoding="utf-8"))
+        # The one switch that is off is recorded; the two that are on say nothing,
+        # since on is what the absence of a file already means.
+        assert data == {"console": {"enable": False}}
+        by_id = {c["id"]: c for c in response.json()["connectors"]}
+        assert by_id["console"]["active"] is False
+        assert by_id["fedit"]["active"] is True
+
     def test_post_unknown_connector_returns_422(self, mcp_client, tmp_path):
         self._externals_file(tmp_path)
         client, _ = mcp_client
@@ -1141,12 +1296,19 @@ class TestMcpEndpoints:
         assert response.status_code == 200
         assert "maxIterations" not in response.json()
 
-    def test_post_empty_list_deactivates_all(self, mcp_client, tmp_path):
+    def test_post_empty_list_deactivates_every_declared_connector(
+        self, mcp_client, tmp_path
+    ):
         path = self._externals_file(tmp_path)
         client, _ = mcp_client
         response = client.post("/api/mcp", json={"enabled": [], "maxIterations": 5})
         assert response.status_code == 200
-        assert not [c for c in response.json()["connectors"] if c["active"]]
+        declared = [
+            connector
+            for connector in response.json()["connectors"]
+            if connector["id"] not in mcphub.APP_OWNED_CONNECTOR_IDS
+        ]
+        assert not [connector for connector in declared if connector["active"]]
         data = json.loads(path.read_text(encoding="utf-8"))
         assert not any(entry["enable"] for entry in data.values())
 
@@ -1161,6 +1323,22 @@ class TestMcpEndpoints:
         assert response.status_code == 200
         assert "not readable JSON" in response.json()["externalsError"]
         assert path.read_text(encoding="utf-8") == "{oops"
+
+    def test_a_corrupt_file_answers_the_app_owned_rows_plus_the_damage(
+        self, mcp_client, tmp_path
+    ):
+        """Damage costs the user connectors, never the app's tools."""
+        path = tmp_path / "mcp_connectors" / "mcp-settings.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{oops", encoding="utf-8")
+        client, _ = mcp_client
+
+        body = client.get("/api/mcp").json()
+
+        rows = body["connectors"]
+        assert [row["id"] for row in rows] == list(mcphub.APP_OWNED_CONNECTOR_IDS)
+        assert all(row["appOwned"] for row in rows)
+        assert body["externalsError"] and "not readable JSON" in body["externalsError"]
 
     def test_enable_start_and_disable_stop_are_reconciled(self, mcp_client, tmp_path):
         self._externals_file(tmp_path)
@@ -1197,13 +1375,18 @@ class TestMcpEndpoints:
         assert response.status_code == 200
         body = response.json()
         assert [c["id"] for c in body["connectors"]] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
             "chrome-devtools",
             "context7",
         ]
         assert body["externalsError"] is None
         assert len(hub.restarts) == 1
         # The hub is fed the fresh scan, in the payload's own (id-sorted) order.
-        assert [c["id"] for c in hub.restarts[0]] == ["chrome-devtools", "context7"]
+        assert [c["id"] for c in hub.restarts[0]] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "chrome-devtools",
+            "context7",
+        ]
 
     def test_restart_honours_the_disable_switch(self, mcp_client, tmp_path):
         # NOJAE_DISABLE_MCP keeps the endpoints alive but connects
@@ -1306,7 +1489,11 @@ class TestMcpEndpoints:
 
     def test_chat_uses_the_enabled_declaration_entries(self, mcp_client, tmp_path):
         self._externals_file(tmp_path)
-        assert routes._active_connector_ids() == ["context7"]
+        # The app's own rows are on by default, then the file's enabled entry.
+        assert routes._active_connector_ids() == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "context7",
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -1904,7 +2091,7 @@ class TestChatMcpWiring:
                                "agentMode": "code"}
         )
         assert response.status_code == 200
-        assert hub.ids == ["context7"]
+        assert hub.ids == [*mcphub.APP_OWNED_CONNECTOR_IDS, "context7"]
         assert captured["tools"] == tools
         assert captured["tool_servers"] == {"execute_command": "context7"}
         assert captured["exec"] == "context7:execute_command"

@@ -80,8 +80,9 @@ const DIALOG = '[data-testid="wizard-dialog"]'
  * panels the same way, from the kind's prefix, so the pair is spelled once here. */
 interface Panel {
   label: string
-  /** The declaration file this hub reads, as the panel's own empty line names it. */
-  file: string
+  /** The declaration file this hub reads, when its empty line still names one:
+   * the app's own connectors are rows whatever a file holds, so MCP names none. */
+  file: string | null
   root: string
   title: string
   empty: string
@@ -91,7 +92,7 @@ interface Panel {
 
 const MCP: Panel = {
   label: 'MCP',
-  file: 'mcp-settings.json',
+  file: null,
   root: '[data-testid="mcp-panel"]',
   title: '[data-testid="mcp-panel-title"]',
   empty: '[data-testid="mcp-panel-empty"]',
@@ -166,20 +167,18 @@ function reservedSnapshot(): ReservedSnapshot {
   return { missing: false, files: files.sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
-// Admitting a folder is what seeds its reserved files. The pool seeds a path on its
-// **first** admission and never again while its entry is live, and an entry outlives
-// this spec's folder (each test removes and re-creates the folder; the pool keeps the
-// path), so whether `mcp-settings.json` stands in `.nojae` is a fact about pool
-// history rather than about the scenario in front of it. Running the suite one test
-// at a time is enough to flip that history and with it the premise.
+// Admitting a folder leaves its reserved defaults behind (the policy file, the LSP
+// template), and the pool admits a path once while its entry is live. No connector
+// declaration is seeded: `mcp-settings.json` is created by the first write that has
+// something to record, so its absence is the normal state of a fresh folder.
 //
-// The two specs that state an **unseeded** folder as their premise — page 3's "the
-// file is not there, so the page says to create it", and the walk, which wants
-// nothing in the folder to begin with — ask the panel's question here **first**, so
-// the seed has certainly happened, and then remove what it left with node's `fs`,
-// which is this spec's own authority over the fixture folder. With the pool's entry
-// live afterwards, no read in the run seeds it again, so the state made here is the
-// state every assertion below reads, in any order.
+// The two specs whose premise is that nothing was declared yet — page 3's "the file
+// is not there, so the page says to create it", and the walk, which wants nothing in
+// the folder to begin with — ask the panel's question here **first**, so admission is
+// certainly behind them, and then remove what it left with node's `fs`, which is this
+// spec's own authority over the fixture folder. With the pool's entry live
+// afterwards, no read in the run re-creates it, so the state made here is the state
+// every assertion below reads, in any order.
 async function seedThenClearReserved(request: APIRequestContext): Promise<void> {
   const res = await request.get('/api/mcp', { params: { workspace: WORKSPACE } })
   expect(res.ok(), `could not admit the fixture workspace: ${await res.text()}`).toBe(true)
@@ -410,11 +409,13 @@ test.describe('the two entry buttons, in the layout they were promised', () => {
     })
   }
 
-  // Each empty state invites the click instead of only naming the file. The panels
-  // are empty when the hub route answers no entries — a workspace with nothing
-  // declared — so that is the state routed here. (The buttons stay live in it: no
-  // rule gates preparation on an empty hub.)
-  test('each empty state names its file and invites the click', async ({ page }) => {
+  // Each empty state invites the click. The panels are empty when the hub route
+  // answers no rows — nothing switched on for this conversation — so that is the
+  // state routed here. The LSP line also names the declaration it would read; the
+  // MCP line does not, because the app's own connectors are rows in every
+  // workspace and no file has to exist for them. (The buttons stay live in an
+  // empty panel: no rule gates preparation on an empty hub.)
+  test('each empty state invites the click, and only LSP names a file', async ({ page }) => {
     await page.route(
       (url) => url.pathname === '/api/mcp' || url.pathname === '/api/lsp',
       (route) =>
@@ -434,8 +435,10 @@ test.describe('the two entry buttons, in the layout they were promised', () => {
       const line = page.locator(panel.empty)
       await expect(line).toBeVisible()
       const text = ((await line.textContent()) ?? '').replace(/\s+/g, ' ')
-      expect(text, panel.file).toContain(panel.file)
-      expect(text, panel.file).toContain(SET_ME_UP)
+      if (panel.file) expect(text, panel.label).toContain(panel.file)
+      else expect(text, panel.label).not.toContain('.nojae/')
+      expect(text, panel.label).toContain(SET_ME_UP)
+      expect(text, panel.label).toContain('Settings')
       await expect(setupButton(page, panel)).toBeEnabled()
     }
   })

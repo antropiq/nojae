@@ -31,12 +31,12 @@ Chaque réglage est enregistré tout seul, dès qu'il ne change plus : aucun bou
 
 ### Activer les connecteurs
 
-1. Ouvrir l'onglet « MCP » : la liste « MCP connectors » (connecteurs MCP) donne un interrupteur par connecteur déclaré, avec son état, par exemple « running » (en marche).
+1. Ouvrir l'onglet « MCP » : la liste « MCP connectors » (connecteurs MCP) mêle deux sortes de lignes, toujours dans cet ordre. D'abord celles que Nojaé apporte — « Console », « File editor », « Planner » — présentées sous leur nom, avec en dessous une phrase qui dit à quoi elles servent et qu'elles ne se modifient ni ne se suppriment ici : leur interrupteur est le seul réglage. Ensuite celles que vous avez déclarées, sous leur identifiant.
 2. Ouvrir l'onglet « LSP » : même présentation pour les serveurs de langage ; tant qu'aucun n'est déclaré, le panneau le dit.
-3. Allumer ou éteindre un interrupteur : le réglage est enregistré aussitôt ; une conversation déjà lancée garde la liste figée au moment de son départ.
+3. Allumer ou éteindre un interrupteur : le réglage est enregistré aussitôt, dans ce dossier de travail — il y reste d'une relance à l'autre, et il ne touche pas les autres dossiers ; une conversation déjà lancée garde la liste figée au moment de son départ.
 4. Pour repartir tous les serveurs d'un panneau d'un coup, utiliser le bouton de relance du panneau « Tools » du WorkBench (voir le chapitre précédent).
 
-![L'onglet « MCP » du dialogue « Settings » : les connecteurs déclarés, « console » et « fedit », chacun avec son interrupteur et son état « running ».](imgs/settings-mcp.png)
+![L'onglet « MCP » du dialogue « Settings » : une ligne par connecteur, chacune avec son interrupteur et son état « running ».](imgs/settings-mcp.png)
 
 ### Se lancer avec l'assistant « Set me up! »
 
@@ -59,6 +59,7 @@ Chaque réglage est enregistré tout seul, dès qu'il ne change plus : aucun bou
 ## Bon à savoir
 
 - Tout s'applique immédiatement, à la conversation suivante ; la seule exception est l'onglet « BOOT FLAGS » : il ne fait que lire les options de démarrage, rien dans le dialogue ne peut les changer.
+- Un connecteur que Nojaé apporte ne se déclare pas et ne se retire pas : son interrupteur est le seul réglage, et un dossier de travail qui n'a jamais rien déclaré n'a pas de fichier `.nojae/mcp-settings.json` — c'est normal, les trois outils y fonctionnent quand même.
 - L'API key d'un serveur ne s'affiche jamais en clair : le bouton en forme d'œil à côté du champ la montre ou la cache.
 - Le thème sombre se règle avec le bouton de bascule de thème, tout à droite de la barre du haut.
 

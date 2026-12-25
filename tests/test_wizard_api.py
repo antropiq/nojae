@@ -47,7 +47,7 @@ from src.api import routes
 from src.api.routes import config as api_config
 from src.api.server import create_app
 from src.config import agent_connection_refusal
-from src.core import appdb
+from src.core import appdb, mcphub
 from src.core.mcphub import constants as mcp_constants
 from src.core.messages import render
 from src.core.wizard import modelstep
@@ -447,6 +447,202 @@ class TestTheRefusalsAreInTheLanguageTheRequestAskedFor:
         assert french != english
 
 
+# -- the reserved ids: never offered, never prepared ---------------------------
+
+
+def committed_catalogue_ids() -> list[str]:
+    """The committed catalogue's ids, read from the file the app ships."""
+    return list(
+        json.loads(mcp_constants.MCP_CATALOGUE_PATH.read_text(encoding="utf-8"))
+    )
+
+
+class TestAReservedConnectorIdIsNotTheWizards:
+    """The app owns three connector ids, so the wizard neither offers nor builds one.
+
+    The list drops them before the browser sees it, and a request naming one is a
+    422 in the wizard's own words. The duplicate warning stays a warning for a
+    user id, and stays silent about a reserved one: the app's own row is not
+    something the user may rename.
+    """
+
+    def _catalogue_with(self, tmp_path: Path, *entry_ids: str) -> Path:
+        """The committed catalogue plus a shape-valid entry per reserved id."""
+
+        def entry() -> dict[str, Any]:
+            return {
+                "identity": {
+                    "name": "Mine",
+                    "description": "Mine.",
+                    "docs": "https://example.test/mine",
+                },
+                "member": {
+                    "type": "local",
+                    "enable": True,
+                    "command": ["npx", "-y", "mine@latest"],
+                },
+                "requirements": {"requires": {}, "inputs": []},
+                "relevance": {"signals": []},
+            }
+
+        data = json.loads(mcp_constants.MCP_CATALOGUE_PATH.read_text(encoding="utf-8"))
+        for entry_id in entry_ids:
+            data[entry_id] = entry()
+        path = tmp_path / "catalog-mcp.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def test_the_list_drops_every_reserved_entry(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The loader keeps answering the file it reads; the route drops the ids."""
+        expected = committed_catalogue_ids()
+        path = self._catalogue_with(tmp_path, *mcphub.APP_OWNED_CONNECTOR_IDS)
+        monkeypatch.setattr(mcp_constants, "MCP_CATALOGUE_PATH", path)
+        root = a_project(tmp_path / "project", "main.py")
+
+        body = client.get("/api/wizard/catalogue", params=locate(root)).json()
+
+        offered = [entry["id"] for entry in body["entries"]]
+        assert offered == expected
+        assert not set(offered) & set(mcphub.APP_OWNED_CONNECTOR_IDS)
+
+    def test_a_reserved_mcp_candidate_is_a_422_in_the_wizards_words(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        root = a_project(tmp_path / "project", "main.py")
+
+        for reserved in mcphub.APP_OWNED_CONNECTOR_IDS:
+            response = client.post(
+                "/api/wizard/prepare",
+                params=locate(root),
+                json={
+                    "agentMode": AGENT,
+                    "family": "mcp",
+                    "candidate": {"id": reserved},
+                },
+            )
+            assert response.status_code == 422, (reserved, response.text)
+            detail = response.json()["detail"]
+            assert detail == render("wizard.reserved_id", {"entry": reserved}, None)
+            assert reserved in detail
+
+        assert seam.calls == [], "a reserved id reached the model"
+
+    def test_the_language_server_family_is_left_alone(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        """The reservation is the connector hub's: a server id is not reserved."""
+        root = a_project(tmp_path / "project", "main.py")
+        seam.answer = a_prepared(lsp_member(), declared_id="planner")
+
+        response = client.post(
+            "/api/wizard/prepare",
+            params=locate(root),
+            json={
+                "agentMode": AGENT,
+                "family": "lsp",
+                "candidate": a_proposal(id="planner"),
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == "planner"
+
+    def test_the_reservation_outranks_the_duplicate_warning(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        """The declared-id read answers the app's own rows, so the refusal comes first.
+
+        A folder with no declaration file already "declares" ``console``: the
+        loader's own rows are the declared ids. That must read as a refusal naming
+        the app, never as "an entry of that id already exists".
+        """
+        root = a_project(tmp_path / "project", "main.py")
+
+        response = client.post(
+            "/api/wizard/prepare",
+            params=locate(root),
+            json={"agentMode": AGENT, "family": "mcp", "candidate": {"id": "console"}},
+        )
+
+        assert response.status_code == 422, response.text
+        detail = response.json()["detail"]
+        # The reservation's own sentence, not the duplicate warning and not the
+        # catalogue's "unknown entry".
+        assert detail == render("wizard.reserved_id", {"entry": "console"}, None)
+        assert "already declares" not in detail
+        assert not (root / ".nojae" / "mcp-settings.json").exists()
+
+    def test_a_model_answer_keyed_with_a_reserved_id_is_refused_too(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        """The id is the model's answer, so the reservation is asked of it as well.
+
+        The chosen catalogue entry was a user's, but the prepared member came back
+        keyed with an app-owned id: offering that snippet would re-point the app's
+        own connector.
+        """
+        root = a_project(tmp_path / "project", "main.py")
+        catalogue = client.get("/api/wizard/catalogue", params=locate(root)).json()
+        fetch = next(entry for entry in catalogue["entries"] if entry["id"] == "fetch")
+        seam.answer = a_prepared(fetch["member"], declared_id="planner")
+
+        response = client.post(
+            "/api/wizard/prepare",
+            params=locate(root),
+            json={"agentMode": AGENT, "family": "mcp", "candidate": {"id": "fetch"}},
+        )
+
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"] == render(
+            "wizard.reserved_id", {"entry": "planner"}, None
+        )
+
+    def test_a_user_duplicate_is_still_only_a_warning(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        """The reservation is a gate of its own: a user id keeps the warning."""
+        root = a_project(tmp_path / "project", "main.py")
+        write_json(
+            root / ".nojae" / "mcp-settings.json",
+            {"fetch": {"type": "local", "enable": True, "command": ["uvx", "mine"]}},
+        )
+        catalogue = client.get("/api/wizard/catalogue", params=locate(root)).json()
+        fetch = next(entry for entry in catalogue["entries"] if entry["id"] == "fetch")
+        seam.answer = a_prepared(fetch["member"], declared_id="fetch")
+
+        response = client.post(
+            "/api/wizard/prepare",
+            params=locate(root),
+            json={"agentMode": AGENT, "family": "mcp", "candidate": {"id": "fetch"}},
+        )
+
+        assert response.status_code == 200, response.text
+        assert "already declares an entry of that id" in response.json()["duplicate"]
+
+    def test_the_reserved_refusal_follows_the_requests_language(
+        self, client: TestClient, seam: Seam, tmp_path: Path
+    ):
+        root = a_project(tmp_path / "project", "main.py")
+        answers: dict[str, str] = {}
+        for language, code in (("en", None), ("fr", "fr")):
+            response = client.post(
+                "/api/wizard/prepare",
+                params=locate(root),
+                json={"agentMode": AGENT, "family": "mcp", "candidate": {"id": "fedit"}},
+                headers={"Accept-Language": language},
+            )
+            assert response.status_code == 422, language
+            answers[language] = response.json()["detail"]
+            assert answers[language] == render(
+                "wizard.reserved_id", {"entry": "fedit"}, code
+            )
+        assert answers["en"] != answers["fr"]
+        assert "fedit" in answers["fr"]
+        assert seam.calls == []
+
+
 # -- workspace scope: the folder the request names -----------------------------
 
 
@@ -528,8 +724,8 @@ class TestTheScanAndBothPostsAnswerAboutTheFoldersTheyName:
         root = a_project(tmp_path / "project", "main.py")
         write_json(
             root / ".nojae" / "mcp-settings.json",
-            {"console": {"type": "local", "enable": False,
-                         "command": ["python", "console_mcp.py"]}},
+            {"mine": {"type": "local", "enable": False,
+                      "command": ["python", "mine_mcp.py"]}},
         )
         write_json(
             root / ".nojae" / "lsp-settings.json",
@@ -540,7 +736,11 @@ class TestTheScanAndBothPostsAnswerAboutTheFoldersTheyName:
 
         facts = client.get("/api/wizard/scan", params=locate(root)).json()["facts"]
 
-        assert facts["declared"]["mcp"] == ["console"]
+        # The loader's answer, echoed sorted: the app's own rows plus the
+        # declared entry, which every workspace also carries.
+        assert facts["declared"]["mcp"] == sorted(
+            [*mcphub.APP_OWNED_CONNECTOR_IDS, "mine"]
+        )
         assert facts["declared"]["lsp"] == [{"id": "python", "extensions": [".py"]}]
         # The already-served language is named as served, which is the gap rule.
         assert facts["extensions"][0]["servers"] == ["python"]
@@ -1157,13 +1357,14 @@ class TestTheWizardRoutesAreNotAWriteSurface:
     write, the seeding path, a subprocess spawn or a settings-store write.
     """
 
-    #: The declaration writers, the Editor's write core, the seeding path, a
-    #: spawn, the store's writes, and the Editor's write routes — spelled the way
-    #: a caller would, so prose naming a *read* stays out of the scan.
+    #: The declaration writers, the Editor's write core, the LSP template's
+    #: seeding path, a spawn, the store's writes, and the Editor's write routes —
+    #: spelled the way a caller would, so prose naming a *read* stays out of the
+    #: scan.
     FORBIDDEN = (
         "set_externals_enabled",
         "set_lsp_enabled",
-        "ensure_mcp_settings_file",
+        "ensure_lsp_settings_template",
         "write_file",
         "create_path",
         "trash_path",

@@ -37,10 +37,11 @@ def _policy_block(root: str) -> dict[str, Any]:
 def _mcp_settings_block(root: str) -> dict[str, Any]:
     """What the workspace's MCP declaration file looks like, **read-only**.
 
-    A reserved-folder reader: the MCP seed runs at admission, so a GET
-    reports the file instead of leaving one behind. ``absent`` is a plain
-    fact — a workspace whose seed failed has no MCP connectors, and the
-    Settings → MCP panel says so.
+    A reserved-folder reader: the file is written by the first switch recorded,
+    so a GET reports it instead of leaving one behind. ``absent`` is the normal
+    state of a workspace that has declared nothing — not a failed write, and not
+    damage — and the app's own connectors run there all the same. ``unreadable``
+    is the damage, with the sentence saying what is wrong.
     """
     return mcp_settings_file_state(root)
 

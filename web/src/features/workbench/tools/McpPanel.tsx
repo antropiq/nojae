@@ -1,8 +1,9 @@
 // The MCP half of the tools dock: this conversation's connector switches.
 //
 // The panel's rules and its geometry live in `HubPanel.tsx`; this file answers
-// the MCP-specific questions — what the empty line says, and what the restart
-// does.
+// the MCP-specific question of what the empty line says: no connector is switched
+// on for this conversation, and the switches are Settings' — the app's own tools
+// are always rows here, so this line never asks for a declaration file.
 
 import { HubPanel } from './HubPanel'
 import { useTranslation } from '../../../shared/i18n'
@@ -33,8 +34,9 @@ export function McpPanel({
   onRestart,
 }: McpPanelProps) {
   const { t } = useTranslation()
-  // The empty panel's one sentence: which declaration file, that the entry is
-  // switched on in Settings, and the click the button above adds.
+  // The empty panel's one sentence: nothing is switched on for this conversation,
+  // where the switches live, and the click the button above adds for a connector
+  // of the user's own.
   const emptyLine = t('workbench.toolsDock.emptyLine.mcp', { setup: setMeUpLabel() })
 
   return (

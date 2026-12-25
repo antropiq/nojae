@@ -56,9 +56,18 @@ export const batchDocumentationEntry = z.object({
   taskCount: z.number(),
 })
 
+/** One connector a lot needs, as the server's gate names it. */
+export const batchRequiredConnector = z.object({
+  id: z.string(),
+  what: z.string(),
+})
+
 export const batchDocumentationsPayload = z.object({
   workspace: z.string(),
   documentations: z.array(batchDocumentationEntry),
+  /** The connectors the launch gate requires, in the order it names them. The
+   * dialog's guard reads this list rather than keeping a copy of its own. */
+  requiredConnectors: z.array(batchRequiredConnector),
 })
 
 /** What the background launch route answers: the run it started, named. */
@@ -115,6 +124,7 @@ export type BatchBigPicture = z.infer<typeof batchBigPicture>
 export type BatchLot = z.infer<typeof batchLot>
 export type BatchLotPayload = z.infer<typeof batchLotPayload>
 export type BatchDocumentationEntry = z.infer<typeof batchDocumentationEntry>
+export type BatchRequiredConnector = z.infer<typeof batchRequiredConnector>
 export type BatchDocumentationsPayload = z.infer<typeof batchDocumentationsPayload>
 export type BatchBackgroundLaunchAnswer = z.infer<typeof batchBackgroundLaunchAnswer>
 export type BatchBackgroundLotStatus = z.infer<typeof batchBackgroundLotStatus>

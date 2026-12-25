@@ -406,7 +406,7 @@
         "lsp": "Der Sprachserver ist {{status}} — seine Tools starten beim ersten Aufruf"
       },
       "emptyLine": {
-        "mcp": "Für diese Conversation ist kein MCP-Connector verfügbar — deklarieren Sie einen in .nojae/mcp-settings.json und schalten Sie ihn in den Einstellungen ein, oder drücken Sie {{setup}} und er bereitet den Eintrag für Sie zum Einfügen vor.",
+        "mcp": "Für diese Conversation ist kein Connector eingeschaltet — die Schalter stehen in Einstellungen → MCP. Drücken Sie {{setup}}, wenn Sie einen eigenen Connector hinzufügen möchten.",
         "lsp": "Für diese Conversation ist kein Sprachserver eingeschaltet — kopieren Sie die mitgelieferte .nojae/lsp-settings.template.json nach .nojae/lsp-settings.json, oder drücken Sie {{setup}} und er bereitet einen Eintrag zum dort Einfügen vor, schalten Sie die Server dann in den Einstellungen ein."
       },
       "rowTitle": {
@@ -418,7 +418,7 @@
       "switchLabel": "{{hub}} {{label}} für diese Conversation",
       "dotTitle": "Status: {{status}}",
       "restartTitle": {
-        "restartMcp": "Den MCP-Hub neu starten: jeden Connector aus .nojae/mcp-settings.json neu verbinden",
+        "restartMcp": "Den MCP-Hub neu starten: Nojaés eigene Connectoren aus ihrer eingebauten Definition neu verbinden und die von Ihnen deklarierten aus .nojae/mcp-settings.json",
         "restartLsp": "Den LSP-Hub neu starten: jeden Server aus .nojae/lsp-settings.json neu starten",
         "restartingMcp": "MCP-Connectoren werden neu gestartet…",
         "restartingLsp": "Sprachserver werden neu gestartet…",
@@ -702,7 +702,8 @@
       "listingModels": "Modelle dieses Servers werden gelistet…",
       "loadingConnectors": "Connectoren werden geladen…",
       "loadingServers": "Sprachserver werden geladen…",
-      "mcpEmpty": "Nichts in .nojae/mcp-settings.json deklariert: fügen Sie einen Remote- oder lokalen Eintrag hinzu, um hier Connectoren zu bekommen.",
+      "mcpNoUserConnectors": "Noch kein eigener Connector deklariert — das Deklarieren eines erstellt .nojae/mcp-settings.json.",
+      "mcpFileUnreadable": "Die Deklarationsdatei der Connectoren ist beschädigt: Ihre deklarierten Connectoren und deren Schalter werden nicht gelesen; die eigenen Werkzeuge von Nojaé laufen hier weiterhin.",
       "lspEmpty": "Keine Sprachserver in .nojae/lsp-settings.json deklariert (kopieren Sie die mitgelieferte .nojae/lsp-settings.template.json, um zu starten).",
       "listingEmpty": "Dieser Server listet keine Modelle.",
       "noModel": "Es ist noch kein Modell konfiguriert. Fügen Sie einen Server und ein Modell darunter hinzu, und weisen Sie dann eines dem Agenten zu, den Sie verwenden.",
@@ -722,6 +723,7 @@
         "lsp": "LSP-Sprachserver"
       },
       "lspToggleTooltip": "Diesen Server in diesem Arbeitsbereich ausführen: das Häkchen ist die gesamte Entscheidung und wird als `enable`-Flag des Eintrags in .nojae/lsp-settings.json gespeichert",
+      "appOwnedDetail": "Nojaé bringt ihn mit — {{description}} Er kann hier weder bearbeitet noch entfernt werden.",
       "toolCount": "{{count}} Tools",
       "noExtensions": "keine Erweiterungen deklariert",
       "handles": "bearbeitet {{extensions}}",

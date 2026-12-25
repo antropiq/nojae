@@ -3,9 +3,9 @@
 Everything here is a *module attribute* read at call time (same idea as
 ``lsphub.constants``), so pointing the hub at another folder is one attribute
 patch instead of an import dance. The declaration belongs to the *workspace*,
-so ``mcp_settings_path()`` is built per call out of the active working location;
-the install-level file beside the connector scripts is the committed
-*template* the seed copies when a folder becomes the working location.
+so ``mcp_settings_path()`` is built per call out of the active working location.
+The file declares the **user's** connectors and records every connector's
+switch; the app's own connectors are defined in code.
 """
 
 import sys
@@ -35,26 +35,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MCP_CONNECTORS_DIR = PROJECT_ROOT / "mcp_connectors"
 
 # The workspace's connector declaration file (kilo.json-style, keyed by id),
-# inside the reserved folder at the working location: the one and only source
-# of MCP connectors. It may hold API keys in ``headers``/``env``, so it is
-# gitignored and its contents are never returned by the API. The ``enable``
-# toggles do write back into it — the folder's "edited only outside the app"
-# rule bends for the switch the UI owns.
+# inside the reserved folder at the working location. It declares the **user's**
+# connectors and records every connector's ``enable`` switch, the app's own ones
+# included. It may hold API keys in ``headers``/``env``, so it is gitignored and
+# its contents are never returned by the API. The ``enable`` toggles do write
+# back into it — the folder's "edited only outside the app" rule bends for the
+# switch the UI owns.
 MCP_SETTINGS_FILENAME = "mcp-settings.json"
-
-# The committed install-level template the seed copies, byte for byte, when a
-# folder becomes the working location. Its ``${NAME}`` references are *not*
-# substituted at seed time: every one resolves on every read
-# (``validation.expand_env``), which is what keeps one seeded file correct on
-# every machine and across every workspace switch.
-MCP_SETTINGS_TEMPLATE = MCP_CONNECTORS_DIR / "mcp-settings.default.json"
-
-# The connectors the app itself ships, in template order. A declaration file is
-# seeded once and never overwritten, so a workspace admitted before one of these
-# existed would keep running without it: the seed **re-asserts** each of these
-# that is absent (its definition comes from the template), and leaves an entry
-# that is present exactly as the operator wrote it.
-BUILTIN_CONNECTOR_IDS: tuple[str, ...] = ("console", "fedit", "planner")
 
 # The committed catalogue of well-known connectors the wizard offers —
 # *catalogue*, never declaration: no hub reads it, no process starts because of

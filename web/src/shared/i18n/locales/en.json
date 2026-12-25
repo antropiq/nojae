@@ -406,7 +406,7 @@
         "lsp": "Language server is {{status}} — its tools start on the first call"
       },
       "emptyLine": {
-        "mcp": "No MCP connector is available for this conversation — declare one in .nojae/mcp-settings.json and switch it on in Settings, or press {{setup}} and it prepares that entry for you to paste in.",
+        "mcp": "No connector is switched on for this conversation — the switches are in Settings → MCP. Press {{setup}} if you want to add a connector of your own.",
         "lsp": "No language server is switched on for this conversation — copy the seeded .nojae/lsp-settings.template.json to .nojae/lsp-settings.json, or press {{setup}} and it prepares an entry to paste there, then switch the servers on in Settings."
       },
       "rowTitle": {
@@ -418,7 +418,7 @@
       "switchLabel": "{{hub}} {{label}} for this conversation",
       "dotTitle": "Status: {{status}}",
       "restartTitle": {
-        "restartMcp": "Restart the MCP hub: reconnect every connector from .nojae/mcp-settings.json",
+        "restartMcp": "Restart the MCP hub: reconnect Nojaé's own connectors from their built-in definition and the ones you declared from .nojae/mcp-settings.json",
         "restartLsp": "Restart the LSP hub: respawn every server from .nojae/lsp-settings.json",
         "restartingMcp": "Restarting MCP connectors…",
         "restartingLsp": "Restarting language servers…",
@@ -702,7 +702,8 @@
       "listingModels": "Listing this server’s models…",
       "loadingConnectors": "Loading connectors…",
       "loadingServers": "Loading language servers…",
-      "mcpEmpty": "Nothing declared in .nojae/mcp-settings.json: add a remote or local entry to get connectors here.",
+      "mcpNoUserConnectors": "No user connectors declared yet — declaring one creates .nojae/mcp-settings.json.",
+      "mcpFileUnreadable": "The connector declaration file is damaged, so the connectors you declared and their switches are not read; Nojaé's own tools still run here.",
       "lspEmpty": "No language servers declared in .nojae/lsp-settings.json (copy the seeded .nojae/lsp-settings.template.json to get started).",
       "listingEmpty": "This server lists no models.",
       "noModel": "No model is configured yet. Add a server and a model under it, then assign one to the agent you use.",
@@ -722,6 +723,7 @@
         "lsp": "LSP language servers"
       },
       "lspToggleTooltip": "Run this server in this workspace: the tick is the whole decision, and it is saved as the entry's `enable` flag in .nojae/lsp-settings.json",
+      "appOwnedDetail": "Nojaé brings it — {{description}} It cannot be edited or removed here.",
       "toolCount": "{{count}} tools",
       "noExtensions": "no extensions declared",
       "handles": "handles {{extensions}}",

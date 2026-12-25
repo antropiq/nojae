@@ -78,6 +78,10 @@ interface WorkspaceState {
   error: string | null
   /** The workspace's read-write policy file, as the read reported it. */
   policy: ReservedFileState | null
+  /** The workspace's MCP declaration file, as the read reported it. The block is
+   * kept as it came: absence and damage are two facts, and what each one means is
+   * the panel's to say, not this store's. */
+  mcpSettings: ReservedFileState | null
   /** The bar's one line when that report is a warning. A `failed` seed is a note, never an error. */
   policyNote: string | null
   /** The pool's own sentence when it refused to admit this workspace (the ceiling), verbatim. */
@@ -123,6 +127,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set) => ({
   saving: false,
   error: null,
   policy: null,
+  mcpSettings: null,
   policyNote: null,
   poolRefusal: null,
   booted: false,
@@ -170,6 +175,9 @@ function adopt(body: WorkspacePayload): void {
     workspace: body.workspace,
     installation: body.default,
     poolRefusal: null,
+    // The MCP declaration's report is adopted as it came: this store holds the
+    // block, and the panel derives what it means.
+    mcpSettings: body.mcpSettings ?? null,
     ...policyWrites(body.policy),
   })
 }

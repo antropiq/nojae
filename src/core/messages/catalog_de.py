@@ -70,6 +70,10 @@ CATALOG: dict[str, str] = {
     "wizard.unknown_entry": (
         "candidate: unbekannter Katalogeintrag {entry!r} — {reason}"
     ),
+    "wizard.reserved_id": (
+        "candidate: die ID {entry!r} gehört zur Anwendung — Nojaé definiert "
+        "diesen Konnektor selbst, wählen Sie eine andere ID."
+    ),
     # --- the agents dialog ----------------------------------------------------
     "agents.row_missing": (
         "kein Agent mit der ID {id!r} — er kann nicht {what} werden; laden "

@@ -19,9 +19,12 @@ from fastapi.testclient import TestClient
 
 from src.api.routes import background as runner
 from src.api.routes import state as routes_state
+from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
 from src.api.server import create_app
 from src.core import appdb
 from src.core import workspace as workspace_seam
+from src.core.mcphub import set_externals_enabled
+from src.core.messages import render
 from tests.conftest import (
     WorkspaceClient,
     neutralise_store,
@@ -77,16 +80,18 @@ def _add_task(
 
 
 def declare_connectors(root: Path, enabled: set[str]) -> None:
-    """Plant the lot's connectors in the workspace's declaration, ``enabled`` on."""
+    """Record the lot's connector switches in the workspace's declaration.
+
+    The two ids are reserved, so the file may carry their **switch** and nothing
+    else: a definition there is not read. The declaration's absence means on, so
+    only a switched-off connector needs an entry.
+    """
     folder = root / ".nojae"
     folder.mkdir(exist_ok=True)
     declaration = {
-        connector_id: {
-            "type": "local",
-            "enable": connector_id in enabled,
-            "command": ["true"],
-        }
+        connector_id: {"enable": connector_id in enabled}
         for connector_id in ("fedit", "planner")
+        if connector_id not in enabled
     }
     (folder / "mcp-settings.json").write_text(
         json.dumps(declaration), encoding="utf-8"
@@ -302,6 +307,46 @@ class TestTheLaunchGates:
         detail = refused.json()["detail"]
         assert "fedit" in detail
         assert "planner" in detail
+
+    @pytest.mark.parametrize("switched_off", ["fedit", "planner"])
+    def test_one_app_owned_connector_switched_off_refuses_with_its_sentence(
+        self, bg_client: Any, lot_root: Path, switched_off: str
+    ):
+        """The gate reads the app-owned rows, so one switch is enough to refuse.
+
+        The workspace starts with no declaration file: the switch is what creates
+        it, holding that switch and nothing else. No entry defines the connector,
+        so what refuses the launch is the app's own row, read from code — and the
+        sentence is the one it always was.
+        """
+        lot = make_lot(lot_root, ["First"])
+        declaration = lot_root / ".nojae" / "mcp-settings.json"
+        declaration.unlink()  # the fixture's empty file: this workspace has none
+        assert not declaration.exists()
+
+        assert set_externals_enabled({"fedit": True, "planner": True,
+                                      switched_off: False}) == []
+        assert json.loads(declaration.read_text(encoding="utf-8")) == {
+            switched_off: {"enable": False}
+        }
+
+        refused = launch(bg_client, documentation=lot["documentation"])
+
+        assert refused.status_code == 422
+        detail = refused.json()["detail"]
+        assert switched_off in detail
+        # Only the switched-off row is named: the other one still runs.
+        for other in {"fedit", "planner"} - {switched_off}:
+            assert other not in detail
+        # The sentence it already has, naming the id and what it is for.
+        named = next(
+            f"{connector_id} ({what})"
+            for connector_id, what in REQUIRED_MCP_CONNECTORS
+            if connector_id == switched_off
+        )
+        assert detail == render("batches.needs_connectors", {"names": named}, None)
+        # The refusal held nothing: the folder is still free.
+        assert routes_state._lot_mode_of(lot_root) is None
 
     def test_the_agent_with_no_tools_refuses_the_launch(
         self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch

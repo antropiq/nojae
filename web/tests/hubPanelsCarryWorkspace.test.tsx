@@ -31,13 +31,31 @@ import { resetChat } from './support/chat-harness'
 
 const MCP_A = {
   installed: true,
-  connectors: [{ id: 'console', label: 'Console', active: true, status: 'running', error: null }],
+  connectors: [
+    {
+      id: 'console',
+      label: 'Console',
+      active: true,
+      status: 'running',
+      error: null,
+      appOwned: true,
+    },
+  ],
   externalsError: null,
   built: false,
 }
 const MCP_B = {
   installed: true,
-  connectors: [{ id: 'fedit', label: 'Fedit', active: true, status: 'running', error: null }],
+  connectors: [
+    {
+      id: 'fedit',
+      label: 'File editor',
+      active: true,
+      status: 'running',
+      error: null,
+      appOwned: true,
+    },
+  ],
   externalsError: null,
   built: false,
 }

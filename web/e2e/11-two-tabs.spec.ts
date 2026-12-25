@@ -559,7 +559,13 @@ async function declareLotConnectors(page: import('@playwright/test').Page): Prom
     (url) => url.pathname === '/api/mcp',
     async (route) => {
       const body = await (await route.fetch()).json()
-      const row = (id: string) => ({ id, label: id, active: true, status: 'running' })
+      const row = (id: string) => ({
+        id,
+        label: id,
+        active: true,
+        status: 'running',
+        appOwned: true,
+      })
       body.connectors = [row('fedit'), row('planner')]
       await route.fulfill({
         status: 200,
@@ -597,6 +603,10 @@ async function serveLot(page: import('@playwright/test').Page): Promise<void> {
         json({
           workspace: ROOT_A,
           documentations: [{ id: LOT_ID, title: 'A seeded lot', taskCount: 1 }],
+          requiredConnectors: [
+            { id: 'fedit', what: "read and edit the project's files" },
+            { id: 'planner', what: 'read the lot and mark a task done' },
+          ],
         }),
       ),
   )

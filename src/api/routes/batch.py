@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
 from src.api.routes.seam import refusal_detail, request_language, require_workspace
 from src.api.routes.state import LotMode, _claim_lot, _release_lot
 from src.core import batch as batch_core
@@ -53,10 +54,20 @@ def get_batch_documentations(request: Request) -> dict[str, Any]:
     the title the user knows rather than typed. Only a document holding a
     well-formed lot is offered, because a document that cannot run is not an
     option; a project nobody has planned in answers an empty list.
+
+    ``requiredConnectors`` is served beside the list so the dialog's launch guard
+    judges the same connectors the launch gate does, in the same order: it is the
+    gate's own list, turned into data.
     """
     resolved = require_workspace(request)
     try:
-        return batch_core.documentations(resolved.root)
+        return {
+            **batch_core.documentations(resolved.root),
+            "requiredConnectors": [
+                {"id": connector_id, "what": what}
+                for connector_id, what in REQUIRED_MCP_CONNECTORS
+            ],
+        }
     except batch_core.BatchListingError as exc:
         raise HTTPException(
             status_code=exc.status_code, detail=refusal_detail(exc.refusal, request)

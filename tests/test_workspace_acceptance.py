@@ -136,7 +136,7 @@ def write_policy(root: Path, rules: list[dict[str, str]]) -> None:
 
 
 def write_connectors(root: Path, document: dict[str, Any]) -> None:
-    """Leave ``root`` its own MCP declaration, so admission does not seed one."""
+    """Leave ``root`` its own MCP declaration."""
     reserved = root / editorfs.constants.POLICY_DIRNAME
     reserved.mkdir(parents=True, exist_ok=True)
     (reserved / "mcp-settings.json").write_text(
@@ -689,7 +689,7 @@ class TestItemFiveTheTreeAndTheConnectors:
         assert offered_b.status_code == 200, offered_b.text
 
         # The distinguishing fact is the connector each folder *declared*: the
-        # built-ins are re-asserted into both declarations by the seed.
+        # app's own three are in both, because their definition comes from code.
         offered_ids_a = [row["id"] for row in offered_a.json()["connectors"]]
         offered_ids_b = [row["id"] for row in offered_b.json()["connectors"]]
         assert "only-in-a" in offered_ids_a
@@ -1570,7 +1570,7 @@ class TestTheNeighbouringFolderIsUntouched:
         assert a_arrived.acquire(timeout=10), "A's second reply never started"
         try:
             # B's own tools and its own tree are its own while A streams twice.
-            # (The three built-ins are re-asserted into every declaration, so the
+            # (The app's own three are in every workspace, from code, so the
             # distinguishing entry is the one B planted itself.)
             offered_b = [
                 row["id"]

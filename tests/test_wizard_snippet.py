@@ -656,6 +656,25 @@ class TestADuplicateIdIsAWarning:
         missing = tmp_path / "not-here" / "mcp-settings.json"
         assert snippet.duplicate_warning("git", missing) is None
 
+    def test_a_reserved_id_earns_no_warning_but_a_refusal_is_its_answer(
+        self, declarations: dict[str, Path]
+    ):
+        """The app declares its own rows, so the duplicate check must not speak.
+
+        A reserved id is refused by the route; the warning would point the user at
+        the app's own entry and say "rename one of the two", which is not theirs
+        to rename.
+        """
+        path = write_declaration(
+            declarations["mcp"], {"console": {"enable": False}}
+        )
+        for reserved in ("console", "fedit", "planner"):
+            assert snippet.is_reserved("mcp", reserved) is True
+            assert snippet.duplicate_warning(reserved, path) is None
+        assert snippet.is_reserved("mcp", "git") is False
+        # Only the connector hub owns ids: a language server keeps its own rules.
+        assert snippet.is_reserved("lsp", "console") is False
+
     def test_reading_the_declaration_file_writes_nothing(
         self, declarations: dict[str, Path]
     ):

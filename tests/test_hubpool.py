@@ -14,8 +14,9 @@ The promises:
 * **two roots, two of each** — one set per canonical folder, and neither set is
   the other's;
 * **admission is the one seeding moment** — a fresh root gains its reserved
-  files on the first ``acquire`` and nothing on the second, and a read of a
-  folder nobody admitted leaves it untouched;
+  files on the first ``acquire`` and nothing on the second, a read of a folder
+  nobody admitted leaves it untouched, and no admission ever leaves an MCP
+  declaration behind (the app's tools come from code);
 * **the ceiling** refuses the ``N+1``th workspace with one sentence naming the
   bound (and, when it holds a slot, the installation folder), and never evicts a
   live one to make room;
@@ -55,12 +56,11 @@ from src.core.messages import render
 from tests.conftest import make_the_install, workspace_params
 from tests.test_workspace_seam import routes_tree_source
 
-#: The three files the reserved folder gains when a folder is admitted. The LSP
-#: **declaration** is deliberately not among them — it is hand-written, because
-#: every entry names machine-local paths — and its absence is asserted below.
+#: The files the reserved folder gains when a folder is admitted. Neither
+#: declaration is among them: the LSP one is hand-written (every entry names
+#: machine-local paths) and the MCP one is created by the first switch recorded.
 SEEDED_FILENAMES = (
     "read-write-policy.json",
-    "mcp-settings.json",
     "lsp-settings.template.json",
 )
 
@@ -281,7 +281,7 @@ class TestOneSetOfToolsPerWorkspace:
         assert first.hub_set.lsp is not second.hub_set.lsp
         # And each was built from **its own** declaration: the folder is the only
         # thing that differs between the two sets. `playwright` is only in the
-        # second one; the three built-ins are re-asserted into both by the seed.
+        # second one; the app's own three are in both, from code.
         assert [entry["id"] for entry in first.hub_set.mcp.entries] == [
             "console", "fedit", "planner",
         ]
@@ -793,9 +793,11 @@ class TestAdmissionSeeds:
         assert reserved_files(root) == []
         run(pool.acquire(str(root)))
         assert reserved_files(root) == sorted(SEEDED_FILENAMES)
-        # The LSP **declaration** is still never seeded: its entries are
-        # per-machine, so the app hands out the template and nothing else.
+        # Neither declaration is seeded: the LSP **declaration** is
+        # per-machine (the app hands out the template and nothing else), and the
+        # MCP one is created by the first switch recorded, not by admission.
         assert lsphub.constants.LSP_SETTINGS_FILENAME not in reserved_files(root)
+        assert mcphub.constants.MCP_SETTINGS_FILENAME not in reserved_files(root)
         # And the folder gained nothing else at its root.
         assert sorted(item.name for item in root.iterdir()) == [
             mcphub.constants.POLICY_DIRNAME
@@ -817,11 +819,8 @@ class TestAdmissionSeeds:
     def test_a_hand_edited_declaration_survives_admission(
         self, pool: HubPool, roots: list[Path]
     ):
-        """The reserved folder is *created* when absent and changed outside the
-        app, so admission must not rewrite what an operator wrote.
-
-        What it may still do is **add**: the built-ins the file lacks are
-        re-asserted, and the operator's own entry keeps its bytes.
+        """The reserved folder is changed outside the app, so admission must not
+        rewrite what an operator wrote — not even to splice a built-in entry in.
         """
         root = roots[0]
         declaration = reserved(root)
@@ -834,24 +833,22 @@ class TestAdmissionSeeds:
         written = (
             declaration / mcphub.constants.MCP_SETTINGS_FILENAME
         ).read_text(encoding="utf-8")
-        assert handwritten.strip()[:-1] in written
-        assert sorted(json.loads(written)) == [
-            "console", "fedit", "only-mine", "planner",
-        ]
+        assert written == handwritten
 
-    def test_the_declaration_is_seeded_before_the_manager_scans(
+    def test_a_freshly_admitted_folder_gets_no_declaration_file(
         self, pool: HubPool, roots: list[Path], real_declarations: None
     ):
-        """The ordering rule, as the consequence it exists to keep.
+        """The promise that replaced the seed: no file, and the app's tools anyway.
 
-        The MCP declaration lives inside the folder the manager is spawned
-        against, so a hub built over an unseeded folder would come up with zero
-        connectors. With the real seed and the real loader in place, an admitted
-        fresh root is handed the three shipped connectors — the seed landed
-        before the scan, in that order, or the list below would be empty.
+        A declaration file is created by the first write that has something to
+        record, so an admission leaves none behind — and the manager built for
+        that folder is still handed the three app's own connectors, because their
+        definition comes from code.
         """
-        hub_set = run(pool.acquire(str(roots[0]))).hub_set
+        root = roots[0]
+        hub_set = run(pool.acquire(str(root))).hub_set
         assert hub_set is not None
+        assert not (reserved(root) / mcphub.constants.MCP_SETTINGS_FILENAME).exists()
         assert [entry["id"] for entry in hub_set.mcp.entries] == [
             "console", "fedit", "planner",
         ]
@@ -875,9 +872,9 @@ class TestAdmissionSeeds:
         run(pool.acquire(str(root)))
 
         assert not batch.exists()
-        # The three seeds landed too, so admission is the whole boot pair. (The
-        # empty ``trash`` folder this test created stays: a sweep expires
-        # *batches*, never the folder that holds them.)
+        # The seeds landed too, so admission is the whole boot pair. (The empty
+        # ``trash`` folder this test created stays: a sweep expires *batches*,
+        # never the folder that holds them.)
         assert reserved_files(root) == sorted(
             [*SEEDED_FILENAMES, "trash"]
         )
@@ -890,40 +887,16 @@ class TestAdmissionSeeds:
         def explodes(root: str) -> dict[str, Any]:
             raise OSError("the disk went away")
 
-        monkeypatch.setattr(hubpool, "ensure_mcp_settings_file", explodes)
+        monkeypatch.setattr(hubpool, "ensure_lsp_settings_template", explodes)
         acquired = run(pool.acquire(str(roots[0])))
         assert acquired.refusal is None
         assert acquired.hub_set is not None
         assert pool.roots() == [str(roots[0])]
 
-    def test_added_builtins_are_said_out_loud(
-        self, pool: HubPool, roots: list[Path], caplog: pytest.LogCaptureFixture
-    ):
-        """Re-assertion is a write on a file that already existed.
-
-        ``existing`` alone would read as "nothing happened", so the admission
-        says which entries it had to add.
-        """
-        root = roots[0]
-        folder = reserved(root)
-        folder.mkdir(parents=True)
-        (folder / mcphub.constants.MCP_SETTINGS_FILENAME).write_text(
-            '{"console": {"type": "remote", "enable": false, '
-            '"url": "https://mine.invalid/mcp"}}\n',
-            encoding="utf-8",
-        )
-
-        with caplog.at_level(logging.INFO, logger="nojae.hubpool"):
-            run(pool.acquire(str(root)))
-
-        said = [record.getMessage() for record in caplog.records]
-        assert any("fedit" in line and "planner" in line for line in said), said
-        assert any(str(root) in line for line in said), said
-
     def test_a_declaration_that_cannot_be_read_still_opens_the_workspace(
         self, pool: HubPool, roots: list[Path]
     ):
-        """A failed re-assertion is a note: the folder is served, with what it has."""
+        """A damaged declaration is a note: the folder is served, with what it has."""
         root = roots[0]
         folder = reserved(root)
         folder.mkdir(parents=True)
@@ -1058,12 +1031,14 @@ class TestThePlaceholderPerWorkspace:
         (folder / mcphub.constants.MCP_SETTINGS_FILENAME).write_text(
             json.dumps(
                 {
-                    "console": {
+                    # A user-declared id, because the app's own three carry their
+                    # expansion from code and are never loaded from this file.
+                    "mine": {
                         "type": "local",
                         "enable": True,
                         "command": [
                             "python",
-                            "console_mcp.py",
+                            "mine_mcp.py",
                             "--root-dir",
                             "${NOJAE_PATH_LOCATION}",
                             "--install",
@@ -1101,10 +1076,16 @@ class TestThePlaceholderPerWorkspace:
 
         install = str(config_module.PROJECT_ROOT)
         for hub_set, root in ((set_a, first), (set_b, second)):
-            command = hub_set.mcp.entries[0]["command"]
+            entries = {entry["id"]: entry for entry in hub_set.mcp.entries}
+            command = entries["mine"]["command"]
             assert command[command.index("--root-dir") + 1] == str(root)
             # The install-root placeholder keeps its meaning, in every workspace.
             assert command[command.index("--install") + 1] == install
+            # The app's own rows are there too, expanded from code in this very
+            # workspace.
+            for connector_id in mcphub.APP_OWNED_CONNECTOR_IDS:
+                app_command = entries[connector_id]["command"]
+                assert app_command[app_command.index("--root-dir") + 1] == str(root)
             assert hub_set.lsp.entries[0]["workspaceRoot"] == str(root)
 
     def test_the_two_hubs_of_one_workspace_are_built_in_its_scope(
@@ -1283,8 +1264,8 @@ class TestStatusAndShutdown:
         assert hub_set.mcp is mcp and hub_set.lsp is lsp
         assert len(mcp.restarts) == 1 and len(lsp.restarts) == 1
         # Re-read **inside this workspace's scope**, so the fresh list is this
-        # folder's declaration — the entry the case planted, plus the built-ins
-        # the admission re-asserted — and not whichever folder the process holds.
+        # folder's answer — the app's own rows, from code — and not whichever
+        # folder the process holds.
         assert [entry["id"] for entry in mcp.restarts[0][0]] == [
             "console", "fedit", "planner",
         ]
@@ -1336,24 +1317,25 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
     def test_two_folders_offer_their_own_connectors(
         self, route_client, tmp_path: Path
     ):
-        """The distinguishing connector is a non-built-in one, because the three
-        built-ins are re-asserted into **every** declaration by the seed."""
+        """The app's own rows are everywhere; the declared ones are the folder's."""
         client, _boot = route_client
         first = tmp_path / "repo-a"
         second = tmp_path / "repo-b"
         for root in (first, second):
             root.mkdir()
-        workspace_declaration(client, first, ["console", "only-in-a"], ["pyright"])
-        workspace_declaration(client, second, ["fedit", "only-in-b"], ["vue"])
+        workspace_declaration(client, first, ["only-in-a"], ["pyright"])
+        workspace_declaration(client, second, ["only-in-b"], ["vue"])
 
         in_a = client.get("/api/mcp", params=workspace_params(first)).json()
         in_b = client.get("/api/mcp", params=workspace_params(second)).json()
 
         assert [c["id"] for c in in_a["connectors"]] == [
-            "console", "fedit", "only-in-a", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "only-in-a",
         ]
         assert [c["id"] for c in in_b["connectors"]] == [
-            "console", "fedit", "only-in-b", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
+            "only-in-b",
         ]
         # Neither offers the other's — the failure this whole lot exists to kill.
         assert "only-in-b" not in json.dumps(in_a)
@@ -1362,8 +1344,9 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
     def test_the_panel_lists_the_planner_with_no_second_list(
         self, route_client, tmp_path: Path
     ):
-        """The Settings/Tools surfaces read the declaration — so the entry the
-        seed re-asserted is there, and nothing else had to be taught its name."""
+        """The Settings/Tools surfaces read the scan — so the app's own row is
+        there, in a folder that never declared anything, and nothing else had to
+        be taught its name."""
         client, _boot = route_client
         root = tmp_path / "never-declared"
         root.mkdir()
@@ -1374,13 +1357,16 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         assert set(rows) == {"console", "fedit", "planner"}
         assert rows["planner"]["active"] is True
         assert rows["planner"]["kind"] == "local"
-        # And the declaration on disk is the source: the planner's launch carries
-        # the workspace and the store file, both resolved from the app's answers.
-        declared = json.loads(
-            (root / ".nojae" / "mcp-settings.json").read_text(encoding="utf-8")
-        )
-        assert "--store" in declared["planner"]["command"]
-        assert "--root-dir" in declared["planner"]["command"]
+        # The mark travels on every row, so the browser reads the panel's titles
+        # and never spells an id the app owns.
+        assert [row["appOwned"] for row in rows.values()] == [True, True, True]
+        assert rows["planner"]["label"] == "Planner"
+        # Its definition comes from code: the launch carries the workspace and
+        # the store file, both resolved from the app's own answers — and no
+        # declaration file was created to hold them.
+        assert "--store" in rows["planner"]["command"]
+        assert "--root-dir" in rows["planner"]["command"]
+        assert not (root / ".nojae" / "mcp-settings.json").exists()
 
     def test_two_folders_offer_their_own_language_servers(
         self, route_client, tmp_path: Path
@@ -1434,7 +1420,7 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         assert lsp_restart.json()["built"] is True
 
         # A's own two managers were rebuilt, in place, from A's declarations
-        # (the planted connector plus the built-ins the admission re-asserted).
+        # (the app's own three, from code, beside A's declared language server).
         assert len(set_a.mcp.restarts) == 1
         assert [entry["id"] for entry in set_a.mcp.restarts[0][0]] == [
             "console", "fedit", "planner",
@@ -1447,6 +1433,58 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         assert set_b.mcp.statuses == [{"id": "fedit", "status": "running"}]
         assert set_b.lsp.statuses == [{"id": "vue", "status": "running"}]
         assert pool.live(str(second)) is set_b
+
+    def test_a_restart_reads_the_named_workspaces_declaration(
+        self, route_client, tmp_path: Path
+    ):
+        """A restart of one workspace hands **its own** hub its own entries.
+
+        The folder here is one admitted **before** this design: its declaration
+        still holds the three entries, one of them switched off and two spelling
+        their own definition. The switch is honoured, the app's definition wins,
+        and each defining entry is reported — one sentence per id, on the panel's
+        note line, never as a write.
+        """
+        client, _boot = route_client
+        root = tmp_path / "admitted-before"
+        root.mkdir()
+        folder = reserved(root)
+        folder.mkdir(parents=True)
+        (folder / mcphub.constants.MCP_SETTINGS_FILENAME).write_text(
+            json.dumps(
+                {
+                    "console": {"enable": False},
+                    "fedit": {"type": "local", "command": ["my-own-binary"]},
+                    "planner": {"type": "remote", "url": "https://mine.invalid/mcp"},
+                    "mine": {
+                        "type": "remote",
+                        "enable": True,
+                        "url": "https://example.invalid/mine",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        hub_set = client.app.state.hubpool.acquire_sync(str(root)).hub_set
+        assert hub_set is not None
+
+        response = client.post("/api/mcp/restart", params=workspace_params(root))
+
+        assert response.status_code == 200
+        assert len(hub_set.mcp.restarts) == 1
+        handed = hub_set.mcp.restarts[0][0]
+        # The app's own rows, from code, then the folder's own declaration.
+        assert [entry["id"] for entry in handed] == [
+            *mcphub.APP_OWNED_CONNECTOR_IDS, "mine",
+        ]
+        assert {entry["id"]: entry for entry in handed}["console"]["enable"] is False
+        for entry in handed:
+            if entry["id"] in mcphub.APP_OWNED_CONNECTOR_IDS:
+                assert entry["app_owned"] is True
+                assert entry["command"][0] == config_module.python_root()
+        notes = response.json()["externalsError"].splitlines()
+        assert len(notes) == 2
+        assert "fedit" in notes[0] and "planner" in notes[1]
 
     def test_the_enable_flag_write_lands_in_the_named_workspaces_file(
         self, route_client, tmp_path: Path
@@ -1462,30 +1500,35 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         second = tmp_path / "repo-b"
         for root in (first, second):
             root.mkdir()
-        workspace_declaration(client, first, ["console"], ["pyright"])
-        workspace_declaration(client, second, ["fedit"], ["vue"])
+        workspace_declaration(client, first, ["mine"], ["pyright"])
+        workspace_declaration(client, second, ["other"], ["vue"])
         before_b = (second / ".nojae" / "mcp-settings.json").read_text(encoding="utf-8")
         pool = client.app.state.hubpool
         # A's connector is *running*, so unticking it has something to stop; B's
         # is too, and must not be stopped by A's save.
-        pool.live(str(first)).mcp.statuses = [{"id": "console", "status": "running"}]
-        pool.live(str(second)).mcp.statuses = [{"id": "fedit", "status": "running"}]
+        pool.live(str(first)).mcp.statuses = [{"id": "mine", "status": "running"}]
+        pool.live(str(second)).mcp.statuses = [{"id": "other", "status": "running"}]
 
         response = client.post(
             "/api/mcp", params=workspace_params(first), json={"enabled": []}
         )
 
         assert response.status_code == 200
-        assert all(not c["active"] for c in response.json()["connectors"])
+        declared = [
+            connector
+            for connector in response.json()["connectors"]
+            if connector["id"] not in mcphub.APP_OWNED_CONNECTOR_IDS
+        ]
+        assert all(not connector["active"] for connector in declared)
         # A's file holds the new flags; B's is byte-identical.
         assert json.loads(
             (first / ".nojae" / "mcp-settings.json").read_text(encoding="utf-8")
-        )["console"]["enable"] is False
+        )["mine"]["enable"] is False
         assert (
             second / ".nojae" / "mcp-settings.json"
         ).read_text(encoding="utf-8") == before_b
         # And the hot stop went to A's manager only.
-        assert pool.live(str(first)).mcp.stopped == ["console"]
+        assert pool.live(str(first)).mcp.stopped == ["mine"]
         assert pool.live(str(second)).mcp.stopped == []
 
         # The LSP side is the same route shape on the other declaration file, so
@@ -1509,6 +1552,35 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         ).read_text(encoding="utf-8") == before_lsp_b
         assert pool.live(str(first)).lsp.stopped == ["pyright"]
         assert pool.live(str(second)).lsp.stopped == []
+
+    def test_a_switch_saved_in_a_folder_with_no_declaration_creates_the_file(
+        self, route_client, tmp_path: Path
+    ):
+        """The first write that has something to record is what creates the file.
+
+        Admission leaves none, and a switch that is already on records nothing —
+        but switching an app-owned connector off has something to say, so the
+        file appears holding that one switch and the choice survives the read
+        back.
+        """
+        client, _boot = route_client
+        root = tmp_path / "never-declared"
+        root.mkdir()
+        lsp_declaration_of(root, ["pyright"])
+        client.app.state.hubpool.acquire_sync(str(root))
+        path = root / ".nojae" / "mcp-settings.json"
+        assert not path.exists()
+
+        response = client.post(
+            "/api/mcp", params=workspace_params(root), json={"enabled": ["fedit", "planner"]}
+        )
+
+        assert response.status_code == 200
+        declared = json.loads(path.read_text(encoding="utf-8"))
+        assert declared == {"console": {"enable": False}}
+        rows = {row["id"]: row for row in response.json()["connectors"]}
+        assert rows["console"]["active"] is False
+        assert rows["fedit"]["active"] is True and rows["planner"]["active"] is True
 
     def test_the_ceiling_refuses_a_hub_route_with_the_pools_sentence(
         self, route_client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

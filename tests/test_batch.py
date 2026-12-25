@@ -28,6 +28,7 @@ from src.api.routes import SESSION_HEADER
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.routes import state as routes_state
+from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
 from src.api.server import create_app
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import appdb
@@ -234,6 +235,33 @@ class TestTheDocumentationList:
 
         assert response.status_code == 422
         assert response.json()["detail"] == sentence
+
+    def test_the_read_serves_the_connectors_the_launch_gate_requires(
+        self, batch_client: TestClient
+    ):
+        """The dialog's guard judges the gate's own list, served as data."""
+        body = documentations(batch_client).json()
+
+        assert body["requiredConnectors"] == [
+            {"id": connector_id, "what": what}
+            for connector_id, what in REQUIRED_MCP_CONNECTORS
+        ]
+        # The order is the gate's: it is what the sentence names, in that order.
+        assert [row["id"] for row in body["requiredConnectors"]] == [
+            connector_id for connector_id, _what in REQUIRED_MCP_CONNECTORS
+        ]
+
+    def test_the_served_list_does_not_depend_on_the_workspace(
+        self, batch_client: TestClient, tmp_path: Path
+    ):
+        """The gate's list is the app's, so every workspace is served the same."""
+        other = tmp_path / "project-b"
+        other.mkdir()
+
+        mine = documentations(batch_client).json()["requiredConnectors"]
+        theirs = documentations(batch_client, about=other).json()["requiredConnectors"]
+
+        assert mine == theirs
 
 
 class TestTheLotRead:

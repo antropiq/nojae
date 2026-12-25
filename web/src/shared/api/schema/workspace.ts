@@ -15,9 +15,18 @@
 
 import { z } from 'zod'
 
-/** One reserved file, as a read-only report: where it is, and what the read made of it. */
+/**
+ * One reserved file, as a read-only report: where it is, and what the read made of it.
+ *
+ * Absence and damage are two different facts and never share a word: `absent` is
+ * the normal state of a workspace that has declared nothing (no `error`), while
+ * `unreadable` is damage — not JSON, not an object, a folder at that path.
+ */
 export const reservedFileState = z.object({
-  /** `created` / `existing` / `absent` / `failed` — an unknown one is reported as it came. */
+  /**
+   * `created` / `existing` / `absent` / `unreadable` / `failed` — an unknown one
+   * is reported as it came.
+   */
   state: z.string(),
   path: z.string().nullable(),
   error: z.string().nullable(),

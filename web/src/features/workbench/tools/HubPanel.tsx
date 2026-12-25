@@ -1,11 +1,13 @@
 // One tool hub's panel: its title, the wizard's entry point, the restart, and one
-// conversation-scoped switch per declared entry.
+// conversation-scoped switch per row the workspace activated — the app's own tools
+// and the user's connectors drawn the same way.
 //
 // The panel is **always on screen**: it is half of the Chat left column's fixed
 // width, and the reasoning timeline above it is measured against that width. What
-// comes and goes is its switch list — with nothing declared the panel shows its
-// own empty line instead of leaving a gap in the dock. A hub with no declared
-// entry is a panel that says so, never one that disappears.
+// comes and goes is its switch list — with nothing switched on for this
+// conversation the panel shows its own empty line instead of leaving a gap in the
+// dock. A hub with nothing to switch is a panel that says so, never one that
+// disappears.
 //
 // Three rules the component renders rather than re-derives:
 //
@@ -16,10 +18,10 @@
 //     **disabled with a reason** rather than disappearing — the toggles stay real
 //     (Settings owns them) and a hidden control that reappears on an agent change
 //     reads as a bug;
-//   * restarting reconnects every entry from a fresh scan of the declaration file,
-//     so a hub thread blocked in a chat tool call would be killed mid-call: the
-//     button is only usable on an idle conversation, and stays busy until the
-//     awaited server-side restart comes back.
+//   * restarting reconnects every entry — the app's own from the code definition,
+//     the declared ones from the declaration file — so a hub thread blocked in a
+//     chat tool call would be killed mid-call: the button is only usable on an idle
+//     conversation, and stays busy until the awaited server-side restart comes back.
 //
 // The wizard's entry point answers to none of those: preparing an entry touches
 // no hub and no conversation, so it stays live while a reply streams, while a lot
@@ -61,7 +63,7 @@ export interface HubPanelProps {
   batchActive: boolean
   /** The agent in play, named by the gate's sentence. */
   agentLabel: string
-  /** The panel's one sentence when the hub declares nothing to switch. */
+  /** The panel's one sentence when there is nothing switched on to show. */
   emptyLine: string
   /** The wizard's entry point: its one verdict, and the click that opens it. */
   setup: { label: string; disabled: boolean; onOpen: () => void }
@@ -176,10 +178,10 @@ export function HubPanel({
         </Typography>
       ) : null}
 
-      {/* The empty line inviting the click: it names the declaration file and says
-          what the button above does. The long path token it names must be able to
-          break, or the narrowest panel cuts it off. */}
-      {entries.length === 0 ? (
+      {/* The empty line, and only it: a read that refused this workspace is a
+          sentence about the folder, so it never sits beside a line that says
+          nothing is switched on. */}
+      {!error && entries.length === 0 ? (
         <Typography
           data-testid={`${kind}-panel-empty`}
           component="p"

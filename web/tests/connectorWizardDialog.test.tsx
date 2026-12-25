@@ -21,6 +21,7 @@ import {
   SNIPPET,
   ROW_WITH_MODEL,
   jsonResponse,
+  refusal,
   resetWizard,
   seedAgents,
   stubWizardRoutes,
@@ -398,6 +399,29 @@ describe('a failure is a named sentence, not an empty page', () => {
       press('wizard-retry')
     })
     await waitFor(() => expect(attempts).toBe(2))
+  })
+
+  // A route refusal is the page's sentence: the wizard keeps no list of reserved
+  // ids of its own, so a 422 from prepare is rendered verbatim rather than being
+  // turned into a second wording.
+  it('renders the refusal a prepare post answered with', async () => {
+    mountDialog()
+    const sentence =
+      'candidate: the id "some-id" belongs to the app — Nojaé defines this connector itself, so choose another id.'
+    stubWizardRoutes({
+      routes: { '/api/wizard/prepare': () => refusal(sentence) },
+    })
+    await act(async () => {
+      await useWizardStore.getState().openDialog('mcp')
+      useWizardStore.getState().select(state().candidates[0] ?? null)
+      await useWizardStore.getState().goOn()
+    })
+
+    const message = screen.getByTestId('wizard-message')
+    expect(message.textContent).toContain('belongs to the app')
+    expect(message).toHaveAttribute('role', 'alert')
+    // And the card stayed on page 1: nothing was prepared.
+    expect(screen.queryByTestId('wizard-member')).not.toBeInTheDocument()
   })
 })
 

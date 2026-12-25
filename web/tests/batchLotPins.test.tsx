@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-import { useBatchStore } from '../src/store/batch'
+import { launchGuardSentence, useBatchStore } from '../src/store/batch'
 import { agentsQuery } from '../src/shared/api/queries'
 import { BatchDialog } from '../src/features/workbench/batch/BatchDialog'
 import { Providers } from '../src/app/providers'
@@ -236,6 +236,55 @@ describe('the lot runs in the selected agent', () => {
     expect(sent).toEqual([])
   })
 
+  // The list the guard judges is the **server's**: it rides the documentations
+  // read, so a connector the server's gate requires is one this guard refuses
+  // over — and one it does not require is not the frontend's to invent.
+  it('the guard judges the connectors the server serves', async () => {
+    const sent: string[] = []
+    const items = [FIRST]
+    stubRoutes({
+      sent,
+      tasks: items,
+      requiredConnectors: [{ id: 'served-only', what: 'do the served thing' }],
+    })
+    useHubStore.setState((state) => ({
+      mcp: { ...state.mcp, loaded: true, enabled: { 'served-only': false } },
+    }))
+    await seedLot(items, {
+      requiredConnectors: [{ id: 'served-only', what: 'do the served thing' }],
+    })
+
+    await batch().launch()
+
+    expect(chat().error).toBe(
+      tr('workbench.batch.guardSentence', {
+        needs: tr('workbench.batch.needConnectors', {
+          names: 'served-only (do the served thing)',
+        }),
+        fixes: tr('workbench.batch.fixConnectors'),
+      }),
+    )
+    expect(sent).toEqual([])
+  })
+
+  // Nothing served: the read failed, so this guard has nothing to judge. The
+  // server's own gate refuses the launch, and re-spelling its ids here would be
+  // the second source this guard no longer keeps.
+  it('says nothing about connectors when the served list never arrived', async () => {
+    const sent: string[] = []
+    const items = [FIRST]
+    stubRoutes({ sent, tasks: items })
+    useHubStore.setState((state) => ({
+      mcp: { ...state.mcp, loaded: true, enabled: {} },
+    }))
+    await seedLot(items, { requiredConnectors: [] })
+
+    await batch().launch()
+
+    expect(chat().error).toBeNull()
+    expect(sent).toHaveLength(1)
+  })
+
   // An agent whose hub is open costs nothing: the guard stays quiet about agents
   // when there is nothing wrong with them.
   it('a tools-on agent passes the guard that the connectors alone pass', async () => {
@@ -267,6 +316,46 @@ describe('the lot runs in the selected agent', () => {
     batch().clearLotRun()
     expect(batch().pinnedAgent).toBeNull()
     expect(batch().agentNote).toBeNull()
+  })
+
+  // The guard's sentence is a pure function of the facts handed to it: plain
+  // data in, one sentence out, no store involved.
+  it('the sentence is built from the facts it is given', () => {
+    const facts = {
+      agent: null,
+      mcpLoaded: true,
+      mcpEnabled: { served: false },
+      requiredConnectors: [{ id: 'served', what: 'serve the thing' }],
+    }
+
+    expect(launchGuardSentence(facts)).toBe(
+      tr('workbench.batch.guardSentence', {
+        needs: tr('workbench.batch.needConnectors', { names: 'served (serve the thing)' }),
+        fixes: tr('workbench.batch.fixConnectors'),
+      }),
+    )
+    // Every served connector ticked: nothing to say.
+    expect(launchGuardSentence({ ...facts, mcpEnabled: { served: true } })).toBeNull()
+    // Nothing served: nothing to judge, so the sentence stays silent.
+    expect(launchGuardSentence({ ...facts, requiredConnectors: [] })).toBeNull()
+    // The snapshot never loaded: the request carries no filter at all.
+    expect(launchGuardSentence({ ...facts, mcpLoaded: false })).toBeNull()
+  })
+
+  // The sentence names a connector as `id (what)`, and several of them joined
+  // with " and " — the shape the sentence has always had.
+  it('names every missing connector, id and purpose, joined with "and"', () => {
+    const sentence = launchGuardSentence({
+      agent: null,
+      mcpLoaded: true,
+      mcpEnabled: {},
+      requiredConnectors: [
+        { id: 'one', what: 'first purpose' },
+        { id: 'two', what: 'second purpose' },
+      ],
+    })
+
+    expect(sentence).toContain('one (first purpose) and two (second purpose)')
   })
 })
 

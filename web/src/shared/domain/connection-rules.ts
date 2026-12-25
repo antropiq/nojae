@@ -671,7 +671,12 @@ export interface MessageInput {
   mcpError?: string | null
   mcpExternalsError?: string | null
   mcpLoading?: boolean
-  mcpEmpty?: boolean
+  /** The declaration file's state, as `GET /api/workspace` reported it (`absent`,
+   * `existing`, `unreadable`, `failed`), or null before any read answered. */
+  mcpFileState?: string | null
+  /** A row that is **not** app-owned is a user connector. Absence of the file is
+   * only "no user connectors yet" while this is false. */
+  mcpHasUserRows?: boolean
   lspInstalled?: boolean | null
   lspError?: string | null
   lspServersError?: string | null
@@ -701,7 +706,8 @@ export function messageFor(input: MessageInput = {}): BandMessage {
     mcpError = null,
     mcpExternalsError = null,
     mcpLoading = false,
-    mcpEmpty = false,
+    mcpFileState = null,
+    mcpHasUserRows = false,
     lspInstalled = true,
     lspError = null,
     lspServersError = null,
@@ -743,14 +749,19 @@ export function messageFor(input: MessageInput = {}): BandMessage {
   }
 
   if (section === 'mcp') {
-    const line = mcpTopLevelLine({ mcpInstalled, mcpError, mcpExternalsError })
+    const line = mcpTopLevelLine({ mcpInstalled, mcpError })
     if (line) return { text: line, role: 'alert', action: null }
-    if (mcpEmpty) {
-      return {
-        text: tr('settings.band.mcpEmpty'),
-        role: 'status',
-        action: null,
-      }
+    // Damaged and absent are two different facts. Damage costs the user connectors
+    // and the switches, never the app's tools, and it says so.
+    if (mcpFileState === 'unreadable') {
+      return { text: tr('settings.band.mcpFileUnreadable'), role: 'alert', action: null }
+    }
+    // The reader's own notes — a retired entry, an entry the scan skipped, and its
+    // sentence for a file that stopped parsing — are about the file, so they are said
+    // whatever the rows say about themselves, and the panel prints them as given.
+    if (mcpExternalsError) return { text: mcpExternalsError, role: 'status', action: null }
+    if (mcpFileState === 'absent' && !mcpHasUserRows) {
+      return { text: tr('settings.band.mcpNoUserConnectors'), role: 'status', action: null }
     }
   } else if (section === 'lsp') {
     const line = lspTopLevelLine({ lspInstalled, lspError, lspServersError })
@@ -808,24 +819,22 @@ function storeFindings({
   return null
 }
 
-// The MCP section's top-level lines only. A row's own badge and its own error stay
+// The MCP section's **failure** lines only. A row's own badge and its own error stay
 // beside the connector they describe: a band that carries six connector errors is a
-// list, not a message.
+// list, not a message. The declaration file's notes are not failures of a connector
+// and are said further down, whatever the rows answer.
 function mcpTopLevelLine({
   mcpInstalled,
   mcpError,
-  mcpExternalsError,
 }: {
   mcpInstalled: boolean | null | undefined
   mcpError: string | null
-  mcpExternalsError: string | null
 }): string | null {
   // A failed read is the fact, never "not installed": the flag is only known after
   // a read has answered.
   if (mcpError) return mcpError
   if (mcpInstalled === false) return tr('settings.band.mcpNotInstalled')
-  if (mcpInstalled == null) return null
-  return mcpExternalsError || null
+  return null
 }
 
 function lspTopLevelLine({

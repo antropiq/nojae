@@ -11,6 +11,7 @@ import { useSettingsStore } from '../src/store/settings'
 import {
   jsonResponse,
   resetSettings,
+  setMcpSettings,
   stubSettingsRoutes,
   tree,
   type RecordedCall,
@@ -223,5 +224,23 @@ describe('a connection that has never been read has no row to act on', () => {
     expect(button('servers-delete').disabled).toBe(true)
     expect(button('servers-delete').title).toContain('not been read')
     expect(button('servers-add').disabled).toBe(true)
+  })
+})
+
+// The MCP section's priority: a read that failed is the fact, and the declaration
+// file's own note must not paint over it.
+describe('the MCP section over a refused read', () => {
+  const refusedMcp = () =>
+    Promise.resolve(jsonResponse({ detail: 'the hub refused this workspace' }, false, 429))
+
+  it('says what the route refused with, not what the file holds', async () => {
+    setMcpSettings('absent')
+    calls = stubSettingsRoutes({ mcpAnswer: refusedMcp })
+    mountDialog()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+    await settle()
+
+    expect(bandText()).toContain('the hub refused this workspace')
+    expect(bandText()).not.toContain('No user connectors declared yet')
   })
 })

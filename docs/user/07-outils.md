@@ -5,6 +5,7 @@
 Le panneau « Tools » (outils), à gauche de la conversation, montre les connecteurs que l'agent peut employer : serveurs d'outils (« MCP TOOLS ») et serveurs de langage (« LSP TOOLS »).
 Chaque ligne porte un interrupteur qui décide si l'agent a accès à ce connecteur dans cette conversation.
 On règle ces interrupteurs au fil de l'eau, conversation au repos.
+Les trois outils que Nojaé apporte — Console, File editor et Planner — ont leur ligne comme les autres : rien à déclarer, et le même interrupteur les coupe.
 
 ## Comment faire
 
@@ -19,12 +20,12 @@ On règle ces interrupteurs au fil de l'eau, conversation au repos.
 
 ### Activer ou désactiver un connecteur
 
-1. Repérer la ligne du connecteur à activer ou à désactiver, par exemple « fedit ».
+1. Repérer la ligne du connecteur à activer ou à désactiver, par exemple « File editor » — l'un des trois outils que Nojaé apporte — ou l'identifiant d'un connecteur que vous avez déclaré.
 2. Cliquer sur son interrupteur : éteint, l'agent n'utilise plus ce connecteur ; rallumé, il met ses outils à contribution dans la conversation.
 3. Attendre la suite : pendant que l'agent répond, les interrupteurs sont figés — la liste des outils d'un envoi est décidée avant son départ ; le nouveau réglage s'applique à la conversation suivante.
-4. Au cas où un réglage ne prendrait pas, cliquer sur le bouton de relance du panneau (« Restart MCP hub » ou « Restart LSP hub ») : tous les connecteurs du panneau repartent.
+4. Au cas où un réglage ne prendrait pas, cliquer sur le bouton de relance du panneau (« Restart MCP hub » ou « Restart LSP hub ») : tous les connecteurs du panneau repartent — ceux de Nojaé depuis leur définition intégrée, ceux que vous avez déclarés depuis le fichier de déclaration.
 
-![La ligne « fedit » avec son interrupteur éteint : l'agent n'utilise plus ce connecteur dans cette conversation.](imgs/tools-panel-switch-off.png)
+![La ligne d'un connecteur avec son interrupteur éteint : l'agent n'utilise plus ce connecteur dans cette conversation.](imgs/tools-panel-switch-off.png)
 
 ### Ce que voit et fait l'agent
 
@@ -35,8 +36,8 @@ On règle ces interrupteurs au fil de l'eau, conversation au repos.
 
 ### Déclarer de nouveaux connecteurs
 
-1. Le panneau ne liste que les connecteurs déjà déclarés sur l'installation.
-2. Pour en ajouter — un serveur d'outils ou un serveur de langage —, suivre la procédure du chapitre [Utilisation avancée : déclarer des serveurs](avance/11-serveurs-outils.md).
+1. Le panneau liste les trois outils que Nojaé apporte, puis les connecteurs que vous avez déclarés dans ce dossier de travail. Ces trois-là ne se déclarent pas : l'application les définit elle-même.
+2. Pour en ajouter — un serveur d'outils ou un serveur de langage —, suivre la procédure du chapitre [Utilisation avancée : déclarer des serveurs](avance/11-serveurs-outils.md). Dans un dossier neuf, le fichier de déclaration n'existe pas encore : c'est votre première entrée, ou le premier interrupteur éteint dans les Paramètres, qui le crée.
 3. Le bouton « Set me up! » de chaque panneau prépare une entrée de configuration à coller dans le fichier de déclaration ; c'est un point de départ, pas une installation automatique.
 
 ## Bon à savoir

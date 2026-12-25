@@ -734,15 +734,16 @@ class TestTheBootLeavesTheReservedFolderAlone:
     def test_boot_seeds_the_declarations_and_no_store_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        """A brand-new workspace opened at boot ends up with exactly the
-        reserved folder's declarations — the policy, the MCP declaration, the LSP
-        template (never the LSP declaration, which is hand-written) — and nothing
-        else.
+        """A brand-new workspace opened at boot ends up with exactly what the
+        app seeds — the policy and the LSP template (never the LSP declaration,
+        which is hand-written) — and nothing else.
 
-        The three stores are absent from that list: the prompt helpers
-        (appdb-07), the model connection (appdb-09) and the agent modes
-        (appdb-10) are all rows of the install's store, so a workspace has no
-        such file at all — and a second checkout configured once is configured
+        The MCP declaration is absent from that list: the app's own connectors
+        come from code, so nothing seeds that file, and the first write that has
+        something to record creates it. The three stores are absent too: the
+        prompt helpers (appdb-07), the model connection (appdb-09) and the agent
+        modes (appdb-10) are all rows of the install's store, so a workspace has
+        no such file at all — and a second checkout configured once is configured
         everywhere.
         """
         from mcp_connectors import policy_shared
@@ -760,10 +761,10 @@ class TestTheBootLeavesTheReservedFolderAlone:
         assert sorted(name.name for name in folder.iterdir()) == sorted(
             [
                 editorfs_constants.POLICY_FILENAME,
-                mcphub.constants.MCP_SETTINGS_FILENAME,
                 lsphub.constants.LSP_SETTINGS_TEMPLATE_FILENAME,
             ]
         )
+        assert not (folder / mcphub.constants.MCP_SETTINGS_FILENAME).exists()
         # The three stores are gone, and they are named so a later re-add fails
         # here rather than silently coming back.
         for gone in ("agent-modes.json", "prompt-helpers.json", "nojae-settings.json"):

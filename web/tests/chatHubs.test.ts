@@ -155,6 +155,28 @@ describe('the snapshot seeds the conversation’s toggles', () => {
     expect(mcp.error).toBeNull()
   })
 
+  // A workspace with no declaration file still has the app's own tools as rows:
+  // the snapshot reads them with the labels the route gives, ON by default, and a
+  // turn carries all three. Nothing here depends on a file existing.
+  it('offers the app’s own rows with their labels, whatever a file holds', async () => {
+    const rows = [
+      { id: 'console', label: 'Console' },
+      { id: 'fedit', label: 'File editor' },
+      { id: 'planner', label: 'Planner' },
+    ].map((row) => ({ ...row, active: true, status: 'running', error: null, appOwned: true }))
+    stubRoutes({ mcp: mcpPayloadBody({ connectors: rows }) })
+
+    await hubs().load('mcp')
+
+    expect(hubs().mcp.connectors.map((entry) => entry.label)).toEqual([
+      'Console',
+      'File editor',
+      'Planner',
+    ])
+    expect(hubs().mcp.enabled).toEqual({ console: true, fedit: true, planner: true })
+    expect(hubAllowlists().mcpEnabled).toEqual(['console', 'fedit', 'planner'])
+  })
+
   it('reads the folder this tab is on, through the workspace-scoped key', async () => {
     const calls = stubRoutes()
     await hubs().load('lsp')
@@ -285,8 +307,22 @@ describe('restarting a hub', () => {
     const calls = stubRoutes({
       mcp: mcpPayloadBody({
         connectors: [
-          { id: 'console', label: 'Console', active: true, status: 'running', error: null },
-          { id: 'fedit', label: 'File edit', active: true, status: 'running', error: null },
+          {
+            id: 'console',
+            label: 'Console',
+            active: true,
+            status: 'running',
+            error: null,
+            appOwned: true,
+          },
+          {
+            id: 'fedit',
+            label: 'File edit',
+            active: true,
+            status: 'running',
+            error: null,
+            appOwned: true,
+          },
         ],
         built: true,
       }),
@@ -376,6 +412,7 @@ describe('the Settings dialog’s activation write', () => {
                   active: activated.includes('console'),
                   status: 'running',
                   error: null,
+                  appOwned: true,
                 },
                 {
                   id: 'fedit',
@@ -383,6 +420,7 @@ describe('the Settings dialog’s activation write', () => {
                   active: activated.includes('fedit'),
                   status: 'running',
                   error: null,
+                  appOwned: true,
                 },
               ],
             }),

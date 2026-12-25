@@ -10,10 +10,12 @@ import { i18n } from '../src/shared/i18n'
 import { useChatStore } from '../src/store/chat'
 import { useWorkspaceStore } from '../src/store/workspace'
 import { resetChat, workspaceOf } from './support/chat-harness'
+import { SERVED_CONNECTORS } from './support/batch-harness'
 import type {
   BatchDocumentationEntry,
   BatchLot,
   BatchLotTask,
+  BatchRequiredConnector,
 } from '../src/shared/api/schema/batch'
 
 // ---------------------------------------------------------------------------
@@ -66,6 +68,7 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 // say *which* workspace was read and for which documentation.
 function stubRoutes({
   documentations = [] as BatchDocumentationEntry[] | null,
+  requiredConnectors = null as BatchRequiredConnector[] | null,
   lot = null as BatchLot | null,
 } = {}): { documentationCalls: string[]; taskCalls: string[] } {
   const documentationCalls: string[] = []
@@ -79,7 +82,11 @@ function stubRoutes({
         if (documentations === null) {
           return jsonResponse({ detail: 'The planning store could not be read' }, false, 422)
         }
-        return jsonResponse({ workspace: workspaceOf(key), documentations })
+        return jsonResponse({
+          workspace: workspaceOf(key),
+          documentations,
+          requiredConnectors: requiredConnectors ?? SERVED_CONNECTORS,
+        })
       }
       if (key.startsWith('/api/batch/tasks')) {
         taskCalls.push(key)
@@ -108,6 +115,7 @@ function reset(): void {
     open: false,
     documentation: null,
     documentations: [],
+    requiredConnectors: [],
     documentationsLoading: false,
     lot: null,
     loading: false,
@@ -170,11 +178,26 @@ describe('the documentation dropdown', () => {
     expect(optionTexts()[2]).toContain('1 task')
   })
 
+  it('keeps the connectors the server requires beside the options it serves', async () => {
+    stubRoutes({
+      documentations: [documentationEntry(7, 'Checkout', 1)],
+      requiredConnectors: [{ id: 'served-only', what: 'do the served thing' }],
+    })
+    await batch().refreshLot()
+
+    // The dialog's guard reads this list; the frontend keeps no copy of its own.
+    expect(batch().requiredConnectors).toEqual([
+      { id: 'served-only', what: 'do the served thing' },
+    ])
+  })
+
   it('a workspace whose store cannot be read is an error, not an empty list', async () => {
     stubRoutes({ documentations: null })
     await batch().refreshLot()
 
     expect(batch().documentations).toEqual([])
+    // A read that failed served nothing, so the guard has nothing to judge.
+    expect(batch().requiredConnectors).toEqual([])
     expect(batch().error).toContain('planning store')
     // The "no runnable lot" sentence would be a lie about a workspace the app
     // could not read, so it stays hidden while the error line speaks.
@@ -340,7 +363,11 @@ describe("the dialog lists the tab's workspace", () => {
           call === 1
             ? [documentationEntry(7, 'Checkout', 3)]
             : [documentationEntry(12, 'Release notes', 1)]
-        return jsonResponse({ workspace: workspaceOf(key), documentations })
+        return jsonResponse({
+          workspace: workspaceOf(key),
+          documentations,
+          requiredConnectors: SERVED_CONNECTORS,
+        })
       }),
     )
 

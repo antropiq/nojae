@@ -100,6 +100,11 @@ def _mcp_payload(
     Connectors are active on their file ``enable`` flag — the single source
     of truth. Secret material (``headers``/``env``) is stripped.
 
+    Every row answers ``appOwned`` — true for the connectors Nojaé defines in
+    code, false for a user's declaration — so the browser never has to know
+    their ids. An app-owned row also carries its human ``label`` and its
+    ``description``; a user row's label stays its id.
+
     The scan is a read of **the workspace in scope**, so the rows are this
     folder's declaration and the statuses come from this folder's manager —
     A's panel can never show B's connectors. ``manager`` is ``None`` when
@@ -117,9 +122,10 @@ def _mcp_payload(
             {
                 key: value
                 for key, value in connector.items()
-                if key not in ("headers", "env")
+                if key not in ("headers", "env", "app_owned")
             }
             | {
+                "appOwned": bool(connector.get("app_owned")),
                 "active": connector["enable"],
                 "status": status.get("status", "stopped"),
                 "error": status.get("error"),

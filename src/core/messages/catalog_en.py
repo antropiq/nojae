@@ -70,6 +70,10 @@ CATALOG: dict[str, str] = {
     "wizard.unknown_entry": (
         "candidate: unknown catalogue entry {entry!r} — {reason}"
     ),
+    "wizard.reserved_id": (
+        "candidate: the id {entry!r} belongs to the app — Nojaé defines this "
+        "connector itself, so choose another id."
+    ),
     # --- the agents dialog ----------------------------------------------------
     "agents.row_missing": (
         "no agent with id {id!r} — it cannot be {what}; reload the agents."

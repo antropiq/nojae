@@ -117,20 +117,20 @@ def create_app() -> FastAPI:
     # another tab names is admitted by ``acquire`` on its own request.
     pool = HubPool()
     pool.boot_root = boot_root
-    # The boot's reserved-folder work — policy file, MCP declaration, the LSP
-    # *template* (the declaration itself is hand-written and is never seeded),
-    # and the trash sweep: each is a note in the log, never a boot failure. An
-    # unseeded workspace simply has no level-B rules and no connectors yet.
+    # The boot's reserved-folder work — policy file, the LSP *template* (the
+    # declaration itself is hand-written and is never seeded), and the trash
+    # sweep: each is a note in the log, never a boot failure. An unseeded
+    # workspace simply has no level-B rules and no example language server yet.
+    # The MCP declaration is **not** seeded: the app's own connectors come from
+    # code, and that file appears on the first write that has something to
+    # record.
     #
     # The agent modes are **not** seeded here: the personas are rows of the
     # install's ``nojae.db``, which :func:`_boot_app_store` brings up in the
     # lifespan below. Nothing about an agent depends on the working location.
     #
     # Seeding is idempotent (every create is exclusive), so the lifespan's
-    # admission of the same folder costs nothing the second time — and the
-    # ordering rule survives: the MCP declaration is seeded **before** the MCP
-    # manager scans, because the declaration lives inside the folder the manager
-    # is spawned against.
+    # admission of the same folder costs nothing the second time.
     pool.seed_reserved_folder(boot_root)
 
     @asynccontextmanager

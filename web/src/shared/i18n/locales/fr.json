@@ -406,7 +406,7 @@
         "lsp": "Le serveur de langage est {{status}} — ses outils démarrent au premier appel"
       },
       "emptyLine": {
-        "mcp": "Aucun connecteur MCP n'est disponible pour cette conversation — déclarez-en un dans .nojae/mcp-settings.json et activez-le dans les Paramètres, ou appuyez sur {{setup}} qui prépare l'entrée pour que vous la colliez.",
+        "mcp": "Aucun connecteur n'est activé pour cette conversation — les interrupteurs sont dans Paramètres → MCP. Appuyez sur {{setup}} pour ajouter un connecteur qui vous est propre.",
         "lsp": "Aucun serveur de langage n'est activé pour cette conversation — copiez le modèle fourni .nojae/lsp-settings.template.json vers .nojae/lsp-settings.json, ou appuyez sur {{setup}} qui prépare une entrée à y coller, puis activez les serveurs dans les Paramètres."
       },
       "rowTitle": {
@@ -418,7 +418,7 @@
       "switchLabel": "{{hub}} {{label}} pour cette conversation",
       "dotTitle": "État : {{status}}",
       "restartTitle": {
-        "restartMcp": "Redémarrer le centre MCP : reconnecter chaque connecteur depuis .nojae/mcp-settings.json",
+        "restartMcp": "Redémarrer le centre MCP : reconnecter les connecteurs propres à Nojaé depuis leur définition intégrée et ceux que vous avez déclarés depuis .nojae/mcp-settings.json",
         "restartLsp": "Redémarrer le centre LSP : relancer chaque serveur depuis .nojae/lsp-settings.json",
         "restartingMcp": "Redémarrage des connecteurs MCP…",
         "restartingLsp": "Redémarrage des serveurs de langage…",
@@ -702,7 +702,8 @@
       "listingModels": "Liste des modèles de ce serveur…",
       "loadingConnectors": "Chargement des connecteurs…",
       "loadingServers": "Chargement des serveurs de langage…",
-      "mcpEmpty": "Rien n'est déclaré dans .nojae/mcp-settings.json : ajoutez une entrée distante ou locale pour avoir des connecteurs ici.",
+      "mcpNoUserConnectors": "Aucun connecteur utilisateur n'est encore déclaré — en déclarer un crée .nojae/mcp-settings.json.",
+      "mcpFileUnreadable": "Le fichier de déclaration des connecteurs est endommagé : les connecteurs que vous avez déclarés et leurs interrupteurs ne sont pas lus ; les outils propres à Nojaé fonctionnent toujours ici.",
       "lspEmpty": "Aucun serveur de langage déclaré dans .nojae/lsp-settings.json (copiez le modèle fourni .nojae/lsp-settings.template.json pour commencer).",
       "listingEmpty": "Ce serveur ne liste aucun modèle.",
       "noModel": "Aucun modèle n'est encore configuré. Ajoutez un serveur puis un modèle en dessous, et attribuez-en un à l'agent que vous utilisez.",
@@ -722,6 +723,7 @@
         "lsp": "Serveurs de langage LSP"
       },
       "lspToggleTooltip": "Exécuter ce serveur dans cet espace de travail : la coche est toute la décision, et elle est enregistrée comme l'indicateur `enable` de l'entrée dans .nojae/lsp-settings.json",
+      "appOwnedDetail": "Nojaé le fournit — {{description}} Il ne peut être ni modifié ni supprimé ici.",
       "toolCount": "{{count}} outils",
       "noExtensions": "aucune extension déclarée",
       "handles": "traite {{extensions}}",

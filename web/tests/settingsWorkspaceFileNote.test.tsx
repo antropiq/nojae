@@ -3,9 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
 import { Providers } from '../src/app/providers'
+import { queryClient } from '../src/app/query-client'
 import { SettingsDialog } from '../src/features/settings/SettingsDialog/SettingsDialog'
+import { queryKeys } from '../src/shared/api/keys'
 import { useSettingsStore } from '../src/store/settings'
-import { jsonResponse, resetSettings, stubSettingsRoutes } from './support/settings-harness'
+import { useWorkspaceStore } from '../src/store/workspace'
+import {
+  jsonResponse,
+  resetSettings,
+  setMcpSettings,
+  stubSettingsRoutes,
+} from './support/settings-harness'
 
 // ---------------------------------------------------------------------------
 // The one app-level notice that replaced the three per-workspace file blocks.
@@ -107,5 +115,87 @@ describe('the dialog shows one store-level notice', () => {
 
     expect(band().textContent).toBe(sentence)
     expect(bandRole()).toBe('alert')
+  })
+})
+
+// The MCP section's own lines: the declaration file's three states, and the notes
+// the reader puts on them. Absence is normal, damage is not, and a retired entry is
+// a note about the file rather than a failure of a connector.
+describe('the MCP section says what the declaration file is', () => {
+  /** The three app-owned rows, as the route answers them in a workspace with no file. */
+  const APP_OWNED = {
+    installed: true,
+    connectors: [
+      { id: 'console', label: 'Console', description: 'Runs a command.', active: true, status: 'running', error: null, appOwned: true },
+      { id: 'fedit', label: 'File editor', description: 'Edits files.', active: true, status: 'running', error: null, appOwned: true },
+      { id: 'planner', label: 'Planner', description: 'Reads the store.', active: true, status: 'running', error: null, appOwned: true },
+    ],
+    externalsError: null,
+  }
+
+  function openMcpSection(): void {
+    mountDialog()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+  }
+
+  function hubRows(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-testid="hub-row"]')]
+  }
+
+  it('reads no declaration file as “no user connectors yet”, as a status', async () => {
+    stubSettingsRoutes({ mcp: APP_OWNED })
+    setMcpSettings('absent')
+    openMcpSection()
+    await flush()
+
+    expect(band().textContent).toContain('No user connectors declared yet')
+    expect(band().textContent).toContain('declaring one creates')
+    // A status, not an alert — and not the damaged-file wording.
+    expect(bandRole()).toBe('status')
+    expect(band().textContent).not.toContain('damaged')
+    // The app's tools are still there, so nothing reads as something to fix.
+    expect(hubRows()).toHaveLength(3)
+  })
+
+  it('says the file is damaged only when it is', async () => {
+    stubSettingsRoutes({ mcp: APP_OWNED })
+    setMcpSettings('unreadable', 'mcp-settings.json is not readable JSON')
+    openMcpSection()
+    await flush()
+
+    expect(band().textContent).toContain('damaged')
+    // It costs the user connectors and the switches only, and it says the app's own
+    // tools still run rather than borrowing the absence sentence.
+    expect(band().textContent).toContain('still run')
+    expect(band().textContent).not.toContain('declared yet')
+    expect(bandRole()).toBe('alert')
+    expect(hubRows()).toHaveLength(3)
+  })
+
+  it('says nothing for a file that holds only switches', async () => {
+    stubSettingsRoutes({ mcp: APP_OWNED })
+    setMcpSettings('existing')
+    openMcpSection()
+    await flush()
+
+    expect(band().textContent).toBe('')
+    expect(hubRows()).toHaveLength(3)
+  })
+
+  it('prints the retired entries the reader reported, over rows that are fine', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    const note = "'console': the app starts this connector itself"
+    const retired = { ...APP_OWNED, externalsError: note }
+    stubSettingsRoutes({ mcp: retired })
+    queryClient.setQueryData(queryKeys.mcp(folder), retired)
+    setMcpSettings('existing')
+    openMcpSection()
+    await flush()
+
+    // The note reaches the user whether or not a row failed; the three app-owned
+    // rows are still drawn.
+    expect(band().textContent).toBe(note)
+    expect(bandRole()).toBe('status')
+    expect(hubRows()).toHaveLength(3)
   })
 })

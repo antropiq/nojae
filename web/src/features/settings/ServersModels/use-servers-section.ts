@@ -41,9 +41,10 @@ import {
   type Slot,
 } from '../../../shared/domain/connection-rules'
 import { useConnectionWrites } from './use-connection-writes'
-import { useHubSections, type HubSection } from './use-hub-sections'
+import { useHubSections, type HubSections } from './use-hub-sections'
 import { useSettingsAutoSave } from './use-settings-auto-save'
 import { useAgentsStore } from '../../../store/agents'
+import { useWorkspaceStore } from '../../../store/workspace'
 
 /** The list *Fetch models* answered for the row the form is editing. */
 function fetchedIdsFor(draft: ServerDraft | null, filed: Record<string, string[]>): string[] {
@@ -110,7 +111,7 @@ export interface ServersSection {
   rows: ReturnType<typeof listingRowsFor>
   rowSlotFor: (row: { name: string; added: boolean }) => Slot
   message: BandMessage
-  hubSections: Record<HubKind, HubSection>
+  hubSections: HubSections
   /** The band's one actionable verb. The Agents card is the Agents dialog's own
    * task, so this is only the seam: leaving this dialog is a close, and the close is
    * the verb that writes what was typed. */
@@ -155,6 +156,9 @@ export function useServersSection(): ServersSection {
   const writeError = useSettingsStore((state) => state.writeError)
 
   const hubSections = useHubSections()
+  // The declaration file's state is the workspace read's answer, adopted once per
+  // boot and per move; the panel derives what it means.
+  const mcpSettings = useWorkspaceStore((state) => state.mcpSettings)
   const writes = useConnectionWrites()
   const autoSave = useSettingsAutoSave(writes)
 
@@ -235,7 +239,10 @@ export function useServersSection(): ServersSection {
     mcpError: hubSections.mcp.error,
     mcpExternalsError: hubSections.mcp.fileError,
     mcpLoading: hubSections.mcp.loading,
-    mcpEmpty: hubSections.mcp.installed === true && hubSections.mcp.rows.length === 0,
+    // The declaration file's state, from the workspace read: absence and damage are
+    // two facts, and only a row that is not app-owned is the user's.
+    mcpFileState: mcpSettings?.state ?? null,
+    mcpHasUserRows: hubSections.mcp.rows.some((row) => !row.appOwned),
     lspInstalled: hubSections.lsp.installed,
     lspError: hubSections.lsp.error,
     lspServersError: hubSections.lsp.fileError,

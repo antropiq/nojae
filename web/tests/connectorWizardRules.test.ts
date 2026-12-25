@@ -292,6 +292,31 @@ describe('the family comes from the button, and only page 1’s source differs',
     expect(state().candidates.map((entry) => entry.id)).toEqual(['fetch', 'context7'])
   })
 
+  // Page 1 shows the list the read answered and nothing else: the reservation is
+  // the route's rule, so this store holds no list of ids to filter by.
+  it('offers exactly what the catalogue read answered', async () => {
+    stubWizardRoutes({
+      routes: {
+        '/api/wizard/catalogue': () =>
+          jsonResponse({
+            entries: [
+              {
+                id: 'only-one',
+                identity: { name: 'Only one', description: 'A row', docs: 'https://x.test/a' },
+                member: { type: 'local', enable: true, command: ['uvx', 'a'] },
+                requirements: { requires: {}, inputs: [] },
+              },
+            ],
+            notes: [],
+          }),
+      },
+    })
+
+    await open('mcp')
+
+    expect(state().candidates.map((entry) => entry.id)).toEqual(['only-one'])
+  })
+
   it('asks the model for the LSP list, and shows the evidence line it answered', async () => {
     const calls = stubWizardRoutes()
 
@@ -803,6 +828,26 @@ describe('the two posts get one attempt; the reads may retry', () => {
 
     expect(attempts).toBe(1)
     expect(state().failure).toBe('family: unknown wizard family')
+  })
+
+  // A candidate id the app owns is refused by the route, and that sentence is what
+  // the page shows: the wizard holds no list of reserved ids of its own, so the
+  // refusal it is handed is the whole of its answer. The id in it is the server's
+  // own wording, which is why this file spells none of them.
+  it('renders a reserved id’s refusal as the page’s own sentence', async () => {
+    const sentence =
+      'candidate: the id "some-id" belongs to the app — Nojaé defines this connector itself, so choose another id.'
+    stubWizardRoutes({
+      routes: { '/api/wizard/prepare': () => refusal(sentence) },
+    })
+    await open('mcp')
+    select({ id: 'fetch' })
+
+    await goOn()
+
+    expect(state().failure).toBe(sentence)
+    expect(state().prepared).toBeNull()
+    expect(message()).toEqual({ text: sentence, role: 'alert' })
   })
 
   // A second press while the first is still in flight posts nothing: the step

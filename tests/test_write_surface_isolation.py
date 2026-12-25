@@ -318,9 +318,9 @@ def builder_paths(builder, bases: list[str]) -> list[str]:
 def connector_tool_lists() -> dict[str, list[dict[str, Any]]]:
     """The tool listing each local MCP connector advertises, by connector id.
 
-    These are the scripts referenced as ``local`` entries in
-    ``mcp-settings.json``, and ``list_tools`` is exactly what the hub asks them
-    for — so this is the live surface, without needing a connected session.
+    These are the tools of the app's own connectors, and ``list_tools`` is
+    exactly what the hub asks them for — so this is the live surface, without
+    needing a connected session.
     """
     from mcp_connectors import console_mcp, fedit_mcp
 
@@ -1572,9 +1572,9 @@ WIZARD_VERBS = {
 # store, plus the seeding path — spelled as the *identifier a call would use*, so
 # prose naming one stays invisible to the scan.
 WIZARD_FORBIDDEN_WRITERS = (
-    # the hubs' two declaration writers, and the seeding path that creates one
+    # the hubs' two declaration writers, and the LSP template's seeding path
     "set_externals_enabled", "set_lsp_enabled",
-    "ensure_mcp_settings_file", "ensure_lsp_settings_template",
+    "ensure_lsp_settings_template",
     # the Editor's write core (AGENTS.md: every write surface is the browser's)
     "write_file", "create_path", "rename_path", "move_paths_batch", "trash_path",
     "backup_for_write",
@@ -1708,8 +1708,8 @@ class TestTheWizardWritesNothingStartsNothingInstallsNothing:
     Two of these are already covered elsewhere and are re-asked here on purpose,
     because the point is that *this* file — the app's standing write-surface
     guard — owns the wizard too. What the existing scans cannot see is a call
-    spelled without a route string (``ensure_mcp_settings_file(root)``), and that
-    is the leak this class exists for.
+    spelled without a route string (``set_externals_enabled({})``), and that is
+    the leak this class exists for.
     """
 
     def test_the_wizard_core_and_routes_name_no_writer_and_no_spawn(self):
@@ -1776,13 +1776,13 @@ class TestTheWizardGuardActuallyFails:
     def test_the_writer_scan_catches_a_poisoned_wizard_module(self, tmp_path):
         fake = tmp_path / "snippet.py"
         fake.write_text(
-            "from src.core.mcphub.seed import ensure_mcp_settings_file\n\n"
-            "def save_it(root):  # a wizard that wrote the declaration itself\n"
-            "    return ensure_mcp_settings_file(root)\n",
+            "from src.core.mcphub.discovery import set_externals_enabled\n\n"
+            "def save_it(enabled):  # a wizard that wrote the declaration itself\n"
+            "    return set_externals_enabled(enabled)\n",
             encoding="utf-8",
         )
         assert wizard_write_offenders([fake], "") == [
-            f"{fake}: ensure_mcp_settings_file"
+            f"{fake}: set_externals_enabled"
         ]
 
     def test_the_writer_scan_catches_a_poisoned_spawn_in_the_routes_block(self):

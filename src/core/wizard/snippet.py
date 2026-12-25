@@ -26,6 +26,11 @@ be a second opinion:
 * **check 3 is a warning, never a stop.** :func:`duplicate_warning` reads the
   declaration file to say that the id — or a ``_``-prefixed note key of that name
   — is already a key of it, and the snippet is offered anyway.
+* **a reserved id is a refusal, not a warning.** :func:`is_reserved` asks the hub
+  which ids the app itself owns, so the three are spelled in one place. Such an id
+  is never offered and earns no warning: a snippet pointing one of them elsewhere
+  would re-point a connector the app vetted, so the route refuses the candidate
+  rather than warning about it.
 * **the values live in one place.** :data:`SECRET_SENTINEL` and
   :data:`PATH_REFERENCE` are :mod:`wizard.prompts`' spellings, imported rather
   than restated; :func:`value_form` says *which* form the member shows and
@@ -52,6 +57,7 @@ from src.core import workspace
 from src.core.lsphub import constants as lsp_constants
 from src.core.lsphub.discovery import denied_roots
 from src.core.lsphub.discovery import entry_from_declaration as lsp_entry
+from src.core.mcphub import builtins as mcp_builtins
 from src.core.mcphub import constants as mcp_constants
 from src.core.mcphub.discovery import entry_from_declaration as mcp_entry
 from src.core.mcphub.process import child_environment, resolve_command, searched_paths
@@ -244,6 +250,23 @@ def readiness(
     return {"readiness": READY, "program": program, "searched": None}
 
 
+# -- a reserved id is a refusal, not a warning ---------------------------------
+
+
+def is_reserved(family: str, declared_id: str) -> bool:
+    """Does the app itself own this id in ``family``?
+
+    Only the connector hub owns ids, so the language-server side answers ``False``
+    and keeps its own rules. Asked of the hub's own list, so the three ids are
+    spelled in one place and never here. A reserved id is a **refusal**: a snippet
+    pointing it at another program would re-point a connector the app vetted, so
+    the dialog never offers one and the prepare step refuses one in its own words.
+    """
+    if family != "mcp":
+        return False
+    return declared_id in mcp_builtins.APP_OWNED_CONNECTOR_IDS
+
+
 # -- check 3: a declared id is a warning, not a stop ---------------------------
 
 
@@ -264,7 +287,7 @@ def _declared_ids(declaration_path: Path | None) -> dict[str, Any] | None:
 
 
 def duplicate_warning(
-    declared_id: str, declaration_path: Path | None
+    declared_id: str, declaration_path: Path | None, *, family: str = "mcp"
 ) -> str | None:
     """The plain warning for an id the declaration file already carries, or ``None``.
 
@@ -272,7 +295,14 @@ def duplicate_warning(
     and a ``_``-prefixed note key of that name (a comment key there would make the
     pasted member a duplicate of the note). It is a **warning**: the snippet is
     offered anyway, because nothing changes until the user pastes it.
+
+    A **reserved** id earns no warning: the app declares that row itself, so "an
+    entry of that id already exists" would point the user at the app's own entry —
+    which is not theirs to rename. Such an id is a refusal, and the route is where
+    it is refused.
     """
+    if is_reserved(family, declared_id):
+        return None
     data = _declared_ids(declaration_path)
     if data is None:
         return None
@@ -440,7 +470,7 @@ def assess(
         "program": resolved["program"],
         "searched": resolved["searched"],
         "install": dict(install or {}),
-        "duplicate": duplicate_warning(declared_id, path),
+        "duplicate": duplicate_warning(declared_id, path, family=family),
         "valueForm": form,
         "valueWarning": value_warning(form),
         "valueFindings": found,

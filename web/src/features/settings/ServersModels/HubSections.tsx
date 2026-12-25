@@ -13,6 +13,12 @@
 // declared row rather than only the activated ones: a thing that is switched off is
 // exactly what a user needs to see in order to switch it on.
 //
+// Two kinds of connector row share this shape. A row the API marks `appOwned` is one
+// Nojaé brings: its title is its label and its detail line says what it is for and
+// that it is fixed here. It gets no edit or remove verb — no row does — and it is
+// never hidden for being fixed. The rows are drawn in the order the read answered
+// them, app-owned first; this panel sorts nothing.
+//
 // The tool-loop cap is not this section's knob: it is a per-agent column, edited on
 // that agent's tab.
 
@@ -36,14 +42,33 @@ const STATUS_TONE: Record<string, 'success' | 'info' | 'error' | 'default'> = {
 // The tooltip is read at render time, so a language switch re-renders it.
 const lspToggleTooltip = () => tr('settings.hub.lspToggleTooltip')
 
+/** A connector row, as this panel reads it: the app's mark and the one line saying
+ * what it is for travel on the MCP payload. */
+type ConnectorRow = HubRow & {
+  appOwned?: boolean | undefined
+  description?: string | undefined
+  kind?: string | undefined
+  command?: unknown
+  endpoint?: unknown
+}
+
 /** What an MCP row says about itself: its description, or how it is reached. */
-function connectorDetail(row: HubRow & Record<string, unknown>): string {
-  const description = typeof row.description === 'string' ? row.description : ''
+function connectorDetail(row: ConnectorRow): string {
+  const description = row.description ?? ''
   if (description) return description
   if (row.kind === 'local') {
     return Array.isArray(row.command) ? row.command.join(' ') : ''
   }
   return typeof row.endpoint === 'string' ? row.endpoint : ''
+}
+
+/** An app-owned row's one line — the app brings it, what it is for (the server's
+ * own sentence), and that it is fixed here. A user row keeps its own detail. */
+function rowDetailOf(kind: HubKind, row: ConnectorRow): string {
+  if (kind === 'mcp' && row.appOwned) {
+    return tr('settings.hub.appOwnedDetail', { description: row.description ?? '' })
+  }
+  return kind === 'mcp' ? connectorDetail(row) : serverDetail(row)
 }
 
 /** A language-server row: what it handles and where it looks, then its argv
@@ -73,14 +98,14 @@ export function HubSectionPanel({
   kind: HubKind
   title: string
   section: HubSection
-  /** The rows as the declaration read answered them, with their live status. */
-  rows: readonly (HubRow & Record<string, unknown>)[]
+  /** The rows as the declaration read answered them, in that order — app-owned
+   * first. This panel sorts nothing. */
+  rows: readonly ConnectorRow[]
   onTick: (id: string, on: boolean) => void
 }) {
   const activated = useSettingsStore((state) =>
     kind === 'mcp' ? state.mcpActivated : state.lspActivated,
   )
-  const detailOf = kind === 'mcp' ? connectorDetail : serverDetail
 
   return (
     // The **panel**, not the strip's tab: `settings-section-<kind>` is the tab's id
@@ -141,7 +166,7 @@ export function HubSectionPanel({
               />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
-              {detailOf(row)}
+              {rowDetailOf(kind, row)}
             </Typography>
             {row.error ? (
               <Typography variant="body2" role="alert" color="error.main">

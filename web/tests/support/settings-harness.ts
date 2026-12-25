@@ -169,7 +169,10 @@ export interface StubOptions {
   store?: ConnectionServer[]
   /** The answer of `GET /api/models` — the live listing of one endpoint. */
   models?: () => Response | Promise<Response>
+  /** The rows `GET /api/mcp` answers, or a whole answer for a case about a refusal. */
   mcp?: unknown
+  /** The answer of `GET /api/mcp` itself, when the point is how the route answered. */
+  mcpAnswer?: () => Response | Promise<Response>
   lsp?: unknown
 }
 
@@ -229,6 +232,7 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
       if (route === '/api/mcp' || route === '/api/lsp') {
         const kind = route === '/api/mcp' ? 'mcp' : 'lsp'
         const override = kind === 'mcp' ? options.mcp : options.lsp
+        if (method === 'GET' && kind === 'mcp' && options.mcpAnswer) return options.mcpAnswer()
         if (method === 'POST') {
           return jsonResponse(
             hubWriteAnswer(kind, override, (body.enabled as string[] | undefined) ?? []),
@@ -298,6 +302,14 @@ export function getCalls(calls: readonly RecordedCall[], route: string): Recorde
   return calls.filter((call) => call.method === 'GET' && call.url.split('?')[0] === route)
 }
 
+/** The declaration file's report, the way the workspace read adopts it. A case that
+ * wants a state says so; the reset leaves none, which is "no read has answered". */
+export function setMcpSettings(state: string | null, error: string | null = null): void {
+  useWorkspaceStore.setState({
+    mcpSettings: state ? { state, path: null, error } : null,
+  })
+}
+
 /** Back to a closed dialog over an empty cache, with no folder remembered. */
 export function resetSettings(workspace = '/w/demo'): void {
   useSettingsStore.setState({
@@ -318,7 +330,7 @@ export function resetSettings(workspace = '/w/demo'): void {
     mcpActivated: [],
     lspActivated: [],
   })
-  useWorkspaceStore.setState({ workspace, booted: true })
+  useWorkspaceStore.setState({ workspace, booted: true, mcpSettings: null })
   useHubStore.setState({
     mcp: {
       connectors: [],

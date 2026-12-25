@@ -27,6 +27,13 @@ import type { BatchLotPayload, BatchLotTask } from '../../src/shared/api/schema/
 export const batch = () => useBatchStore.getState()
 export const chat = () => useChatStore.getState()
 
+/** The connectors the lot launch gate requires, as `GET /api/batch/documentations`
+ * serves them: the server's list, never a copy the frontend keeps. */
+export const SERVED_CONNECTORS = [
+  { id: 'fedit', what: "read and edit the project's files" },
+  { id: 'planner', what: 'read the lot and mark a task done' },
+]
+
 // -- the wire ----------------------------------------------------------------
 
 /** One SSE frame as the backend writes it: the name on the line *and* in the payload. */
@@ -232,6 +239,9 @@ export interface StubOptions {
    * each turn was addressed by, so a case can say which tab it belonged to. */
   chatSessions?: string[] | undefined
   pauseSessions?: string[] | undefined
+  /** The connectors the documentations read serves. An empty list stands for a
+   * read that never arrived, which is the server gate's own business. */
+  requiredConnectors?: readonly { id: string; what: string }[] | undefined
 }
 
 /** The session header of one request, whatever form its headers came in. */
@@ -269,6 +279,7 @@ export function stubRoutes(options: StubOptions): void {
     lotCalls = null,
     chatSessions = null,
     pauseSessions = null,
+    requiredConnectors = SERVED_CONNECTORS,
   } = options
   // The live rows: a turn moves its own task's state to `done` when the case says
   // the agent marked it, which is the completion evidence the loop re-reads.
@@ -381,13 +392,14 @@ export function stubRoutes(options: StubOptions): void {
       }
       if (key.startsWith('/api/batch/documentations')) {
         // The dropdown's source: one runnable documentation, whose id the lot
-        // reads then name.
+        // reads then name — plus the connectors the launch gate requires.
         return {
           ok: true,
           status: 200,
           json: async () => ({
             workspace: LOT_WORKSPACE,
             documentations: [{ id: lotOf(rows).id, title: 'Checkout', taskCount: rows.length }],
+            requiredConnectors,
           }),
         }
       }
@@ -419,11 +431,17 @@ export function stubRoutes(options: StubOptions): void {
 // its subject, not its premise.
 export async function seedLot(
   items: BatchLotTask[],
-  { agent = 'code', bigPicture = null as string | null } = {},
+  {
+    agent = 'code',
+    bigPicture = null as string | null,
+    requiredConnectors = SERVED_CONNECTORS,
+  } = {},
 ): Promise<void> {
   useBatchStore.setState({
     documentation: 7,
     documentations: [{ id: 7, title: 'Checkout', taskCount: items.length }],
+    // What the list read answers beside the options: the gate's connectors.
+    requiredConnectors: [...requiredConnectors],
     lot: lotOf(items, { bigPicture }),
   })
   await queryClient.fetchQuery(agentsQuery()).catch(() => undefined)
@@ -497,6 +515,7 @@ export function resetBatch(): void {
     open: false,
     documentation: null,
     documentations: [],
+    requiredConnectors: [],
     documentationsLoading: false,
     lot: null,
     loading: false,

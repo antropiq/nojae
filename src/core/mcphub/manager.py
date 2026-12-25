@@ -35,6 +35,16 @@ def _wants_local_run(connector: dict[str, Any]) -> bool:
     return bool(connector.get("enable")) and connector.get("kind") == "local"
 
 
+def _install_failure(connector: dict[str, Any]) -> str | None:
+    """The damaged-installation sentence a row carries, or ``None``.
+
+    An app-owned row the process cannot start names the file it is missing; the
+    sentence is the row's own, so the hub only has to read it and stay away.
+    """
+    sentence = connector.get("install_error")
+    return sentence if isinstance(sentence, str) and sentence else None
+
+
 class McpManager:
     """Run every declared connector session and bridge sync callers onto it.
 
@@ -70,9 +80,12 @@ class McpManager:
         ``error`` here, at the moment the declaration file is read, rather than
         only when a start is attempted: the panel then shows the sentence the
         validation scan shows, and the entry stays out of the tool catalogue by
-        the rule that already excludes a failed connection. ``remote`` entries
-        keep their ``stopped`` starting state — they have no local path reach —
-        and a disabled entry is the user's own switch, so it stays ``stopped``.
+        the rule that already excludes a failed connection. The same treatment
+        goes to a row carrying the damaged-installation sentence of an app-owned
+        connector — the app's own file is missing, and no attempt can fix that.
+        ``remote`` entries keep their ``stopped`` starting state — they have no
+        local path reach — and a disabled entry is the user's own switch, so it
+        stays ``stopped``.
         """
         refused = mcp_reach_is_refused()
         records: dict[str, dict[str, Any]] = {}
@@ -82,11 +95,12 @@ class McpManager:
                 if refused and _wants_local_run(connector)
                 else None
             )
+            failure = refusal or _install_failure(connector)
             records[connector["id"]] = {
                 **connector,
                 "kind": connector.get("kind", ""),
-                "status": "error" if refusal else "stopped",
-                "error": refusal,
+                "status": "error" if failure else "stopped",
+                "error": failure,
             }
         return records
 
@@ -127,12 +141,18 @@ class McpManager:
         toggle, and a hub restart — so a ``local`` connector cannot be spawned by
         any of them while its guardrails match nothing. The status is the same
         sentence the declaration scan reports, so the card and the note cannot
-        disagree.
+        disagree. A row whose install file is missing is refused by the same
+        gate, with the sentence that names that file.
         """
         info = self._connectors[connector_id]
         if info.get("kind") == "local" and mcp_reach_is_refused():
             info["status"] = "error"
             info["error"] = constants.LOCAL_REACH_REFUSAL
+            return
+        failure = _install_failure(info)
+        if failure is not None:
+            info["status"] = "error"
+            info["error"] = failure
             return
         try:
             await self._start_connector(connector_id, info)

@@ -65,7 +65,7 @@ from src.core import workspace
 from src.core.editorfs import mutate as editorfs_mutate
 from src.core.editorfs import policy_seed
 from src.core.lsphub import LspManager, all_servers, ensure_lsp_settings_template
-from src.core.mcphub import McpManager, ensure_mcp_settings_file, load_externals
+from src.core.mcphub import McpManager, load_externals
 from src.core.messages import Refusal
 
 logger = logging.getLogger("nojae.hubpool")
@@ -344,8 +344,8 @@ class HubPool:
 
         The one call that admits, and therefore the one moment a folder's reserved
         folder is seeded. Ordering rule kept: **seed, then build, then start** —
-        the MCP declaration lives inside the folder the manager is spawned against,
-        so a hub built over an unseeded folder comes up with zero connectors.
+        the policy file and the LSP template land before the managers read the
+        folder they are spawned against.
 
         Everything the admission does happens inside ``root``'s scope, which is
         what makes ``${NOJAE_PATH_LOCATION}`` mean *this* workspace in a
@@ -599,14 +599,18 @@ class HubPool:
         """Leave the reserved folder's default files behind. Never raises.
 
         The **same** actions the boot performs, and the boot calls this rather
-        than repeating them: the policy file, the MCP declaration, and the LSP
-        *template* — the LSP declaration itself is hand-written and is never
-        seeded, because every entry names machine-local paths. Plus the trash
-        sweep, which keeps a folder nobody deletes into any more from rotting.
+        than repeating them: the policy file and the LSP *template* — the LSP
+        declaration itself is hand-written and is never seeded, because every
+        entry names machine-local paths. Plus the trash sweep, which keeps a
+        folder nobody deletes into any more from rotting.
+
+        The MCP declaration is **not** among them: the app's own connectors come
+        from code, and the file is created by the first write that has something
+        to record.
 
         Each action already answers a dict instead of raising, so what is guarded
         here is only the unexpected, and a hiccup stays a note: an unseeded
-        workspace simply has no level-B rules and no connectors yet.
+        workspace simply has no level-B rules and no example language server yet.
 
         Idempotent by construction — every create is exclusive — so this is safe
         to call on every admission and costs nothing on the second. It enters the
@@ -617,7 +621,6 @@ class HubPool:
         with workspace.scope(root):
             for name, action in (
                 ("policy", lambda: policy_seed.ensure_policy_file(root)),
-                ("mcpSettings", lambda: ensure_mcp_settings_file(root)),
                 ("lspSettingsTemplate", lambda: ensure_lsp_settings_template(root)),
                 (
                     "trash",
@@ -703,13 +706,6 @@ def _note(what: str, root: str, action: Callable[[], dict[str, Any]]) -> dict[st
         return {"state": "failed", "error": str(exc)}
     if isinstance(answer, dict) and answer.get("state") == "failed":
         logger.warning("could not seed the %s of %s: %s", what, root, answer.get("error"))
-    added = answer.get("added") if isinstance(answer, dict) else None
-    if isinstance(added, list) and added:
-        # A file that existed was not left alone: say which entries it gained,
-        # so "existing" never reads as "nothing happened".
-        logger.info(
-            "added %s to the %s of %s", ", ".join(added), what, root
-        )
     return answer if isinstance(answer, dict) else {"state": "ok"}
 
 

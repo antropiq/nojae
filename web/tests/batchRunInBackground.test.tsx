@@ -13,6 +13,7 @@ import { useBatchStore } from '../src/store/batch'
 import { useChatStore } from '../src/store/chat'
 import { useHubStore } from '../src/store/hubs'
 import { DONE, chatResponse, jsonResponse, resetChat } from './support/chat-harness'
+import { SERVED_CONNECTORS } from './support/batch-harness'
 import type { BatchLot, BatchLotTask } from '../src/shared/api/schema/batch'
 
 // ---------------------------------------------------------------------------
@@ -81,6 +82,7 @@ function stubRoutes(): RecordedCall[] {
         return jsonResponse({
           workspace: WORKSPACE,
           documentations: [{ id: 7, title: 'Checkout', taskCount: 1 }],
+          requiredConnectors: SERVED_CONNECTORS,
         })
       }
       if (key.startsWith('/api/batch/tasks')) {
@@ -100,6 +102,7 @@ function reset(): void {
     open: false,
     documentation: null,
     documentations: [],
+    requiredConnectors: [],
     documentationsLoading: false,
     lot: null,
     loading: false,

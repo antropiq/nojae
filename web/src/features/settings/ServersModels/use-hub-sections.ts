@@ -18,14 +18,14 @@ import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { lspQuery, mcpQuery } from '../../../shared/api/hubs'
-import type { HubRow } from '../../../shared/api/schema/hubs'
-import { useHubStore, type HubKind } from '../../../store/hubs'
+import type { HubRow, McpRow } from '../../../shared/api/schema/hubs'
+import { useHubStore } from '../../../store/hubs'
 import { useSettingsStore } from '../../../store/settings'
 import { useWorkspaceStore } from '../../../store/workspace'
 
-export interface HubSection {
+export interface HubSection<Row extends HubRow = HubRow> {
   /** Every declared row, in declaration order, with its live status. */
-  rows: HubRow[]
+  rows: Row[]
   /** The declaration's `installed` flag — null until a read answered. */
   installed: boolean | null
   /** The route's own sentence when it refused this workspace. */
@@ -35,7 +35,13 @@ export interface HubSection {
   loading: boolean
 }
 
-export function useHubSections(): Record<HubKind, HubSection> {
+/** The two sections are not one shape: an MCP row says whether the app owns it. */
+export interface HubSections {
+  mcp: HubSection<McpRow>
+  lsp: HubSection<HubRow>
+}
+
+export function useHubSections(): HubSections {
   const folder = useWorkspaceStore((state) => state.workspace)
   const booted = useWorkspaceStore((state) => state.booted)
   // Every workspace-scoped read waits for the boot read: issued early it would name

@@ -88,6 +88,37 @@ function serverRows(): number {
   return document.querySelectorAll('[data-testid="tree-server-name"]').length
 }
 
+/** The hub section's rows, in the order the read answered them. */
+function hubRows(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid="hub-row"]')]
+}
+
+/** One app-owned connector and one the user declared, as `GET /api/mcp` answers them. */
+const DECLARED = {
+  installed: true,
+  connectors: [
+    {
+      id: 'console',
+      label: 'Console',
+      description: 'Runs one command in the workspace and returns its output.',
+      active: true,
+      status: 'running',
+      error: null,
+      appOwned: true,
+    },
+    {
+      id: 'fetch',
+      label: 'fetch',
+      description: 'Fetches a page.',
+      active: true,
+      status: 'stopped',
+      error: null,
+      appOwned: false,
+    },
+  ],
+  externalsError: null,
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   resetSettings()
@@ -295,7 +326,14 @@ describe('nothing typed is left behind by a click', () => {
     const declaration = {
       installed: true,
       connectors: [
-        { id: 'fetch', label: 'Fetch', active: true, status: 'running', error: null },
+        {
+          id: 'fetch',
+          label: 'Fetch',
+          active: true,
+          status: 'running',
+          error: null,
+          appOwned: false,
+        },
       ],
       externalsError: null,
     }
@@ -320,5 +358,104 @@ describe('nothing typed is left behind by a click', () => {
     fireEvent.click(button('settings-close'))
     await settle()
     expect(postFor(calls, '/api/mcp')).toBeUndefined()
+  })
+})
+
+describe('the MCP section shows the two kinds of row', () => {
+  it('titles an app-owned row with its label and says what it is', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    calls = stubSettingsRoutes({ mcp: DECLARED })
+    queryClient.setQueryData(queryKeys.mcp(folder), DECLARED)
+    mountDialog()
+    await flush()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+    await flush()
+
+    const [owned, mine] = hubRows()
+    // The row reads as a tool: its label is the title, and the app's own sentence
+    // says what it is for.
+    expect(owned?.textContent).toContain('Console')
+    expect(owned?.textContent).toContain('Nojaé brings it')
+    expect(owned?.textContent).toContain(
+      'Runs one command in the workspace and returns its output.',
+    )
+    expect(owned?.textContent).toContain('cannot be edited or removed here')
+    // The switch is its only control: no edit and no remove verb to offer.
+    expect(owned?.querySelectorAll('input, select, textarea, button')).toHaveLength(1)
+    expect(owned?.querySelector('[data-testid="hub-activate"]')).not.toBeNull()
+
+    // A user row is unchanged: its own description, and still no verb.
+    expect(mine?.textContent).toContain('fetch')
+    expect(mine?.textContent).toContain('Fetches a page.')
+    expect(mine?.textContent).not.toContain('Nojaé brings it')
+    expect(mine?.querySelectorAll('button')).toHaveLength(0)
+  })
+
+  it('renders the rows in the order the read answered them', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    calls = stubSettingsRoutes({ mcp: DECLARED })
+    queryClient.setQueryData(queryKeys.mcp(folder), DECLARED)
+    mountDialog()
+    await flush()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+    await flush()
+
+    // App-owned first, then the user's: the panel sorts nothing of its own.
+    expect(hubRows().map((row) => row.querySelector('input')?.checked)).toEqual([true, true])
+    expect(hubRows()[0]?.textContent).toContain('Console')
+    expect(hubRows()[1]?.textContent).toContain('fetch')
+  })
+
+  it('switching an app-owned row off posts the activation write it always did', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    calls = stubSettingsRoutes({ mcp: DECLARED })
+    queryClient.setQueryData(queryKeys.mcp(folder), DECLARED)
+    mountDialog()
+    await flush()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+    await flush()
+
+    const switches = [
+      ...document.querySelectorAll<HTMLInputElement>('[data-testid="hub-activate"] input'),
+    ]
+    fireEvent.click(switches[0] as HTMLInputElement)
+    await settle()
+
+    // Same write path as every other row: the ids, and nothing else.
+    expect(String(postFor(calls, '/api/mcp')?.[0])).toContain('/api/mcp')
+    expect(postFor(calls, '/api/mcp')?.[1]).toEqual({ enabled: ['fetch'] })
+  })
+
+  it('keeps an app-owned row’s own error beside the row', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    const damaged = {
+      installed: true,
+      connectors: [
+        {
+          id: 'console',
+          label: 'Console',
+          description: 'Runs one command in the workspace and returns its output.',
+          active: true,
+          status: 'error',
+          error: "this installation is damaged: the app's own connector file is missing",
+          appOwned: true,
+        },
+      ],
+      externalsError: null,
+    }
+    calls = stubSettingsRoutes({ mcp: damaged })
+    queryClient.setQueryData(queryKeys.mcp(folder), damaged)
+    mountDialog()
+    await flush()
+    act(() => useSettingsStore.getState().setSection('mcp'))
+    await flush()
+
+    // The row is shown, its badge says what the manager answered, and the damaged
+    // installation's sentence is beside it — not in the band.
+    const [owned] = hubRows()
+    expect(owned?.textContent).toContain('error')
+    expect(owned?.textContent).toContain('the app')
+    expect(owned?.textContent).toContain('own connector file is missing')
+    expect(bandText()).not.toContain('connector file is missing')
   })
 })

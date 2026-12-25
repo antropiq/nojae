@@ -50,8 +50,10 @@ import {
   batchDocumentationsPayload,
   batchLotPayload,
   type BatchDocumentationEntry,
+  type BatchDocumentationsPayload,
   type BatchLot,
   type BatchLotTask,
+  type BatchRequiredConnector,
 } from '../shared/api/schema/batch'
 import type { AgentRow, AgentsPayload } from '../shared/api/schema/agents'
 import { agentCanRun, agentNoModelSentence } from '../shared/domain/agent-rules'
@@ -85,17 +87,6 @@ import { useWorkspaceStore } from './workspace'
 // here whole, so a caller still imports one thing.
 export * from '../shared/domain/batch-lot-rules'
 
-// The connectors a lot depends on: the task turn's body is handed over by the
-// app, so the agent reads and edits the **project** with the file editor and
-// marks its task with the planning connector. With either off, every task would
-// fail the same way, so Launch refuses rather than burning the whole lot to
-// prove the point. These are the connector ids declared in the workspace's
-// .nojae/mcp-settings.json.
-export const REQUIRED_MCP_CONNECTORS = [
-  { id: 'fedit', what: "read and edit the project's files" },
-  { id: 'planner', what: 'read the lot and mark a task done' },
-] as const
-
 // A lot runs its tasks in **the agent the composer's dropdown shows** — there is
 // no agent a lot picks for itself — and in **the folder of the tab that started
 // it**; both are pinned at launch, so a dropdown or a folder moved mid-lot
@@ -122,6 +113,9 @@ export interface BatchSnapshot {
   /** The dropdown's options, from `GET /api/batch/documentations`: the
    * `taskified` documents of the tab's workspace, with their task count. */
   documentations: BatchDocumentationEntry[]
+  /** The connectors the lot launch gate requires, served with the list above and
+   * in the order that gate names them. Empty until that read answers. */
+  requiredConnectors: BatchRequiredConnector[]
   documentationsLoading: boolean
   /** Payload of `GET /api/batch/tasks?documentation=<id>` for the chosen lot. */
   lot: BatchLot | null
@@ -208,14 +202,15 @@ function lotUrl(url: string, pinned: string | null): string {
 // -- the two reads ------------------------------------------------------------
 
 // The dropdown's options: the `taskified` documentations of the workspace
-// `lotWorkspace` answers. A read that fails is reported on the dialog's error
-// line: an empty dropdown next to a silent failure would read as "nothing
-// planned here", a much less actionable statement.
-async function readDocumentations(): Promise<BatchDocumentationEntry[] | null> {
+// `lotWorkspace` answers, and the connectors the launch gate requires. A read
+// that fails is reported on the dialog's error line: an empty dropdown next to a
+// silent failure would read as "nothing planned here", a much less actionable
+// statement.
+async function readDocumentations(): Promise<BatchDocumentationsPayload | null> {
   const { pinnedWorkspace } = useBatchStore.getState()
   const root = lotWorkspace(pinnedWorkspace)
   try {
-    const body = await queryClient.fetchQuery({
+    return await queryClient.fetchQuery({
       queryKey: queryKeys.batchDocumentations(root),
       queryFn: async () =>
         parseResponse(
@@ -226,10 +221,10 @@ async function readDocumentations(): Promise<BatchDocumentationEntry[] | null> {
       // not stay offered, and a folder the tab has left is a different key.
       staleTime: 0,
     })
-    return body.documentations
   } catch (exc) {
     useBatchStore.setState({
       documentations: [],
+      requiredConnectors: [],
       error: exc instanceof Error ? exc.message : String(exc),
     })
     return null
@@ -329,6 +324,9 @@ export interface LaunchGuardFacts {
    * nothing to judge. */
   mcpLoaded: boolean
   mcpEnabled: Record<string, boolean>
+  /** The gate's own connectors, served with the documentations. Empty means that
+   * read failed, where the server gate is the authority and refuses the launch. */
+  requiredConnectors: readonly BatchRequiredConnector[]
 }
 
 // The batch posts the conversation's current mcpEnabled allowlist, so a connector
@@ -342,7 +340,7 @@ export function launchGuardSentence(facts: LaunchGuardFacts): string | null {
   const needs: string[] = []
   const fixes: string[] = []
   if (facts.mcpLoaded) {
-    const missing = REQUIRED_MCP_CONNECTORS.filter(
+    const missing = facts.requiredConnectors.filter(
       (connector) => facts.mcpEnabled[connector.id] !== true,
     )
     if (missing.length) {
@@ -383,6 +381,7 @@ function ensureToolsAvailable(): boolean {
     agent: lotAgent(),
     mcpLoaded: hubs.mcp.loaded,
     mcpEnabled: hubs.mcp.enabled,
+    requiredConnectors: useBatchStore.getState().requiredConnectors,
   })
   if (!sentence) return true
   fail(sentence)
@@ -683,6 +682,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
   open: false,
   documentation: null,
   documentations: [],
+  requiredConnectors: [],
   documentationsLoading: false,
   lot: null,
   loading: false,
@@ -703,14 +703,17 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
 
   fetchDocumentations: async () => {
     set({ error: null, documentationsLoading: true })
-    const documentations = await readDocumentations()
+    const answer = await readDocumentations()
     set({ documentationsLoading: false })
-    if (documentations === null) return false
-    set({ documentations })
+    if (answer === null) return false
+    set({
+      documentations: answer.documentations,
+      requiredConnectors: answer.requiredConnectors,
+    })
     // A document that left `taskified` (or a workspace that changed) must not
     // stay selected: Launch would have nothing to run, and the dropdown would
     // show a value that is not among its options.
-    if (!documentations.some((item) => item.id === get().documentation)) {
+    if (!answer.documentations.some((item) => item.id === get().documentation)) {
       set({ documentation: null, lot: null })
     }
     return true
@@ -757,6 +760,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     set({
       documentation: null,
       documentations: [],
+      requiredConnectors: [],
       documentationsLoading: false,
       lot: null,
       loading: false,

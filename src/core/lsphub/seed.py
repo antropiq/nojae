@@ -9,10 +9,9 @@ to start on every machine but one. What the seed leaves behind instead is the
 byte-for-byte copy of the committed example — which the operator copies to
 ``lsp-settings.json`` and adapts.
 
-It joins the reserved folder's family (``read-write-policy.json``,
-``mcp-settings.json``) and arrives by the same rule: **seeded by exclusive
-create when a folder is admitted as a workspace, never overwritten**, and
-created whenever it is absent.
+It joins the reserved folder's family and arrives by the policy file's own
+rule: **seeded by exclusive create when a folder is admitted as a workspace,
+never overwritten**, and created whenever it is absent.
 
 The bytes are the committed example
 (``lsp_connectors/lsp_servers.example.json``) copied verbatim, with nothing

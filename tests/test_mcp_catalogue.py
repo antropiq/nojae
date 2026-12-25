@@ -4,9 +4,9 @@
 name (§9), so this suite asks the questions a reviewer would ask of the file
 itself and of the reader beside it:
 
-* the file carries **exactly** the nine settled entries, and offers neither
-  ``console`` nor ``fedit`` (they ship seeded, so offering them invites a
-  duplicate id);
+* the file carries **exactly** the nine settled entries, and none of the ids the
+  app itself owns — the app defines those in code, so a catalogue entry for one
+  would be a second definition that drifts;
 * every entry parses into its four groups, and every ``member`` is accepted by
   the hub's **own** loader when it is written into a declaration file — a
   snippet built from it therefore cannot be refused for shape;
@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 
-from src.core import editorfs
+from src.core import editorfs, mcphub
 from src.core.mcphub import catalogue, constants
 from src.core.mcphub.discovery import load_externals
 
@@ -128,11 +128,11 @@ class TestTheCommittedFile:
     def test_it_is_the_nine_settled_entries(self):
         assert entry_ids() == SETTLED_IDS
 
-    def test_it_offers_neither_console_nor_fedit(self, committed):
-        """They ship seeded and always present, so an entry would invite a
-        duplicate id in every workspace."""
-        assert "console" not in committed
-        assert "fedit" not in committed
+    def test_it_offers_no_id_the_app_owns(self, committed):
+        """The app defines its own connectors in code, so a catalogue entry for
+        one would be a second definition that drifts — and a reserved id is
+        never offered by the wizard."""
+        assert not set(committed) & set(mcphub.APP_OWNED_CONNECTOR_IDS)
 
     def test_it_lives_beside_the_committed_connector_data(self):
         assert constants.MCP_CATALOGUE_PATH == (
@@ -219,11 +219,17 @@ class TestTheMembersPassTheHubsOwnLoader:
 
         assert errors == []
         # The loader walks the file's keys in sorted order; the catalogue keeps
-        # the order a reviewer reads. Both are the same nine.
-        ids = sorted(connector["id"] for connector in connectors)
+        # the order a reviewer reads. Both are the same nine, beside the app's
+        # own rows, which every load carries ahead of the file's entries.
+        declared = [
+            connector
+            for connector in connectors
+            if connector["id"] not in mcphub.APP_OWNED_CONNECTOR_IDS
+        ]
+        ids = sorted(connector["id"] for connector in declared)
         assert ids == sorted(SETTLED_IDS)
-        assert len(connectors) == len(SETTLED_IDS)
-        by_id = {connector["id"]: connector for connector in connectors}
+        assert len(declared) == len(SETTLED_IDS)
+        by_id = {connector["id"]: connector for connector in declared}
         # And the loader read the same kind and endpoint the catalogue declares.
         catalogue_entries = {entry["id"]: entry for entry in entries}
         for connector_id, connector in by_id.items():
@@ -243,7 +249,10 @@ class TestTheMembersPassTheHubsOwnLoader:
             )
             connectors, errors = load_externals(path=declaration)
             assert errors == [], f"{entry['id']}: {errors}"
-            assert [connector["id"] for connector in connectors] == [entry["id"]]
+            assert [connector["id"] for connector in connectors] == [
+                *mcphub.APP_OWNED_CONNECTOR_IDS,
+                entry["id"],
+            ]
 
 
 class TestTheAppKnowsNoPackageName:

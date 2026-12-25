@@ -161,6 +161,27 @@ def _wizard_declaration_path(family: str) -> Path:
     return wizard_core.snippet.declaration_file(family)
 
 
+def _wizard_refuse_reserved(
+    family: str, entry_id: Any, language: str | None
+) -> None:
+    """Refuse a candidate id the app owns, in the wizard's own words.
+
+    The reservation outranks every other answer about this candidate: an id the
+    app itself declares cannot be pointed at another program by a snippet, so the
+    request stops here rather than reaching the catalogue lookup (which would say
+    "unknown entry") or the duplicate warning (which would point at the app's own
+    row). Only a family whose hub owns ids can answer ``True``.
+    """
+    if not isinstance(entry_id, str):
+        return
+    candidate_id = entry_id.strip()
+    if wizard_core.snippet.is_reserved(family, candidate_id):
+        raise HTTPException(
+            status_code=422,
+            detail=render("wizard.reserved_id", {"entry": candidate_id}, language),
+        )
+
+
 def _catalogue_entry(entry_id: Any, language: str | None) -> dict[str, Any]:
     """One catalogue entry by id, or a 422 naming ``candidate``.
 
@@ -205,9 +226,20 @@ def get_wizard_catalogue() -> dict[str, Any]:
     No model runs and no folder is read, so a tab whose folder has been deleted
     can still open the wizard. A catalogue that cannot be read answers an empty
     list **and the sentence naming it**, never a silent empty list.
+
+    An entry whose id the app itself owns is dropped **here**, not in the
+    catalogue loader: the loader keeps answering the file it reads, and the
+    reservation is this family's rule.
     """
     entries, notes = mcp_catalogue.load_catalogue()
-    return {"entries": entries, "notes": notes}
+    return {
+        "entries": [
+            entry
+            for entry in entries
+            if not wizard_core.snippet.is_reserved("mcp", entry["id"])
+        ],
+        "notes": notes,
+    }
 
 
 @router.get("/wizard/connection")
@@ -287,6 +319,10 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, An
     verdict, the command *resolved* (never spawned), and a duplicate id as a
     warning rather than a stop.
 
+    A candidate whose id the app itself owns never reaches the model: it is a
+    **refusal** naming the app, because the reservation outranks both the
+    catalogue lookup and the duplicate warning.
+
     Nothing is written: the declaration file is read (to warn and to name its
     path) and never touched, and no connector or language server is started.
     """
@@ -312,7 +348,9 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, An
         # Which connector this is comes from the catalogue and nowhere else,
         # so the candidate is looked up here and the model is handed the
         # reviewed entry's own member group.
-        entry = _catalogue_entry((body.candidate or {}).get("id"), language)
+        entry_id = (body.candidate or {}).get("id")
+        _wizard_refuse_reserved(family, entry_id, language)
+        entry = _catalogue_entry(entry_id, language)
         candidate: dict[str, Any] = dict(entry["member"])
         install = _catalogue_install(entry)
     else:
@@ -353,6 +391,9 @@ def post_wizard_prepare(body: WizardPrepareIn, request: Request) -> dict[str, An
     prepared = answer["prepared"]
     if prepared is None:
         return page
+    # The model answers the id, so the reservation is asked of its answer too: an
+    # entry keyed with an app-owned id would otherwise be offered for pasting.
+    _wizard_refuse_reserved(family, prepared["id"], language)
     assessed = wizard_core.snippet.assess(
         family,
         prepared["id"],

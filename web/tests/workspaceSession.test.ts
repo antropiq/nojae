@@ -49,6 +49,7 @@ function jsonResponse(body: unknown, ok = true, status = 200): Response {
 function workspacePayload({
   workspace = INSTALL,
   policy = null as ReservedFileState | null,
+  mcpSettings = { state: 'absent', path: '', error: null } as ReservedFileState,
   hubs = {
     mcp: { installed: true, built: false },
     lsp: { installed: true, built: false },
@@ -58,7 +59,7 @@ function workspacePayload({
     workspace,
     default: INSTALL,
     policy,
-    mcpSettings: { state: 'absent', path: '', error: null },
+    mcpSettings,
     lspSettings: { state: 'absent', path: '', error: null },
     lspSettingsTemplate: { state: 'absent', path: '', error: null },
     hubs,
@@ -89,6 +90,7 @@ function reset() {
     saving: false,
     error: null,
     policy: null,
+    mcpSettings: null,
     policyNote: null,
     poolRefusal: null,
     booted: false,
@@ -443,6 +445,26 @@ describe('the one gesture: point this tab at a folder', () => {
     await setWorkspace('/srv/proj')
 
     expect(state().policy).toBeNull()
+    expect(state().policyNote).toBeNull()
+  })
+
+  // The MCP declaration's report is adopted as the read answered it: absent and
+  // unreadable are two facts, and nothing here derives a sentence from either.
+  it('keeps the declaration file’s block as it came', async () => {
+    stubWorkspaceRead(
+      workspacePayload({
+        workspace: '/srv/proj',
+        mcpSettings: {
+          state: 'unreadable',
+          path: '/srv/proj/.nojae/mcp-settings.json',
+          error: 'mcp-settings.json is not readable JSON',
+        },
+      }),
+    )
+
+    await setWorkspace('/srv/proj')
+
+    expect(state().mcpSettings).toMatchObject({ state: 'unreadable' })
     expect(state().policyNote).toBeNull()
   })
 

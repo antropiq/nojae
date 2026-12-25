@@ -32,11 +32,10 @@ from src.core.messages import render
 
 router = APIRouter()
 
-#: The MCP connectors a lot needs, and what each one is for — the same list the
-#: frontend's launch guard requires (``REQUIRED_MCP_CONNECTORS`` in the batch
-#: store). A task runner reads a body the app hands it and writes the task's
-#: state through the planning connector; it edits the project with the file
-#: editor.
+#: The MCP connectors a lot needs, and what each one is for: the one list, gated
+#: on here and served to the dialog's own guard as ``requiredConnectors``. A task
+#: runner reads a body the app hands it and writes the task's state through the
+#: planning connector; it edits the project with the file editor.
 REQUIRED_MCP_CONNECTORS: list[tuple[str, str]] = [
     ("fedit", "read and edit the project's files"),
     ("planner", "read the lot and mark a task done"),

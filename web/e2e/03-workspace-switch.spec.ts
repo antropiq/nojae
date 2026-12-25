@@ -106,7 +106,7 @@ test.afterEach(async ({ request }) => {
 // folder like every other surface: the move fires both hub reads, and their answers
 // are about the folder just adopted. Armed before the **move**, so the responses
 // cannot be missed. The move is also what admits the folder — the moment the pool
-// seeds it.
+// leaves its reserved files behind.
 //
 // The tab stands on the scratch before the reads are armed: the scratch is
 // created outside the app, so its first workspace-scoped request of the run is
@@ -140,15 +140,22 @@ test('a move adopts the server’s answer and re-reads the tools for the new fol
   await expect.poll(async () => foldPath(await folderText(page))).toBe(foldPath(WORKSPACE))
 
   // The acceptance for the reserved folder's seeding. A brand-new workspace ends up
-  // with exactly the files that are genuinely workspace-declared: the policy, the
-  // MCP declaration (from the committed template), and the LSP *template* only (the
-  // declaration itself is hand-written, so it must not appear here). The model
-  // connection, the agents and the prompt helpers are rows of the install's store,
-  // so there is no settings, modes or helpers file to seed.
+  // with exactly the files that are genuinely seeded: the policy file and the LSP
+  // *template* only (the declaration itself is hand-written, so it must not appear
+  // here). The MCP declaration is **not** seeded — the app's own connectors come
+  // from code, and that file is created by the first switch recorded — and the
+  // model connection, the agents and the prompt helpers are rows of the install's
+  // store, so there is no settings, modes or helpers file either.
   expect(fs.readdirSync(path.join(WORKSPACE, '.nojae')).sort()).toEqual([
     'lsp-settings.template.json',
-    'mcp-settings.json',
     'read-write-policy.json',
+  ])
+  // And the app's three tools are offered here anyway, with no declaration file.
+  const mcpBody = await mcpAnswer.json()
+  expect(mcpBody.connectors.map((row: { id: string }) => row.id)).toEqual([
+    'console',
+    'fedit',
+    'planner',
   ])
 
   // Moving back is the same gesture, and the tab follows it.
@@ -358,10 +365,11 @@ test('a move leaves the store unchanged and seeds no store files', async ({ page
 
   await setRoot(page, WORKSPACE)
   // The move is a read; the hub route is the panel's read and the one that
-  // admits the folder — the moment the reserved folder is seeded.
+  // admits the folder — the moment the reserved files are left behind.
   const answer = await admit(request)
   expect(answer.ok(), `could not admit the scratch workspace: ${await answer.text()}`).toBe(true)
-  // The reserved folder the admission seeds, exactly as the seeding leaves it.
+  // The reserved folder the admission seeds, exactly as the seeding leaves it: no
+  // MCP declaration (the app's own connectors come from code) and no LSP one.
   await expect
     .poll(async () => fs.existsSync(path.join(WORKSPACE, '.nojae', 'read-write-policy.json')), {
       message: 'the admission should have seeded the reserved folder',
@@ -369,8 +377,13 @@ test('a move leaves the store unchanged and seeds no store files', async ({ page
     .toBe(true)
   expect(fs.readdirSync(path.join(WORKSPACE, '.nojae')).sort()).toEqual([
     'lsp-settings.template.json',
-    'mcp-settings.json',
     'read-write-policy.json',
+  ])
+  const admittedMcp = await answer.json()
+  expect(admittedMcp.connectors.map((row: { id: string }) => row.id)).toEqual([
+    'console',
+    'fedit',
+    'planner',
   ])
 
   // AC-1: every row the store answers with is unchanged, and the composer's own
