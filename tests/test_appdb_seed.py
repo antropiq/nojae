@@ -5,10 +5,10 @@ level, upgrade, or refuse → seed (§4.3). Nothing reads the store for a model 
 yet (that is task 03 onward), so what this suite tests is the seeding pass and the
 boot contract, in the order the spec states them:
 
-* **the four built-in agents** are inserted when absent, with ``model_id`` null,
-  capped at 25 except the app-owned agent, which is capped at 500 (D9), and only
-  ``todoBuilder`` is ``readonly`` (D4) — and their text is the module that holds
-  the personas today, read rather than copied, including the **generated**
+* **the five built-in agents** are inserted when absent, with ``model_id`` null,
+  capped at 25 for chat and 500 for every other agent, with ``taskRunner`` and
+  ``todoBuilder`` readonly (D4) — and their text is the module that holds the
+  personas today, read rather than copied, including the **generated**
   lot-conventions block;
 * **a `readonly` row is re-asserted from code** on every boot for every column
   except ``model_id``, which is what makes re-seeding safe rather than destructive
@@ -149,31 +149,18 @@ class TestTheFirstBoot:
         rows = agents(seeded / "nojae.db")
 
         assert [row[0] for row in rows] == list(BUILT_IN_IDS)
-        # Only the app-owned agent is readonly (D4), and none of them has a model:
+        # Task runner and the app-owned agent are readonly; none has a model:
         # the seeder cannot know which model the user will configure, and inventing
         # one is what D5 refuses.
-        assert [row[6] for row in rows] == [0, 0, 0, 0, 1]
+        assert [row[6] for row in rows] == [0, 0, 0, 1, 1]
         assert all(row[7] is None for row in rows)
 
-    def test_the_editable_built_ins_are_seeded_with_the_cap_of_25(self, seeded: Path):
-        """D9: the number the app defaulted to until now, so a fresh install
-        behaves exactly as it did before the column existed."""
+    def test_only_chat_keeps_the_ordinary_cap(self, seeded: Path):
         rows = {row[0]: row for row in agents(seeded / "nojae.db")}
-        for agent_id in ("chat", "code", "architect", "taskRunner"):
-            assert rows[agent_id][2] == 25, agent_id
+        assert rows["chat"][2] == 25
+        for agent_id in ("code", "architect", "taskRunner", "todoBuilder"):
+            assert rows[agent_id][2] == 500, agent_id
         assert appdb.SEEDED_MAX_TOOL_ITERATION == 25
-
-    def test_the_app_owned_agent_is_seeded_with_the_cap_of_500(self, seeded: Path):
-        """A lot-building turn writes a whole documentation and its tasks, so the
-        cap a chat agent is content with would stop it mid-lot.
-
-        Asserted as **the app-owned row only**: the three editable built-ins keep
-        the number above, and a user-created agent keeps it too (task 10's
-        ``/api/agents/add`` default), because 500 is this agent's job's number,
-        not a new global default.
-        """
-        rows = {row[0]: row for row in agents(seeded / "nojae.db")}
-        assert rows["todoBuilder"][2] == 500
         assert appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION == 500
 
     def test_the_hub_flags_are_the_modes_own(self, seeded: Path):
@@ -372,7 +359,7 @@ class TestASecondBootChangesNothing:
 
         result = appdb.boot()
 
-        assert result["agents"]["reasserted"] == 1
+        assert result["agents"]["reasserted"] == 2
         assert result["agents"]["inserted"] == 0
         row = next(row for row in agents(target) if row[0] == "todoBuilder")
         assert row[1] == defaults.TODO_BUILDER_LABEL
@@ -402,7 +389,7 @@ class TestASecondBootChangesNothing:
 
         result = appdb.boot()
 
-        assert result["agents"] == {"inserted": 0, "reasserted": 1}
+        assert result["agents"] == {"inserted": 0, "reasserted": 2}
         row = next(row for row in agents(target) if row[0] == "chat")
         assert (row[1], row[2], row[3], row[4], row[5]) == (
             "My chat",
@@ -431,8 +418,8 @@ class TestASecondBootChangesNothing:
         rows = {row[0]: row for row in agents(target)}
         assert set(rows) == set(BUILT_IN_IDS)
         # The row comes back as a **fresh** one, not as a repaired copy of the
-        # deleted one: cap 25, no model, and the definition's own persona.
-        assert (rows["code"][2], rows["code"][7]) == (25, None)
+        # deleted one: cap 500, no model, and the definition's own persona.
+        assert (rows["code"][2], rows["code"][7]) == (500, None)
         assert rows["code"][5] == next(
             mode.system_message
             for mode in defaults.default_modes()
@@ -819,6 +806,6 @@ class TestTheSeedingPassStaysInsideTheStore:
             second = appdb.boot()
 
         assert second["created"] is False
-        assert second["agents"] == {"inserted": 0, "reasserted": 1}
+        assert second["agents"] == {"inserted": 0, "reasserted": 2}
         assert second["promptHelpers"] == 0
         assert first["path"] == second["path"]

@@ -109,7 +109,7 @@ class AgentMode:
     system_message: str              # "" = fall back to the model's sys_prompt
     mcptools: bool
     lsptools: bool
-    readonly: bool = False           # True only for the app-owned agents
+    readonly: bool = False           # True when the agent's fields are protected
     instructions: tuple[str, ...] = ()  # generated blocks, already rendered
 
 

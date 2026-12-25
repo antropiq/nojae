@@ -723,13 +723,12 @@ class TestThePerAgentCap:
     def test_the_built_ins_are_seeded_at_their_own_two_numbers(
         self, seeded: Path
     ):
-        """A fresh install behaves exactly as it did before the column existed —
-        except the app-owned agent, whose lot-building turn is capped higher."""
+        """Only chat keeps the ordinary cap on a fresh install."""
         for agent in appdb.resolve_agents()["agents"]:
             expected = (
-                appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION
-                if agent["readonly"]
-                else config_module.DEFAULT_MAX_TOOL_ITERATION
+                config_module.DEFAULT_MAX_TOOL_ITERATION
+                if agent["id"] == "chat"
+                else appdb.SEEDED_RESERVED_MAX_TOOL_ITERATION
             )
             assert appdb.agent_max_tool_iteration(agent) == expected, agent["id"]
 

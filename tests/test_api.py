@@ -1680,7 +1680,7 @@ class TestAgentsEndpoint:
     def test_readonly_replaces_editable_and_the_app_owned_agent_is_last(self, client):
         """§4.4: one flag, and the app-owned agent is now *visible*."""
         agents = client.get("/api/agents").json()["agents"]
-        assert [agent["readonly"] for agent in agents] == [False, False, False, False, True]
+        assert [agent["readonly"] for agent in agents] == [False, False, False, True, True]
         assert "editable" not in json.dumps(agents)
 
     def test_the_payload_has_no_default_key(self, client):
@@ -1880,6 +1880,17 @@ class TestAgentUpdate:
         assert _agent_rows(client)[
             modes_defaults.TODO_BUILDER_MODE_ID
         ]["modelId"] == model_id
+
+    def test_the_task_runner_persona_is_readonly(self, client):
+        agent_id = modes_defaults.TASK_RUNNER_MODE_ID
+        before = _agent_rows(client)[agent_id]
+
+        refused = client.post("/api/agents/save", json={
+            "id": agent_id, "systemMessage": "changed",
+        })
+
+        assert refused.status_code == 422
+        assert _agent_rows(client)[agent_id] == before
 
     def test_resending_an_unchanged_field_on_a_readonly_agent_is_still_refused(
         self, client
