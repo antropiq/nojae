@@ -68,11 +68,10 @@ function hydratedPanelSizes(): Partial<Record<PanelSizeKey, number>> {
  * the flow, must leave a dragged size untouched, so expanding comes back at exactly
  * the size it was left at.
  *
- * `chatLeftHidden` is the *conversation-focused* preference, and it persists. The
- * reasoning-focused half of the WorkBench's focus axis deliberately does not —
- * reloading into it would boot the app with no composer, a screen with no way to
- * speak to the model — so `focusView` below is the one layout field that is never
- * written to storage.
+ * `chatLeftHidden` is the hide toggle's flag: it folds the WorkBench's left
+ * column out of the flow and nothing else — the focus axis, and with it the
+ * composer, is untouched by it. It persists, so a reload comes back with the
+ * column hidden.
  */
 export const LAYOUT_FLAG_KEYS = [
   'chatLeftHidden',
@@ -89,25 +88,19 @@ export type LayoutFlagKey = (typeof LAYOUT_FLAG_KEYS)[number]
  * in the one setter below, never in a CSS rule and never in two booleans a caller
  * could set together.
  *
- * `conversation` is carried by the persisted `chatLeftHidden` flag. `reasoning`
- * is carried by `focusView`, which is memory-only and deliberately never stored —
- * reloading into it would boot the app with no composer, a screen with no way to
- * speak to the model.
+ * The axis is memory-only and deliberately never stored: reloading into
+ * `reasoning` or `conversation` would boot the app with no composer, a screen
+ * with no way to speak to the model. The persisted `chatLeftHidden` flag is the
+ * hide toggle's alone — it folds the left column out of the flow and leaves the
+ * axis, and with it the composer, untouched.
  */
 export const FOCUS_VALUES = ['normal', 'reasoning', 'conversation'] as const
 
 export type FocusValue = (typeof FOCUS_VALUES)[number]
 
-/** The half of the axis the persisted flag does not carry. */
-export type FocusView = 'normal' | 'reasoning'
-
-/**
- * The axis, read off the two fields that carry its halves. `conversation` is
- * *derived* from the flag rather than stored beside it, so no reader can ever
- * observe `reasoning` and a hidden left column at the same time.
- */
-export function focusOf(state: { focusView: FocusView; leftColumnHidden: boolean }): FocusValue {
-  return state.leftColumnHidden ? 'conversation' : state.focusView
+/** The axis, read off its one field. */
+export function focusOf(state: { focusView: FocusValue }): FocusValue {
+  return state.focusView
 }
 
 function flagStorageKey(key: LayoutFlagKey): string {
@@ -144,8 +137,8 @@ interface SessionState {
   /** The Editor's terminal pane is folded to its head strip. */
   terminalCollapsed: boolean
   setTerminalCollapsed: (collapsed: boolean) => void
-  /** The unpersisted half of the WorkBench's focus axis. */
-  focusView: FocusView
+  /** The WorkBench's focus axis, memory-only: never written to storage. */
+  focusView: FocusValue
   setFocus: (next: FocusValue) => void
   toggleFocus: () => void
   toggleLeftHidden: () => void
@@ -195,27 +188,29 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   focusView: 'normal',
 
-  // Every change of the axis goes through this one setter: it moves the view
-  // half and the persisted-flag half, and the flag keeps its one writer — so the
-  // two toggles below are shortcuts for it rather than a second decision about
-  // what each state means.
+  // Every change of the axis goes through this one setter, so the two toggles
+  // below are shortcuts for it rather than a second decision about what each
+  // state means. The axis never writes the persisted flag: the hide toggle owns
+  // that flag alone, and the composer stays on screen whatever the axis does.
   setFocus: (next) => {
     if (!FOCUS_VALUES.includes(next)) return
-    set({ focusView: next === 'reasoning' ? 'reasoning' : 'normal' })
-    get().setLeftColumnHidden(next === 'conversation')
+    set({ focusView: next })
   },
 
-  // A second click on the control restores. From `conversation` it uncovers the
-  // column and maximises in the same step: the reasoning panel is not on screen
-  // while the column is out of the flow, so one gesture is the way back.
+  // A second click on the control restores. From `conversation` it maximises in
+  // the same step: the reasoning panel is not on screen while the conversation
+  // owns it, so one gesture is the way back.
   toggleFocus: () => {
     const state = get()
     state.setFocus(focusOf(state) === 'reasoning' ? 'normal' : 'reasoning')
   },
 
+  // The hide toggle: the flag's own gesture. It folds the left column out of the
+  // flow and leaves the axis — and with it the conversation and the composer —
+  // untouched.
   toggleLeftHidden: () => {
     const state = get()
-    state.setFocus(state.leftColumnHidden ? 'normal' : 'conversation')
+    state.setLeftColumnHidden(!state.leftColumnHidden)
   },
 
   // The conversation column's own maximise mark: one click hands the axis to

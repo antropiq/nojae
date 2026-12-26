@@ -138,10 +138,14 @@ describe('the marks', () => {
     render(<FocusGutter />)
 
     fireEvent.click(hideButton())
-    expect(focusValue()).toBe('conversation')
+    expect(useSessionStore.getState().leftColumnHidden).toBe(true)
+    // The hide toggle folds the column and leaves the axis — and the composer —
+    // alone.
+    expect(focusValue()).toBe('normal')
     expect(markOf(hideButton())).toBe(MARKS.showColumn)
 
     fireEvent.click(hideButton())
+    expect(useSessionStore.getState().leftColumnHidden).toBe(false)
     expect(markOf(hideButton())).toBe(MARKS.hideColumn)
   })
 
@@ -225,7 +229,7 @@ describe('the strip the marks sit in', () => {
     }
   })
 
-  it('drives the axis, and its aria-pressed follows', () => {
+  it('drives the axis and the flag, and their aria-pressed follow', () => {
     render(<FocusGutter />)
 
     expect(focusButton()).toHaveAttribute('aria-pressed', 'false')
@@ -237,6 +241,8 @@ describe('the strip the marks sit in', () => {
     expect(hideButton()).toHaveAttribute('aria-pressed', 'true')
     expect(hideButton()).toHaveAccessibleName('Show the tool column')
     expect(window.localStorage.getItem('nojae:chatLeftHidden')).toBe('1')
+    // The hide toggle leaves the axis alone: the composer stays on screen.
+    expect(focusValue()).toBe('reasoning')
   })
 
   // The Live View is inert while an inference owns the conversation: the mode

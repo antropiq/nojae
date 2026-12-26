@@ -197,6 +197,11 @@ export function WorkBenchView() {
   // unmounted, for the same reason as the columns above.
   const conversationMaximised = focus === 'conversation'
   const composerInFlow = !conversationMaximised
+  // The left column leaves the flow when the hide flag says so, or when the
+  // conversation owns the screen — but never while the reasoning owns it: the
+  // timeline lives in that column, and hiding it would empty the screen. The
+  // hide flag is the hide toggle's alone; the axis never writes it.
+  const leftColumnOut = !reasoning && (leftHidden || conversationMaximised)
 
   return (
     <Box
@@ -249,7 +254,7 @@ export function WorkBenchView() {
           sx={{
             // Hidden, never unmounted: the panel's row caches, its measured width
             // and its scroll position survive every focalisation.
-            display: leftHidden ? 'none' : 'flex',
+            display: leftColumnOut ? 'none' : 'flex',
             flexDirection: 'column',
             gap: 0,
             minHeight: 0,

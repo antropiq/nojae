@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import {
+  COMPOSER,
   CONVERSATION,
   CONVERSATION_CARET,
   DOCK_RESIZER,
@@ -238,7 +239,7 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     }
   })
 
-  test('conversation: the column leaves the flow and the same control reaches it', async ({
+  test('the hide toggle: the column leaves the flow, the composer stays, and the same control reaches it', async ({
     page,
   }) => {
     await openWorkBench(page)
@@ -254,8 +255,10 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     expect(await boxOf(page, REASONING_PANEL)).toBeNull()
     expect(await boxOf(page, TOOLS_DOCK)).toBeNull()
 
-    // The conversation itself stays on screen.
+    // The conversation and the prompt area stay on screen: hiding the tool column
+    // never touches the composer.
     expect(await boxOf(page, CONVERSATION)).not.toBeNull()
+    expect(await boxOf(page, COMPOSER)).not.toBeNull()
 
     // The chevron that hid the column is still visible and still clickable once the
     // column is gone.
@@ -267,10 +270,10 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     expect(Math.abs(restored!.x - baseline.left!.x)).toBeLessThanOrEqual(1)
   })
 
-  // The asymmetry a reload can show: `conversation` is a furnishing preference and
-  // comes back; `reasoning` is a reading mode and does not — booting into it would
-  // leave a screen with no composer.
-  test('a reload keeps conversation, and drops reasoning', async ({ page }) => {
+  // The asymmetry a reload can show: the hidden column is a furnishing preference
+  // and comes back; the focus axis is a reading mode and does not — booting into
+  // `reasoning` or `conversation` would leave a screen with no composer.
+  test('a reload keeps the hidden column, and drops the focus', async ({ page }) => {
     await openWorkBench(page)
 
     await pressControl(page, LOWER_CONTROL)

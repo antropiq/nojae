@@ -352,7 +352,7 @@ describe('the layout flags', () => {
     ])
   })
 
-  it('remembers the hidden left column, so a reload comes back conversation-focused', () => {
+  it('remembers the hidden left column, so a reload comes back with the column hidden', () => {
     act(() => {
       useSessionStore.getState().setLeftColumnHidden(true)
     })
@@ -433,8 +433,11 @@ describe('storage that refuses', () => {
 //
 // The axis is three values on one field, so the state that would empty the
 // screen is not a state the store can be in: the exclusivity lives in the type
-// and in the one setter, not in a CSS rule. Nothing here touches a CSS file or a
-// template — the widths the caret column must never move are asserted above.
+// and in the one setter, not in a CSS rule. The persisted `chatLeftHidden` flag
+// is the hide toggle's alone: it folds the left column out of the flow and
+// leaves the axis — and with it the composer — untouched. Nothing here touches
+// a CSS file or a template — the widths the caret column must never move are
+// asserted above.
 //
 // The Vue composable was a factory and each case called it afresh; this is one
 // owner, so a "re-mount" is a reset of the in-memory half with the persisted half
@@ -454,19 +457,14 @@ function resetLayout(): void {
   })
 }
 
-// The axis lives in the session store, beside the widths and the flags it must
-// never move on its own.
-function axis(): [FocusValue, boolean] {
-  const state = useSessionStore.getState()
-  return [focusOf(state), state.leftColumnHidden]
+// The axis and the hide flag are two independent fields: the axis says which
+// surface owns the screen, the flag says whether the left column is in the flow.
+function focusValue(): FocusValue {
+  return focusOf(useSessionStore.getState())
 }
 
-// What each state looks like from the outside, so the exclusivity table is one
-// lookup rather than a hand-written expectation per transition.
-const SHAPE: Record<FocusValue, [FocusValue, boolean]> = {
-  normal: ['normal', false],
-  reasoning: ['reasoning', false],
-  conversation: ['conversation', true],
+function hiddenFlag(): boolean {
+  return useSessionStore.getState().leftColumnHidden
 }
 
 describe('the focus axis', () => {
@@ -476,56 +474,56 @@ describe('the focus axis', () => {
 
   // The conversation's own maximise mark, in its column at the very right of the
   // row: one click hands the axis to the conversation, a second one gives it
-  // back — from any other state on the axis. From `conversation` the mark is
-  // already the way back, so its first click uncovers the column.
+  // back — from any other value on the axis. The hide flag is untouched: the
+  // axis never writes it.
   it('the conversation toggle hands the axis over and back', () => {
     for (const from of FOCUS_VALUES.filter((value) => value !== 'conversation')) {
       resetLayout()
       act(() => useSessionStore.getState().setFocus(from))
       act(() => useSessionStore.getState().toggleConversationFocus())
-      expect(axis(), `from ${from}`).toEqual(SHAPE.conversation)
+      expect(focusValue(), `from ${from}`).toBe('conversation')
       act(() => useSessionStore.getState().toggleConversationFocus())
-      expect(axis(), `from ${from}`).toEqual(SHAPE.normal)
+      expect(focusValue(), `from ${from}`).toBe('normal')
     }
 
     // From `conversation` itself, the first click is the way back.
     resetLayout()
     act(() => useSessionStore.getState().setFocus('conversation'))
     act(() => useSessionStore.getState().toggleConversationFocus())
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
   })
 
   it('reaches the three values and round-trips through the control', () => {
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
 
     act(() => useSessionStore.getState().toggleFocus())
-    expect(axis()).toEqual(SHAPE.reasoning)
+    expect(focusValue()).toBe('reasoning')
     act(() => useSessionStore.getState().toggleFocus())
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
 
     act(() => useSessionStore.getState().setFocus('conversation'))
-    expect(axis()).toEqual(SHAPE.conversation)
+    expect(focusValue()).toBe('conversation')
   })
 
-  // All six ordered pairs: from any state to any other, the pair that comes out
-  // is the target's own shape — never a leftover of the one left behind.
+  // All six ordered pairs: from any state to any other, the axis lands on the
+  // target — never a leftover of the one left behind.
   it('never leaves two focalisations on at once', () => {
     for (const from of FOCUS_VALUES) {
       for (const to of FOCUS_VALUES) {
         if (from === to) continue
         resetLayout()
         act(() => useSessionStore.getState().setFocus(from))
-        expect(axis()).toEqual(SHAPE[from])
+        expect(focusValue()).toBe(from)
         act(() => useSessionStore.getState().setFocus(to))
-        expect(axis()).toEqual(SHAPE[to])
+        expect(focusValue()).toBe(to)
       }
     }
   })
 
-  it('uncovers the column and maximises in one step from conversation', () => {
+  it('maximises the reasoning in one step from conversation', () => {
     act(() => useSessionStore.getState().setFocus('conversation'))
     act(() => useSessionStore.getState().toggleFocus())
-    expect(axis()).toEqual(SHAPE.reasoning)
+    expect(focusValue()).toBe('reasoning')
   })
 
   it('ignores a value that is not on the axis', () => {
@@ -533,36 +531,52 @@ describe('the focus axis', () => {
     const junk = ['nonsense', undefined, null, '', 0, 'reasoning'] as unknown as FocusValue[]
     for (const value of junk) {
       act(() => useSessionStore.getState().setFocus(value))
-      expect(axis()).toEqual(SHAPE.reasoning)
+      expect(focusValue()).toBe('reasoning')
     }
   })
 
-  // The axis is the only thing that moves the persisted flag, and the flag is
-  // the only thing that can carry `conversation`: writing the flag directly must
-  // still leave one honest value on the axis.
-  it('follows the flag when another writer moves it', () => {
+  // The hide toggle is the flag's own gesture: it folds the column out of the
+  // flow and leaves the axis — and with it the composer — alone.
+  it('the hide toggle moves the flag alone, never the axis', () => {
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(hiddenFlag()).toBe(true)
+    expect(focusValue()).toBe('normal')
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(hiddenFlag()).toBe(false)
+    expect(focusValue()).toBe('normal')
+  })
+
+  // The flag and the axis are independent: a hidden column does not focus the
+  // conversation, and the conversation does not hide the column for good.
+  it('keeps the flag and the axis independent', () => {
     act(() => useSessionStore.getState().setLeftColumnHidden(true))
-    expect(axis()).toEqual(SHAPE.conversation)
+    expect(focusValue()).toBe('normal')
+    act(() => useSessionStore.getState().setFocus('conversation'))
+    expect(hiddenFlag()).toBe(true)
+    act(() => useSessionStore.getState().setFocus('normal'))
+    expect(hiddenFlag()).toBe(true)
     act(() => useSessionStore.getState().setLeftColumnHidden(false))
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
   })
 })
 
-describe('persistence of the axis', () => {
-  // The asymmetry is a decision, not an oversight: `conversation` is a
-  // furnishing preference and comes back; `reasoning` would boot the app with no
-  // composer, a screen with no way to speak to the model, so it does not.
-  it('keeps conversation across a re-mount, and reasoning not', () => {
+describe('persistence of the layout', () => {
+  // The asymmetry is a decision, not an oversight: the hidden column is a
+  // furnishing preference and comes back; the focus axis is a reading mode —
+  // reloading into `reasoning` or `conversation` would boot the app with no
+  // composer, a screen with no way to speak to the model — so it does not.
+  it('keeps the hidden column across a re-mount, and the focus not', () => {
     act(() => useSessionStore.getState().toggleLeftHidden())
-    expect(useSessionStore.getState().leftColumnHidden).toBe(true)
+    expect(hiddenFlag()).toBe(true)
 
     resetLayout()
-    expect(axis()).toEqual(SHAPE.conversation)
+    expect(hiddenFlag()).toBe(true)
+    expect(focusValue()).toBe('normal')
 
     resetLayout()
     act(() => useSessionStore.getState().setFocus('reasoning'))
     resetLayout()
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
   })
 
   it('flips the flag through the control and writes it through', () => {
@@ -570,18 +584,23 @@ describe('persistence of the axis', () => {
     expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('1')
     act(() => useSessionStore.getState().toggleLeftHidden())
     expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
   })
 
   // There is no key for the reasoning half, and adding one is the mistake this
-  // names: the axis persists exactly one of its three values.
-  it('persists one flag for the axis, and no reasoning key', () => {
-    // Of the shell's flags the axis owns exactly one: `chatLeftHidden` carries
-    // `conversation`, and nothing carries `reasoning`.
+  // names: the layout persists exactly one flag, the hide toggle's.
+  it('persists one flag for the layout, and no reasoning key', () => {
+    // Of the shell's flags the hide toggle owns exactly one: `chatLeftHidden`,
+    // and nothing carries `reasoning`.
     expect(LAYOUT_FLAG_KEYS.filter((key) => key.includes('reasoning'))).toEqual([])
 
+    // The axis is memory-only: moving it writes nothing to storage.
     act(() => useSessionStore.getState().setFocus('reasoning'))
-    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
+    expect(window.localStorage.length).toBe(0)
+
+    // The hide toggle is the one gesture that writes a layout flag.
+    act(() => useSessionStore.getState().toggleLeftHidden())
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('1')
     expect(window.localStorage.length).toBe(1)
   })
 
@@ -602,8 +621,8 @@ describe('persistence of the axis', () => {
     expect(window.localStorage.getItem(COMPOSER_SIZE_KEY)).toBe('140')
   })
 
-  // The screen's two independent flags — the dock's fold and the axis — are
-  // never silently merged: the fold survives every state, in both orders.
+  // The screen's two independent flags — the dock's fold and the hide toggle —
+  // are never silently merged: the fold survives every state, in both orders.
   it('stays independent of the dock fold', () => {
     act(() => foldDock(true, false))
     expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
@@ -615,7 +634,7 @@ describe('persistence of the axis', () => {
 
     expect(useSessionStore.getState().dockCollapsed).toBe(true)
     expect(window.localStorage.getItem(COLLAPSE_KEY)).toBe('1')
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
   })
 
   it('works for the session when storage throws', () => {
@@ -628,15 +647,16 @@ describe('persistence of the axis', () => {
     })
 
     try {
-      expect(axis()).toEqual(SHAPE.normal)
+      expect(focusValue()).toBe('normal')
       act(() => useSessionStore.getState().toggleFocus())
-      expect(axis()).toEqual(SHAPE.reasoning)
+      expect(focusValue()).toBe('reasoning')
       act(() => useSessionStore.getState().toggleLeftHidden())
-      expect(axis()).toEqual(SHAPE.conversation)
+      expect(hiddenFlag()).toBe(true)
+      expect(focusValue()).toBe('reasoning')
       act(() => useSessionStore.getState().toggleFocus())
-      expect(axis()).toEqual(SHAPE.reasoning)
+      expect(focusValue()).toBe('normal')
       act(() => useSessionStore.getState().setFocus('normal'))
-      expect(axis()).toEqual(SHAPE.normal)
+      expect(focusValue()).toBe('normal')
       act(() => foldDock(true, false))
       expect(useSessionStore.getState().dockCollapsed).toBe(true)
     } finally {
@@ -649,25 +669,29 @@ describe('persistence of the axis', () => {
 // (a leftover `view` behind a persisted flag, say) is invisible to the
 // single-hop table. Every step is the gesture a user actually has.
 describe('a walk through the states', () => {
-  it('keeps the pair honest over a full cycle of both controls', () => {
-    const steps: [() => void, FocusValue][] = [
-      [() => useSessionStore.getState().toggleFocus(), 'reasoning'],
-      [() => useSessionStore.getState().toggleFocus(), 'normal'],
-      [() => useSessionStore.getState().toggleLeftHidden(), 'conversation'],
-      // From `conversation` the focus control uncovers the column and maximises
-      // in one gesture, so the pair must be reasoning's.
-      [() => useSessionStore.getState().toggleFocus(), 'reasoning'],
-      [() => useSessionStore.getState().toggleLeftHidden(), 'conversation'],
-      [() => useSessionStore.getState().toggleLeftHidden(), 'normal'],
+  it('keeps the axis and the flag honest over a full cycle of both controls', () => {
+    const steps: [() => void, FocusValue, boolean][] = [
+      [() => useSessionStore.getState().toggleFocus(), 'reasoning', false],
+      [() => useSessionStore.getState().toggleFocus(), 'normal', false],
+      // The hide toggle folds the column and leaves the axis alone.
+      [() => useSessionStore.getState().toggleLeftHidden(), 'normal', true],
+      // The reasoning focus shows the column even while the flag says hidden.
+      [() => useSessionStore.getState().toggleFocus(), 'reasoning', true],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'reasoning', false],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'reasoning', true],
+      [() => useSessionStore.getState().toggleFocus(), 'normal', true],
+      [() => useSessionStore.getState().toggleLeftHidden(), 'normal', false],
     ]
 
-    expect(axis()).toEqual(SHAPE.normal)
-    for (const [gesture, expected] of steps) {
+    expect(focusValue()).toBe('normal')
+    expect(hiddenFlag()).toBe(false)
+    for (const [gesture, expectedFocus, expectedFlag] of steps) {
       act(gesture)
-      expect(axis()).toEqual(SHAPE[expected])
+      expect(focusValue()).toBe(expectedFocus)
+      expect(hiddenFlag()).toBe(expectedFlag)
     }
 
-    // Storage agrees with the live pair at the end of the walk, which is what a
+    // Storage agrees with the live flag at the end of the walk, which is what a
     // reload reads back.
     expect(window.localStorage.getItem(HIDDEN_KEY)).toBe('0')
   })
@@ -679,7 +703,7 @@ describe('a walk through the states', () => {
     act(() => useSessionStore.getState().toggleFocus())
     act(() => useSessionStore.getState().setFocus('normal'))
     expect(useSessionStore.getState().dockCollapsed).toBe(true)
-    expect(axis()).toEqual(SHAPE.normal)
+    expect(focusValue()).toBe('normal')
 
     resetLayout()
     act(() => useSessionStore.getState().toggleFocus())
@@ -687,7 +711,7 @@ describe('a walk through the states', () => {
     act(() => useSessionStore.getState().toggleLeftHidden())
     act(() => useSessionStore.getState().toggleFocus())
     expect(useSessionStore.getState().dockCollapsed).toBe(true)
-    expect(axis()).toEqual(SHAPE.reasoning)
+    expect(focusValue()).toBe('normal')
   })
 })
 
@@ -723,7 +747,8 @@ describe('the fold while an inference runs', () => {
   it('leaves the focus axis free while it holds the fold', () => {
     act(() => useSessionStore.getState().toggleFocus())
     act(() => useSessionStore.getState().toggleLeftHidden())
-    expect(axis()).toEqual(SHAPE.conversation)
+    expect(focusValue()).toBe('reasoning')
+    expect(hiddenFlag()).toBe(true)
     act(() => foldDock(true, true))
     expect(useSessionStore.getState().dockCollapsed).toBe(false)
   })

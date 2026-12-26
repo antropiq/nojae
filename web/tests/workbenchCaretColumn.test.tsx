@@ -168,30 +168,37 @@ describe('the caret column', () => {
     expect(focusValue()).toBe('normal')
   })
 
-  it('owns the third value, and persists it', () => {
+  it('hides the column, and persists it, leaving the composer on screen', () => {
     renderShell()
 
     fireEvent.click(hideButton())
-    expect(focusValue()).toBe('conversation')
     expect(useSessionStore.getState().leftColumnHidden).toBe(true)
+    // The axis is untouched: the conversation and the composer stay on screen.
+    expect(focusValue()).toBe('normal')
+    expect(screen.getByTestId('workbench-left-column')).toHaveStyle({ display: 'none' })
+    expect(screen.getByTestId('workbench-composer-pane')).not.toHaveStyle({ display: 'none' })
     expect(hideButton()).toHaveAttribute('aria-pressed', 'true')
     expect(hideButton()).toHaveAccessibleName('Show the tool column')
     expect(window.localStorage.getItem('nojae:chatLeftHidden')).toBe('1')
 
     fireEvent.click(hideButton())
     expect(focusValue()).toBe('normal')
+    expect(screen.getByTestId('workbench-left-column')).not.toHaveStyle({ display: 'none' })
     expect(window.localStorage.getItem('nojae:chatLeftHidden')).toBe('0')
   })
 
-  // The way back is one gesture: from a hidden column, the focus control uncovers
-  // it and maximises the timeline in the same step.
-  it('uncovers the column and maximises in one click', () => {
+  // The reasoning panel lives in the left column, so the reasoning focus shows it
+  // even while the hide flag says otherwise — the screen is never emptied.
+  it('shows the column while the reasoning owns the screen, even when hidden', () => {
     renderShell()
 
     fireEvent.click(hideButton())
+    expect(screen.getByTestId('workbench-left-column')).toHaveStyle({ display: 'none' })
+
     fireEvent.click(focusButton())
     expect(focusValue()).toBe('reasoning')
-    expect(useSessionStore.getState().leftColumnHidden).toBe(false)
+    expect(screen.getByTestId('workbench-left-column')).not.toHaveStyle({ display: 'none' })
+    expect(useSessionStore.getState().leftColumnHidden).toBe(true)
   })
 
   it('starts in the state storage describes, not a fresh one', () => {
