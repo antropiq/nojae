@@ -1,0 +1,37 @@
+/*
+ * The grid for rendered Markdown tables — the `markdown-table-scroll` wrapper
+ * the render layer puts around each table.
+ *
+ * Both schemes come from the Material palette variables (`--mui-palette-*`),
+ * so the grid follows the scheme switch with no second palette here: the line
+ * is the divider, the header wash is the selected-action tint. Every selector
+ * hangs off the wrapper class, so the app's own chrome tables are untouched.
+ */
+
+/* The wrapper bounds the table: a table wider than its card scrolls here,
+ * and the card is never widened. */
+.markdown-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* The table fills the width available to it and keeps an intrinsic width when
+ * its columns cannot fit, so it is squeezed never. */
+.markdown-table-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+/* One thin line everywhere: the outer edge and between every cell, header
+ * cells included. Padding keeps the cell text legible beside the borders. */
+.markdown-table-scroll th,
+.markdown-table-scroll td {
+  border: 1px solid var(--mui-palette-divider);
+  padding: 0.4em 0.7em;
+}
+
+/* The header row: a subtle wash and semibold text. Body rows stay plain. */
+.markdown-table-scroll th {
+  background-color: var(--mui-palette-action-selected);
+  font-weight: 600;
+}

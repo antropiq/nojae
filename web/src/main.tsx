@@ -15,6 +15,10 @@ import 'katex/dist/katex.min.css'
 // the palette variables, so both schemes are carried by this one file.
 import './app/theme/hljs.css'
 
+// The grid for rendered markdown tables. It reads the palette variables too,
+// and every rule hangs off the table wrapper class, so no other table moves.
+import './app/theme/markdown-tables.css'
+
 // The terminal's Nerd face, the only one in the app. It is imported here and
 // not from the theme: the face is `unicode-range`-gated, so it costs nothing
 // until the terminal draws a private-use glyph.

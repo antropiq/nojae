@@ -24,7 +24,15 @@
 // Each tab's scroll line and caret are the store's (`viewStates`, keyed by tab), so a
 // switch restores them and a view switch keeps them (invariant 8).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
@@ -48,6 +56,7 @@ import { applyEditorChord } from '../../../shared/domain/editor-keys'
 import { i18n } from '../../../shared/i18n'
 import { sanitize } from '../../../shared/render/sanitize'
 import { hydrateMermaid } from '../../../shared/render/mermaid'
+import { wrapMarkdownTables } from '../../../shared/render/markdown-tables'
 import type { FileRecord, ImageRecord } from '../../../shared/domain/editor-buffers'
 import type { MonacoLocation } from '../monaco-lsp'
 import { MonacoEditor, type MonacoEditorHandle } from './MonacoEditor'
@@ -578,6 +587,13 @@ function CodeSurface({
 function PreviewSurface({ html, labelledBy }: { html: string; labelledBy: string }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const tokenRef = useRef(0)
+
+  // The table wrap lands with the commit that set the html, so a wide table is
+  // contained before the browser ever paints it stretched.
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (root) wrapMarkdownTables(root)
+  }, [html])
 
   useEffect(() => {
     const root = rootRef.current

@@ -12,11 +12,12 @@
 // await: a hydration that is no longer the newest one is dropped rather than
 // writing into nodes that have since been replaced.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Box, type BoxProps } from '@mui/material'
 
 import { hydrateMermaid } from '../../../shared/render/mermaid'
 import { renderMarkdown } from '../../../shared/render/markdown'
+import { wrapMarkdownTables } from '../../../shared/render/markdown-tables'
 
 export interface MarkdownStreamProps extends BoxProps {
   /** The text as the transcript holds it, rendering sentinels included. */
@@ -29,6 +30,13 @@ export function MarkdownStream({ raw, mermaid = false, ...box }: MarkdownStreamP
   const rootRef = useRef<HTMLDivElement>(null)
   // The newest hydration. A superseded one never touches the DOM.
   const tokenRef = useRef(0)
+
+  // The wrap lands with the commit that set the html, so a wide table is
+  // contained before the browser ever paints it stretched.
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (root) wrapMarkdownTables(root)
+  }, [raw])
 
   useEffect(() => {
     if (!mermaid) return
