@@ -38,7 +38,11 @@ import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
 import { i18n, useTranslation } from '../../../shared/i18n'
-import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
+import {
+  ensureBuiltinValidationSilenced,
+  ensureMonacoWorkers,
+  monacoLanguageId,
+} from '../monaco-surface'
 import { ensureTomlLanguage } from '../monaco-toml'
 import {
   appMonacoTheme,
@@ -53,6 +57,7 @@ import { useEditorFactsStore } from '../../../store/editor-facts'
 // component only happens to run before the other one imports it.
 ensureMonacoWorkers()
 ensureTomlLanguage()
+ensureBuiltinValidationSilenced()
 
 /** Below this width a pane of two columns is unreadable, so Monaco falls back to its
  * inline (unified) view. The number is the pane's, not Monaco's default. */

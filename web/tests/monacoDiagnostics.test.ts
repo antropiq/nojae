@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   MARKER_SEVERITY,
-  builtinValidationOverride,
   diagnosticCounts,
   isUnderlined,
   markerForDiagnostic,
@@ -35,30 +34,6 @@ function item(overrides: Partial<WireDiagnostic> = {}): WireDiagnostic {
     message: 'boom',
     ...overrides,
   }
-}
-
-/** The status field's answer, in the wire's own shape. */
-interface StatusAnswer {
-  status: string
-  server?: string | null
-  reason?: string | null
-  action?: string
-  result?: unknown
-}
-
-function status(overrides: Partial<StatusAnswer> = {}): StatusAnswer {
-  return {
-    status: 'ok',
-    server: 'pyright',
-    reason: null,
-    action: 'status',
-    result: null,
-    ...overrides,
-  }
-}
-
-function asked(path: string, answer: StatusAnswer | null) {
-  return { path, answer }
 }
 
 describe('markerSeverityFor', () => {
@@ -234,55 +209,6 @@ describe('markersForDiagnostics', () => {
   })
 })
 
-// Monaco's own JavaScript/TypeScript checking is suppressed **per buffer**, and only
-// when a declared server answers for that buffer's path. The rule is stated here, once,
-// so the pane and any other surface cannot drift apart on it — and it *reads* the bar's
-// server answer rather than deciding it, so the browser grows no second path→server
-// rule.
-describe('builtinValidationOverride', () => {
-  // A claimed buffer: both halves silenced together, because a file with a declared
-  // server should speak with one voice.
-  it('suppresses both validations for a buffer a declared server claims', () => {
-    expect(builtinValidationOverride(asked('src/app.py', status()), 'src/app.py')).toEqual({
-      syntactic: false,
-      semantic: false,
-    })
-  })
-
-  // The rule's whole point: the built-in engine is left alone for a file the app's
-  // servers do not serve, so its marks are not deleted.
-  for (const quiet of ['no_server', 'starting']) {
-    it(`returns null — the defaults — for a ${quiet} answer`, () => {
-      expect(
-        builtinValidationOverride(
-          asked('src/app.py', status({ status: quiet, server: null })),
-          'src/app.py',
-        ),
-      ).toBeNull()
-    })
-  }
-
-  // The bar's answer is keyed by the path it was asked about: an answer about another
-  // buffer is not an answer about this one.
-  it('returns null when the answer describes a different path', () => {
-    expect(builtinValidationOverride(asked('src/other.py', status()), 'src/app.py')).toBeNull()
-  })
-
-  it('returns null for a buffer with no path, and for no answer at all', () => {
-    expect(builtinValidationOverride(asked('src/app.py', status()), '')).toBeNull()
-    expect(builtinValidationOverride(asked('', status()), '')).toBeNull()
-    expect(builtinValidationOverride(null, 'src/app.py')).toBeNull()
-    expect(builtinValidationOverride(asked('src/app.py', null), 'src/app.py')).toBeNull()
-  })
-
-  // An `ok` envelope with no server named is not a claim either.
-  it('returns null for an ok envelope that named no server', () => {
-    expect(
-      builtinValidationOverride(asked('src/app.py', status({ server: null })), 'src/app.py'),
-    ).toBeNull()
-  })
-})
-
 // The rule that the browser never speaks LSP is enforced where it can be seen: this
 // module makes no request of its own, and it reads only the app's own severity names —
 // so a number from another protocol's enum cannot be mistaken for one of ours.
@@ -291,7 +217,6 @@ describe('the module does not speak LSP', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
     markersForDiagnostics([item(), item({ severity: 'hint' })])
     diagnosticCounts([item()])
-    builtinValidationOverride({ path: 'src/app.py', answer: status() }, 'src/app.py')
     expect(fetchMock).not.toHaveBeenCalled()
     vi.restoreAllMocks()
   })

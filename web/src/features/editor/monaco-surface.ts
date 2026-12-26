@@ -1,3 +1,4 @@
+import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
@@ -44,6 +45,28 @@ export function ensureMonacoWorkers(): void {
       }
     },
   }
+}
+
+// Monaco's own JavaScript/TypeScript engine validates every model it is handed, and a
+// model here carries a synthetic URI: the engine sees one isolated file with no project
+// behind it, so its verdicts are wrong by construction — the language server is the only
+// thing that knows the project. All three diagnostics layers are off for both languages,
+// for the whole page, and written **once**: re-setting the options fires the language
+// service's change event, which makes the built-in adapter re-validate every model.
+// Editing services (completion, hover, formatting, tokenization) are untouched.
+const SILENCED_DIAGNOSTICS_OPTIONS = Object.freeze({
+  noSyntaxValidation: true,
+  noSemanticValidation: true,
+  noSuggestionDiagnostics: true,
+})
+
+let builtinValidationSilenced = false
+
+export function ensureBuiltinValidationSilenced(): void {
+  if (builtinValidationSilenced) return
+  builtinValidationSilenced = true
+  monaco.typescript.typescriptDefaults.setDiagnosticsOptions(SILENCED_DIAGNOSTICS_OPTIONS)
+  monaco.typescript.javascriptDefaults.setDiagnosticsOptions(SILENCED_DIAGNOSTICS_OPTIONS)
 }
 
 // Monaco's monospace text comes from the theme's own monospace token rather than

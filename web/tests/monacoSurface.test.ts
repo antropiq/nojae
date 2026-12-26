@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fakeMonaco } from './support/monaco-fake'
+
+// The built-in engine's defaults are recorded rather than real: what this file can
+// assert is how many times the app writes them, and with which flags.
+vi.mock('monaco-editor', () => fakeMonaco.module())
+
 import { theme, mono } from '../src/app/theme'
 import { THEME_ATTRIBUTE } from '../src/app/pre-paint'
 import { MONO_FONT_FAMILY_CSS_VAR } from '../src/app/theme/mono'
 import {
+  ensureBuiltinValidationSilenced,
   ensureMonacoWorkers,
   monoFontFamily,
   monacoThemeName,
@@ -99,6 +106,25 @@ describe('monoFontFamily', () => {
 
   it('names the variable the theme generates for that token', () => {
     expect(theme.getCssVar('mono-fontFamily')).toContain(MONO_FONT_FAMILY_CSS_VAR)
+  })
+})
+
+describe('the built-in engine silencing', () => {
+  it('writes all three layers off for both languages, once however often it is asked', () => {
+    // Both surfaces ask, and a second write would re-fire the language service's
+    // change event — which makes Monaco's built-in adapter re-validate every model.
+    ensureBuiltinValidationSilenced()
+    ensureBuiltinValidationSilenced()
+
+    const written = fakeMonaco.state.builtinOptionsWrites
+    expect(written.map((write) => write.language)).toEqual(['typescript', 'javascript'])
+    for (const write of written) {
+      expect(write.options).toEqual({
+        noSyntaxValidation: true,
+        noSemanticValidation: true,
+        noSuggestionDiagnostics: true,
+      })
+    }
   })
 })
 

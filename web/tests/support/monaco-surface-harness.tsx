@@ -247,29 +247,3 @@ export function fileRecord(path: string, text: string, dirty: boolean): FileReco
     editedAt: 0,
   }
 }
-
-/** The status field's answer for a path, asked the way the bar asks it. */
-export async function claim(path: string): Promise<void> {
-  await useEditorStatusStore.getState().ask(path)
-  await settle()
-}
-
-/** The built-in engine publishing for a model: what Monaco's TypeScript worker does
- * under the model's language id as the owner. */
-export function publishBuiltin(
-  model: ReturnType<typeof theModel>,
-  owner = 'typescript',
-  message = 'builtin complaint',
-) {
-  const marker = {
-    startLineNumber: 1,
-    startColumn: 1,
-    endLineNumber: 1,
-    endColumn: 4,
-    severity: 8,
-    message,
-  }
-  model.markers[owner] = [marker]
-  for (const listener of fake.state.markerListeners) listener([model.uri])
-  return marker
-}

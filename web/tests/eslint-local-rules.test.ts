@@ -244,8 +244,8 @@ describe('local/one-marker-owner', () => {
 
   ruleTester.run('one-marker-owner', localRules.rules['one-marker-owner'], {
     valid: [
-      // The one owner, twice: the app's set, and the built-in engine's owners being
-      // emptied. Both belong to the pane.
+      // The one owner, twice: the app's set, and a set emptied by a variable owner. Both
+      // belong to the pane.
       {
         code: "monaco.editor.setModelMarkers(model, 'nojae-editor', markers)",
         filename: 'src/features/editor/buffers/MonacoEditor.tsx',

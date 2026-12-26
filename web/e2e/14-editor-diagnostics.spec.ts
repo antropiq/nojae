@@ -14,6 +14,7 @@ import {
   row,
   seed,
   teardownScratch,
+  typeAtEnd,
   viewLine,
   waitForShellsGone,
 } from './support/editor'
@@ -31,8 +32,13 @@ import {
 //   * the **no-server degradation** — every buffer in this suite is unclaimed by
 //     definition, so the bar's reason, the absence of a notice and the absence of a verdict
 //     are the spec's own subject here.
+//   * the **absence of marks** in an unclaimed buffer. Monaco's own JavaScript/TypeScript
+//     engine used to underline a `.tsx` buffer whatever the flag above said — the pane's
+//     models carry a synthetic URI, so that worker sees one isolated file with no project
+//     behind it. The last test below pins that such a buffer now paints nothing, before and
+//     after an edit.
 //
-// Everything else needs a live server: the underlines, the hover, the overview ruler,
+// The rest needs a live server: the server's own underlines, the hover, the overview ruler,
 // `analysing…` giving way to a verdict, and the underlines surviving a read-only pane
 // while a lot runs. Those live in **the manual checklist below**, which is this file's header
 // on purpose — beside the spec that automates the other half, exactly as `08-editor-lsp`
@@ -68,6 +74,15 @@ import {
 //      not come back when an older answer lands afterwards.
 //   8. With the browser's network panel open, type a dozen characters: at most one `POST`
 //      to the LSP query route follows, after the typing settles — never one per keystroke.
+//   9. The same round trip in TypeScript, which is the one language the editor also has an
+//      engine of its own for. Declare a server with `"enable": true`,
+//      `"extensions": [".tsx"]` and `"command"` naming `typescript-language-server`'s stdio
+//      launcher, start the app without `NOJAE_DISABLE_LSP`, and open a **clean** `.tsx` file
+//      in a project the hub claims. The bar reads **no problems** and the pane says nothing
+//      at all: no underline, no overview-ruler mark, no minimap mark. Then type a real
+//      defect — `const answer: number = "no"` — and wait: **exactly one** underline on that
+//      range and a count of one in the bar, never two marks on one range. Fix it, and both
+//      go away.
 //
 // The scratch is a **fixture workspace** of its own, in the shape the other Editor specs
 // use: the page is pointed at it through the app bar's field and every request names it, so
@@ -82,6 +97,19 @@ import {
 
 const FILE = 'notes.txt'
 const TEXT = 'alpha\nbeta\ngamma\ndelta\n'
+
+// A `.tsx` buffer the editor's own TypeScript engine used to cover in red: an import of a
+// package name and a JSX element, both of which that engine cannot resolve in a model with
+// no project behind it. Valid TSX, with no defect in it.
+const TSX_FILE = 'panel.tsx'
+const TSX_TEXT = [
+  "import { Typography } from '@mui/material'",
+  '',
+  'export function Panel() {',
+  '  return <Typography variant="caption">x</Typography>',
+  '}',
+  '',
+].join('\n')
 
 test.beforeEach(async ({ request }) => {
   // The previous test's shell can still be dying when this hook runs.
@@ -178,4 +206,37 @@ test('the bar shows the buffer’s own facts, and moves them with the caret', as
   // buffer's numbers under an empty pane.
   await page.getByTestId('editor-tab-close').first().click()
   await expect(page.locator(STATUS_FACTS)).toHaveCount(0)
+})
+
+// 3. The one voice, in a language the editor has an engine of its own for. An unclaimed
+// `.tsx` buffer is where Monaco's built-in TypeScript engine used to publish its verdicts —
+// an unresolvable import and a JSX element are both errors to a worker with no project — so
+// this is the regression pin: nothing is underlined, and an edit does not bring the marks
+// back.
+test('a .tsx buffer no server claims paints no problem marks', async ({ page, request }) => {
+  await seed(request, TSX_FILE, TSX_TEXT)
+
+  await openEditor(page)
+  await row(page, TSX_FILE).click()
+  await expect(page.getByTestId('editor-code-surface')).toBeVisible()
+  await expect(page.getByTestId('editor-code-surface')).toContainText('Typography')
+
+  // The model really is a TypeScript one, so the absence of marks below is not vacuous.
+  await expect(page.getByTestId('editor-status-fact-language')).toHaveText('TypeScript')
+
+  // The strip states the no-server reason and makes no problems claim: nothing was analysed,
+  // so there is nothing to underline and nothing to count.
+  await expect(page.locator(`${STATUS_BAR} ${STATUS_SERVER}`)).not.toBeEmpty()
+  await expect(page.locator(`${STATUS_BAR} ${STATUS_STATE}`)).toHaveCount(0)
+  await expect(page.locator(`${STATUS_BAR} ${STATUS_PROBLEMS}`)).toHaveCount(0)
+
+  const marks = page.locator('.squiggly-error')
+  await expect(marks).toHaveCount(0)
+
+  // An edit is when the built-in engine used to re-publish, after its own debounce — and the
+  // marks it painted then outlived the store it came from. The wait is well past that
+  // debounce, so a mark that comes back has had its time to appear.
+  await typeAtEnd(page, ' ')
+  await page.waitForTimeout(2_000)
+  await expect(marks).toHaveCount(0)
 })

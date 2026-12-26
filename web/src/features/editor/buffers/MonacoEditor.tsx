@@ -20,23 +20,21 @@
 // feature is most likely to suffer: at Monaco's default, `renderValidationDecorations`
 // hides every marker exactly then, which is why the option is set explicitly below.
 //
-// A third surface sits beside them: Monaco's own JavaScript/TypeScript engine draws marks
-// too, and for a buffer a declared server answers for, the two would disagree about one
-// file. That engine is silenced **per buffer**, and only while a server claims the path —
-// the section on the sweep below says why per buffer rather than per language.
+// Monaco's own JavaScript/TypeScript engine is silenced once for the whole page
+// (`monaco-surface.ts`), so the marks this pane draws are the app's own owner and nothing
+// else.
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { Global } from '@emotion/react'
 import * as monaco from 'monaco-editor'
 
-import { ensureMonacoWorkers, monacoLanguageId } from '../monaco-surface'
-import { ensureTomlLanguage } from '../monaco-toml'
 import {
-  builtinValidationOverride,
-  revealFor,
-  wireLocationToMonaco,
-  type MonacoLocation,
-} from '../monaco-lsp'
+  ensureBuiltinValidationSilenced,
+  ensureMonacoWorkers,
+  monacoLanguageId,
+} from '../monaco-surface'
+import { ensureTomlLanguage } from '../monaco-toml'
+import { revealFor, wireLocationToMonaco, type MonacoLocation } from '../monaco-lsp'
 import {
   DEFINITION_LINK_CLASS,
   appMonacoTheme,
@@ -46,7 +44,6 @@ import {
 } from '../monaco-theme'
 import { cursorLabel } from '../../../shared/domain/editor-facts'
 import { useEditorFactsStore } from '../../../store/editor-facts'
-import { useEditorStatusStore } from '../../../store/editor-status'
 import { useEditorStore } from '../../../store/editor'
 import { useMonacoModels, pathOfModel } from '../use-monaco-models'
 import { askDefinition, useLspProviders } from '../lsp/providers'
@@ -58,6 +55,7 @@ import { useMonacoViewState } from '../use-monaco-view-state'
 // imports it.
 ensureMonacoWorkers()
 ensureTomlLanguage()
+ensureBuiltinValidationSilenced()
 
 /** The methods the rest of the feature calls: the reveal of a search hit, the focus
  * return after a quick-open pick, and the marker set. */
@@ -116,19 +114,6 @@ export interface MonacoEditorProps {
 // string and Monaco escapes it like any other marker text.
 const MARKER_OWNER = 'nojae-editor'
 
-// The built-in engine publishes its whole output for a model under the model's language
-// id as the owner, and the built-in language service is named by those same two ids —
-// one list says both, so the owners and the defaults cannot drift apart.
-const BUILTIN_MARKER_OWNERS = Object.freeze(['typescript', 'javascript'])
-
-function builtinDefaultsFor(languageId: string) {
-  const services = monaco.typescript
-  if (!services) return null
-  if (languageId === BUILTIN_MARKER_OWNERS[0]) return services.typescriptDefaults ?? null
-  if (languageId === BUILTIN_MARKER_OWNERS[1]) return services.javascriptDefaults ?? null
-  return null
-}
-
 export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
   function MonacoEditor(props, ref) {
     const host = useRef<HTMLDivElement>(null)
@@ -138,9 +123,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
     // `editor.dispose()` takes it with the rest. It hangs off the *editor* rather than
     // the model, so a buffer swap does not carry a stale underline to the new file.
     const link = useRef<monaco.editor.IEditorDecorationsCollection | null>(null)
-    // Whether the built-in engine is currently silenced for the model on screen. Per
-    // model, not per pane: a buffer swap moves it with the buffer.
-    const builtinSuppressed = useRef(false)
     // The props the listeners registered once at mount read back, and the swap effect
     // reads when it builds a model. Kept in a ref so a closure over the first render's
     // props is not how a pane ends up answering about the file it was born on. Assigned
@@ -241,75 +223,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       },
       [clearLink],
     )
-
-    // --- the built-in engine, silenced per buffer -----------------------------
-    //
-    // Monaco's own JavaScript/TypeScript engine draws marks too, and on a buffer a
-    // declared server answers for the two engines would disagree about one file. The
-    // built-in switch is **per language** — the TypeScript mode's diagnostics options and
-    // the validation providers it registers — so flipping it would delete the only marks a
-    // `.ts` buffer has when no declared server claims it. The rule here is therefore **per
-    // buffer**: the built-in engine is silenced for the model on screen, and only that
-    // model, while a declared server answers for that buffer's path.
-    //
-    // *Which server answers* is not decided here. It is the status field's own answer
-    // (`store/editor-status.ts` — the hub's reply to the `status` action, off and errored
-    // vocabulary included), read **live** at the moment of the sweep and never captured at
-    // mount: a server that finishes starting, a hub restart or a switch moved in the Tools
-    // panel changes that answer while the model stays the same model. So no second
-    // path→server rule is written here, and nothing is compressed to a boolean: the
-    // answer's reason is still the bar's to show.
-    //
-    // The silencing is per **marker owner**, the nearest thing to a per-model override this
-    // build of Monaco offers: it publishes no model-side diagnostics-provider registration,
-    // so what a model's own validation *is* cannot be overridden, but the built-in engine
-    // publishes its whole output under the owner. Dropping that entry for **this model and
-    // no other** removes both halves at once — the syntax check and the semantic one — so
-    // one file speaks with one voice, and a neighbouring `.ts` buffer nothing claims keeps
-    // its marks.
-    //
-    // Restoring is the same rule's other half. The engine's own revalidation is requested —
-    // its diagnostics options re-set to the value they already carry, which is the
-    // documented "recompute diagnostics" trigger of the language service — so the marks
-    // return without a re-created model, a re-opened document or a reload.
-    //
-    // **A marker set is never removed, replaced or overridden here.** The declared server's
-    // marks are ours (`MARKER_OWNER`) and this sweep only ever names the built-in owners:
-    // the two are different channels.
-    const clearBuiltinMarkers = useCallback((target: monaco.editor.ITextModel) => {
-      for (const owner of BUILTIN_MARKER_OWNERS) {
-        const published = monaco.editor.getModelMarkers({ owner, resource: target.uri })
-        if (!published || published.length === 0) continue
-        monaco.editor.setModelMarkers(target, owner, [])
-      }
-    }, [])
-
-    // Ask the built-in engine to recompute this model's marks. Re-setting the options it
-    // already holds is the language service's own "diagnostics are stale" trigger: the
-    // value does not change, so nothing about the engine's answer does — it only repaints
-    // what an unclaimed buffer should be showing anyway.
-    const requestBuiltinRevalidation = useCallback((target: monaco.editor.ITextModel) => {
-      const defaults = builtinDefaultsFor(target.getLanguageId())
-      if (!defaults?.getDiagnosticsOptions || !defaults?.setDiagnosticsOptions) return
-      defaults.setDiagnosticsOptions(defaults.getDiagnosticsOptions())
-    }, [])
-
-    // Re-evaluate the one rule for the model on screen: silence it while a declared server
-    // answers for its path, hand the question back to the defaults when one stops. Called
-    // at every moment the answer can move — mount, a buffer swap, the status answer
-    // landing, and the built-in engine publishing afresh.
-    const sweepBuiltinSuppression = useCallback(() => {
-      const target = model.current
-      if (!target) return
-      if (builtinValidationOverride(useEditorStatusStore.getState(), pathOfModel(target))) {
-        builtinSuppressed.current = true
-        clearBuiltinMarkers(target)
-        return
-      }
-      if (!builtinSuppressed.current) return
-      builtinSuppressed.current = false
-      requestBuiltinRevalidation(target)
-    }, [clearBuiltinMarkers, requestBuiltinRevalidation])
 
     // The definition gesture, shared by F12 and by the Ctrl+click opener the model
     // surface registers, so the two cannot disagree: ask, map, then land the caret. A
@@ -448,27 +361,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
 
       const disposables = registerProviders()
 
-      // The built-in engine's own publication is another moment its answer can move: it
-      // repaints after every edit's debounce, so a suppressed model's set is dropped as it
-      // appears rather than polled for. Registered beside the providers and disposed with
-      // them, so a remount leaves exactly one live set — two would clear each other's model
-      // twice per publish. A resource this pane does not own is ignored.
-      const markersSubscription = monaco.editor.onDidChangeMarkers((resources) => {
-        const target = model.current
-        if (!target) return
-        const mine = target.uri.toString()
-        if (!resources.some((uri) => uri.toString() === mine)) return
-        if (!builtinValidationOverride(useEditorStatusStore.getState(), pathOfModel(target))) {
-          return
-        }
-        builtinSuppressed.current = true
-        clearBuiltinMarkers(target)
-      })
-
-      // A pane that mounts on a buffer whose server answer is already held silences the
-      // built-in engine without waiting for the next status read.
-      sweepBuiltinSuppression()
-
       // The caret's own channel: the one fact that moves per keystroke. Registered on the
       // editor like the events above, so it is disposed with it; the report is one
       // comparison in the store when the position has not moved.
@@ -495,9 +387,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
           useEditorStore.getState().rememberViewState(leaving, surface.saveViewState())
         }
         window.removeEventListener('keyup', onWindowKeyUp)
-        markersSubscription.dispose()
         for (const disposable of disposables) disposable.dispose()
-        builtinSuppressed.current = false
         // The collection belongs to the editor, which disposes it — dropping the reference
         // is all that is left, so a remount never paints through a handle from the previous
         // editor.
@@ -539,11 +429,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       // is a request about where to *be*, and the restored state is only where the user
       // *was*.
       view.restore(props.path)
-      // The answer moves with the buffer: the previous model's answer is never applied to
-      // the new one, and the new buffer may be one no server claims, in which case its
-      // built-in marks stay exactly as they are.
-      builtinSuppressed.current = false
-      sweepBuiltinSuppression()
       // The four facts move with the buffer: the indentation, the line ending and the kind
       // are the *new* model's, never the previous one's residue. `restoreViewState` moved
       // the caret, so this report is the one that puts the remembered line in the status
@@ -553,7 +438,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       // buffer is applied here — the first moment the new model is the one on screen.
       view.flush()
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.path, models, sweepBuiltinSuppression, view])
+    }, [props.path, models, view])
 
     // Content: go through the model, never `create` again. The guard matters: `setValue`
     // clears the undo stack and the cursor/selection, so it must not run when the text
@@ -620,17 +505,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
     useEffect(() => {
       editor.current?.updateOptions({ ariaLabel: props.ariaLabel })
     }, [props.ariaLabel])
-
-    // The server answer can move while the buffer does not: a hub restart, a server that
-    // finishes starting, a switch moved in the Tools panel. Read **live** — this effect
-    // re-runs the one rule, so the override's answer changes with the state and the model
-    // is never re-created, re-opened or reloaded to make it take effect. Two dependencies:
-    // the path the answer is keyed by, and the envelope itself.
-    const statusPath = useEditorStatusStore((state) => state.path)
-    const statusAnswer = useEditorStatusStore((state) => state.answer)
-    useEffect(() => {
-      sweepBuiltinSuppression()
-    }, [statusPath, statusAnswer, sweepBuiltinSuppression])
 
     useImperativeHandle(
       ref,

@@ -81,21 +81,6 @@ export interface MonacoMarker {
   source?: string
 }
 
-/**
- * The `status` answer the Editor's bar stores for one path — only the two fields
- * this module reads; the bar's own answer carries its reasons and its action too.
- */
-export interface StatusAnswer {
-  status: string
-  server?: string | null
-}
-
-/** The bar's stored pair: what it asked about, and what it was answered. */
-export interface StoredStatus {
-  path: string | null
-  answer: StatusAnswer | null
-}
-
 // The scheme every model in the Editor's code pane is created with, and the one
 // the three providers are registered against — so they answer for this pane's
 // models and nothing else.
@@ -288,35 +273,6 @@ export function diagnosticCounts(
     counts.total += 1
   }
   return counts
-}
-
-/**
- * **Is Monaco's built-in JavaScript/TypeScript engine to be silenced for this
- * buffer?**
- *
- * The answer to "does a declared server answer for this path" is not decided
- * here and must not be: it is the bar's own `status` answer, which the hub gives
- * from its own state (its off and errored vocabulary included). This function
- * only *reads* that answer, so the browser never grows a second path→server rule
- * and nothing is compressed to a boolean that loses the reasons the bar shows.
- *
- * Two arguments, because the bar's answer is **keyed by the path it was asked
- * about**: `asked` is that stored pair (`{ path, answer }` of the status store's
- * state) and `path` is the buffer on screen. An answer about any other path is
- * not an answer about this one, so it cannot silence this buffer.
- *
- * The result is either `null` — hand the question back to the defaults — or the
- * override itself, which always covers **both** halves: a file with a declared
- * server should speak with one voice.
- */
-export function builtinValidationOverride(
-  asked: StoredStatus | null | undefined,
-  path: string | null | undefined,
-): { syntactic: boolean; semantic: boolean } | null {
-  if (!path || !asked || asked.path !== path) return null
-  const answer = asked.answer
-  if (!answer || answer.status !== 'ok' || !answer.server) return null
-  return { syntactic: false, semantic: false }
 }
 
 /**

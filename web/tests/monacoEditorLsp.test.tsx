@@ -306,10 +306,10 @@ describe('the three providers', () => {
     for (const kind of ['definition', 'hover', 'references'] as const) {
       expect(fake.state.providers[kind]).toHaveLength(2)
     }
-    // The first mount's registrations (three providers, the opener and the built-in marker
-    // channel's listener) are disposed; the second mount's are live.
-    expect(fake.state.disposables.slice(0, 5).every((handle) => handle.disposed)).toBe(true)
-    expect(fake.state.disposables.slice(5).some((handle) => handle.disposed)).toBe(false)
+    // The first mount's registrations (three providers and the opener) are disposed; the
+    // second mount's are live.
+    expect(fake.state.disposables.slice(0, 4).every((handle) => handle.disposed)).toBe(true)
+    expect(fake.state.disposables.slice(4).some((handle) => handle.disposed)).toBe(false)
     second.unmount()
   })
 

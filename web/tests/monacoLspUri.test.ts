@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as monaco from 'monaco-editor'
 
 import { MARKER_SEVERITY, editorUriFor, pathForEditorUri } from '../src/features/editor/monaco-lsp'
+import { ensureBuiltinValidationSilenced } from '../src/features/editor/monaco-surface'
 
 // ---------------------------------------------------------------------------
 // The URI derivation against Monaco's *real* `Uri`, not a stand-in.
@@ -62,5 +63,33 @@ describe('the Monaco API the surface uses', () => {
       info: monaco.MarkerSeverity.Info,
       hint: monaco.MarkerSeverity.Hint,
     })
+  })
+
+  // The built-in engine's two defaults, reached through the top-level `typescript`
+  // namespace. A bump that renamed the namespace, an accessor or one of the three
+  // option names would otherwise re-arm the engine silently: the flags are simply
+  // ignored and the squiggles come back.
+  it('exposes the built-in JS/TS defaults with the diagnostics options they take', () => {
+    for (const defaults of [
+      monaco.typescript.typescriptDefaults,
+      monaco.typescript.javascriptDefaults,
+    ]) {
+      expect(typeof defaults.getDiagnosticsOptions).toBe('function')
+      expect(typeof defaults.setDiagnosticsOptions).toBe('function')
+    }
+  })
+
+  it('leaves both built-in languages validating nothing', () => {
+    ensureBuiltinValidationSilenced()
+    for (const defaults of [
+      monaco.typescript.typescriptDefaults,
+      monaco.typescript.javascriptDefaults,
+    ]) {
+      expect(defaults.getDiagnosticsOptions()).toMatchObject({
+        noSyntaxValidation: true,
+        noSemanticValidation: true,
+        noSuggestionDiagnostics: true,
+      })
+    }
   })
 })

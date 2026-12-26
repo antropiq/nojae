@@ -3,13 +3,13 @@ import { act, cleanup } from '@testing-library/react'
 
 import { fakeMonaco } from './support/monaco-fake'
 
-// The code pane's marker surface, the per-buffer silencing of Monaco's built-in engine,
-// the editor options the marks need, the facts the pane reports for the status bar, and
-// the theme the pane is created with.
+// The code pane's marker surface, the pane's half of the built-in engine's page-level
+// silencing, the editor options the marks need, the facts the pane reports for the status
+// bar, and the theme the pane is created with.
 //
 // The rules under test: one owner of Monaco's marker API, replacement that is always
-// whole, the built-in engine silenced for a claimed buffer and untouched for any other,
-// `renderValidationDecorations` staying `'on'` across a read-only toggle, the bar's
+// whole, the pane never marking under a built-in owner nor re-negotiating the page-level
+// switch, `renderValidationDecorations` staying `'on'` across a read-only toggle, the bar's
 // buffer facts moving with the buffer, and a live editor re-theming without a reload.
 //
 // The old file's two source-reading cases — "exactly one file calls `setModelMarkers`"
@@ -32,12 +32,8 @@ vi.mock('monaco-editor/language/typescript/ts.worker.js?worker', () => ({
 }))
 
 import {
-  claim,
-  envelope,
   fake,
-  jsonResponse,
   mountSurface,
-  publishBuiltin,
   resetSurface,
   settle,
   surfaceRef,
@@ -51,7 +47,6 @@ import { mono } from '../src/app/theme'
 import { MONO_FONT_FAMILY_CSS_VAR } from '../src/app/theme/mono'
 import { THEME_ATTRIBUTE } from '../src/app/pre-paint'
 import { useEditorFactsStore } from '../src/store/editor-facts'
-import { useEditorStatusStore } from '../src/store/editor-status'
 
 const errorMarker = {
   startLineNumber: 2,
@@ -61,8 +56,6 @@ const errorMarker = {
   severity: 8,
   message: 'boom',
 }
-
-const BUILTIN_OWNERS = ['typescript', 'javascript']
 
 beforeEach(() => {
   resetSurface()
@@ -144,212 +137,37 @@ describe('the marker surface', () => {
   })
 })
 
-// Monaco's own JavaScript/TypeScript checking is suppressed **per buffer**, and only while
-// a declared server answers for that buffer's path.
-//
-// What the cases have to prove: a claimed buffer has both its validations suppressed; an
-// unclaimed one hands the question back to the defaults; and a claim arriving after mount
-// changes the answer without a re-created model.
-//
-// The answer itself is never invented here — these cases feed the status field's own
-// state, which is the single source of "does a declared server serve this path", and
-// assert what the pane does with it.
-describe('the built-in engine is silenced per buffer', () => {
-  it('registers the built-in channel listener once, and disposes it with the rest', async () => {
-    const view = await mountSurface({ language: 'typescript' })
-    expect(fake.state.markerListeners).toHaveLength(1)
+// Monaco's own JavaScript/TypeScript engine is silenced once for the page, before any
+// Monaco surface exists (`monaco-surface.ts`). The pane's half of that rule is what is
+// asserted here: it never marks a model under one of the engine's owners, never listens to
+// the built-in channel, and never re-negotiates the switch — for the whole life of the
+// pane, across a buffer swap and a re-mount.
+describe('the pane leaves the built-in engine alone', () => {
+  it('marks nothing under a built-in owner across a swap, an unmount and a re-mount', async () => {
+    const view = await mountSurface({ path: 'src/app.tsx', language: 'typescript' })
+    await swap({ path: 'src/other.ts', content: 'const y = 2\n', language: 'typescript' })
     view.unmount()
-    expect(fake.state.disposables.every((handle) => handle.disposed)).toBe(true)
-  })
+    await mountSurface({ path: 'src/app.tsx', language: 'typescript' })
 
-  // A buffer a declared server claims: the built-in set is dropped. Both owners are
-  // dropped, so syntactic and semantic validation go silent together — one voice per file.
-  it('drops the built-in set for a claimed buffer, both owners at once', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(jsonResponse(envelope({ action: 'status', server: 'tsserver' }))),
-    )
-    const view = await mountSurface({ path: 'src/app.ts', language: 'typescript' })
-    const model = theModel()
-
-    // Both halves recorded under their owners, as Monaco publishes them.
-    publishBuiltin(model, 'typescript', 'syntactic')
-    publishBuiltin(model, 'javascript', 'semantic')
-    await claim('src/app.ts')
-
-    expect(fake.state.markerCalls.map((call) => call.owner)).toEqual(BUILTIN_OWNERS)
-    for (const owner of BUILTIN_OWNERS) {
-      expect(model.markers[owner]).toEqual([])
-    }
-    view.unmount()
-  })
-
-  // The rule's other half, and the case it exists to protect: a buffer nothing claims
-  // keeps its built-in marks — and its options are handed back to the defaults rather than
-  // overridden by the app.
-  it('leaves an unclaimed buffer exactly as it is, marks included', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(
-        jsonResponse(
-          envelope({
-            action: 'status',
-            status: 'no_server',
-            server: null,
-            reason: 'no active language server handles .ts',
-          }),
-        ),
-      ),
-    )
-    const view = await mountSurface({ path: 'src/app.ts', language: 'typescript' })
-    const model = theModel()
-
-    const marker = publishBuiltin(model, 'typescript')
-    // The field's own read lands: the hub says no declared server serves this path.
-    await claim('src/app.ts')
-    expect(useEditorStatusStore.getState().answer?.status).toBe('no_server')
-
-    // The set the engine published is still there: the app took no decision it had nothing
-    // to say about.
-    expect(model.markers.typescript).toEqual([marker])
-    // And no option write happened: a quiet answer never flips the engine.
+    const owners = fake.state.markerCalls.map((call) => call.owner)
+    expect(owners).not.toContain('typescript')
+    expect(owners).not.toContain('javascript')
+    // The page-level switch is set once at module scope, so a pane that re-negotiated it
+    // would show up as a write here.
     expect(fake.state.builtinOptionsWrites).toEqual([])
-    view.unmount()
+    // And there is no built-in channel to chase: the pane registers no marker listener.
+    expect(fake.state.markerListeners).toEqual([])
   })
 
-  // The answer moves while the buffer does not. The suppression is read live, so a claim
-  // arriving after mount silences the model — and the *model* is the same one, never
-  // re-created.
-  it('changes with a claim that arrives after mount, without re-creating the model', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(jsonResponse(envelope({ action: 'status', server: 'tsserver' }))),
-    )
-    const view = await mountSurface({ path: 'src/app.ts', language: 'typescript' })
-    const editor = theEditor()
+  // The surviving positive half: the app's own set is still the pane's one marker channel.
+  it('still lands the app’s own set under its one owner', async () => {
+    const view = await mountSurface({ path: 'src/app.tsx', language: 'typescript' })
     const model = theModel()
-    const marker = publishBuiltin(model, 'typescript')
-    expect(model.markers.typescript).toEqual([marker])
 
-    await claim('src/app.ts')
+    act(() => surfaceRef.current?.setMarkers([errorMarker]))
 
-    expect(model.markers.typescript).toEqual([])
-    // The same editor and the same model: no re-created model, no re-opened document, no
-    // reload.
-    expect(fake.state.editors).toHaveLength(1)
-    expect(theEditor()).toBe(editor)
-    expect(fake.state.models).toHaveLength(1)
-    expect(editor.getModel()).toBe(model)
-    view.unmount()
-  })
-
-  // …and a claim that goes away restores the engine for that buffer, through the engine's
-  // own revalidation trigger rather than by re-creating anything.
-  it('restores the built-in engine when the claim goes away', async () => {
-    const answer = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(() =>
-        Promise.resolve(jsonResponse(envelope({ action: 'status', server: 'tsserver' }))),
-      )
-    const view = await mountSurface({ path: 'src/app.ts', language: 'typescript' })
-    const model = theModel()
-    publishBuiltin(model, 'typescript')
-    await claim('src/app.ts')
-    expect(model.markers.typescript).toEqual([])
-
-    // The server is switched off for the conversation: the hub now says so.
-    answer.mockImplementation(() =>
-      Promise.resolve(
-        jsonResponse(
-          envelope({
-            action: 'status',
-            status: 'no_server',
-            server: null,
-            reason: 'tsserver is disabled',
-          }),
-        ),
-      ),
-    )
-    await claim('src/app.ts')
-
-    // The engine's own recompute was requested — once, with the value it already carried —
-    // and no model was re-created to make the marks come back.
-    expect(fake.state.builtinOptionsWrites).toHaveLength(1)
-    expect(fake.state.builtinOptionsWrites[0]?.language).toBe('typescript')
-    expect(fake.state.builtinOptionsWrites[0]?.options).toEqual(
-      fake.state.builtinDiagnosticsOptions.typescript,
-    )
-    expect(fake.state.models).toHaveLength(1)
-    view.unmount()
-  })
-
-  // A buffer swap moves the answer with the buffer: the previous model's claim is never
-  // applied to the new one.
-  it('moves the answer with a buffer swap', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
-      const body = JSON.parse(String((init as RequestInit).body))
-      if (body.path === 'src/claimed.ts') {
-        return Promise.resolve(jsonResponse(envelope({ action: 'status', server: 'tsserver' })))
-      }
-      return Promise.resolve(
-        jsonResponse(
-          envelope({
-            action: 'status',
-            status: 'no_server',
-            server: null,
-            reason: 'no active language server handles .ts',
-          }),
-        ),
-      )
-    })
-    const view = await mountSurface({ path: 'src/claimed.ts', language: 'typescript' })
-    await claim('src/claimed.ts')
-
-    // A buffer no server claims replaces it.
-    await swap({ path: 'src/other.ts', content: 'y = 2\n' })
-    const second = theModel(1)
-    const marker = publishBuiltin(second, 'typescript')
-
-    // The new buffer is unclaimed, so its built-in marks stay — the previous buffer's
-    // answer was not carried across.
-    expect(second.markers.typescript).toEqual([marker])
-    view.unmount()
-  })
-
-  // The declared server's marks are a different channel: silencing the built-in engine
-  // never touches ours.
-  it("never removes the declared server's own marker set", async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(jsonResponse(envelope({ action: 'status', server: 'tsserver' }))),
-    )
-    const view = await mountSurface({ path: 'src/app.ts', language: 'typescript' })
-    const model = theModel()
-    const ours = {
-      startLineNumber: 3,
-      startColumn: 1,
-      endLineNumber: 3,
-      endColumn: 5,
-      severity: 8,
-      message: 'from the declared server',
-    }
-    act(() => surfaceRef.current?.setMarkers([ours]))
-    publishBuiltin(model, 'typescript')
-    await claim('src/app.ts')
-
-    expect(model.markers['nojae-editor']).toEqual([ours])
-    expect(
-      fake.state.markerCalls.every(
-        (call) => call.owner !== 'nojae-editor' || call.markers.length > 0,
-      ),
-    ).toBe(true)
-    view.unmount()
-  })
-
-  // A path-less model belongs to no server: nothing is silenced.
-  it('silences nothing for a buffer with no path named', async () => {
-    const view = await mountSurface({ path: '', language: 'typescript' })
-    const model = theModel()
-    const marker = publishBuiltin(model, 'typescript')
-
-    expect(model.markers.typescript).toEqual([marker])
-    expect(fake.state.markerCalls).toHaveLength(0)
+    expect(fake.state.markerCalls.map((call) => call.owner)).toEqual(['nojae-editor'])
+    expect(model.markers['nojae-editor']).toEqual([errorMarker])
     view.unmount()
   })
 })
@@ -690,9 +508,8 @@ describe('disposal', () => {
     const view = await mountSurface()
     const editor = theEditor()
     const model = theModel()
-    // Five registrations: three providers, the opener and the built-in marker channel's
-    // listener.
-    expect(fake.state.disposables).toHaveLength(5)
+    // Four registrations: three providers and the opener.
+    expect(fake.state.disposables).toHaveLength(4)
 
     view.unmount()
 
