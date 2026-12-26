@@ -552,9 +552,9 @@ describe('one name input, two modes', () => {
 })
 
 describe('marked rows: the batch as tree state', () => {
-  // Ctrl/Cmd+click toggles one file in and out, and the row still opens: the row
-  // under the cursor is both the row you look at and the row you add.
-  it('Ctrl+click and Cmd+click toggle one file, and select it as before', async () => {
+  // Ctrl/Cmd+click toggles one file in and out. A single click never opens: the
+  // row under the cursor is the row you add, not the row the pane loads.
+  it('Ctrl+click and Cmd+click toggle one file without opening it', async () => {
     const view = renderTree()
     await loaded(view)
     const context = contextOf(view)
@@ -564,9 +564,9 @@ describe('marked rows: the batch as tree state', () => {
     act(() => useTreeStore.getState().select(entryFor('notes.md'), context, { ctrlKey: true }))
     expect(useTreeStore.getState().marked).toEqual(['notes.md'])
     expect(useTreeStore.getState().markAnchor).toBe('notes.md')
-    // The click's own effect is unchanged: focus moved, the pane got the file.
+    // The click's own effect: focus moved, but a single click never opens the file.
     expect(useTreeStore.getState().focused).toBe('notes.md')
-    expect(useTreeStore.getState().selected?.path).toBe('notes.md')
+    expect(useTreeStore.getState().selected).toBeNull()
 
     act(() => useTreeStore.getState().select(entryFor('src/a.py'), context, { metaKey: true }))
     expect(useTreeStore.getState().marked).toEqual(['notes.md', 'src/a.py'])
@@ -615,9 +615,9 @@ describe('marked rows: the batch as tree state', () => {
     // A Shift gesture does not move the anchor, so the next one grows the same range
     // instead of restarting it.
     expect(useTreeStore.getState().markAnchor).toBe('src/a.py')
-    // The click still did its own job.
+    // The click still did its own job: focus moved, but a single click never opens.
     expect(useTreeStore.getState().focused).toBe('src/core/job.py')
-    expect(useTreeStore.getState().selected?.path).toBe('src/core/job.py')
+    expect(useTreeStore.getState().selected).toBeNull()
 
     // The same range, clicked from the other end, answers the same set in the same
     // visual order.

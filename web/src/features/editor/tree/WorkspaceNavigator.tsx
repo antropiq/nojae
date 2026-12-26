@@ -91,6 +91,7 @@ interface BranchModel {
   pageEntries: (path: string) => readonly FsTreeEntry[]
   pageRest: (path: string) => ReactNode
   onRowClick: (event: MouseEvent, entry: FsTreeEntry) => void
+  onRowDoubleClick: (event: MouseEvent, entry: FsTreeEntry) => void
   onContextMenu: (event: MouseEvent, entry: FsTreeEntry) => void
   /** The name input's request — the create or the rename flow, decided by `mode`. */
   submitName: (pending: TreeEditing) => Promise<{ ok: boolean }>
@@ -223,7 +224,8 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
   )
 
   // The click's own flow: `select` is where a `Ctrl`/`Cmd` or `Shift` gesture
-  // becomes a mark, and where a folder row's click becomes a toggle.
+  // becomes a mark, and where a folder row's click becomes a toggle. A file is
+  // *not* opened here — that is the double-click's job.
   const onRowClick = useCallback(
     (event: MouseEvent, entry: FsTreeEntry) => {
       select(entry, context, {
@@ -231,6 +233,16 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
         metaKey: event.metaKey,
         shiftKey: event.shiftKey,
       })
+    },
+    [context, select],
+  )
+
+  // The double-click's own flow: the one pointer gesture that opens. A folder is
+  // left to its single-click toggle, so only a file is recorded here.
+  const onRowDoubleClick = useCallback(
+    (_event: MouseEvent, entry: FsTreeEntry) => {
+      if (entry.dir) return
+      select(entry, context)
     },
     [context, select],
   )
@@ -442,6 +454,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
     pageEntries,
     pageRest,
     onRowClick,
+    onRowDoubleClick,
     onContextMenu: openMenu,
     submitName: mutations.submitName,
     returnCaret,
@@ -551,6 +564,7 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           loading={refreshing}
           marks={git.marks}
           onRowClick={onRowClick}
+          onRowDoubleClick={onRowDoubleClick}
           onContextMenu={openMenu}
           extras={
             <BranchExtras
@@ -634,6 +648,7 @@ function TreeBranch({ entry, branch }: { entry: FsTreeEntry; branch: BranchModel
       marked={branch.marked.includes(entry.path)}
       marks={branch.marks}
       onRowClick={branch.onRowClick}
+      onRowDoubleClick={branch.onRowDoubleClick}
       onContextMenu={branch.onContextMenu}
       extras={
         <BranchExtras

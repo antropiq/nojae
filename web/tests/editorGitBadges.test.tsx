@@ -295,8 +295,8 @@ describe('a failure is kept apart from an empty answer', () => {
     expect(row('src/a.py')).not.toBeNull()
     expect(screen.getByTestId('tree-git-error')).toBeInTheDocument()
 
-    // And the click still selects the row, and the file still opens.
-    fireEvent.click(row('notes.md') as HTMLElement)
+    // And the double-click still selects the row, and the file still opens.
+    fireEvent.doubleClick(row('notes.md') as HTMLElement)
     await waitFor(() => expect(useTreeStore.getState().selected?.path).toBe('notes.md'))
     await act(async () => {
       await useEditorStore.getState().openFile('notes.md')

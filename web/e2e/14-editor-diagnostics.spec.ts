@@ -127,7 +127,7 @@ test.afterEach(async ({ context, request }) => {
 /** Open the fixture file, so the code pane is mounted and the bar describes a buffer
  * rather than an empty pane. */
 async function openFile(page: import('@playwright/test').Page): Promise<void> {
-  await row(page, FILE).click()
+  await row(page, FILE).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
 }
 
@@ -217,7 +217,7 @@ test('a .tsx buffer no server claims paints no problem marks', async ({ page, re
   await seed(request, TSX_FILE, TSX_TEXT)
 
   await openEditor(page)
-  await row(page, TSX_FILE).click()
+  await row(page, TSX_FILE).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
   await expect(page.getByTestId('editor-code-surface')).toContainText('Typography')
 

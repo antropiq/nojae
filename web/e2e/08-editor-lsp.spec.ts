@@ -98,7 +98,7 @@ test.afterEach(async ({ context, request }) => {
 /** Open the fixture file, so the code pane is mounted and the gesture has a surface to be
  * made on. */
 async function openFile(page: import('@playwright/test').Page): Promise<void> {
-  await row(page, FILE).click()
+  await row(page, FILE).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
 }
 

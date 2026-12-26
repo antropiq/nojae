@@ -418,17 +418,20 @@ describe('the batch on screen', () => {
     expect(row('src')).not.toHaveAttribute('data-marked')
     // The footer says how many, in words a scrolling tree cannot hide.
     expect(screen.getByTestId('tree-mark-count')).toHaveTextContent('2 selected')
-    // A marked row is still just a row: the batch never touches the pane's file.
-    expect(useTreeStore.getState().selected?.path).toBe('notes.md')
+    // A marked row is still just a row: a single click never touches the pane's file.
+    expect(useTreeStore.getState().selected).toBeNull()
   })
 
   // A multi-selectable `role="tree"` has to report its selected set, so the marks
   // answer `aria-selected` while they last — and the pane's file does, when they
-  // do not.
+  // do not. The pane's file is what a double-click (or any non-click activation)
+  // records; a single click never moves it.
   it('aria-selected follows the batch while there are marks', async () => {
     await mounted()
 
-    fireEvent.click(row('notes.md'))
+    // A double-click opens the file, and the pane's file is what the tree reports
+    // while there is no batch.
+    fireEvent.doubleClick(row('notes.md'))
     await waitFor(() => expect(useTreeStore.getState().selected?.path).toBe('notes.md'))
     expect(row('notes.md')).toHaveAttribute('aria-selected', 'true')
     expect(row('src/a.py')).toHaveAttribute('aria-selected', 'false')
@@ -443,12 +446,12 @@ describe('the batch on screen', () => {
     expect(row('src/a.py')).toHaveAttribute('aria-selected', 'true')
     expect(row('notes.md')).toHaveAttribute('aria-selected', 'false')
 
-    // A plain click ends the batch, and the single pane file is what the tree
-    // reports again.
+    // A plain click ends the batch, and the pane's file is what the tree reports
+    // again — a single click does not move it.
     fireEvent.click(row('src/a.py'))
     await waitFor(() => expect(useTreeStore.getState().marked).toEqual([]))
-    expect(row('src/a.py')).toHaveAttribute('aria-selected', 'true')
-    expect(row('notes.md')).toHaveAttribute('aria-selected', 'false')
+    expect(row('notes.md')).toHaveAttribute('aria-selected', 'true')
+    expect(row('src/a.py')).toHaveAttribute('aria-selected', 'false')
     expect(screen.queryByTestId('tree-mark-count')).toBeNull()
   })
 
@@ -464,6 +467,33 @@ describe('the batch on screen', () => {
       expect(useTreeStore.getState().marked).toEqual(expect.arrayContaining(['todo.txt'])),
     )
     expect(screen.getByTestId('tree-mark-count')).toHaveTextContent('2 selected')
+  })
+})
+
+// The gesture that opens a file moved from the single click to the double click.
+describe('the open gesture', () => {
+  it('opens a file on double-click, not on a single click', async () => {
+    await mounted()
+
+    // A single click focuses the row but never opens it.
+    fireEvent.click(row('notes.md'))
+    await waitFor(() => expect(useTreeStore.getState().focused).toBe('notes.md'))
+    expect(useTreeStore.getState().selected).toBeNull()
+
+    // A double-click is the pointer gesture that opens the file.
+    fireEvent.doubleClick(row('notes.md'))
+    await waitFor(() => expect(useTreeStore.getState().selected?.path).toBe('notes.md'))
+  })
+
+  // A folder is not something a code pane could load, and its toggle belongs to the
+  // single click: a double-click must neither open it nor flip the branch.
+  it('leaves a folder to its single-click toggle', async () => {
+    await mounted()
+
+    // mounted() left the branch open; the double-click must not collapse it.
+    fireEvent.doubleClick(row('src'))
+    expect(useTreeStore.getState().expanded.src).toBe(true)
+    expect(useTreeStore.getState().selected).toBeNull()
   })
 })
 

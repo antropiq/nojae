@@ -96,7 +96,8 @@ describe('entering the Editor tab', () => {
   // and keeps the expansion, the focus and the selection (invariant 8).
   it('keeps the opened branches, the focus and the selection across that re-list', async () => {
     await mountedNavigator()
-    act(() => row('notes.md')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    // A double-click is what records the pane's file; a single click only focuses.
+    act(() => row('notes.md')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await waitFor(() => expect(useTreeStore.getState().selected?.path).toBe('notes.md'))
     const expanded = { ...useTreeStore.getState().expanded }
     const focused = useTreeStore.getState().focused

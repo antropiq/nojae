@@ -388,9 +388,9 @@ export async function openFolders(page: Page, ...paths: string[]): Promise<void>
   for (const target of paths) await openFolder(page, target)
 }
 
-/** Open a file from its row and wait for the code surface to hold it. */
+/** Open a file from its row with a double-click and wait for the code surface to hold it. */
 export async function openFile(page: Page, target: string): Promise<void> {
-  await rowLine(page, target).click()
+  await rowLine(page, target).dblclick()
   await expect(page.locator(CODE_SURFACE)).toBeVisible()
   await expect(page.locator(CODE_SURFACE)).toHaveAttribute('data-path', target)
 }

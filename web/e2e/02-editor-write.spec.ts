@@ -440,10 +440,13 @@ test('a marked batch moves to another folder — rows, disk and a dirty buffer a
   await expect(notice).toContainText('Moved 2 files')
   await expect(notice).toContainText(OTHER)
 
-  // The rename test's proof at batch scale. Both rows are `Ctrl`+clicked, which marks
-  // them *and* selects them, so the marks and the buffers arrive in one gesture: both
-  // files are open in the strip, and the last row clicked is the active one — that is
-  // what is typed into. The pair then moves back with the edit still unwritten.
+  // The rename test's proof at batch scale. The buffers arrive by the double-click that
+  // opens a file, and the marks by the `Ctrl`+click that marks one — a single gesture no
+  // longer does both. Both files end up open in the strip, and the last one opened is the
+  // active one, which is what is typed into. The pair then moves back with the edit still
+  // unwritten.
+  await openFile(page, `${OTHER}/a.any`)
+  await openFile(page, `${OTHER}/b.any`)
   await markRow(page, `${OTHER}/a.any`)
   await markRow(page, `${OTHER}/b.any`)
   await typeAtEnd(page, ' edited here')
@@ -684,7 +687,7 @@ test('Preview renders a .md row in its own tab, beside the buffer', async ({ pag
 
   // Opening the same row normally gives a second chip with the buffer, and the preview's
   // own panel gives way to Monaco — exactly one pane on screen.
-  await rowLine(page, file).click()
+  await rowLine(page, file).dblclick()
   await expect(page.locator(TAB_LABEL)).toHaveText(['preview.md (preview)', 'preview.md'])
   await expect(page.locator(`${CODE_SURFACE} .view-lines`).first()).toBeVisible()
   await expect(page.locator(PREVIEW_SURFACE)).toHaveCount(0)

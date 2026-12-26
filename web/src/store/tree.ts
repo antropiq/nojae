@@ -234,22 +234,23 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
 
   toggle: (path) => get().setExpanded(path, !get().expanded[path]),
 
-  // Selection is a row click: a folder only toggles (an open folder is not
-  // something a code pane could load), a file is recorded with its entry, so the
-  // consumer has its size and mtime without a second request.
+  // A row gesture: a folder only toggles (an open folder is not something a code
+  // pane could load), a file is recorded with its entry, so the consumer has its
+  // size and mtime without a second request.
   //
-  // The click's `event` decides what happens to the *batch*:
+  // The gesture's `event` decides what happens to the *batch*:
   //
   //   * plain click — the marks go; it is a fresh look at one row, not a way to
   //     extend anything.
-  //   * `Ctrl`/`Cmd`+click — this path toggles in `marked`, and the normal
-  //     selection still runs, so the row under the cursor is both the row you look
-  //     at and the row you add.
+  //   * `Ctrl`/`Cmd`+click — this path toggles in `marked`, so the row under the
+  //     cursor is the row you add.
   //   * `Shift`+click — every *file* row in the visual span between `markAnchor`
   //     and this row joins the batch.
   //
-  // Callers that are not a click at all — the `Enter`/`Space` chord, the menu's
-  // Open, a search hit — pass no event and answer what a plain click does.
+  // A pointer gesture carries an `event` and only focuses and marks — it never
+  // opens. Opening a file is the double-click's job, and so is every activation
+  // that is not a click at all (the `Enter`/`Space` chord, the menu's Open, a
+  // search hit, a quick-open pick): those pass no event and record the file.
   select: (entry, context, event) => {
     if (!entry) return
     if (event?.ctrlKey || event?.metaKey) {
@@ -264,6 +265,9 @@ export const useTreeStore = create<TreeState>()((set, get) => ({
       get().toggle(entry.path)
       return
     }
+    // A single click must not pull a file into a tab: only the activations that
+    // carry no gesture (double-click, keyboard, menu, search) record the file.
+    if (event) return
     set({
       selected: {
         path: entry.path,

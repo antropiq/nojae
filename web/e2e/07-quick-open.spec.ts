@@ -181,7 +181,7 @@ async function installPrintProbe(page: import('@playwright/test').Page): Promise
 test('Ctrl+P in the pane raises the dialog and Print never fires', async ({ page }) => {
   await installPrintProbe(page)
   await openEditor(page)
-  await row(page, PLAIN).click()
+  await row(page, PLAIN).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
   await focusPane(page)
 
@@ -202,7 +202,7 @@ test('Ctrl+P in the pane raises the dialog and Print never fires', async ({ page
 // listing — not from anything the tree had already loaded.
 test('a fragment of a nested name finds it, and Enter opens it in the pane', async ({ page }) => {
   await openEditor(page)
-  await row(page, PLAIN).click()
+  await row(page, PLAIN).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
   await focusPane(page)
 
@@ -265,7 +265,7 @@ test('a hidden or read-only path is never in the list, whatever is typed', async
   await expect(row(page, RO_DIR)).toBeVisible()
   await expect(row(page, HIDDEN_DIR)).toHaveCount(0)
 
-  await row(page, PLAIN).click()
+  await row(page, PLAIN).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
   await focusPane(page)
   await openQuickOpen(page)
@@ -316,7 +316,7 @@ async function escapeDialog(page: import('@playwright/test').Page): Promise<void
 // the query is the store's, not the component's, so a close is not a forget.
 test('Escape closes and returns focus, and re-opening keeps the query', async ({ page }) => {
   await openEditor(page)
-  await row(page, PLAIN).click()
+  await row(page, PLAIN).dblclick()
   await expect(page.getByTestId('editor-code-surface')).toBeVisible()
   await focusPane(page)
 

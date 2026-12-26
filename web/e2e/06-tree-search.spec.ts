@@ -337,7 +337,7 @@ test('the reveal survives the buffer swap that brings the hit file on screen', a
   await seed(request, 'first.txt', 'the buffer that is open when the hit is clicked\n')
 
   await openEditor(page)
-  await row(page, 'first.txt').click()
+  await row(page, 'first.txt').dblclick()
   await expect(page.getByTestId('editor-tab-label')).toHaveText(['first.txt'])
   // The caret sits on line 1 before anything is searched — the baseline that makes the
   // answer below mean more than "this buffer is fresh".

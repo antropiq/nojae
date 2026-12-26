@@ -49,6 +49,8 @@ export interface TreeItemRowProps {
   /** The row's own click. The tree's `select()` is the one place a gesture becomes
    * a mark or a pane file, so the row only passes the event and the entry on. */
   onRowClick: (event: React.MouseEvent, entry: FsTreeEntry) => void
+  /** The row's double-click — the gesture that opens a file. */
+  onRowDoubleClick: (event: React.MouseEvent, entry: FsTreeEntry) => void
   onContextMenu: (event: React.MouseEvent, entry: FsTreeEntry) => void
 }
 
@@ -128,6 +130,7 @@ export function TreeItemRow({
   extras,
   marks,
   onRowClick,
+  onRowDoubleClick,
   onContextMenu,
 }: TreeItemRowProps) {
   const suffix = entry.path === ROOT ? 'root' : entry.path
@@ -183,6 +186,10 @@ export function TreeItemRow({
       onClick={(event) => {
         event.stopPropagation()
         onRowClick(event, entry)
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation()
+        onRowDoubleClick(event, entry)
       }}
       onContextMenu={(event) => {
         event.stopPropagation()
