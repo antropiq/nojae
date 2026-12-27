@@ -164,6 +164,9 @@ export function TabStrip({ onReveal }: TabStripProps) {
           display: 'flex',
           alignItems: 'stretch',
           gap: 0,
+          // The strip fills the row's free width, so the save toolbar beside it stays
+          // pinned to the right edge however many chips the strip holds.
+          flex: '1 1 auto',
           minWidth: 0,
           // The chips are the strip's only content and they stretch to it, so the row
           // is exactly one chip tall. `overflowY: hidden` keeps the horizontal scroller
@@ -193,7 +196,13 @@ export function TabStrip({ onReveal }: TabStripProps) {
         ))}
       </Box>
 
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 0.25, flex: '0 0 auto' }}>
+      {/* The save toolbar: a fixed-width container beside the scroller, so it never
+          scrolls away with the chips and never shifts as tabs come and go. */}
+      <Stack
+        direction="row"
+        data-testid="editor-save-toolbar"
+        sx={{ alignItems: 'center', gap: 0.25, flex: '0 0 auto' }}
+      >
         <SaveButtons />
       </Stack>
     </Stack>

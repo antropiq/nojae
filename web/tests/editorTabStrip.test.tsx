@@ -282,3 +282,53 @@ describe('the strip under the pointer and on the keyboard', () => {
     expect(useEditorStore.getState().conflict).toMatchObject({ key: 'src/b.py', kind: 'stale' })
   })
 })
+
+// The save toolbar's place in the row is a structural contract, not a pixel one: the
+// buttons live in their own container, that container sits *beside* the scroller (so it
+// never scrolls away with the chips), and it is the row's last element however many tabs
+// are open — which is what keeps it pinned to the right edge instead of trailing the last
+// tab. jsdom lays nothing out, so the right-edge alignment itself is the e2e layer's to
+// measure; what is asserted here is the structure that makes it hold.
+describe('the save toolbar is pinned beside the strip, not inside it', () => {
+  it('holds the save buttons in a container that is not the scrolling strip', () => {
+    const toolbar = document.querySelector('[data-testid="editor-save-toolbar"]')
+    if (!toolbar) throw new Error('no save toolbar')
+    // The save affordance lives inside the toolbar...
+    expect(toolbar.querySelector('[data-testid="editor-save"]')).not.toBeNull()
+    // ...and the toolbar is not a child of the scroller, so the chips scrolling sideways
+    // can never carry the save button out of sight.
+    const strip = document.querySelector('[data-testid="editor-tab-strip"]')
+    expect(strip?.contains(toolbar)).toBe(false)
+  })
+
+  it('stays the row\'s last element however many tabs are open', () => {
+    const head = document.querySelector('[data-testid="editor-area-head"]')
+    if (!head) throw new Error('no head')
+    const lastTestId = () => head.lastElementChild?.getAttribute('data-testid')
+    expect(lastTestId()).toBe('editor-save-toolbar')
+
+    // Adding a tab grows the strip, but the toolbar remains the row's last element — its
+    // position in the row does not depend on the tab count.
+    act(() =>
+      useEditorStore.setState((state) => ({
+        open: [
+          ...state.open,
+          fileRecordFrom(
+            {
+              path: 'src/c.py',
+              text: 'three\n',
+              mtime: 1000,
+              size: 6,
+              language: 'python',
+              binary: false,
+              truncated: false,
+              encoding: 'utf-8',
+            },
+            'src/c.py',
+          ),
+        ],
+      })),
+    )
+    expect(lastTestId()).toBe('editor-save-toolbar')
+  })
+})
