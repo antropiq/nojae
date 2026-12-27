@@ -153,10 +153,11 @@ export function rowLine(page: Page, path: string): Locator {
   return page.getByTestId(path === '' ? 'tree-row-line-root' : `tree-row-line-${path}`)
 }
 
-/** A tab chip about one path. The chip's `title` *is* the record's path, which is how
- * a preview tab and the buffer of the same file are told apart. */
+/** A tab chip about one path. The chip carries the record's path in its `data-path`
+ * attribute, so a spec can reach the chip of a buffer that was moved or re-pointed —
+ * the tooltip shows the name, which a move leaves unchanged. */
 export function tabFor(page: Page, target: string): Locator {
-  return page.locator(`${TAB}[title="${target}"]`)
+  return page.locator(`${TAB}[data-path="${target}"]`)
 }
 
 /** A notice about one path. `data-notice-path` is the notice's own attribute: the tree

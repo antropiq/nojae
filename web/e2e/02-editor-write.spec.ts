@@ -512,7 +512,7 @@ test('a single right-click with no marks is the N=1 case, prefilled with the fil
   await expect(row(page, a)).toHaveCount(0)
   expect(await diskExists(request, a)).toBe(false)
   expect(await diskExists(request, `${OTHER}/a.any`)).toBe(true)
-  // The tab is the same tab, re-pointed: a chip's `title` is the record's path.
+  // The tab is the same tab, re-pointed: a chip's `data-path` is the record's path.
   await expect(page.locator(TAB)).toHaveCount(1)
   await expect(page.locator(TAB_LABEL)).toHaveText('a.any')
   await expect(tabFor(page, `${OTHER}/a.any`)).toHaveCount(1)

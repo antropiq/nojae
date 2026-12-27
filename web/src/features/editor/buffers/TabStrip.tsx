@@ -235,6 +235,9 @@ function TabChip({
     <Box
       component="div"
       data-testid="editor-tab"
+      // The record's path, so a spec can reach the chip of a buffer that was moved or
+      // re-pointed — the label shows the name, which a move leaves unchanged.
+      data-path={record.path}
       title={tabTitle(record)}
       onMouseUp={(event) => onMiddleClick(event, record.key)}
       sx={{

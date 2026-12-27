@@ -170,6 +170,22 @@ describe('the chip carries the full file name as its tooltip', () => {
   })
 })
 
+describe('the chip carries its record’s path', () => {
+  it('answers to the path it was opened from, whatever kind of tab it is', () => {
+    const chips = [...document.querySelectorAll('[data-testid="editor-tab"]')]
+    // One chip per record, in the order they were opened, each carrying its own path:
+    // the file, the stale file, the diff of the same file, and the preview. The path is
+    // what lets a spec reach a chip that a move has re-pointed, since the name is
+    // unchanged by a move.
+    expect(chips.map((chip) => chip.getAttribute('data-path'))).toEqual([
+      'src/a.py',
+      'src/b.py',
+      'src/a.py',
+      'notes.md',
+    ])
+  })
+})
+
 describe('the strip is a tablist, not a Material tab bar', () => {
   it('is a scrollable list with one tab per buffer and a roving tabindex', () => {
     const strip = document.querySelector('[data-testid="editor-tab-strip"]')
