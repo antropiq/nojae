@@ -1,8 +1,9 @@
 """Batch mode's two lot reads and its launch rules, all answered from the store.
 
-The dropdown lists the ``taskified`` documentations of the request's workspace
-(id, title, task count); the lot read carries the **big picture's** body -- the
-one body a task turn is given as extra context -- plus each task's id,
+The dropdown lists the launchable documentations of the request's workspace --
+``taskified`` and ``in_progress`` (id, title, task count); the lot read carries
+the **big picture's** body -- the one body a task turn is given as extra context
+-- plus each task's id,
 ``position``, title, ``state`` and its markdown body, which is the message the
 turn that runs it sends: no file holds a lot any more, so the app hands the row
 over. Both take the folder the seam resolved and never a path a caller typed, so
@@ -32,6 +33,13 @@ except ImportError:  # pragma: no cover - depends on how the app is started
     if str(PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(PROJECT_ROOT))
     from mcp_connectors import planning_shared  # type: ignore[no-redef]
+
+
+#: The statuses a lot may be launched from: a fresh ``taskified`` lot, and a lot
+#: a run left ``in_progress`` — the restart case. A run that died without closing
+#: its lot leaves the document there, and the open is what frees its stale rows
+#: and runs the lot again.
+LAUNCHABLE_STATUSES = (planning_shared.TASKIFIED, planning_shared.IN_PROGRESS)
 
 
 class BatchListingError(Exception):
@@ -87,20 +95,25 @@ def runner_agent() -> dict[str, Any]:
 
 
 def documentations(folder: str) -> dict[str, Any]:
-    """The ``taskified`` documentations of ``folder``, with their task count.
+    """The launchable documentations of ``folder``, with their task count.
 
-    The dropdown's whole source: only a document that already holds a well-formed
-    lot is offered, because a lot that cannot run is not an option. A project
-    nobody has planned in answers an empty list -- there is no folder to be
-    missing any more, so "nothing here yet" is not an error.
+    The dropdown's whole source: a ``taskified`` document holds a well-formed lot
+    ready to launch, and an ``in_progress`` one is a lot a run left behind — the
+    restart case, offered so a stuck lot can be launched again. A project nobody
+    has planned in answers an empty list -- there is no folder to be missing any
+    more, so "nothing here yet" is not an error.
 
     ``runnerAgent`` rides along, because it is the other half of the same question
     the dialog asks: which lot may run, and as which agent.
     """
     try:
-        rows = appdb.planning_documentations(folder, planning_shared.TASKIFIED)
+        rows = [
+            *appdb.planning_documentations(folder, planning_shared.TASKIFIED),
+            *appdb.planning_documentations(folder, planning_shared.IN_PROGRESS),
+        ]
     except appdb.AppStoreError as exc:
         raise _store_refusal(exc) from exc
+    rows.sort(key=lambda row: row["title"])
     return {
         "workspace": workspace_seam.canonical(folder),
         "documentations": [
@@ -127,26 +140,27 @@ def lot(folder: str, documentation_id: Any) -> dict[str, Any]:
     return {"workspace": workspace_seam.canonical(folder), **found}
 
 
-def taskified_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
-    """The lot of a ``taskified`` documentation, or the refusal naming its status.
+def runnable_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
+    """The lot of a launchable documentation, or the refusal naming its status.
 
-    ``taskified`` is the only state a lot may be launched from, and only the Todo
-    builder's validated move makes it: anything else answers what the document is
-    instead, so the dialog can say what to do next.
+    A lot may be launched from ``taskified`` — the state only the Todo builder's
+    validated move makes — and from ``in_progress``, the state a run left a lot
+    in when it died without closing it: the restart case. Anything else answers
+    what the document is instead, so the dialog can say what to do next.
     """
     found = lot(folder, documentation_id)
-    _taskified_or_refusal(found)
+    _launchable_or_refusal(found)
     return found
 
 
-def _taskified_or_refusal(document: dict[str, Any]) -> dict[str, Any]:
-    """The documentation of a ``taskified`` lot, or the refusal naming its status.
+def _launchable_or_refusal(document: dict[str, Any]) -> dict[str, Any]:
+    """The documentation of a launchable lot, or the refusal naming its status.
 
     Asked of a row rather than of a whole lot, because the run's own writes judge
     the document alone: reading the task bodies to check a status would be a lot
     read per launch, and the lot can hold a hundred of them.
     """
-    if document["status"] != planning_shared.TASKIFIED:
+    if document["status"] not in LAUNCHABLE_STATUSES:
         raise BatchListingError(
             422,
             Refusal(
@@ -157,14 +171,27 @@ def _taskified_or_refusal(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
+def _has_work_to_run(document: dict[str, Any]) -> bool:
+    """Whether a lot still holds work for a launch to run.
+
+    A ``ready`` task is the work. An ``on_going`` row is the stale claim of a run
+    that died — the open resets it back to ``ready`` — so it is work too, and the
+    restart is what runs it again.
+    """
+    return any(
+        task["state"] in (planning_shared.TASK_READY, planning_shared.ON_GOING)
+        for task in document["tasks"]
+    )
+
+
 def launchable_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
     """The lot a launch may run, or the refusal that says what to do next.
 
-    Two rules, and each refusal names its remedy: the document must be
-    ``taskified``, and its lot must still hold at least one ``ready`` task.
+    Two rules, and each refusal names its remedy: the document must be launchable
+    (``taskified`` or ``in_progress``), and its lot must still hold work to run.
     """
-    found = taskified_lot(folder, documentation_id)
-    if not any(task["state"] == planning_shared.TASK_READY for task in found["tasks"]):
+    found = runnable_lot(folder, documentation_id)
+    if not _has_work_to_run(found):
         raise BatchListingError(
             422, Refusal("batches.lot_without_ready_task", {"title": found["title"]})
         )
@@ -181,23 +208,25 @@ def launchable_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
 
 
 def open_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
-    """Take one ``taskified`` lot into a run, and answer the lot as launched.
+    """Take one launchable lot into a run, and answer the lot as launched.
 
-    Three writes, in the order the rows have to move:
+    The writes, in the order the rows have to move:
 
     * every ``on_going`` task of the lot goes back to ``ready`` — the claim that
       justified them died with the tab or the process that made it, and the caller
       holds the workspace's slot, so no live turn is stepped on;
-    * the **map** moves ``ready -> on_going``. It is not a step of the run; it is
-      the row that says the lot itself is running;
+    * the **map** moves ``ready -> on_going`` when it is still ``ready``. It is
+      not a step of the run; it is the row that says the lot itself is running;
     * the **document** moves ``taskified -> in_progress``, which is what takes it
-      out of the dialog's list for as long as the run lasts.
+      out of the dialog's list for as long as the run lasts. A lot already
+      ``in_progress`` — the restart case — keeps the status it has.
 
-    A lot left with no ``ready`` task after the reset is refused **before** any of
-    the three, so a launch that cannot run leaves the store as it found it.
+    A lot left with no ``ready`` task after the reset is refused, so a launch
+    that cannot run moves the document and the map no further.
     """
     try:
-        _taskified_or_refusal(appdb.planning_documentation(folder, documentation_id))
+        document = appdb.planning_documentation(folder, documentation_id)
+        _launchable_or_refusal(document)
         found = appdb.planning_reset_stale_tasks(folder, documentation_id)
         if not any(
             task["state"] == planning_shared.TASK_READY for task in found["tasks"]
@@ -208,9 +237,10 @@ def open_lot(folder: str, documentation_id: Any) -> dict[str, Any]:
         picture = found["bigPicture"]
         if picture is not None and picture["state"] == planning_shared.TASK_READY:
             appdb.planning_set_task_state(folder, picture["id"], planning_shared.ON_GOING)
-        appdb.planning_set_documentation_status(
-            folder, documentation_id, planning_shared.IN_PROGRESS
-        )
+        if document["status"] != planning_shared.IN_PROGRESS:
+            appdb.planning_set_documentation_status(
+                folder, documentation_id, planning_shared.IN_PROGRESS
+            )
         # Re-read rather than patch the reset's answer: what a launch is handed is
         # the lot **as the run opened it**, map row and status included.
         return appdb.planning_task_lot(folder, documentation_id)

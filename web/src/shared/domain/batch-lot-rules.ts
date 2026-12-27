@@ -8,11 +8,13 @@ import type { AgentRow } from '../api/schema/agents'
 import type { BatchLot, BatchLotTask, BatchRequiredConnector } from '../api/schema/batch'
 import { tr } from '../i18n'
 
-// The two task states the lot's decisions read. They are the store's vocabulary
-// (`planning_shared.TASK_READY` / `TASK_DONE`), not a second one: a task waiting
-// for its turn reads `ready`, and only the runner's agent marks it `done`.
+// The task states the lot's decisions read. They are the store's vocabulary
+// (`planning_shared`), not a second one: a task waiting for its turn reads
+// `ready`, only the runner's agent marks it `done`, and `on_going` is the stale
+// claim of a run that died mid-task — the open resets it back to `ready`.
 export const TASK_READY = 'ready'
 export const TASK_DONE = 'done'
+export const TASK_ON_GOING = 'on_going'
 
 // The per-task user message, verbatim — the task's identity, its markdown body
 // as the row holds it, and the state the runner expects. The app hands the body
@@ -243,10 +245,17 @@ export function launchGuardSentence(facts: LaunchGuardFacts): string | null {
   })
 }
 
+// The tasks a launch would run: the `ready` ones, plus the stale `on_going` ones
+// a dead run left behind — the open resets those back to `ready` before the
+// first turn, which is what makes a lot a run left behind restartable.
+export function runnableTasksOf(lot: BatchLot | null): BatchLotTask[] {
+  if (!lot) return []
+  return lot.tasks.filter((task) => task.state === TASK_READY || task.state === TASK_ON_GOING)
+}
+
 // Whether the form's Launch can be pressed at all: a chosen documentation whose
-// lot still holds at least one `ready` task. The dialog's own copy about *why
-// not* is the feature's (`batch/lot-labels.ts`); this is the rule the launch
-// re-checks.
+// lot still holds work to run. The dialog's own copy about *why not* is the
+// feature's (`batch/lot-labels.ts`); this is the rule the launch re-checks.
 export function canLaunchOf(state: {
   active: boolean
   loading: boolean
@@ -255,8 +264,7 @@ export function canLaunchOf(state: {
 }): boolean {
   if (state.active || state.loading) return false
   if (!state.documentation) return false
-  const lot = state.lot
-  return !!lot && lot.tasks.some((task) => task.state === TASK_READY)
+  return runnableTasksOf(state.lot).length > 0
 }
 
 // The label a lot is named by, in the log's own words: its position and title.

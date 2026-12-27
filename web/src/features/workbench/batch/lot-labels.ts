@@ -3,18 +3,18 @@
 
 import { i18n } from '../../../shared/i18n'
 import type { BatchLot } from '../../../shared/api/schema/batch'
+import { runnableTasksOf } from '../../../shared/domain/batch-lot-rules'
 
-// The count line: how many ready tasks the lot holds. A lot whose tasks were all
+// The count line: how many tasks the lot has to run. A lot whose tasks were all
 // marked `done` has nothing left to run, which is the sentence's own answer.
 export function countLabelOf(lot: BatchLot | null): string {
   if (!lot) return '—'
-  const ready = lot.tasks.filter((task) => task.state === 'ready').length
-  return i18n.t('workbench.batch.foundTasks', { count: ready })
+  return i18n.t('workbench.batch.foundTasks', { count: runnableTasksOf(lot).length })
 }
 
-/** A lot holding no `ready` task, so there is nothing left to run. */
+/** A lot holding no task to run, so there is nothing left to run. */
 export function countHintOf(lot: BatchLot | null): string {
-  if (!lot || lot.tasks.some((task) => task.state === 'ready')) return ''
+  if (!lot || runnableTasksOf(lot).length > 0) return ''
   return ` ${i18n.t('workbench.batch.noReadyHint')}`
 }
 

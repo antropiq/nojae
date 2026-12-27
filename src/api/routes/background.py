@@ -278,9 +278,10 @@ def build_pins(
     The agent resolves the way a chat turn resolves it (the mode, the store's
     row, the connection), the connection refuses the same way, and the tools are
     the workspace's own narrowed by the launch's allowlist -- all read here and
-    frozen into the pins. The document must be ``taskified`` here, before
-    anything is held; its tasks are frozen by :meth:`BackgroundLotRun.prepare`
-    once the claim is taken, because the stale ``on_going`` reset comes between.
+    frozen into the pins. The document must be launchable (``taskified`` or
+    ``in_progress``) here, before anything is held; its tasks are frozen by
+    :meth:`BackgroundLotRun.prepare` once the claim is taken, because the stale
+    ``on_going`` reset comes between.
 
     ``hub_set`` is the workspace's hub set from the pool: the run keeps this
     reference, so a hub restart elsewhere cannot move the tools its tasks reach.
@@ -310,7 +311,7 @@ def build_pins(
         raise PinRefusal(
             Refusal("agents.no_model", {"who": mode.label})
         )
-    listing = batch_core.taskified_lot(resolved_root, documentation_id)
+    listing = batch_core.runnable_lot(resolved_root, documentation_id)
     picture = listing["bigPicture"]
     return LotPins(
         workspace=resolved_root,

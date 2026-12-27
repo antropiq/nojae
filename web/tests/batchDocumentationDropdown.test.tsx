@@ -284,6 +284,40 @@ describe('the documentation dropdown', () => {
     expect(screen.getByRole('checkbox', { name: 'Run in background' })).toBeEnabled()
   })
 
+  it('a lot a run left behind is launchable again', async () => {
+    // The documentation reads `in_progress`, and the task whose turn died with
+    // the run still reads `on_going`: the restart counts it as work.
+    const stale = { ...taskEntry(1), state: 'on_going' as const }
+    stubRoutes({
+      documentations: [documentationEntry(7, 'Checkout', 2)],
+      lot: { ...lotBody({ tasks: [stale, taskEntry(2)] }), status: 'in_progress' },
+    })
+    await batch().refreshLot()
+    renderDialog()
+
+    fireEvent.change(lotSelect(), { target: { value: '7' } })
+    await waitFor(() => expect(batch().lot).not.toBeNull())
+
+    expect(dialogText()).toContain('Found tasks 2')
+    expect(screen.getByTestId('batch-launch')).toBeEnabled()
+  })
+
+  it('a lot with nothing left to run keeps Launch disabled', async () => {
+    const done = { ...taskEntry(1), state: 'done' as const }
+    stubRoutes({
+      documentations: [documentationEntry(7, 'Checkout', 1)],
+      lot: lotBody({ tasks: [done] }),
+    })
+    await batch().refreshLot()
+    renderDialog()
+
+    fireEvent.change(lotSelect(), { target: { value: '7' } })
+    await waitFor(() => expect(batch().lot).not.toBeNull())
+
+    expect(dialogText()).toContain(i18n.t('workbench.batch.noReadyHint'))
+    expect(screen.getByTestId('batch-launch')).toBeDisabled()
+  })
+
   it('choosing a lot fills the lines it already shows instead of adding some', async () => {
     stubRoutes({
       documentations: [documentationEntry(7, 'Checkout', 2)],

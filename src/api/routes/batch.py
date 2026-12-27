@@ -49,12 +49,13 @@ def get_batch_tasks(
 
 @router.get("/batch/documentations")
 def get_batch_documentations(request: Request) -> dict[str, Any]:
-    """The ``taskified`` documentations of **this request's** workspace.
+    """The launchable documentations of **this request's** workspace.
 
     The batch dialog's dropdown: id, title and task count, so a lot is chosen by
-    the title the user knows rather than typed. Only a document holding a
-    well-formed lot is offered, because a document that cannot run is not an
-    option; a project nobody has planned in answers an empty list.
+    the title the user knows rather than typed. The ``taskified`` documents are
+    offered, and so are the ``in_progress`` ones — a lot a run left behind, which
+    the dialog offers so it can be restarted; a project nobody has planned in
+    answers an empty list.
 
     ``requiredConnectors`` is served beside the list so the dialog's launch guard
     judges the same connectors the launch gate does, in the same order: it is the
@@ -122,7 +123,8 @@ def post_batch_lot_open(body: BatchLotRunIn, request: Request) -> dict[str, Any]
     ``ready``, the lot's **map** moves ``ready -> on_going`` — the row that says
     the lot itself is running — and the **document** moves
     ``taskified -> in_progress``, which is what takes it out of the dialog's list
-    for as long as the run lasts. The three writes are the core's, shared with the
+    for as long as the run lasts. A lot already ``in_progress`` — the restart
+    case — keeps the status it has. The writes are the core's, shared with the
     background run, so the two runners cannot drift about what a launched lot
     looks like in the store.
     """

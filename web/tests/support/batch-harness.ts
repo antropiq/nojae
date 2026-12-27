@@ -153,24 +153,31 @@ export function sseChunks(frameTexts: string[], onDelivered?: (delivered: number
 
 // -- the lot -----------------------------------------------------------------
 
-/** One task row: `title` says the same thing `position` does, so a case reads. */
-export function task(position: number, title = `Task ${position}`): BatchLotTask {
-  return { id: 100 + position, position, title, state: 'ready', content: `# ${title}` }
+/** One task row: `title` says the same thing `position` does, so a case reads.
+ * `state` is the row's state — `on_going` is the stale claim of a dead run. */
+export function task(
+  position: number,
+  title = `Task ${position}`,
+  state: BatchLotTask['state'] = 'ready',
+): BatchLotTask {
+  return { id: 100 + position, position, title, state, content: `# ${title}` }
 }
 
-/** A lot whose map is optional and whose tasks are the ones handed over. */
+/** A lot whose map is optional and whose tasks are the ones handed over.
+ * `status` is the documentation's: `in_progress` is a lot a run left behind. */
 export function lotOf(
   tasks: readonly BatchLotTask[],
-  { bigPicture = null as string | null } = {},
+  {
+    bigPicture = null as string | null,
+    status = 'taskified',
+  }: { bigPicture?: string | null; status?: string } = {},
 ): BatchLotPayload {
   return {
     id: 7,
     title: 'Checkout',
-    status: 'taskified',
+    status,
     bigPicture:
-      bigPicture === null
-        ? null
-        : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
+      bigPicture === null ? null : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
     tasks: tasks.map((item) => ({ ...item })),
     taskCount: tasks.length,
     workspace: '/srv/proj',
@@ -227,6 +234,9 @@ export interface StubOptions {
   tasks: BatchLotTask[]
   /** The lot's map body, when the case wants one to ride as `batchContext`. */
   bigPicture?: string | null | undefined
+  /** The documentation's status, as the lot read answers it: `in_progress` is a
+   * lot a run left behind, which the restart walks again. */
+  lotStatus?: string | undefined
   /** How many turns of a task it takes before its row reads `done` (Infinity: never). */
   markedAfter?: Record<number, number> | undefined
   failListing?: boolean | undefined
@@ -299,6 +309,7 @@ export function stubRoutes(options: StubOptions): void {
     sent,
     tasks,
     bigPicture = null,
+    lotStatus = 'taskified',
     markedAfter = {},
     failListing = false,
     duringTurn = null,
@@ -471,7 +482,11 @@ export function stubRoutes(options: StubOptions): void {
             json: async () => ({ detail: 'Batch lot could not be read' }),
           }
         }
-        return { ok: true, status: 200, json: async () => lotOf(rows, { bigPicture }) }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => lotOf(rows, { bigPicture, status: lotStatus }),
+        }
       }
       throw new Error(`unexpected fetch: ${key}`)
     }),
@@ -493,6 +508,7 @@ export async function seedLot(
   {
     agent = 'code',
     bigPicture = null as string | null,
+    status = 'taskified',
     requiredConnectors = SERVED_CONNECTORS,
     runner = servedRunner(),
   } = {},
@@ -504,7 +520,7 @@ export async function seedLot(
     // the agent every task turn of every lot here runs in.
     requiredConnectors: [...requiredConnectors],
     runnerAgent: runner,
-    lot: lotOf(items, { bigPicture }),
+    lot: lotOf(items, { bigPicture, status }),
   })
   await queryClient.fetchQuery(agentsQuery()).catch(() => undefined)
   useAgentsStore.setState({ current: agent })

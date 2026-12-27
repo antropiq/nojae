@@ -2,10 +2,11 @@
 // `GET /api/batch/tasks` — and of the two background-lot answers beside them.
 //
 // A lot is a **documentation's tasks, and its map**: no path, no prefix, no
-// folder. `documentations` is the `taskified` documents of the request's
-// workspace with their task count; one document's lot then answers the big
-// picture's body (every task turn sends it as `batchContext`) and each task's
-// id, `position`, title, `state` and body.
+// folder. `documentations` is the launchable documents of the request's
+// workspace — `taskified`, and `in_progress` too, a lot a run left behind —
+// with their task count; one document's lot then answers the big picture's body
+// (every task turn sends it as `batchContext`) and each task's id, `position`,
+// title, `state` and body.
 //
 // A task's body travels because the browser's loop composes the turn itself: the
 // model has no file to open, so the app hands the row over verbatim. `state` is
@@ -51,7 +52,7 @@ export const batchLotPayload = batchLot.extend({
   workspace: z.string(),
 })
 
-/** One `taskified` documentation offered by the dropdown. */
+/** One launchable documentation offered by the dropdown. */
 export const batchDocumentationEntry = z.object({
   id: z.number(),
   title: z.string(),

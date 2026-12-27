@@ -185,18 +185,18 @@ def listing(client: TestClient, documentation: Any, *, about: Any = None):
 
 
 class TestTheDocumentationList:
-    """The dropdown's source: the ``taskified`` documents, with their task count."""
+    """The dropdown's source: the launchable documents, with their task count."""
 
-    def test_only_taskified_documents_are_offered_with_their_task_count(
+    def test_taskified_and_in_progress_documents_are_offered_with_their_task_count(
         self, batch_client: TestClient, tmp_path: Path
     ):
         kept = make_lot(tmp_path, "Checkout", tasks=("First", "Second"))
         make_lot(tmp_path, "Still drafting", status="draft")
         make_lot(tmp_path, "Locked only", status="ready")
         make_lot(tmp_path, "Archived", status="archived")
-        # A lot a run is inside, and a lot a run finished: neither is a lot to
-        # launch, and the second one is the state a completed lot ends in.
-        make_lot(tmp_path, "Running", status="in_progress")
+        # A lot a run left behind is offered so it can be restarted; a lot a run
+        # finished is not, because that is the state a completed lot ends in.
+        running = make_lot(tmp_path, "Running", status="in_progress")
         make_lot(tmp_path, "Already ran", status="done")
 
         body = documentations(batch_client).json()
@@ -208,7 +208,12 @@ class TestTheDocumentationList:
                 "id": kept["documentation"],
                 "title": "Checkout",
                 "taskCount": 2,
-            }
+            },
+            {
+                "id": running["documentation"],
+                "title": "Running",
+                "taskCount": 2,
+            },
         ]
 
     def test_the_list_names_the_agent_its_lots_run_in(
@@ -443,6 +448,41 @@ class TestTheLaunchRules:
         assert found["id"] == lot["documentation"]
         assert found["status"] == "taskified"
 
+    def test_an_in_progress_lot_is_launchable_so_a_stuck_lot_can_restart(
+        self, tmp_path: Path
+    ):
+        """A run that died without closing its lot leaves it ``in_progress``."""
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        set_status(lot["documentation"], "in_progress")
+
+        found = batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert found["id"] == lot["documentation"]
+        assert found["status"] == "in_progress"
+
+    def test_a_lot_holds_its_stale_on_going_rows_as_work(self, tmp_path: Path):
+        """The ``on_going`` row of a dead run is work: the open resets it."""
+        lot = make_lot(tmp_path, tasks=("First",))
+        set_status(lot["documentation"], "in_progress")
+        appdb.planning_set_task_state(str(tmp_path), lot["tasks"][0], "on_going")
+
+        found = batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert found["id"] == lot["documentation"]
+
+    def test_an_in_progress_lot_with_nothing_to_run_is_refused(self, tmp_path: Path):
+        """A restart needs work: a lot whose rows are all ``done`` has none."""
+        lot = make_lot(tmp_path, tasks=("First",))
+        set_status(lot["documentation"], "in_progress")
+        appdb._write(
+            "UPDATE tasks SET state = ? WHERE id = ?", ("done", lot["tasks"][0])
+        )
+
+        with pytest.raises(batch_core.BatchListingError) as refused:
+            batch_core.launchable_lot(str(tmp_path), lot["documentation"])
+
+        assert refused.value.refusal.key == "batches.lot_without_ready_task"
+
 
 def state_of(documentation_id: int, position: int) -> str:
     """One row of one lot, by its position: the map is the one at 0."""
@@ -496,6 +536,23 @@ class TestTheRunsOwnWrites:
         found = batch_core.open_lot(str(tmp_path), lot["documentation"])
 
         assert [task["state"] for task in found["tasks"]] == ["ready", "ready"]
+
+    def test_a_restart_of_an_in_progress_lot_keeps_its_status_and_frees_its_rows(
+        self, tmp_path: Path
+    ):
+        """The restart case: a lot a run left ``in_progress`` opens again as it was."""
+        lot = make_lot(tmp_path, tasks=("First", "Second"))
+        batch_core.open_lot(str(tmp_path), lot["documentation"])
+        # The run died mid-lot: one task's claim is stale, the rest never ran.
+        appdb.planning_set_task_state(str(tmp_path), lot["tasks"][0], "on_going")
+
+        found = batch_core.open_lot(str(tmp_path), lot["documentation"])
+
+        assert found["status"] == "in_progress"
+        assert status_of(lot["documentation"]) == "in_progress"
+        assert [task["state"] for task in found["tasks"]] == ["ready", "ready"]
+        # The map was already the run's row, and stays it.
+        assert state_of(lot["documentation"], 0) == "on_going"
 
     def test_a_lot_stopped_mid_run_reopens_with_its_map_still_open(
         self, tmp_path: Path

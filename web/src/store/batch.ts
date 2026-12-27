@@ -62,7 +62,6 @@ import type { AgentRow, AgentsPayload } from '../shared/api/schema/agents'
 import { agentCanRun, agentNoModelSentence } from '../shared/domain/agent-rules'
 import {
   TASK_DONE,
-  TASK_READY,
   TURN_COMPLETED,
   canLaunchOf,
   launchGuardSentence,
@@ -71,6 +70,7 @@ import {
   nextBatchAction,
   relaunchDelayMs,
   retryReasonFor,
+  runnableTasksOf,
   taskCountedForProgress,
   taskInstructionForAttempt,
   type LotStatus,
@@ -118,7 +118,8 @@ export interface BatchSnapshot {
   /** The documentation id picked in the dropdown. Chosen, never typed. */
   documentation: number | null
   /** The dropdown's options, from `GET /api/batch/documentations`: the
-   * `taskified` documents of the tab's workspace, with their task count. */
+   * launchable documents of the tab's workspace — `taskified`, and `in_progress`
+   * too, a lot a run left behind — with their task count. */
   documentations: BatchDocumentationEntry[]
   /** The connectors the lot launch gate requires, served with the list above and
    * in the order that gate names them. Empty until that read answers. */
@@ -640,7 +641,7 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       // The other half of the same read: which agent the lots it lists run in.
       runnerAgent: answer.runnerAgent,
     })
-    // A document that left `taskified` (or a workspace that changed) must not
+    // A document that left the list (or a workspace that changed) must not
     // stay selected: Launch would have nothing to run, and the dropdown would
     // show a value that is not among its options.
     if (!answer.documentations.some((item) => item.id === get().documentation)) {
@@ -737,11 +738,11 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
     putComposerOnLotRunner()
 
     // The tasks this run is about, **pinned now**: a lot re-taskified mid-run
-    // must not change what the run walks. Only `ready` tasks run — a `failed`
-    // row is the user's lever to re-run one task by hand.
-    const tasks = lot.tasks
-      .filter((task) => task.state === TASK_READY)
-      .sort((left, right) => left.position - right.position)
+    // must not change what the run walks. The `ready` tasks run, and so do the
+    // stale `on_going` ones a dead run left behind — the open resets those back
+    // to `ready` before the first turn. A `failed` row is the user's lever to
+    // re-run one task by hand.
+    const tasks = runnableTasksOf(lot).sort((left, right) => left.position - right.position)
     if (!tasks.length) {
       releaseLotSlot()
       return

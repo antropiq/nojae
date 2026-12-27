@@ -57,8 +57,9 @@ async def post_batch_background_launch(
     documentation named, the launching tab's conversation idle, the required
     connectors on and usable by the **Task runner** — the one agent a lot may run
     in, never whatever the composer shows — that runner resolvable with a model,
-    the pool serving the workspace, the document `taskified` for this workspace,
-    and the workspace's lot slot free. Each refusal names its subject.
+    the pool serving the workspace, the document launchable (`taskified` or
+    `in_progress`) for this workspace, and the workspace's lot slot free. Each
+    refusal names its subject.
 
     Only then is the slot taken and the lot frozen — the stale `on_going` rows
     reset, the lot checked for a `ready` task, the document moved `in_progress`

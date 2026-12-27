@@ -1,11 +1,12 @@
 // The lot-launch form. A thin view: every field it shows is the batch slice's
 // state, and the count caption is what the select-time read fills.
 //
-// The lot is **chosen, not typed**: the dropdown offers one option per `taskified`
-// documentation of the tab's workspace, so a lot that cannot launch is never
-// offered and the dialog keeps no lot knowledge of its own. Both reads name the
-// tab's workspace, and the dialog re-reads on open — that re-read is what keeps a
-// stale lot from being launched after the tab has moved.
+// The lot is **chosen, not typed**: the dropdown offers one option per launchable
+// documentation of the tab's workspace — `taskified`, and `in_progress` too, a
+// lot a run left behind, offered so it can be restarted — so a lot that cannot
+// launch is never offered and the dialog keeps no lot knowledge of its own. Both
+// reads name the tab's workspace, and the dialog re-reads on open — that re-read
+// is what keeps a stale lot from being launched after the tab has moved.
 //
 // The pool's refusal (the ceiling) lands on this dialog's message line too,
 // because it is the user's to act on and the dialog is still open when it answers.
@@ -24,7 +25,7 @@ import {
 } from '@mui/material'
 
 import { useTranslation } from '../../../shared/i18n'
-import { TASK_READY, canLaunchOf, useBatchStore } from '../../../store/batch'
+import { canLaunchOf, runnableTasksOf, useBatchStore } from '../../../store/batch'
 import { countHintOf, countLabelOf, lotLabelOf, noBatchItemsOf } from './lot-labels'
 
 export function BatchDialog() {
@@ -177,7 +178,7 @@ export function BatchDialog() {
           data-testid="batch-launch"
           disabled={!canLaunch}
           title={
-            lot && !lot.tasks.some((task) => task.state === TASK_READY)
+            lot && runnableTasksOf(lot).length === 0
               ? t('workbench.batch.noReadyTask')
               : t('workbench.batch.launchTitle')
           }
