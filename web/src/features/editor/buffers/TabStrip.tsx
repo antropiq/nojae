@@ -237,7 +237,9 @@ function TabChip({
         gap: 0.5,
         pl: 0.75,
         flex: '0 0 auto',
-        maxWidth: '22ch',
+        // One fixed width for every chip, so the × lands at the same place on each
+        // tab; a longer name is ellipsised and the chip's title carries it in full.
+        width: '16ch',
         border: '1px solid',
         borderColor: 'divider',
         borderBottom: 0,

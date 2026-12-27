@@ -62,10 +62,10 @@ export function stripTitleKey(dirtyCount: number): string {
   return dirtyCount ? 'editor.area.stripUnsaved' : 'editor.area.stripTitle'
 }
 
-/** The chip's title is the path, so a name ellipsised at 22 characters can still be
- * read in full. */
+/** The chip's tooltip is the full file name, so a name ellipsised by the fixed tab
+ * width can still be read in full. */
 export function tabTitle(record: BufferRecord): string {
-  return record.path
+  return record.name
 }
 
 /** The close button's accessible name — the affordance a screen reader reaches for. */

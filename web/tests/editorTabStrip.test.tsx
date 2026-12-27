@@ -17,8 +17,8 @@ import { useWorkspaceStore } from '../src/store/workspace'
 // ---------------------------------------------------------------------------
 // What the tab strip does: it is a keyboard-navigable tablist, it turns a
 // vertical notch into sideways scrolling when its chips overflow, it closes a
-// chip on middle-click (asking first when the buffer is dirty), and its
-// freshness marker re-raises the conflict.
+// chip on middle-click (asking first when the buffer is dirty), its freshness
+// marker re-raises the conflict, and its tooltip carries the full file name.
 // The strip's pixel geometry is the e2e layer's to measure, so nothing about it
 // is asserted here.
 // ---------------------------------------------------------------------------
@@ -136,6 +136,37 @@ describe('a dirty chip marks itself', () => {
     // label at the end can never take it away.
     expect(dot.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(chip?.textContent).toContain('(unsaved changes)')
+  })
+})
+
+describe('the chip carries the full file name as its tooltip', () => {
+  it('shows the whole name, not the path, however long the name is', () => {
+    const longName = 'a-very-long-file-name-that-cannot-fit-in-one-tab.ts'
+    act(() =>
+      useEditorStore.setState((state) => ({
+        open: [
+          ...state.open,
+          fileRecordFrom(
+            {
+              path: `src/${longName}`,
+              text: 'three\n',
+              mtime: 1000,
+              size: 6,
+              language: 'typescript',
+              binary: false,
+              truncated: false,
+              encoding: 'utf-8',
+            },
+            `src/${longName}`,
+          ),
+        ],
+      })),
+    )
+    const chips = document.querySelectorAll('[data-testid="editor-tab"]')
+    const chip = chips[chips.length - 1]
+    // The fixed tab width ellipsises the label; the tooltip is where the whole
+    // file name is read, and it is the name rather than the path.
+    expect(chip?.getAttribute('title')).toBe(longName)
   })
 })
 
