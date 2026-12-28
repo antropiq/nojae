@@ -47,6 +47,7 @@ export function LspPanel({
       entries={hub.servers}
       enabled={hub.enabled}
       error={hub.error}
+      loaded={hub.loaded}
       locked={hub.locked}
       restarting={hub.restarting}
       gatedByAgent={gatedByAgent}

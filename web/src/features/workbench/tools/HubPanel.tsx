@@ -7,7 +7,9 @@
 // comes and goes is its switch list — with nothing switched on for this
 // conversation the panel shows its own empty line instead of leaving a gap in the
 // dock. A hub with nothing to switch is a panel that says so, never one that
-// disappears.
+// disappears. And while the read that lists the rows is still out, the panel
+// spins instead of saying so: "nothing is switched on" is a verdict about the
+// workspace, and an unanswered read holds none.
 //
 // Three rules the component renders rather than re-derives:
 //
@@ -27,7 +29,7 @@
 // no hub and no conversation, so it stays live while a reply streams, while a lot
 // runs, while the toggles are locked and while the agent switches this hub off.
 
-import { Box, IconButton, Switch, Typography } from '@mui/material'
+import { Box, CircularProgress, IconButton, Switch, Typography } from '@mui/material'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 
@@ -53,6 +55,8 @@ export interface HubPanelProps {
   enabled: Record<string, boolean>
   /** The route's refusal sentence for this workspace, verbatim. */
   error: string | null
+  /** The hub read answered, so the rows below are this workspace's answer. */
+  loaded: boolean
   locked: boolean
   restarting: boolean
   /** The selected agent switches this hub off. False when the list never loaded. */
@@ -76,6 +80,7 @@ export function HubPanel({
   entries,
   enabled,
   error,
+  loaded,
   locked,
   restarting,
   gatedByAgent,
@@ -91,6 +96,10 @@ export function HubPanel({
   const switchesDisabled = locked || gatedByAgent || busy
   const canRestart = !busy && !restarting
   const hub = kind.toUpperCase()
+  // Still waiting on this hub's snapshot: the rows are not there yet, so the panel
+  // that said "nothing is switched on" would be lying about a workspace that has
+  // them. A locked conversation is not waiting — its frozen set is all it gets.
+  const waiting = !loaded && !locked && !error
 
   // Why this row answers nothing, in the order the user can act on it: the agent
   // first (switching agent is one click away), then the lot, then the frozen
@@ -178,10 +187,26 @@ export function HubPanel({
         </Typography>
       ) : null}
 
-      {/* The empty line, and only it: a read that refused this workspace is a
-          sentence about the folder, so it never sits beside a line that says
-          nothing is switched on. */}
-      {!error && entries.length === 0 ? (
+      {/* The read has not answered yet: a spinner in the space the rows will take,
+          never the empty line — this workspace may well have tools, the panel has
+          simply not been told about them. */}
+      {waiting ? (
+        <Box
+          data-testid={`${kind}-panel-loading`}
+          role="status"
+          sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 24 }}
+        >
+          <CircularProgress size={14} sx={{ flex: 'none' }} />
+          <Typography variant="body2" noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>
+            {t('workbench.toolsDock.loadingLabel', { hub })}
+          </Typography>
+        </Box>
+      ) : null}
+
+      {/* The empty line, and only it: a read that refused this workspace, and one
+          that has not answered yet, are both sentences about the folder — neither
+          sits beside a line that says nothing is switched on. */}
+      {!error && !waiting && entries.length === 0 ? (
         <Typography
           data-testid={`${kind}-panel-empty`}
           component="p"

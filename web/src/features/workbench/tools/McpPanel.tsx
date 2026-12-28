@@ -45,6 +45,7 @@ export function McpPanel({
       entries={hub.connectors}
       enabled={hub.enabled}
       error={hub.error}
+      loaded={hub.loaded}
       locked={hub.locked}
       restarting={hub.restarting}
       gatedByAgent={gatedByAgent}

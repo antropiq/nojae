@@ -420,6 +420,7 @@
         "use": "Utiliser les outils {{label}} dans cette conversation"
       },
       "switchLabel": "{{hub}} {{label}} pour cette conversation",
+      "loadingLabel": "Chargement des outils {{hub}}…",
       "dotTitle": "État : {{status}}",
       "restartTitle": {
         "restartMcp": "Redémarrer le centre MCP : reconnecter les connecteurs propres à Nojaé depuis leur définition intégrée et ceux que vous avez déclarés depuis .nojae/mcp-settings.json",

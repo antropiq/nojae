@@ -99,6 +99,8 @@ const HUB_CASES: [string, { mcp: boolean; lsp: boolean }][] = [
   ['neither (a fresh workspace)', { mcp: false, lsp: false }],
 ]
 
+// The read answered in every case below: what these cases vary is what it answered
+// with, not whether it came back at all (a snapshot still out is a spinner).
 function seedHubs(): void {
   const connectors = mcp ? appOwnedRows() : []
   const servers = lsp ? [{ id: 'pyright', label: 'Pyright', status: 'running' }] : []
@@ -106,7 +108,7 @@ function seedHubs(): void {
     mcp: {
       connectors,
       enabled: Object.fromEntries(connectors.map((entry) => [entry.id, true])),
-      loaded: mcp,
+      loaded: true,
       locked: false,
       restarting: false,
       error: null,
@@ -114,7 +116,7 @@ function seedHubs(): void {
     lsp: {
       servers,
       enabled: Object.fromEntries(servers.map((entry) => [entry.id, true])),
-      loaded: lsp,
+      loaded: true,
       locked: false,
       restarting: false,
       error: null,

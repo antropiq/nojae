@@ -228,6 +228,11 @@ async function loadHub(kind: HubKind, set: Setter, get: Getter): Promise<void> {
       // which the bar already named.
       set((state) => ({ [kind]: { ...state[kind], error: exc.message } }))
       if (exc.status === 429) useWorkspaceStore.getState().reportPoolRefusal(exc.message)
+    } else {
+      // A read that never got an answer is not one that found nothing: the panel
+      // names what broke rather than waiting on a snapshot that is not coming.
+      const sentence = exc instanceof Error ? exc.message : String(exc)
+      set((state) => ({ [kind]: { ...state[kind], error: sentence } }))
     }
     set((state) => ({
       [kind]: {
