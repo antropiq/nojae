@@ -470,6 +470,7 @@ class TestTheParserOfTheCommandLine:
             "network_max_retry",
             "network_wait_for",
             "port",
+            "ssl_verify",
             "user",
             "password",
         }

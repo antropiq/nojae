@@ -51,6 +51,28 @@ def debug_enabled() -> bool:
     return False
 
 
+def ssl_verification_enabled() -> bool:
+    """Whether a model endpoint's TLS certificate is verified.
+
+    The sibling of :func:`debug_enabled`: a module-level hook, **true** by
+    default (httpx's own behaviour, and the safe one), re-pointed by ``config``
+    at the ``--ssl-verify`` boot flag. Off — the default the boot flag carries —
+    a self-signed endpoint (llama-swap's own certificate, for one) connects
+    instead of failing the handshake. The hook is read at call time, so the
+    predicate is never held stale across a re-boot.
+    """
+    return True
+
+
+def _client(timeout: httpx.Timeout) -> httpx.Client:
+    """The one construction of an endpoint client: timeout plus TLS verdict.
+
+    Both call shapes go through here so the ``verify`` answer cannot drift
+    between the streaming and non-streaming halves of the seam.
+    """
+    return httpx.Client(timeout=timeout, verify=ssl_verification_enabled())
+
+
 class LLMRequestError(Exception):
     """A call the server refused with a non-2xx answer.
 
@@ -370,7 +392,7 @@ def stream_completion(
         body["tools"] = tools
     _log_request(url, model, body)
 
-    client = httpx.Client(timeout=_timeout())
+    client = _client(_timeout())
     response: httpx.Response | None = None
     try:
         request = client.build_request(
@@ -415,7 +437,7 @@ def chat_completion(
         body.update(sampling)
     _log_request(url, model, body)
 
-    with httpx.Client(timeout=_timeout()) as client:
+    with _client(_timeout()) as client:
         response = client.post(url, json=body, headers=_headers(api_key))
     if not response.is_success:
         raise _request_error(response, url)

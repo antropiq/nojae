@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from src.config import max_tool_iteration
+from src.config import max_tool_iteration, ssl_verify_enabled
 from src.core import agent_modes, conversation_capture
 from src.core.llmkit.client import models_url
 from src.core.lsphub import all_servers
@@ -44,7 +44,7 @@ def _context_window(server_url: str, api_key: str, model: str) -> int | None:
     key = (url, model)
     try:
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        with httpx.Client(timeout=3.0) as client:
+        with httpx.Client(timeout=3.0, verify=ssl_verify_enabled()) as client:
             response = client.get(url, headers=headers)
             response.raise_for_status()
             payload = response.json()

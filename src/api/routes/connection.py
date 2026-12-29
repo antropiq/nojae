@@ -18,6 +18,7 @@ from src.api.routes.inputs import (
 )
 from src.api.routes.seam import request_language
 from src.api.routes.turn import _model_ids
+from src.config import ssl_verify_enabled
 from src.core import appdb
 from src.core.llmkit.client import models_url
 from src.core.messages import render
@@ -331,7 +332,9 @@ async def get_models(
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0, verify=ssl_verify_enabled()
+        ) as client:
             response = await client.get(url, headers=headers)
             response.raise_for_status()
             payload = response.json()

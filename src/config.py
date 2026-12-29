@@ -99,6 +99,10 @@ class BootFlags(NamedTuple):
     port: int = DEFAULT_PORT
     #: ``--https``: serve over TLS with the certificate in ``.certs/``.
     https: bool = False
+    #: ``--ssl-verify``: verify model endpoints' TLS certificates. False by
+    #: default, so a self-signed endpoint (llama-swap's own cert, for one)
+    #: connects without an operator import step.
+    ssl_verify: bool = False
     #: ``--user``: the login the app asks for, or ``None`` when it asks for none.
     user: str | None = None
     #: ``--password``: the password that user signs in with. Never printed.
@@ -246,6 +250,15 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         "plain HTTP as before.",
     )
     parser.add_argument(
+        "--ssl-verify",
+        action="store_true",
+        help="verify the TLS certificate of model servers (https:// endpoints) "
+        "against the system trust store. Off by default, so an endpoint with a "
+        "self-signed certificate — llama-swap's own, for one — connects without "
+        "importing its certificate anywhere. Set it to demand a verified "
+        "certificate on every model connection.",
+    )
+    parser.add_argument(
         "--llm-debug",
         action="store_true",
         help="log every model request's payload (URL, model, body) to this "
@@ -313,6 +326,7 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         network_wait_for=parsed.network_wait_for,
         port=parsed.port,
         https=parsed.https,
+        ssl_verify=parsed.ssl_verify,
         user=parsed.user,
         password=parsed.password,
     )
@@ -324,6 +338,17 @@ TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 def env_flag(key: str) -> bool:
     """True when an env var is set to a truthy value (1/true/yes/on)."""
     return (os.environ.get(key) or "").strip().lower() in TRUTHY_VALUES
+
+
+def ssl_verify_enabled() -> bool:
+    """True when this run was booted with ``--ssl-verify``.
+
+    The answer is **this process's**, read from :func:`boot_flags` at call time,
+    exactly like :func:`llm_debug_enabled`: the flag describes the one run a
+    process hosts, and every outbound call to a model endpoint — the chat
+    seam, the models probe, the context-window peek — must agree on it.
+    """
+    return boot_flags().ssl_verify
 
 
 def llm_debug_enabled() -> bool:
@@ -433,6 +458,12 @@ def apply_llm_debug() -> bool:
         logger.setLevel(logging.NOTSET)
         _detach_debug_handler(logger)
     llmkit_client.debug_enabled = llm_debug_enabled
+    # The TLS-verification hook travels the same road: ``llmkit`` is core and
+    # must not import this module, so the predicate is re-pointed here (once per
+    # app creation and once per parsed boot) and read at call time, like the
+    # debug switch above. False — the default — lets a self-signed endpoint
+    # connect; ``--ssl-verify`` is the switch that demands a verified chain.
+    llmkit_client.ssl_verification_enabled = ssl_verify_enabled
     return enabled
 
 

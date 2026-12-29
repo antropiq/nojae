@@ -77,6 +77,8 @@ def restart_command() -> list[str]:
         argv.append("--https")
     if flags.llm_debug:
         argv.append("--llm-debug")
+    if flags.ssl_verify:
+        argv.append("--ssl-verify")
     if flags.user is not None and flags.password is not None:
         argv += ["--user", flags.user]
     return argv

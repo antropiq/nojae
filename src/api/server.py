@@ -266,6 +266,7 @@ def create_app() -> FastAPI:
                 "networkWaitFor": boot_flags().network_wait_for,
                 "port": boot_flags().port,
                 "https": boot_flags().https,
+                "sslVerify": boot_flags().ssl_verify,
             },
             "certificate": _certificate_state(),
         }
