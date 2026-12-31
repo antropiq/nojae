@@ -516,14 +516,18 @@ export function saveRefusalFor({
 // -- the dirty answer, which decides the write's route ------------------------
 
 /** Two field-values, *the same thing the form holds*. A number typed into a
- * `type="number"` input arrives as a string while the store's row has a number, and
- * an unset column is `null` on one side and `''` on the other — neither is something
- * somebody typed, so neither may ask for a write. Anything else is compared as it
- * stands. */
+ * `type="number"` input arrives as a string while the store's row has a number, so a
+ * string against a number is read as the number it stands for. Two strings are
+ * compared as the strings they are — "1" and "01" are different names or credentials,
+ * not the same number — and an unset column is `null` on one side and `''` on the
+ * other, which neither is something somebody typed, so neither may ask for a write. */
 export function sameField(held: unknown, stored: unknown): boolean {
   if ((held ?? '') === (stored ?? '')) return true
   const bothFilled = held !== '' && held != null && stored !== '' && stored != null
   if (!bothFilled) return false
+  // Only a string against the store's number gets the numeric bridge: two strings are
+  // two strings, so a numeric-looking edit ("1" to "01") is a change, not a match.
+  if (typeof held !== 'number' && typeof stored !== 'number') return false
   const a = Number(held)
   const b = Number(stored)
   return Number.isFinite(a) && Number.isFinite(b) && a === b

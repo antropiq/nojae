@@ -298,6 +298,22 @@ describe('the dialog writes a form as soon as it stops changing', () => {
     expect(useSettingsStore.getState().modelDraft?.id).toBe(20)
   })
 
+  it('writes a numeric-looking string edit, not the same number', async () => {
+    mountDialog()
+    await flush()
+    fireEvent.click(row('tree-server-name', 'Local'))
+    await flush()
+    // Land a numeric-looking name first, so the stored row is numeric-looking too.
+    type('server-name', '1')
+    await settle()
+    // "01" is a different name, not the same number: the edit must be written.
+    type('server-name', '01')
+    await settle()
+    const saves = posts(calls).filter(([url]) => url.includes('/api/servers/save'))
+    expect(saves).toHaveLength(2)
+    expect(saves[1]?.[1]).toMatchObject({ name: '01' })
+  })
+
   it('lands an unsaved row on its stored id, so the next keystroke is an update', async () => {
     mountDialog()
     await flush()

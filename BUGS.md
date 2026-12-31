@@ -1,19 +1,5 @@
 # Bugs found
 
-### 5. Numeric-looking string edits are treated as unchanged
-
-`web/src/shared/domain/connection-rules.ts:523-529`
-
-`sameField()` compares any two filled values through `Number()` when they are not strictly equal. This is appropriate for numeric inputs, but it is also used for server/model names, API keys, prompts, and other string fields.
-
-For example, changing a server name or API key from `"1"` to `"01"` is considered equal because both convert to `1`. No auto-save request is made, although the backend would store different strings.
-
-**Reproduction:** edit an API key from `"1"` to `"01"` and wait for the debounce. No save request is sent.
-
-This is especially problematic for credentials because distinct keys can be silently treated as identical.
-
----
-
 ### 6. Several exit paths discard dirty forms without flushing them
 
 **Agents Close:** `use-agents-section.ts:281-284`  
