@@ -341,7 +341,10 @@
     },
     "restart": {
       "idle": "Restart the server",
-      "busy": "Restarting…"
+      "busy": "Restarting…",
+      "confirm": "Are you sure you want to restart Nojaé ?",
+      "cancel": "Cancel",
+      "restart": "Restart"
     },
     "connection": {
       "checking": "Checking…",

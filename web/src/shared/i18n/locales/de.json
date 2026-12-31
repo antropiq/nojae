@@ -341,7 +341,10 @@
     },
     "restart": {
       "idle": "Server neu starten",
-      "busy": "Neustart…"
+      "busy": "Neustart…",
+      "confirm": "Möchten Sie Nojaé wirklich neu starten?",
+      "cancel": "Abbrechen",
+      "restart": "Neu starten"
     },
     "connection": {
       "checking": "Wird geprüft…",

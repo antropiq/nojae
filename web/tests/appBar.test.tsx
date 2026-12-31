@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { cleanup, act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -9,6 +9,7 @@ import { PHASES_IN_FLIGHT } from '../src/shared/domain/inference-state'
 
 import { App } from '../src/app/App'
 import { Providers } from '../src/app/providers'
+import { pageReload } from '../src/features/shell/page-reload'
 import { THEME_STORAGE_KEY } from '../src/app/pre-paint'
 import { queryClient } from '../src/app/query-client'
 import { useSessionStore } from '../src/store/session'
@@ -495,9 +496,9 @@ describe('the sound toggle', () => {
 })
 
 // The restart control: the app's one restart-the-process gesture, which lives in
-// the bar rather than in the Settings dialog's boot-flags tab. What it sends is
-// unchanged — one POST to the route the dialog used — and what it adds is nothing:
-// no confirmation step, and no lock from a running reply.
+// the bar rather than in the Settings dialog's boot-flags tab. The press opens a
+// confirmation dialog; the dialog's Restart verb sends the one POST, and once the
+// restarted process answers its health probe the tab refreshes onto it.
 describe('the restart control', () => {
   /** The bar over a backend that records the restart posts and answers them. */
   function stubRestart(answer: () => Response | Promise<Response>): string[] {
@@ -526,6 +527,17 @@ describe('the restart control', () => {
     return screen.getByTestId('appbar-restart')
   }
 
+  // jsdom has no navigation to perform: the tab's refresh is a spy on the seam
+  // the restart flow reaches for, and every case here reaches it through the
+  // accepted-restart path.
+  let reload: Mock<() => void>
+  beforeEach(() => {
+    reload = vi.spyOn(pageReload, 'reload').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('sits in the bar, right of the theme toggle, and names itself', async () => {
     stubRestart(accepted)
     renderShell()
@@ -538,13 +550,65 @@ describe('the restart control', () => {
     expect(restart()).toHaveAccessibleName('Restart the server')
   })
 
-  it('sends one restart request per press, with no confirmation step', async () => {
+  it('opens the confirmation dialog on press, and sends nothing yet', async () => {
     const posts = stubRestart(accepted)
     renderShell()
 
     await userEvent.click(restart())
 
+    expect(posts).toEqual([])
+    expect(screen.getByTestId('restart-confirm-dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('restart-confirm-title')).toHaveTextContent(
+      'Are you sure you want to restart Nojaé ?',
+    )
+  })
+
+  it('Cancel closes the dialog without restarting', async () => {
+    const posts = stubRestart(accepted)
+    renderShell()
+
+    await userEvent.click(restart())
+    await userEvent.click(screen.getByTestId('restart-confirm-cancel'))
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('restart-confirm-dialog')).not.toBeInTheDocument(),
+    )
+    expect(posts).toEqual([])
+  })
+
+  it('Restart sends one request, shows the spinner, and reloads the tab once the server answers', async () => {
+    const posts = stubRestart(accepted)
+    renderShell()
+
+    await userEvent.click(restart())
+    await userEvent.click(screen.getByTestId('restart-confirm-go'))
+
     expect(posts).toEqual(['/api/restart'])
+    // The restarted process answers its probe, and the tab refreshes onto it.
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows the spinner and the restarting label while the write is in flight', async () => {
+    let release: (answer: Response) => void = () => {}
+    const gate = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    stubRestart(() => gate)
+    renderShell()
+
+    await userEvent.click(restart())
+    await userEvent.click(screen.getByTestId('restart-confirm-go'))
+
+    const go = screen.getByTestId('restart-confirm-go')
+    expect(go).toBeDisabled()
+    expect(go).toHaveTextContent('Restarting…')
+    expect(go.querySelector('[role="progressbar"]')).toBeTruthy()
+    expect(screen.getByTestId('restart-confirm-cancel')).toBeDisabled()
+
+    await act(async () => {
+      release(accepted())
+    })
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
   })
 
   it('is inert while its own write is in flight, and pressable again after', async () => {
@@ -556,6 +620,7 @@ describe('the restart control', () => {
     renderShell()
 
     await userEvent.click(restart())
+    await userEvent.click(screen.getByTestId('restart-confirm-go'))
 
     expect(restart()).toBeDisabled()
     expect(restart()).toHaveAccessibleName('Restarting…')
@@ -575,15 +640,19 @@ describe('the restart control', () => {
     expect(restart()).toBeEnabled()
   })
 
-  it('carries the server’s refusal sentence on the control, and works again', async () => {
+  it('carries the server’s refusal sentence in the dialog, and works again', async () => {
     const SENTENCE = 'This run was not started with the nojae command.'
     const posts = stubRestart(() => refused(SENTENCE))
     renderShell()
 
     await userEvent.click(restart())
+    await userEvent.click(screen.getByTestId('restart-confirm-go'))
 
-    await waitFor(() => expect(restart()).toHaveAccessibleName(SENTENCE))
-    expect(restart()).toBeEnabled()
+    await waitFor(() =>
+      expect(screen.getByTestId('restart-confirm-refusal')).toHaveTextContent(SENTENCE),
+    )
+    expect(screen.getByTestId('restart-confirm-go')).toBeEnabled()
     expect(posts).toHaveLength(1)
+    expect(reload).not.toHaveBeenCalled()
   })
 })
