@@ -7,7 +7,7 @@ import pytest
 
 from src.core import chat as chat_core
 from tests.chat import support
-from tests.llmkit_fakes import FakeStream, content_chunk, finish_chunk
+from tests.llmkit_fakes import FakeStream, content_chunk, finish_chunk, tool_call_chunk
 
 
 @pytest.fixture
@@ -138,6 +138,70 @@ class TestAToolCallWrittenAsTextIsRepaired:
         tool_turns = [m for m in calls[1]["messages"] if m["role"] == "tool"]
         assert len(tool_turns) == 2
         assert len({m["tool_call_id"] for m in tool_turns}) == 2
+
+    def test_repair_history_pairs_every_response_with_a_call(self, monkeypatch):
+        _, calls, _ = self._run(
+            monkeypatch,
+            [
+                FakeStream(
+                    [
+                        content_chunk(
+                            '<tool_call>\n'
+                            '{"name": "read_file", "arguments": {}}\n'
+                            "</tool_call>\n"
+                            '<tool_call>\n'
+                            '{"name": "read_file", "arguments": {}}\n'
+                            "</tool_call>"
+                        ),
+                        finish_chunk("stop"),
+                    ]
+                ),
+                FakeStream([content_chunk("ok"), finish_chunk("stop")]),
+            ],
+        )
+        history = calls[1]["messages"]
+        assistant = next(
+            (message for message in history if message["role"] == "assistant"), None
+        )
+        assert assistant is not None
+        response_ids = [
+            message["tool_call_id"] for message in history if message["role"] == "tool"
+        ]
+        assert [call["id"] for call in assistant["tool_calls"]] == response_ids
+
+    def test_mixed_repair_history_pairs_every_response_with_a_call(self, monkeypatch):
+        _, calls, executed = self._run(
+            monkeypatch,
+            [
+                FakeStream(
+                    [
+                        tool_call_chunk(
+                            call_id="structured-1",
+                            name="read_file",
+                            arguments='{"path": "x"}',
+                        ),
+                        content_chunk(self.LEAKED),
+                        finish_chunk("stop"),
+                    ]
+                ),
+                FakeStream([content_chunk("ok"), finish_chunk("stop")]),
+            ],
+        )
+        assert executed == ["read_file"]
+        history = calls[1]["messages"]
+        assistant = next(
+            (
+                message
+                for message in history
+                if message["role"] == "assistant" and message.get("tool_calls")
+            ),
+            None,
+        )
+        assert assistant is not None
+        response_ids = [
+            message["tool_call_id"] for message in history if message["role"] == "tool"
+        ]
+        assert [call["id"] for call in assistant["tool_calls"]] == response_ids
 
     def test_a_name_it_was_offered_is_asked_to_retry_not_listed(
         self, monkeypatch

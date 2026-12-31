@@ -626,6 +626,23 @@ def stream_chat(
             )
             # One tool turn per call written: OpenAI-style servers reject a
             # message list whose call ids were never answered.
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": iteration_content or None,
+                    "tool_calls": [
+                        {
+                            "id": f"{BAD_TOOL_CALL_ID}-{index}",
+                            "type": "function",
+                            "function": {
+                                "name": call["name"],
+                                "arguments": call["arguments"],
+                            },
+                        }
+                        for index, call in enumerate(text_calls)
+                    ],
+                }
+            )
             for index, call in enumerate(text_calls):
                 messages.append(
                     {
@@ -693,6 +710,17 @@ def stream_chat(
                         "function": {"name": call["name"], "arguments": call["arguments"]},
                     }
                     for _, call in sorted(tool_calls.items())
+                ]
+                + [
+                    {
+                        "id": f"{BAD_TOOL_CALL_ID}-{index}",
+                        "type": "function",
+                        "function": {
+                            "name": call["name"],
+                            "arguments": call["arguments"],
+                        },
+                    }
+                    for index, call in enumerate(stray_calls)
                 ],
             }
         )
