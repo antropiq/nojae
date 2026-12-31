@@ -183,7 +183,12 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
       do {
         queued.current[kind] = false
         if (!hubSelectionDiffers(activatedIds(kind), declaredRows(kind))) break
-        await useHubStore.getState().activate(kind, activatedIds(kind))
+        const written = await useHubStore.getState().activate(kind, activatedIds(kind))
+        // The write did not land: the declaration is unchanged, so the ticks go back
+        // to what it says rather than lingering on a switch the file never took.
+        if (written === null) {
+          useSettingsStore.getState().seedActivated(kind, declaredRows(kind))
+        }
         // Another pass reads the ticks again, and a dialog that closed while the pass
         // above was in flight has already dropped them: writing an empty set there
         // would clear the declaration the close said nothing about.

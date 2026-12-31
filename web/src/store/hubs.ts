@@ -273,9 +273,16 @@ async function activateHub(
     await loadHub(kind, set, get)
     return body
   } catch (exc) {
+    // An identity refusal is the seam's to act on, not the panel's to paint.
+    if (isIdentityRefusal(exc)) return null
     if (exc instanceof EndpointRefusal) {
       set((state) => ({ [kind]: { ...state[kind], error: exc.message } }))
       if (exc.status === 429) useWorkspaceStore.getState().reportPoolRefusal(exc.message)
+    } else {
+      // A write that never got an answer is not one that was refused: the panel
+      // names what broke rather than leaving the tick silently unsaved.
+      const sentence = exc instanceof Error ? exc.message : String(exc)
+      set((state) => ({ [kind]: { ...state[kind], error: sentence } }))
     }
     return null
   }

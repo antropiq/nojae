@@ -237,6 +237,10 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
         const override = kind === 'mcp' ? options.mcp : options.lsp
         if (method === 'GET' && kind === 'mcp' && options.mcpAnswer) return options.mcpAnswer()
         if (method === 'POST') {
+          // A case that wants the activation write to fail says so here, the same way
+          // it fails a connection write.
+          const saveOverride = options.saves?.[route]
+          if (saveOverride) return saveOverride(body)
           return jsonResponse(
             hubWriteAnswer(kind, override, (body.enabled as string[] | undefined) ?? []),
           )

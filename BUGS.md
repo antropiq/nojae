@@ -1,18 +1,5 @@
 # Bugs found
 
-### 9. Failed hub activation writes leave optimistic UI state and can be silent
-
-**Locations:**
-
-- `web/src/features/settings/ServersModels/use-settings-auto-save.ts:157-181,228-231`
-- `web/src/store/hubs.ts:260-280`
-
-`toggleActivated()` changes the switch state before writing. `writeHub()` ignores the result of `activate()`, and `activateHub()` returns `null` on failure without rolling back the activation IDs.
-
-For transport failures, `activateHub()` does not even set the hub error because it only handles `EndpointRefusal`.
-
-**Reproduction:** toggle an MCP/LSP switch while the network request fails. The switch remains visually changed, the declaration is unchanged, and there may be no visible error or automatic retry.
-
 ## Additional timing-dependent races worth recording
 
 - **Agents late responses after Close:** `runRead()` and `confirmDelete()` do not check `dialogOpen` after awaiting. A late response can repopulate the draft and selection after the dialog has closed (`use-agents-section.ts:177-215,343-368`).

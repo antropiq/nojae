@@ -7,6 +7,7 @@ import { queryClient } from '../src/app/query-client'
 import { SettingsDialog } from '../src/features/settings/SettingsDialog/SettingsDialog'
 import { AUTOSAVE_DELAY_MS } from '../src/shared/domain/connection-rules'
 import { queryKeys } from '../src/shared/api/keys'
+import { useHubStore } from '../src/store/hubs'
 import { useSettingsStore } from '../src/store/settings'
 import { useWorkspaceStore } from '../src/store/workspace'
 import {
@@ -458,6 +459,43 @@ describe('nothing typed is left behind by a click', () => {
     // the dialog: this section owns the activation flags and nothing else.
     expect(postFor(calls, '/api/lsp')?.[1]).toEqual({ enabled: ['pyright', 'vue'] })
     expect(useSettingsStore.getState().writeError).toBeNull()
+  })
+
+  it('a hub tick whose write never lands rolls the switch back and says so', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    const declaration = {
+      installed: true,
+      servers: [
+        { id: 'pyright', label: 'Pyright', active: true, status: 'running', error: null },
+        { id: 'vue', label: 'Vue', active: false, status: 'stopped', error: null },
+      ],
+      serversError: null,
+    }
+    // The activation write never reaches the server: a transport failure, the case
+    // that used to leave the switch on and say nothing.
+    calls = stubSettingsRoutes({
+      lsp: declaration,
+      saves: { '/api/lsp': () => Promise.reject(new TypeError('Failed to fetch')) },
+    })
+    queryClient.setQueryData(queryKeys.lsp(folder), declaration)
+    mountDialog()
+    await flush()
+    expect(useSettingsStore.getState().lspActivated).toEqual(['pyright'])
+
+    act(() => useSettingsStore.getState().setSection('lsp'))
+    await flush()
+
+    const switches = [
+      ...document.querySelectorAll<HTMLInputElement>('[data-testid="hub-activate"] input'),
+    ]
+    // Switch Vue on: the tick is optimistic, then the write fails.
+    fireEvent.click(switches[1] as HTMLInputElement)
+    await settle()
+
+    // The switch is back to what the declaration says — the write never landed, so
+    // the file was never told — and the failure is not silent.
+    expect(useSettingsStore.getState().lspActivated).toEqual(['pyright'])
+    expect(useHubStore.getState().lsp.error).toContain('Network unavailable')
   })
 
   it('re-derives the hub ticks on reopen and never writes an empty activation', async () => {
