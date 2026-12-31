@@ -1,19 +1,5 @@
 # Bugs found
 
-### 7. Agents creation can be abandoned without a save, and its response can override a newer selection
-
-**Abandonment:** `use-agents-section.ts:291-300`
-
-Selecting another agent row clears `creation` without flushing. If the user has completed a valid new-agent form but clicks a row before the 600 ms debounce, the creation form is discarded and no `/api/agents/add` request occurs.
-
-The comment describes this as deliberate, but it conflicts with the dialog’s promise that leaving a form does not lose typing.
-
-**Selection race:** `use-agents-auto-save.ts:82,105-113`
-
-When a creation write is in flight, the hook captures `wasCreation = true`. Row selection remains possible while that write is pending. When the response arrives, it clears `creation` and sets `sectionKey` back to the new agent’s ID, overriding the row the user just selected.
-
----
-
 ### 8. Clearing an agent persona does not persist
 
 **Frontend:** `web/src/shared/domain/agent-rules.ts:868-889` sends `systemMessage: ''`.

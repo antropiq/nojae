@@ -35,7 +35,7 @@ import {
   writeShapeFor,
   type AgentEntry,
 } from '../../../shared/domain/agent-rules'
-import { useAgentsStore } from '../../../store/agents'
+import { CREATION_KEY, useAgentsStore } from '../../../store/agents'
 import type { AgentWrites } from './use-agent-writes'
 
 /** Which route a form's write goes to: a new row is added, an existing one is
@@ -125,10 +125,14 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     // has since left behind, and dragging them back to it would be the one thing
     // a write of their own typing must not do. The exception is a new agent,
     // whose form had no row to stay on — so its arrival is where the selection
-    // goes.
+    // goes, **but only while the card still shows that form**: a row clicked
+    // while the write was in flight is the user's answer, and the late arrival
+    // must not override it.
     useAgentsStore.setState({
       draft: next,
-      ...(wasCreation ? { creation: null, sectionKey: written ? savedId : null } : {}),
+      ...(wasCreation && current.sectionKey === CREATION_KEY
+        ? { creation: null, sectionKey: written ? savedId : null }
+        : {}),
     })
     return false
   }, [])

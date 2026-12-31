@@ -864,6 +864,42 @@ describe('creation mode', () => {
     expect(posts()).toHaveLength(0)
   })
 
+  it('a creation write landing after a row click does not override the selection', async () => {
+    // The add answer is held by a gate so the case can click a row while the
+    // write is in flight — the late arrival must not drag the user back to the
+    // new agent's form.
+    let release: (answer: Response) => void = () => {}
+    const gate = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    calls = stubDialog({ saves: { '/api/agents/add': () => gate } })
+    mountDialog()
+    await flush()
+
+    fireEvent.click(button('agents-add'))
+    await flush()
+    type('agents-label', 'Reviewer')
+    // The pause runs and the write goes out, held by the gate.
+    await settle()
+    expect(postCount('/api/agents/add')).toBe(1)
+
+    // The user clicks a row while the write is still in flight.
+    fireEvent.click(rowByCaption('Code'))
+    await flush()
+
+    // The write's answer lands.
+    const created = withRows(agentsBody({ rows: dialogRows() }), userRow('reviewer', 'Reviewer'))
+    await act(async () => {
+      release(jsonResponse(created))
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 50)
+    })
+
+    // The clicked row is still the selection: the late answer re-baselined the
+    // list but did not move the selection off the row the user chose.
+    expect(rowByCaption('Code')).toHaveAttribute('aria-current', 'true')
+    expect(sectionByKey(CREATION_KEY)).toBeNull()
+  })
+
   it('names the collision instead of reusing an id', async () => {
     mountDialog()
     await flush()
