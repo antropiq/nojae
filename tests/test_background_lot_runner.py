@@ -212,7 +212,9 @@ class TestTheDecisionTable:
         ("outcome", "marked_done", "attempt", "active", "expected"),
         [
             ("done", True, 0, True, "next"),
-            ("done", None, 2, True, "next"),
+            ("done", None, 0, True, "retry"),
+            ("done", None, 2, True, "retry"),
+            ("done", None, 3, True, "abort"),
             ("done", False, 0, True, "retry"),
             ("done", False, 2, True, "retry"),
             ("done", False, 3, True, "abort"),
@@ -340,6 +342,27 @@ class TestTheLoop:
         first, second = (turn["messages"][0]["content"] for turn in double.turns)
         assert runner.RETRY_NOTE_TEMPLATE.replace("<retry_number>", "1") in second
         assert runner.RETRY_NOTE_TEMPLATE.replace("<retry_number>", "1") not in first
+
+    def test_an_unreadable_completion_row_retries_within_the_budget(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client,
+        fast_delays,
+    ):
+        lot = make_lot(tmp_path, ["First"])
+        double = TurnDouble(["done"])
+        double.install(monkeypatch)
+        run = build_run(tmp_path, lot["documentation"])
+        routes_state._IN_FLIGHT.claim_lot(
+            run._pins.workspace, routes_state.LotMode.BACKGROUND
+        )
+
+        monkeypatch.setattr(run, "_task_marked_done", lambda _task: None)
+        status = run.run()
+
+        assert status is LotStatus.ABORTED
+        assert len(double.turns) == runner.MAX_TASK_RETRIES + 1
+        assert task_state(lot["tasks"][0]) == "failed"
+        assert document_status(lot["documentation"]) == "taskified"
+        assert picture_state(lot["documentation"]) == "on_going"
 
     def test_the_budget_spent_fails_the_task_and_aborts_the_lot(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client,

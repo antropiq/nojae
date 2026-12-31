@@ -148,10 +148,9 @@ export type LotStatus = 'idle' | 'running' | 'stopped' | 'failed' | 'finished'
 // ran to its end, so a Stop on task 3 leaves it reading 2/3.
 export const TURN_COMPLETED: readonly TurnOutcome[] = ['done', 'truncated', 'capped']
 
-// Whether a finished turn moves the bar on. A turn that ended with the row still
-// not `done` does not: that task is about to be done again, so counting it would
-// read as progress the lot has not made. `markedDone === null` (the check could
-// not run) does count — see `taskMarkedDone`.
+// Whether a finished turn moves the bar on. Only a row confirmed `done` counts:
+// an unmarked or unreadable row means the task is about to run again, so counting
+// it would read as progress the lot has not made.
 export function taskCountedForProgress({
   outcome,
   markedDone,
@@ -159,7 +158,7 @@ export function taskCountedForProgress({
   outcome: TurnOutcome
   markedDone: TaskMarkedDone
 }): boolean {
-  return TURN_COMPLETED.includes(outcome) && markedDone !== false
+  return TURN_COMPLETED.includes(outcome) && markedDone === true
 }
 
 // What the loop does after one attempt at a task. A table rather than inline
@@ -171,7 +170,7 @@ export function taskCountedForProgress({
 //   'abort'   — the retry budget is spent, so the *remaining* tasks are not
 //               started either;
 //   'retry'   — relaunch this same task, one retry note further;
-//   'next'    — nothing says unfinished: move on.
+//   'next'    — the row is confirmed `done`: move on.
 //
 // A turn the endpoint refused for exceeding the context window is not a failed
 // lot: the oversized prompt is gone with the conversation wiped between attempts,
@@ -193,7 +192,7 @@ export function nextBatchAction({
   if (outcome === 'error' || outcome === 'not-started') return 'failed'
   if (!active || outcome === 'stopped') return 'stopped'
   if (outcome === 'context-overflow') return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
-  if (markedDone === false) return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
+  if (markedDone !== true) return attempt >= MAX_TASK_RETRIES ? 'abort' : 'retry'
   return 'next'
 }
 

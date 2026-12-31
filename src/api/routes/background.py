@@ -189,7 +189,7 @@ def next_batch_action(
         return "stopped"
     if outcome == CONTEXT_OVERFLOW_OUTCOME:
         return "abort" if attempt >= MAX_TASK_RETRIES else "retry"
-    if marked_done is False:
+    if marked_done is not True:
         return "abort" if attempt >= MAX_TASK_RETRIES else "retry"
     return "next"
 
@@ -723,8 +723,8 @@ class BackgroundLotRun:
 
         The row is the only completion evidence the run accepts: the task-runner
         agent writes ``done`` through the planning connector, and the run reads
-        it back. ``None`` -- the row could not be read -- must not be folded into
-        ``False``: retrying a finished task on a store outage costs a full turn.
+        it back. ``None`` means completion could not be confirmed, so the caller
+        retries within the same budget instead of treating the task as done.
         """
         self._renew()
         try:

@@ -200,10 +200,9 @@ export interface BatchStore extends BatchSnapshot {
 // through the planning connector, and — the row being the only completion
 // evidence the run accepts — the re-read above is how the app sees it.
 //
-// `false` when the fresh lot still carries the task in any other state
-// (unfinished: relaunch it), `true` when it reads `done`, `null` when the check
-// could not run at all. `null` must not be folded into `false`: retrying a
-// finished task on a store outage costs a full turn.
+// `false` when the fresh lot still carries the task in any other state,
+// `true` when it reads `done`, `null` when the check could not run at all.
+// Completion requires `true`: an unreadable row cannot confirm the task is done.
 //
 // A task the fresh lot no longer holds is `null` too: the run pinned its task
 // list at launch, so a lot re-taskified mid-run says nothing about this task.

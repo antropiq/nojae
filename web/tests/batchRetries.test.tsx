@@ -172,8 +172,8 @@ describe('taskCountedForProgress', () => {
     expect(taskCountedForProgress({ outcome: 'done', markedDone: false })).toBe(false)
   })
 
-  it('an inconclusive check still counts: the lot was not told it failed', () => {
-    expect(taskCountedForProgress({ outcome: 'done', markedDone: null })).toBe(true)
+  it('an inconclusive check does not count as completed progress', () => {
+    expect(taskCountedForProgress({ outcome: 'done', markedDone: null })).toBe(false)
   })
 
   it('a sign-out stop never counts as progress', () => {
@@ -222,12 +222,13 @@ describe('nextBatchAction', () => {
     ).toBe('abort')
   })
 
-  it('a marked task, and an unjudgeable one, let the lot move on', () => {
-    for (const markedDone of [true, null] as const) {
-      expect(nextBatchAction({ outcome: 'done', markedDone, attempt: 0, active: true })).toBe(
-        'next',
-      )
-    }
+  it('only a confirmed done row lets the lot move on', () => {
+    expect(nextBatchAction({ outcome: 'done', markedDone: true, attempt: 0, active: true })).toBe(
+      'next',
+    )
+    expect(nextBatchAction({ outcome: 'done', markedDone: null, attempt: 0, active: true })).toBe(
+      'retry',
+    )
   })
 
   it('Stop outranks a pending retry', () => {
@@ -423,20 +424,22 @@ describe('the loop relaunches a task whose row was never marked done', () => {
     expect(chat().messages.some((message) => message.role === 'assistant')).toBe(false)
   })
 
-  // A lot read that cannot answer is not evidence of an unmarked task: it must not
-  // burn turns relaunching work that was already done.
-  it('a lot read that fails does not trigger a retry', async () => {
+  // Without a confirmed done row the task cannot be skipped, even if every read fails.
+  it('an unreadable completion row uses the retry budget instead of skipping the task', async () => {
     const sent: string[] = []
     stubRoutes({ sent, tasks: [FIRST, SECOND], failListing: true })
     await seedLot([FIRST, SECOND])
 
     await batch().launch()
 
-    expect(sent).toHaveLength(2)
-    expect(batch().outcomes.map((item) => item.markedDone)).toEqual([null, null])
-    expect(batch().status).toBe('finished')
-    expect(batch().index).toBe(2)
-    expect(chat().error).toBeNull()
+    expect(sent).toHaveLength(MAX_TASK_RETRIES + 1)
+    expect(batch().outcomes.map((item) => item.markedDone)).toEqual(
+      Array.from({ length: MAX_TASK_RETRIES + 1 }, () => null),
+    )
+    expect(batch().status).toBe('failed')
+    expect(batch().index).toBe(0)
+    expect(chat().error).toContain(taskLabelOf(FIRST))
+    expect(chat().error).toContain(String(MAX_TASK_RETRIES))
   })
 
   // Stop during the turn that left the row unmarked: relaunching it would be
@@ -492,7 +495,9 @@ describe('the loop relaunches a task whose row was never marked done', () => {
 describe('the decision table agrees with the backend twin', () => {
   const ROWS: readonly [TurnOutcome, boolean | null, number, boolean, string][] = [
     ['done', true, 0, true, 'next'],
-    ['done', null, 2, true, 'next'],
+    ['done', null, 0, true, 'retry'],
+    ['done', null, 2, true, 'retry'],
+    ['done', null, 3, true, 'abort'],
     ['done', false, 0, true, 'retry'],
     ['done', false, 2, true, 'retry'],
     ['done', false, 3, true, 'abort'],
