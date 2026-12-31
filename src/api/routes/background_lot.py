@@ -152,7 +152,6 @@ async def post_batch_background_launch(
         ) from exc
     # The last gate: the workspace's slot, taken under its own lock so two
     # concurrent launches cannot both pass it.
-    _LIVE_RUNS.pop(pins.workspace, None)
     run = runner.BackgroundLotRun(pins)
     run.claim_slot()
     # The claim is held, so the stale ``on_going`` reset cannot step on a

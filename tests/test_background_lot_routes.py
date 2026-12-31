@@ -649,6 +649,25 @@ class TestProgress:
 
 
 class TestStop:
+    def test_a_refused_second_launch_keeps_the_live_run_stoppable(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        other = make_lot(lot_root, ["Other"], title="Other")
+        bg_client.double.release.clear()
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        assert bg_client.double.started.wait(timeout=5)
+
+        try:
+            refused = launch(bg_client, documentation=other["documentation"])
+            assert refused.status_code == 409
+
+            answered = stop(bg_client)
+            assert answered.json()["stopped"] is True
+        finally:
+            bg_client.double.release.set()
+            wait_for_the_run_to_end(lot_root)
+
     def test_stop_ends_the_lot_frees_the_slot_and_is_idempotent(
         self, bg_client: Any, lot_root: Path
     ):
