@@ -11,6 +11,7 @@ before the reply was sent would answer nothing at all, and the browser would
 read a dead connection instead of an accepted request.
 """
 
+import json
 import logging
 import os
 import sys
@@ -29,6 +30,11 @@ EXIT_DELAY_SECONDS = 1.0
 RESTART_CREDENTIAL_ENV = "NOJAE_RESTART_CREDENTIAL"
 
 
+def encode_credentials(user: str, password: str) -> str:
+    """Encode one credential pair for the restart environment hand-off."""
+    return json.dumps([user, password], ensure_ascii=False)
+
+
 def take_restart_credential() -> tuple[str, str] | None:
     """The credential a restarted process was handed, or ``None`` for none.
 
@@ -36,8 +42,16 @@ def take_restart_credential() -> tuple[str, str] | None:
     so a gated run's password lives in the process's memory only.
     """
     raw = os.environ.pop(RESTART_CREDENTIAL_ENV, "")
-    user, separator, password = raw.partition(":")
-    if not separator or not user or not password:
+    try:
+        credentials = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(credentials, list) or len(credentials) != 2:
+        return None
+    user, password = credentials
+    if not isinstance(user, str) or not isinstance(password, str):
+        return None
+    if not user or not password:
         return None
     return user, password
 
@@ -89,7 +103,7 @@ def restart_environment() -> dict[str, str]:
     env = dict(os.environ)
     flags = boot_flags()
     if flags.user is not None and flags.password is not None:
-        env[RESTART_CREDENTIAL_ENV] = f"{flags.user}:{flags.password}"
+        env[RESTART_CREDENTIAL_ENV] = encode_credentials(flags.user, flags.password)
     else:
         env.pop(RESTART_CREDENTIAL_ENV, None)
     return env

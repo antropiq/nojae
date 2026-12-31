@@ -644,7 +644,11 @@ class TestTheRestartRoute:
         assert "--user" in command and "admin" in command
         assert "s3cret" not in " ".join(command)
         env = restart_module.restart_environment()
-        assert env[restart_module.RESTART_CREDENTIAL_ENV] == "admin:s3cret"
+        monkeypatch.setenv(
+            restart_module.RESTART_CREDENTIAL_ENV,
+            env[restart_module.RESTART_CREDENTIAL_ENV],
+        )
+        assert restart_module.take_restart_credential() == ("admin", "s3cret")
 
     def test_the_credential_handoff_is_consumed_on_read(
         self, monkeypatch: pytest.MonkeyPatch
@@ -653,7 +657,8 @@ class TestTheRestartRoute:
         from src.api import restart as restart_module
 
         monkeypatch.setenv(
-            restart_module.RESTART_CREDENTIAL_ENV, "admin:s3cret"
+            restart_module.RESTART_CREDENTIAL_ENV,
+            restart_module.encode_credentials("admin", "s3cret"),
         )
 
         assert restart_module.take_restart_credential() == ("admin", "s3cret")

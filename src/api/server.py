@@ -319,8 +319,8 @@ def run(argv: Sequence[str] | None = None) -> None:
     if carried is not None:
         parsed = parsed._replace(user=carried[0], password=carried[1])
     if parsed.user is not None and parsed.password is not None:
-        os.environ[restart_module.RESTART_CREDENTIAL_ENV] = (
-            f"{parsed.user}:{parsed.password}"
+        os.environ[restart_module.RESTART_CREDENTIAL_ENV] = restart_module.encode_credentials(
+            parsed.user, parsed.password
         )
     set_boot_flags(parsed)
     flags = boot_flags()

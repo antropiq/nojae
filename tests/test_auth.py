@@ -209,17 +209,24 @@ class TestTheCookieLetsACallerThrough:
 
         # A fake hand-off credential stands in for the real environment: the
         # test must not depend on (or leak into) the process's own environment.
-        monkeypatch.setenv(restart_module.RESTART_CREDENTIAL_ENV, "admin:foo")
+        credentials = ("ali:ce", "s3:cret")
+        monkeypatch.setenv(
+            restart_module.RESTART_CREDENTIAL_ENV,
+            restart_module.encode_credentials(*credentials),
+        )
 
         served: list[object] = []
         monkeypatch.setattr(
             server_module.uvicorn, "run", lambda app, **kw: served.append(app)
         )
-        server_module.run(["--user", "admin", "--password", "foo", "--port", "9137"])
+        server_module.run(
+            ["--user", credentials[0], "--password", "placeholder", "--port", "9137"]
+        )
         try:
             with TestClient(served[0]) as client:
                 assert client.post(
-                    "/api/login", json={"user": "admin", "password": "foo"}
+                    "/api/login",
+                    json={"user": credentials[0], "password": credentials[1]},
                 ).status_code == 200
         finally:
             config_module.set_boot_flags(config_module.BootFlags())

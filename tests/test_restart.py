@@ -78,19 +78,24 @@ def test_restart_command_carries_user_without_password(
 
 
 def test_restart_environment_hands_credential(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A gated run hands the credential to the child in the environment."""
+    """A gated run hands the credential to the child without changing it."""
+    credentials = ("ali:ce", "s3:cret")
     monkeypatch.setattr(
-        config_module, "_boot_flags", BootFlags(user="alice", password="s3cret")
+        config_module, "_boot_flags", BootFlags(user=credentials[0], password=credentials[1])
     )
     env = restart_module.restart_environment()
-    assert env[restart_module.RESTART_CREDENTIAL_ENV] == "alice:s3cret"
+    monkeypatch.setenv(restart_module.RESTART_CREDENTIAL_ENV, env[restart_module.RESTART_CREDENTIAL_ENV])
+    assert restart_module.take_restart_credential() == credentials
 
 
 def test_take_restart_credential_consumes_and_drops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The credential is read once and removed from the environment."""
-    monkeypatch.setenv(restart_module.RESTART_CREDENTIAL_ENV, "alice:s3cret")
+    monkeypatch.setenv(
+        restart_module.RESTART_CREDENTIAL_ENV,
+        restart_module.encode_credentials("alice", "s3cret"),
+    )
     assert restart_module.take_restart_credential() == ("alice", "s3cret")
     # Consumed: a second read finds nothing.
     assert restart_module.take_restart_credential() is None
