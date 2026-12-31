@@ -345,7 +345,6 @@ export function useAgentsSection(): AgentsSection {
         // The successor is read **before** the answer replaces the list, so the
         // card derives no order of its own.
         const successor = successorAfterDelete(entries, pendingEntry)
-        const held = draft
         useAgentsStore.getState().dismissDelete()
         const answer = await writes
           .submit({ route: 'agents/delete', body: { id: pendingEntry.id } })
@@ -358,8 +357,10 @@ export function useAgentsSection(): AgentsSection {
         }
         // Like a save, the answer re-baselines the whole list without discarding
         // what the user typed in the agents this delete did not touch: `writtenId`
-        // is null because no row here was written as a form.
-        const next = rebaselinedDraft(createAgentDraft(answer), held, null)
+        // is null because no row here was written as a form. The draft read is the
+        // one the user holds **now** — typing made while the delete was in flight
+        // lives in it, and the snapshot taken before the request would eat it.
+        const next = rebaselinedDraft(createAgentDraft(answer), useAgentsStore.getState().draft, null)
         useAgentsStore.setState({
           draft: next,
           sectionKey: successor

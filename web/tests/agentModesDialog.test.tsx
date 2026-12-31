@@ -1518,6 +1518,85 @@ describe('auto-save (a form is written when it stops changing)', () => {
     expect(postCount('/api/agents/save')).toBe(2)
     expect(messageText()).toBe('')
   })
+
+  it('keeps the characters typed while a save was in flight', async () => {
+    // Every save is held by hand, so a case releases them one at a time.
+    const releases: ((value: Response) => void)[] = []
+    const answer = (persona: string) =>
+      withRows(agentsBody({ rows: dialogRows() }), {
+        ...userRow('scribe', 'Scribe'),
+        systemMessage: persona,
+      })
+    calls = stubDialog({
+      agents: withRows(agentsBody({ rows: dialogRows() }), userRow('scribe', 'Scribe')),
+      saves: {
+        '/api/agents/save': () => new Promise<Response>((resolve) => void releases.push(resolve)),
+      },
+    })
+    mountDialog()
+    await flush()
+    fireEvent.click(rowByCaption('Scribe'))
+    await flush()
+
+    // The pause posts the form, and the route holds the answer.
+    type('agents-persona', 'first')
+    await settle()
+    // A character typed while the write is in flight.
+    type('agents-persona', 'first and more')
+
+    // The first answer lands holding the bytes that were sent. The form keeps the
+    // character typed during the write — it is not eaten by the re-baseline.
+    await act(async () => {
+      releases[0]?.({ ok: true, status: 200, json: async () => answer('first') } as Response)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect((field('agents-persona') as HTMLTextAreaElement).value).toBe('first and more')
+
+    // The moved value is owed the next write, which lands and stores what the form held.
+    await act(async () => {
+      releases[1]?.({
+        ok: true,
+        status: 200,
+        json: async () => answer('first and more'),
+      } as Response)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect((field('agents-persona') as HTMLTextAreaElement).value).toBe('first and more')
+  })
+
+  it('keeps the characters typed while a delete was in flight', async () => {
+    let release: ((value: Response) => void) | null = null
+    const pending = new Promise<Response>((resolve) => void (release = resolve))
+    calls = stubDialog({
+      agents: withRows(agentsBody({ rows: dialogRows() }), userRow('scribe', 'Scribe')),
+      saves: { '/api/agents/delete': () => pending },
+    })
+    mountDialog()
+    await flush()
+    fireEvent.click(rowByCaption('Scribe'))
+    await flush()
+    fireEvent.click(button('agents-delete'))
+    await flush()
+    fireEvent.click(button('agents-confirm-delete'))
+    await flush()
+
+    // Typing into another agent's form while the delete is in flight.
+    fireEvent.click(rowByCaption('Code'))
+    await flush()
+    type('agents-persona', 'typed during delete')
+
+    await act(async () => {
+      release?.({
+        ok: true,
+        status: 200,
+        json: async () => agentsBody({ rows: dialogRows() }),
+      } as Response)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    const code = useAgentsStore.getState().draft?.entries.find((entry) => entry.id === 'code')
+    expect(code?.personaText).toBe('typed during delete')
+  })
 })
 
 // `Close` is the card's only exit, and it asks nothing: auto-save has already

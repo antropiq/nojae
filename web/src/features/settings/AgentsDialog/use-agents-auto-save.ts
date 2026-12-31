@@ -91,7 +91,6 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     // re-baselines that row to the store, and only what has moved on **since**
     // this snapshot is typing no write carried yet.
     const sentValues = typedSnapshot(entry)
-    const previous = held.draft
     let answer: AgentsPayload | null = null
     let owed = false
     try {
@@ -107,14 +106,21 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     // The answer still fed the composer's list (the mutation took it), but a card
     // that has dropped its forms has nothing to re-baseline.
     if (!answer || !useAgentsStore.getState().dialogOpen) return owed
-    // The answer re-baselines the list, and only the agent this write touched
-    // loses its typed state — every other agent keeps what was typed in it.
-    const next = rebaselinedDraft(createAgentDraft(answer), previous, savedId)
+    // The draft the user holds **now**, not the snapshot taken before the request:
+    // keystrokes made while the write was in flight live in it, and re-baselining
+    // the old draft would eat them. The answer re-baselines the list, and only the
+    // agent this write touched loses its typed state — every other agent keeps what
+    // was typed in it.
+    const current = useAgentsStore.getState()
+    const currentEntry = wasCreation
+      ? current.creation
+      : (current.draft?.entries.find((row) => row.id === savedId) ?? null)
+    const next = rebaselinedDraft(createAgentDraft(answer), current.draft, savedId)
     const written = next.entries.find((row) => row.id === savedId) ?? null
     // The written row itself: a keystroke made while the write was in flight is
     // put back over the answer, so no character is eaten — and because that
     // moved value differs from its fresh baseline, it is owed the next write.
-    restoreTypedFields(written, entry, sentValues)
+    restoreTypedFields(written, currentEntry, sentValues)
     // A write never moves the selection: auto-save can land for a row the user
     // has since left behind, and dragging them back to it would be the one thing
     // a write of their own typing must not do. The exception is a new agent,

@@ -1,19 +1,5 @@
 # Bugs found
 
-### 2. Agents auto-save loses edits made while a request is in flight
-
-`web/src/features/settings/AgentsDialog/use-agents-auto-save.ts:80-114`
-
-The hook captures `entry` and `previous = held.draft` before awaiting the request. After the response, it re-baselines using that old draft and calls `restoreTypedFields(written, entry, sentValues)` using the same old entry.
-
-Consequently, keystrokes made after the request started are not visible to the restoration logic. The response replaces the current draft with the old snapshot, erasing those keystrokes.
-
-The delete path has the same problem at `use-agents-section.ts:343-368`: `held = draft` is captured before the delete request, and the response uses that stale draft.
-
-**Reproduction:** delay an agent save response, type another character while it is pending, then release the response. The newer character disappears from the form.
-
----
-
 ### 3. A hidden invalid server draft can permanently block model auto-save
 
 **Locations:**
