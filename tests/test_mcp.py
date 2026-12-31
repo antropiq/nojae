@@ -1658,7 +1658,7 @@ class TestChatToolLoop:
         result = next(e for e in events if e["event"] == "tool_result")
         assert result["ok"] is False
         tool_turn = next(m for m in calls[1] if m.get("role") == "tool")
-        assert "not valid JSON" in tool_turn["content"]
+        assert "not a valid JSON object" in tool_turn["content"]
 
     def test_executor_exception_becomes_tool_result_error(self, monkeypatch):
         def boom(name, args):
