@@ -32,6 +32,7 @@ export const workspaceKeyPrefixes = [
   ['fs'],
   ['batch'],
   ['hubs'],
+  ['sent-messages'],
   ['workspace'],
   ['wizard', 'scan'],
 ] as const
@@ -184,4 +185,7 @@ export const queryKeys = {
 
   /** `GET /api/wizard/scan` — the derived facts about this folder, never its bytes. */
   wizardScan: (root: WorkspaceKey) => ['wizard', 'scan', root] as const,
+
+  /** `GET /api/sent-messages` — this folder's buffer of sent messages. */
+  sentMessages: (root: WorkspaceKey) => ['sent-messages', root] as const,
 } as const

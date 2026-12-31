@@ -2,8 +2,9 @@
 
 ``<install root>/nojae.db`` is where the app keeps the model connections
 (``servers`` + ``models``), the agent personas (``agents``), the prompt
-helpers (``prompt_helpers``), the install's preferences (``preferences``) and
-the planning store (``workspaces`` + ``documentations`` + ``tasks``).
+helpers (``prompt_helpers``), the install's preferences (``preferences``), the
+composer's buffer of sent messages (``sent_messages``) and the planning store
+(``workspaces`` + ``documentations`` + ``tasks``).
 This package owns that file and **nothing else**:
 the path, the connection lifecycle, the schema and its version gate. Every other
 module asks it for data — nobody else opens the file, nobody else writes SQL, and
@@ -25,7 +26,8 @@ holds the columns and the one read seam, :mod:`appdb.writes` the one write seam
 and the copy taken before a delete, :mod:`appdb.servers` the connection's two
 tables, read and written, :mod:`appdb.agents` the personas' table, read and
 written, :mod:`appdb.prompt_helpers` the memory bullets' table, read and
-written, :mod:`appdb.preferences` the install's one-row preference block, and
+written, :mod:`appdb.preferences` the install's one-row preference block,
+:mod:`appdb.recall` the composer's buffer of sent messages, and
 :mod:`appdb.planning` the planning store — workspaces, documentations and task
 lots, read by the app and moved by the lot run.
 
@@ -178,6 +180,11 @@ from .prompt_helpers import (
     delete_prompt_helper,
     load_prompt_helpers,
     update_prompt_helper,
+)
+from .recall import (
+    MAX_ENTRY_CHARACTERS,
+    recall_entries,
+    recall_record,
 )
 from .rows import (
     _AGENT_COLUMNS,

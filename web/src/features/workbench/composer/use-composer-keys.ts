@@ -10,8 +10,14 @@
 // anywhere: which key sends is a habit of this browser, not a property of the
 // conversation. It is read from storage at mount and written by one function, so
 // the stored value can never disagree with the live one.
+//
+// The recall chord (`Ctrl`/`Cmd`+arrow) is read here too, and before the Enter
+// gestures: it walks the workspace's sent messages, and a gesture whose meaning
+// flipped with a keyboard habit would be unusable.
 
 import { useCallback, useState } from 'react'
+
+import type { RecallDirection } from './recall-walk'
 
 // Exported so a test can assert the write-through without repeating the name.
 export const ENTER_SENDS_KEY = 'nojae:composerEnterSends'
@@ -61,6 +67,41 @@ export function enterGesture(
   }
   if (event.ctrlKey || event.metaKey) return { sends: false, stages: true }
   return { sends: enterSends ? !event.shiftKey : event.shiftKey, stages: false }
+}
+
+/**
+ * Whether this browser is a Mac, read off the user agent. Injectable the way
+ * `currentPlatform` is, so one machine can pin both branches of the chord.
+ */
+export function isMacintosh(
+  nav: { userAgent?: string } | undefined = globalThis.navigator,
+): boolean {
+  return /macintosh|mac os x/i.test(String(nav?.userAgent ?? ''))
+}
+
+/**
+ * The recall chord, or null when the key is not it.
+ *
+ * One modifier and only that one: on a Mac the command key is the chord and
+ * Ctrl+arrow is an OS-level gesture that never reaches the app, so a Ctrl variant
+ * there would be dead code. Shift and Alt are not consulted, as for Enter. An
+ * IME candidate window owns the arrows too.
+ */
+export function recallGesture(
+  event: {
+    key: string
+    ctrlKey: boolean
+    metaKey: boolean
+    isComposing?: boolean
+  },
+  mac: boolean,
+): RecallDirection | null {
+  if (event.isComposing === true) return null
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return null
+  const held = mac ? event.metaKey : event.ctrlKey
+  const other = mac ? event.ctrlKey : event.metaKey
+  if (!held || other) return null
+  return event.key === 'ArrowUp' ? 'older' : 'newer'
 }
 
 export function useComposerKeys() {

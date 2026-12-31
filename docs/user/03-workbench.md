@@ -33,6 +33,16 @@ Elle garde aussi la trace des fichiers que l'agent a modifiés dans le dossier d
 
 ![La bande des messages mis de côté : deux messages numérotés, prêts à partir ensemble.](imgs/workbench-staged.png)
 
+### Revenir sur un message envoyé
+
+1. Appuyer sur « Ctrl + Flèche haut » pour rappeler le dernier message envoyé dans ce dossier de travail ; « Ctrl + Flèche bas » remonte vers les plus récents.
+   Sur Mac, la touche est « Cmd » : « Cmd + Flèche haut » et « Cmd + Flèche bas ».
+2. Le message rappelé remplace tout le texte de la zone de composition ; les images attachées ne bougent pas.
+   Le brouillon en cours n'est pas perdu : il revient en dernier, avec « Ctrl + Flèche bas » depuis le message le plus récent.
+3. Le souvenir est celui du dossier de travail, ni de la conversation ni de l'agent : il survit à un redémarrage de la conversation et à la fermeture de l'onglet.
+   Un message déjà retenu n'est pas noté deux fois.
+4. En haut ou en bas du parcours, la combinaison ne fait rien et n'affiche rien ; elle ne fait rien non plus pendant que l'agent répond.
+
 ### Choisir l'agent
 
 1. Ouvrir le menu déroulant « Agent mode » (mode d'agent), à droite de la zone de composition.

@@ -9,7 +9,7 @@ The promises asserted here, in the order the module states them:
 * **the path is the install root's**, built by one ``Path`` join — no platform
   branch, no separator spelled, no ``~`` expansion, no drive assumption (§4.9);
 * **the schema is the spec's** (§4.2), read back out of the file rather than
-  trusted from the statement that made it: the eight tables and no ninth, every
+  trusted from the statement that made it: the nine tables and no tenth, every
   column, the ``UNIQUE`` constraints, both ``ON DELETE`` clauses, the nullable
   samplers that keep ``0`` and "not set" apart, and the planning store's own
   lot invariants;
@@ -212,8 +212,8 @@ class TestTheSchema:
         }
         assert appdb.version_of() == appdb.SCHEMA_VERSION
 
-    def test_the_file_holds_exactly_the_eight_tables(self, store_root: Path):
-        """No ninth table and no key/value bag (D5)."""
+    def test_the_file_holds_exactly_the_nine_tables(self, store_root: Path):
+        """No tenth table and no key/value bag (D5)."""
         appdb.prepare()
         with raw(store_root / "nojae.db", read_only=True) as conn:
             names = _tables(conn)
@@ -224,6 +224,7 @@ class TestTheSchema:
             "models",
             "preferences",
             "prompt_helpers",
+            "sent_messages",
             "servers",
             "tasks",
             "workspaces",
@@ -286,6 +287,12 @@ class TestTheSchema:
                 ("id", "INTEGER", False),
                 ("language", "TEXT", True),
             ],
+            "sent_messages": [
+                ("id", "INTEGER", False),
+                ("workspace_id", "INTEGER", True),
+                ("text", "TEXT", True),
+                ("created_at", "TEXT", True),
+            ],
             "workspaces": [
                 ("id", "INTEGER", False),
                 ("path", "TEXT", True),
@@ -332,7 +339,9 @@ class TestTheSchema:
 
         assert "REFERENCES servers(id) ON DELETE CASCADE" in ddl["models"]
         assert "REFERENCES models(id) ON DELETE SET NULL" in ddl["agents"]
+        assert "REFERENCES workspaces(id) ON DELETE CASCADE" in ddl["sent_messages"]
         assert "UNIQUE (server_id, name)" in ddl["models"]
+        assert "UNIQUE (workspace_id, text)" in ddl["sent_messages"]
         assert "max_tool_iteration  INTEGER NOT NULL DEFAULT 25" in ddl["agents"]
 
     def test_the_two_unique_constraints_are_enforced(self, store_root: Path):
@@ -825,6 +834,7 @@ class TestTheVersionGate:
         appdb.prepare()
         with raw(target) as conn:
             # The file as level 3 left it: the same tables, the pinned map row.
+            conn.execute("DROP TABLE sent_messages")
             conn.execute("DROP TABLE tasks")
             conn.execute(LEVEL_3_TASKS_DDL)
             conn.execute(
@@ -862,6 +872,44 @@ class TestTheVersionGate:
                 conn.execute("UPDATE tasks SET state = 'failed' WHERE position = 0")
             with pytest.raises(sqlite3.IntegrityError):
                 add_task(conn, documentation_id, position=3, is_big_picture=1)
+
+    def test_a_level_4_store_gains_the_buffer_and_keeps_every_row(
+        self, store_root: Path
+    ):
+        """The path an existing install takes into the composer's buffer.
+
+        The level-4 step is the shipped one, so what is asserted is its effect:
+        one empty table beside the eight that were already there, every row and
+        every id the install had still there, and no existing column touched.
+        """
+        target = store_root / "nojae.db"
+        appdb.prepare()
+        with raw(target) as conn:
+            conn.execute("INSERT INTO servers (name, url) VALUES ('S', 'http://s')")
+            conn.execute("INSERT INTO agents (id, label) VALUES ('code', 'Code')")
+            conn.execute("INSERT INTO preferences (id, language) VALUES (1, 'fr')")
+            workspace_id, documentation_id = planning_rows(conn)
+            add_task(conn, documentation_id, position=0, title="The map",
+                     is_big_picture=1)
+            conn.execute("DROP TABLE sent_messages")
+            conn.execute("PRAGMA user_version = 4")
+
+        result = appdb.prepare()
+
+        assert result["upgraded_from"] == 4
+        assert result["version"] == appdb.SCHEMA_VERSION
+        with raw(target, read_only=True) as conn:
+            assert _tables(conn) == sorted(appdb.TABLE_NAMES)
+            assert conn.execute("SELECT id, name FROM servers").fetchall() == [(1, "S")]
+            assert conn.execute("SELECT id FROM agents").fetchall() == [("code",)]
+            assert conn.execute("SELECT language FROM preferences").fetchone() == ("fr",)
+            assert conn.execute("SELECT id FROM workspaces").fetchall() == [
+                (workspace_id,)
+            ]
+            assert conn.execute(
+                "SELECT id, title FROM tasks ORDER BY id"
+            ).fetchall() == [(1, "The map")]
+            assert conn.execute("SELECT count(*) FROM sent_messages").fetchone() == (0,)
 
     def test_a_level_3_file_is_refused_by_an_app_that_knows_only_level_2(
         self, store_root: Path, monkeypatch: pytest.MonkeyPatch

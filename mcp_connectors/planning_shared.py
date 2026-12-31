@@ -115,10 +115,11 @@ PLANNING_TASKS_REBUILD: tuple[str, ...] = (
     " ON tasks(documentation_id) WHERE is_big_picture = 1",
 )
 
-#: The level at which those tables exist, recorded in ``PRAGMA user_version``.
-#: The app writes it and the connector refuses every other level, so the two
-#: processes cannot disagree about which file they may serve.
-SCHEMA_LEVEL = 4
+#: The level of the file this connector may serve, recorded in
+#: ``PRAGMA user_version``. The app writes it and the connector refuses every
+#: other level, so the two processes cannot disagree about which file they may
+#: serve.
+SCHEMA_LEVEL = 5
 
 #: How long this file's writers wait for the lock before giving up, in
 #: milliseconds: the one timeout both processes carry.

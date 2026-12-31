@@ -263,6 +263,7 @@ def create_app() -> FastAPI:
                 "llmDebug": boot_flags().llm_debug,
                 "networkMaxRetry": boot_flags().network_max_retry,
                 "networkWaitFor": boot_flags().network_wait_for,
+                "lastSentMessageBuffer": boot_flags().last_sent_message_buffer,
                 "port": boot_flags().port,
                 "https": boot_flags().https,
                 "sslVerify": boot_flags().ssl_verify,

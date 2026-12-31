@@ -1,8 +1,9 @@
 """The chat turn: one streamed reply, and the request that can pause it."""
 
 import asyncio
+import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -11,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from src.api.events import sse_format
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.hubs import _acquire_hub_set_async
-from src.api.routes.inputs import ChatIn
+from src.api.routes.inputs import ChatIn, ChatMessage
 from src.api.routes.seam import request_language, require_workspace
 from src.api.routes.session import session_of
 from src.api.routes.state import (
@@ -26,8 +27,8 @@ from src.api.routes.turn import (
     _chat_tool_kwargs,
     turn_can_open_a_file,
 )
-from src.config import agent_instructions_block, network_fail_budget
-from src.core import agent_modes, conversation_capture
+from src.config import agent_instructions_block, boot_flags, network_fail_budget
+from src.core import agent_modes, appdb, conversation_capture
 from src.core import skills as skills_core
 from src.core.chat import stream_chat
 from src.core.messages import render
@@ -36,8 +37,33 @@ from src.core.messages import render
 
 router = APIRouter()
 
+_log = logging.getLogger("nojae")
+
 #: The events that end a reply: exactly one of them closes every turn.
 TERMINAL_EVENTS: tuple[str, ...] = ("done", "error", "pause_ack")
+
+
+def _flush_texts(messages: Sequence[ChatMessage]) -> list[str]:
+    """The texts of the turns this request added, in flush order.
+
+    The browser posts the whole thread, so the flush is its **trailing run of
+    user-role messages**. A turn's text is its content, or the text of its parts
+    list — an image-only turn has none, and so records nothing.
+    """
+    texts: list[str] = []
+    for message in reversed(messages):
+        if message.role != "user":
+            break
+        content = message.content
+        if isinstance(content, str):
+            texts.append(content)
+            continue
+        for part in content:
+            if part.type == "text":
+                texts.append(part.text or "")
+                break
+    texts.reverse()
+    return texts
 
 
 def _unknown_agent_mode_detail(agent_id: str, language: str | None) -> str:
@@ -87,6 +113,11 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     the slot over and leaving that reply without its Pause. The header is
     required: a request naming no tab is refused 422 rather than served under
     a wider rule.
+
+    **The accepted turn is remembered**: once every gate has passed, the flush it
+    carries enters this workspace's buffer of sent messages, so the composer can
+    walk it back. A lot's task instructions are machine-written and stay out, and
+    a store that cannot be written is silent — the reply is the point.
     """
     # Asked first: a turn must not arm the pause handle for a workspace that
     # was refused, and the project-instructions block read below is the
@@ -183,6 +214,20 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         # The turn never starts, so the slot goes back at once.
         _clear_chat_handle(resolved.root, cancel_event, session)
         raise
+
+    # **The turn is accepted here**, so this is where what it was asked is
+    # remembered: the composer walks the buffer back, and the buffer is the app's
+    # to write. A lot's task instructions are machine-written and record nothing;
+    # a store that cannot be written costs the reply nothing either.
+    if not body.fromLot:
+        try:
+            appdb.recall_record(
+                resolved.root,
+                _flush_texts(body.messages),
+                boot_flags().last_sent_message_buffer,
+            )
+        except Exception:  # noqa: BLE001 - the buffer is a convenience
+            _log.debug("sent message not recorded", exc_info=True)
 
     #: The reply this turn streams, as the panels receive it: the second half of
     #: the thread a lock would keep.

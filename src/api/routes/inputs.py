@@ -782,6 +782,11 @@ class ChatIn(BaseModel):
     # system block grants no new privilege.
     batchContext: str | None = None
 
+    # Whether this turn is a lot's task instruction rather than something the user
+    # typed. ``batchContext`` is **not** that signal: it is omitted whenever the
+    # lot's big picture has an empty body.
+    fromLot: bool = False
+
     @field_validator("batchContext")
     @classmethod
     def _cap_batch_context(cls, value: str | None) -> str | None:

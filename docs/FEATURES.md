@@ -135,6 +135,33 @@ to, and a message may carry several; up to six images fit across what one turn
 carries, and the seventh is refused as you attach it. Restarting the conversation
 clears the strip with it.
 
+`Ctrl`+`ArrowUp` — `Cmd`+`ArrowUp` on a Mac, where the command key is the chord
+and `Ctrl`+arrow is an OS-level gesture that never reaches the app — walks the
+composer back through **what this workspace was asked**: the newest ask first,
+then older ones, and `Ctrl`+`ArrowDown` back toward the newer. The half-written
+draft is the bottom of that walk and always comes back, exactly as it was, an
+empty field included; a recalled message is an ordinary draft, so editing it and
+sending it adds the edited text. The walk ends on a send, a Restart or another
+workspace, and reaching either end is a silent no-op — nothing is said, and no
+message is owed at the far end. Like typing, the chord does nothing while a reply
+streams or a lot owns the conversation.
+
+The memory is the **workspace's**, held in the app's own store, so it survives a
+Restart, a tab close and an app restart, and every agent sees the same one per
+folder. It holds **distinct** messages: a text already in it is not written
+twice, so walking never offers the same ask twice, and a message over 8000
+characters is not remembered at all. `--last-sent-message-buffer` sets how many
+it holds — **200** by default, **1000** at most, and `0` switches the feature off
+— and the Settings dialog's boot-flags section reads the number this run booted
+with.
+
+What it is **not** is worth as much as what it is. It is not a search, not a
+history list, not the conversation's and not the agent's: there is no picker, no
+list to browse and no way to drop one entry, and the composer's field is the only
+place it is ever read. Nothing in it reaches a model, a system message or a tool
+result — it is an input affordance of the field, and a lot's task instructions,
+which arrive as user turns too, never enter it.
+
 Every reply carries its own copy button, on the top-right corner of its panel:
 half-visible until the pointer enters the card, it puts that one answer on the
 clipboard as the model wrote it. The composer's own button above the textarea is

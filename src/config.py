@@ -44,6 +44,11 @@ DEFAULT_MAX_TOOL_ITERATION = 25
 DEFAULT_NETWORK_FAIL_MAX_RETRY = 3
 DEFAULT_NETWORK_FAIL_WAIT_FOR = 10
 
+# How many sent messages one workspace remembers, and the most it may be asked
+# to remember. ``0`` is a value meaning *off*, so there is no unlimited mode.
+DEFAULT_LAST_SENT_MESSAGE_BUFFER = 200
+MAX_LAST_SENT_MESSAGE_BUFFER = 1000
+
 #: The **name** ``NOJAE_PYTHON_ROOT`` has in this app: the placeholder the seeded
 #: connector declaration writes as the interpreter of ``console`` and ``fedit``,
 #: answered by :func:`provided_env_values`. It is not an environment key: only
@@ -95,6 +100,9 @@ class BootFlags(NamedTuple):
     network_max_retry: int = DEFAULT_NETWORK_FAIL_MAX_RETRY
     #: ``--network-wait-for``: seconds between two attempts at the same round.
     network_wait_for: int = DEFAULT_NETWORK_FAIL_WAIT_FOR
+    #: ``--last-sent-message-buffer``: how many sent messages one workspace
+    #: remembers. ``0`` remembers none.
+    last_sent_message_buffer: int = DEFAULT_LAST_SENT_MESSAGE_BUFFER
     #: ``--port``: the port the console script serves on.
     port: int = DEFAULT_PORT
     #: ``--https``: serve over TLS with the certificate in ``.certs/``.
@@ -171,6 +179,21 @@ def _non_negative_int_arg(text: str) -> int:
     if value < 0:
         raise argparse.ArgumentTypeError(
             f"{text!r} is negative; 0 is the smallest accepted value"
+        )
+    return value
+
+
+def _sent_message_buffer_arg(text: str) -> int:
+    """``argparse`` type: a whole number of ``0`` or more, up to the ceiling.
+
+    The ceiling is checked on top of the shared half rather than inside it, so
+    the flags that have no ceiling keep answering exactly what they answer.
+    """
+    value = _non_negative_int_arg(text)
+    if value > MAX_LAST_SENT_MESSAGE_BUFFER:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is over the ceiling of "
+            f"{MAX_LAST_SENT_MESSAGE_BUFFER}"
         )
     return value
 
@@ -287,6 +310,16 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         "spending the same budget with no pause.",
     )
     parser.add_argument(
+        "--last-sent-message-buffer",
+        type=_sent_message_buffer_arg,
+        metavar="N",
+        default=DEFAULT_LAST_SENT_MESSAGE_BUFFER,
+        help="how many sent messages one workspace remembers, so the composer "
+        "can walk back through them (default "
+        f"{DEFAULT_LAST_SENT_MESSAGE_BUFFER}, at most "
+        f"{MAX_LAST_SENT_MESSAGE_BUFFER}). 0 remembers none.",
+    )
+    parser.add_argument(
         "--port",
         type=_port_arg,
         metavar="PORT",
@@ -324,6 +357,7 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
         llm_debug=parsed.llm_debug,
         network_max_retry=parsed.network_max_retry,
         network_wait_for=parsed.network_wait_for,
+        last_sent_message_buffer=parsed.last_sent_message_buffer,
         port=parsed.port,
         https=parsed.https,
         ssl_verify=parsed.ssl_verify,

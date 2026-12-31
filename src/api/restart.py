@@ -84,6 +84,7 @@ def restart_command() -> list[str]:
         ("--port", str(flags.port)),
         ("--network-max-retry", str(flags.network_max_retry)),
         ("--network-wait-for", str(flags.network_wait_for)),
+        ("--last-sent-message-buffer", str(flags.last_sent_message_buffer)),
     ]
     for option, value in pairs:
         argv += [option, value]

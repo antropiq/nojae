@@ -8,6 +8,7 @@ import pytest
 from src import config as config_module
 from src.config import (
     DEFAULT_HOST,
+    DEFAULT_LAST_SENT_MESSAGE_BUFFER,
     DEFAULT_MAX_TOOL_ITERATION,
     DEFAULT_NETWORK_FAIL_MAX_RETRY,
     DEFAULT_NETWORK_FAIL_WAIT_FOR,
@@ -362,6 +363,30 @@ class TestTheParserOfTheCommandLine:
         flags = parse_boot_args(["--network-max-retry", "0", "--network-wait-for", "0"])
         assert (flags.network_max_retry, flags.network_wait_for) == (0, 0)
 
+    def test_the_buffer_answers_the_default_when_the_flag_is_absent(self):
+        assert parse_boot_args([]).last_sent_message_buffer == DEFAULT_LAST_SENT_MESSAGE_BUFFER
+
+    @pytest.mark.parametrize("raw", ["50", "0", "1000"])
+    def test_a_usable_buffer_size_is_taken_verbatim(self, raw: str):
+        """``0`` included: it is the feature switched off, never a missing value."""
+        assert parse_boot_args(["--last-sent-message-buffer", raw]).last_sent_message_buffer == int(raw)
+
+    @pytest.mark.parametrize("raw", ["1001", "-1", "ten", "1.5", ""])
+    def test_an_unusable_buffer_size_refuses_the_boot_naming_the_option(
+        self, capsys: pytest.CaptureFixture, raw: str
+    ):
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--last-sent-message-buffer", raw])
+        assert "--last-sent-message-buffer" in capsys.readouterr().err
+
+    def test_a_bare_buffer_option_refuses_too(self):
+        with pytest.raises(SystemExit):
+            parse_boot_args(["--last-sent-message-buffer"])
+
+    def test_the_network_flags_have_no_ceiling(self):
+        """The ceiling belongs to the buffer alone; the pair keeps answering."""
+        assert parse_boot_args(["--network-max-retry", "5000"]).network_max_retry == 5000
+
     @pytest.mark.parametrize("raw", ["ten", "-1", "1.5", "0x10", "1e3", "", "  "])
     def test_an_unusable_number_refuses_the_boot_instead_of_falling_back(
         self, capsys: pytest.CaptureFixture, raw: str
@@ -466,6 +491,7 @@ class TestTheParserOfTheCommandLine:
         assert set(BootFlags._fields) == {
             "host",
             "https",
+            "last_sent_message_buffer",
             "llm_debug",
             "network_max_retry",
             "network_wait_for",

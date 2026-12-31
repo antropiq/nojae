@@ -372,6 +372,23 @@ describe('the request always names its agent', () => {
     const body = chatPosts(calls)[0]?.body as { batchContext: string }
     expect(body.batchContext).toBe('the lot is rewriting the mockups')
   })
+
+  it('tells the server a task turn is machine-written, and an interactive send does not', async () => {
+    const calls = stubRoutes()
+
+    await chat().send({
+      userMessages: [userTurn('one task')],
+      history: [{ role: 'user', content: 'one task' }],
+      agentMode: 'code',
+      fromLot: true,
+    })
+    await flush([userTurn('what I typed')])
+
+    const [task, interactive] = chatPosts(calls)
+    expect((task?.body as { fromLot: boolean }).fromLot).toBe(true)
+    // Absent, not false: the field says nothing about an interactive send.
+    expect('fromLot' in (interactive?.body as object)).toBe(false)
+  })
 })
 
 describe('a flush is one turn, and the strip never reaches the request another way', () => {

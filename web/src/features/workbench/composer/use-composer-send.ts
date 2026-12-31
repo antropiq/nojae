@@ -24,8 +24,11 @@ import {
   nextMessageId,
   type UserMessage,
 } from '../../../shared/domain/chat-message'
+import { queryClient } from '../../../app/query-client'
+import { queryKeys } from '../../../shared/api/keys'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
+import { useWorkspaceStore } from '../../../store/workspace'
 
 /** The composer's three answers about pressing Send. */
 export interface SendGate {
@@ -73,14 +76,18 @@ export function useComposerSend({
   busy,
   gateReason,
   agentMode,
+  onSent,
 }: {
   busy: boolean
   gateReason: string | null
   agentMode: string | null
+  /** This tab's own accepted send: the one thing that re-reads the buffer. */
+  onSent?: () => void
 }) {
   const draft = useComposerStore((state) => state.draft)
   const pendingImages = useComposerStore((state) => state.pendingImages)
   const staged = useComposerStore((state) => state.staged)
+  const root = useWorkspaceStore((state) => state.workspace)
 
   const send = useCallback(async () => {
     const composer = useComposerStore.getState()
@@ -144,7 +151,11 @@ export function useComposerSend({
     // inside the store, so a flush that is refused freezes nothing.
     composer.clear()
     await useChatStore.getState().send({ userMessages: turns, agentMode })
-  }, [busy, gateReason, agentMode])
+    // The turn is in the buffer now, so this folder's read is worth issuing
+    // again. A refused send never reaches here: every refusal returns above.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sentMessages(root) })
+    onSent?.()
+  }, [busy, gateReason, agentMode, root, onSent])
 
   const hasContent = draft.trim().length > 0 || pendingImages.length > 0 || staged.length > 0
 

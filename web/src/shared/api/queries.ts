@@ -1,6 +1,6 @@
-// The two **installation-scoped** reads, declared once.
+// The installation-scoped reads, declared once.
 //
-// Both are the install's, not the folder's: servers, models and agents are rows
+// They are the install's, not the folder's: servers, models and agents are rows
 // of the settings store, so a tab moving to another folder changes neither and
 // nothing here is re-read. They are issued at boot and read back from the same
 // cache entry — one key, one fetcher — which is what makes "a workspace switch
@@ -11,14 +11,19 @@
 // A failed config read is an answer, not a gap: an unusable store refuses the
 // read with 422 and its own sentence naming the path, and that sentence is what
 // the app shows.
+//
+// The workspace-scoped reads live beside their own domain — `hubs.ts` for the
+// connectors, `fs.ts` for the tree — and `sentMessagesQuery` below is the one
+// here that names a folder.
 
 import type { QueryFunction, QueryKey } from '@tanstack/react-query'
 
-import { apiGet, parseResponse } from './client'
+import { apiGet, parseResponse, withWorkspace } from './client'
 import { queryKeys } from './keys'
 import { agentsPayload, type AgentsPayload } from './schema/agents'
 import { configPayload, type ConfigPayload } from './schema/config'
 import { healthPayload } from './schema/health'
+import { sentMessagesPayload, type SentMessagesPayload } from './schema/recall'
 
 /** How often the reachability probe is re-asked.
  *
@@ -66,5 +71,20 @@ export function healthQuery() {
     queryKey: queryKeys.health(),
     queryFn: async () => parseResponse(healthPayload, await apiGet('/api/health')),
     refetchInterval: HEALTH_POLL_MS,
+  }
+}
+
+/**
+ * `GET /api/sent-messages` — this folder's buffer of sent messages, oldest first.
+ *
+ * The store owns the buffer and a tab's view of it is its own: no cache beyond
+ * the query's, no pushed event, no polling. Nothing mounts this yet — the
+ * composer's walk is the first reader.
+ */
+export function sentMessagesQuery(root: string): QueryDeclaration<SentMessagesPayload> {
+  return {
+    queryKey: queryKeys.sentMessages(root),
+    queryFn: async () =>
+      parseResponse(sentMessagesPayload, await apiGet(withWorkspace('/api/sent-messages', root))),
   }
 }

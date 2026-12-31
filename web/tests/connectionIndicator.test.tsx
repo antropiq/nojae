@@ -32,6 +32,7 @@ const HEALTHY = {
     llmDebug: false,
     networkMaxRetry: 3,
     networkWaitFor: 5,
+    lastSentMessageBuffer: 200,
     port: 8001,
     https: false,
   },

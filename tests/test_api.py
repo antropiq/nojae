@@ -503,13 +503,19 @@ def _expiring_soon(folder: Path) -> tls.CertificateReport:
 
         config_module.set_boot_flags(
             config_module.BootFlags(
-                host="192.168.1.9", https=True, llm_debug=True, port=9123, network_max_retry=1
+                host="192.168.1.9",
+                https=True,
+                llm_debug=True,
+                port=9123,
+                network_max_retry=1,
+                last_sent_message_buffer=7,
             )
         )
         boot = TestClient(create_app()).get("/api/health").json()["boot"]
         assert boot == {
             "host": "192.168.1.9",
             "https": True,
+            "lastSentMessageBuffer": 7,
             "llmDebug": True,
             "networkMaxRetry": 1,
             "networkWaitFor": config_module.DEFAULT_NETWORK_FAIL_WAIT_FOR,

@@ -684,7 +684,13 @@ describe('the WorkBench landing first-fills the bullets', () => {
         status: 'ok',
         // A run booted without a credential: no sign-in is asked for.
         requiresAuth: false,
-        boot: { llmDebug: false, networkMaxRetry: 3, networkWaitFor: 5, port: 8001 },
+        boot: {
+          llmDebug: false,
+          networkMaxRetry: 3,
+          networkWaitFor: 5,
+          lastSentMessageBuffer: 200,
+          port: 8001,
+        },
       })
     })
   }

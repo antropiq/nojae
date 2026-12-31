@@ -378,6 +378,9 @@ async function runTurn(options: SendOptions): Promise<void> {
   // rides on every task turn without ever becoming a visible bubble — which is what
   // survives the per-task context reset.
   if (batchContext) payload.batchContext = batchContext
+  // A lot's task turn is machine-written, so the server keeps its instruction out
+  // of the composer's buffer. Absent for an interactive send.
+  if (options.fromLot) payload.fromLot = true
 
   // The turn is **about a folder**: the field rides on the URL like every other
   // workspace-scoped request (a query parameter, never a body field), so the server

@@ -135,6 +135,7 @@ describe('the flags this run was started with, as the read answered them', () =>
       '--llm-debug',
       '--network-max-retry',
       '--network-wait-for',
+      '--last-sent-message-buffer',
       '--port',
       '--https',
     ])
@@ -143,11 +144,25 @@ describe('the flags this run was started with, as the read answered them', () =>
       '--llm-debug': 'off',
       '--network-max-retry': '3',
       '--network-wait-for': '10',
+      '--last-sent-message-buffer': '200',
       '--port': '8001',
       '--https': 'off',
     })
-    // The read is the section's one question, so one route answers all six lines.
+    // The read is the section's one question, so one route answers all seven lines.
     expect(healthReads()).toBeGreaterThan(0)
+  })
+
+  it('shows the buffer cap the run was given, zero and all', async () => {
+    mountDialog()
+    await flush()
+    expect(values()['--last-sent-message-buffer']).toBe('200')
+
+    // A run booted with the feature off: the number is the run's own, so `0` is
+    // shown as `0` and not as a switch's word.
+    answers({ lastSentMessageBuffer: 0 })
+    await repoll()
+
+    expect(values()['--last-sent-message-buffer']).toBe('0')
   })
 
   it('shows the address it was given and its switch on', async () => {
@@ -179,7 +194,7 @@ describe('the flags this run was started with, as the read answered them', () =>
     await flush()
 
     // The section's reason for existing is that its rows are read-only *and* that
-    // they can be changed — by booting again. Without the pointer it is six numbers
+    // they can be changed — by booting again. Without the pointer it is seven numbers
     // with no way to change them.
     expect(pointerText()).not.toBe('')
   })
@@ -193,7 +208,7 @@ describe('the certificate the run serves with', () => {
 
     expect(warningText()).toBe('')
     // The section is the one it always was, flags and all, in the dialog's own frame.
-    expect(flagRows()).toHaveLength(6)
+    expect(flagRows()).toHaveLength(7)
     expect(document.querySelector('[data-testid="settings-band"]')).not.toBeNull()
   })
 

@@ -17,6 +17,7 @@ export const healthBootFlags = z.object({
   llmDebug: z.boolean(),
   networkMaxRetry: z.number(),
   networkWaitFor: z.number(),
+  lastSentMessageBuffer: z.number(),
   port: z.number(),
   https: z.boolean(),
 })

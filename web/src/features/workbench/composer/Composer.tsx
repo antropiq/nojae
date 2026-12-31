@@ -71,7 +71,8 @@ import { useComposerStaging } from './use-composer-staging'
 import { SaveLoadConversation } from './SaveLoadConversation'
 import { useSessionLoader } from './use-session-loader'
 import { supportsVision, useAttachments } from './use-attachments'
-import { enterGesture, useComposerKeys } from './use-composer-keys'
+import { enterGesture, isMacintosh, recallGesture, useComposerKeys } from './use-composer-keys'
+import { useComposerRecall } from './use-composer-recall'
 import { canSendNow, useComposerSend } from './use-composer-send'
 
 /** How long a keystroke waits before the markdown preview is re-cut. */
@@ -149,10 +150,13 @@ export function Composer({
   const gateReason = selectedAgentGateReason({ data: agents }, agent)
   const canAttach = supportsVision(config?.models, agent)
 
+  // The workspace's sent messages, and the chord that walks them.
+  const { recall, refresh } = useComposerRecall()
   const { send, hasContent } = useComposerSend({
     busy: locked,
     gateReason,
     agentMode: agent?.id ?? null,
+    onSent: refresh,
   })
   // "Is there anything to send?" counts the strip as well as the composer: the
   // sending key flushes whatever is waiting, and a strip the user has emptied the
@@ -192,21 +196,49 @@ export function Composer({
     })
   }, [])
 
-  // Which Enter sends, which writes a newline, and which stages. The toggle
-  // inverts the send/newline pair; staging is read *before* the toggle, because a
-  // gesture whose meaning flipped with a keyboard habit would be unusable. An
-  // Enter from an IME candidate window belongs to the IME and does neither.
+  // Which Enter sends, which writes a newline, and which stages, and which arrow
+  // walks the workspace's sent messages. The recall chord is read **before** the
+  // Enter gestures, on the same principle staging is: a gesture whose meaning
+  // flipped with a keyboard habit would be unusable.
   const onKeydown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
       // React's synthetic keyboard event does not carry `isComposing`, so the IME
       // flag is read off the native event it wraps.
+      const composing = event.nativeEvent.isComposing
+      const direction = recallGesture(
+        {
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          isComposing: composing,
+        },
+        isMacintosh(),
+      )
+      if (direction) {
+        // The field's own meaning for these keys — the caret to the start or the
+        // end — is spent here, and a boundary is prevented too: a silent no-op
+        // that still moved the caret would not be one.
+        event.preventDefault()
+        // The composer is shut while a reply streams or a lot owns the
+        // conversation: the field stays visible and inert, and recalls nothing.
+        if (locked) return
+        if (recall(direction)) {
+          // The recalled text reaches the DOM after this render, so the caret is
+          // put at its end once it has.
+          requestAnimationFrame(() => {
+            const el = draftRef.current
+            if (el) el.setSelectionRange(el.value.length, el.value.length)
+          })
+        }
+        return
+      }
       const gesture = enterGesture(
         {
           key: event.key,
           shiftKey: event.shiftKey,
           ctrlKey: event.ctrlKey,
           metaKey: event.metaKey,
-          isComposing: event.nativeEvent.isComposing,
+          isComposing: composing,
         },
         enterSends,
       )
@@ -226,7 +258,7 @@ export function Composer({
       event.preventDefault()
       void send()
     },
-    [enterSends, send, stage],
+    [enterSends, locked, recall, send, stage],
   )
 
   // Restart stays live during a batch and means Stop + wipe: the only way back to a

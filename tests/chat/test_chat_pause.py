@@ -289,7 +289,8 @@ class TestAClosedTabCancelsItsOwnTurnOnly:
         assert beta_frames[0][1]["text"] == "BETA-ANSWER"
 
         # The partial reply was kept nowhere: no chat/transcript table exists,
-        # and no file in the workspace carries the fragment.
+        # and no file in the workspace carries the fragment. The composer's buffer
+        # of sent messages is not one — it holds what was asked, never a reply.
         from src.core import appdb
 
         tables = {
@@ -297,7 +298,7 @@ class TestAClosedTabCancelsItsOwnTurnOnly:
             for row in appdb.connection().execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
-        }
+        } - {"sent_messages"}
         assert not any(
             word in table
             for table in tables

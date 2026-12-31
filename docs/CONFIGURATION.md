@@ -17,7 +17,7 @@ down (see [The install's technical settings](#the-installs-technical-settings--t
 | | Holds | Written by |
 |---|---|---|
 | `nojae.db` (install root) | The servers and the models under them, each server with its key; the agents; the prompt helpers. | the Settings and Agents dialogs — and nothing else |
-| the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--user` and `--password` (the sign-in credential), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
+| the flags on the command line | The install-scoped technical settings: `--host` and `--port` (the address and the port this run serves on), `--https` (serve over TLS), `--user` and `--password` (the sign-in credential), `--llm-debug` (log every request payload), `--network-max-retry` and `--network-wait-for` (the two numbers of the model-endpoint wait), `--last-sent-message-buffer` (how many asks the composer remembers per workspace). Nothing is written to a file; the interpreter the connectors run on is worked out at boot. | the command that starts `nojae` — and nothing else |
 | `.nojae/mcp-settings.json` | The MCP connectors **you** declared, and every connector's `enable` switch — the app's own three included. | by hand, and by the dialog's toggles, which write each `enable` flag; the first write with something to record creates the file |
 | `.nojae/lsp-settings.json` (written from the seeded `.nojae/lsp-settings.template.json`) | The language servers. | by hand; same |
 
@@ -476,6 +476,7 @@ nojae --user NAME --password PASSWORD  # ask every browser to sign in
 nojae --llm-debug                      # log every request payload to the console
 nojae --network-max-retry 3            # how often a refused round is asked again
 nojae --network-wait-for 10            # seconds between two attempts at it
+nojae --last-sent-message-buffer 200   # asks the composer remembers, per workspace
 ```
 
 Every flag is optional and every one is **this run's**: none is written to a file,
@@ -516,6 +517,13 @@ The lifecycle, the browser's one-time warning and the boot's own lines:
 console — very verbose, and switched back off by booting without the flag. The
 *status and upstream body* of a refused call reach the UI's error line whether or
 not it is on; what the flag adds is the request payload.
+
+`--last-sent-message-buffer` is how many of the asks a workspace's composer
+remembers, so the walk back through them reaches that many and no more. The
+default is **200** and the ceiling is **1000**; `0` switches the feature off —
+nothing is remembered and the gesture does nothing. A blank, non-numeric,
+negative or over-ceiling value ends the boot and names the option, like the two
+network flags.
 
 `NOJAE_PYTHON_ROOT` left the set entirely, because it was never a choice: it named
 which interpreter this app is, and only the running process can answer that. It is

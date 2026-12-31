@@ -64,6 +64,17 @@ def test_restart_command_rebuilds_from_boot_flags(
     assert "--llm-debug" in command
 
 
+def test_restart_command_carries_the_buffer_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Restart re-boots on the same window instead of dropping back to the default."""
+    monkeypatch.setattr(
+        config_module, "_boot_flags", BootFlags(last_sent_message_buffer=0)
+    )
+    command = restart_module.restart_command()
+    assert command[command.index("--last-sent-message-buffer") + 1] == "0"
+
+
 def test_restart_command_carries_user_without_password(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

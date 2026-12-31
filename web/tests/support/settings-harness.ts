@@ -112,6 +112,7 @@ export function healthBody(
       llmDebug: false,
       networkMaxRetry: 3,
       networkWaitFor: 10,
+      lastSentMessageBuffer: 200,
       port: 8001,
       https: false,
       ...boot,

@@ -25,6 +25,7 @@ const workspaceScoped: readonly (readonly unknown[])[] = [
   queryKeys.lsp(ROOT),
   queryKeys.lspLog(ROOT, 'pyright'),
   queryKeys.wizardScan(ROOT),
+  queryKeys.sentMessages(ROOT),
 ]
 
 /** Every installation-scoped builder. */
@@ -83,6 +84,8 @@ describe('query keys', () => {
     expect(queryKeys.fsSearch('/one', '', 'q', true)).not.toEqual(
       queryKeys.fsSearch('/one', '', 'q', false),
     )
+    // One buffer per folder: a tab that moves must not walk another's asks.
+    expect(queryKeys.sentMessages('/one')).not.toEqual(queryKeys.sentMessages('/two'))
   })
 
   it('keys a stat read by the set of paths, not by their order', () => {
@@ -99,6 +102,7 @@ describe('query keys', () => {
       ['fs'],
       ['batch'],
       ['hubs'],
+      ['sent-messages'],
       ['workspace'],
       ['wizard', 'scan'],
     ])

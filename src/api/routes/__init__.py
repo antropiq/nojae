@@ -60,6 +60,7 @@ from src.api.routes.inputs import (
 )
 from src.api.routes.preferences import router as preferences_router
 from src.api.routes.prompt_helpers import router as prompt_helpers_router
+from src.api.routes.recall import router as recall_router
 
 # -- what this package re-exports -------------------------------------------
 from src.api.routes.seam import (
@@ -121,7 +122,8 @@ def build_router() -> APIRouter:
     # prompt-helper bullets, the servers and models, the agents, and the
     # language preference. Then the Editor's: its file surface, the workspace
     # read, its terminal, and the two batch reads. Then the workspace's own
-    # tools, the connector wizard, and the chat turn.
+    # tools, the connector wizard, the composer's buffer read, and the chat
+    # turn.
     router.include_router(config_router)
     router.include_router(prompt_helpers_router)
     router.include_router(connection_router)
@@ -134,6 +136,7 @@ def build_router() -> APIRouter:
     router.include_router(background_lot_router)
     router.include_router(hubs_router)
     router.include_router(wizard_router)
+    router.include_router(recall_router)
     router.include_router(chat_router)
     router.include_router(session_router)
 

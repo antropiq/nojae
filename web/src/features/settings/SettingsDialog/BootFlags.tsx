@@ -91,6 +91,7 @@ export function BootFlags() {
           <FlagLine option="--llm-debug" value={flagText(boot.llmDebug)} />
           <FlagLine option="--network-max-retry" value={String(boot.networkMaxRetry)} />
           <FlagLine option="--network-wait-for" value={String(boot.networkWaitFor)} />
+          <FlagLine option="--last-sent-message-buffer" value={String(boot.lastSentMessageBuffer)} />
           <FlagLine option="--port" value={String(boot.port)} />
           <FlagLine option="--https" value={flagText(boot.https)} />
         </Box>

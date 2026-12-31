@@ -1,5 +1,6 @@
 // The composer's own input state: the draft, the images picked for the next
-// message, and the strip of messages no turn has carried yet.
+// message, the strip of messages no turn has carried yet, and where the recall
+// walk stands.
 //
 // This is **session state, not view state**: it outlives a request and it is not
 // stored on the server. What stays local to the component is only which dialog is
@@ -21,6 +22,7 @@ import { create } from 'zustand'
 import { MAX_FLUSH_IMAGES } from '../shared/api/schema/chat'
 import { tr } from '../shared/i18n'
 import { nextMessageId, type ChatImage, type UserMessage } from '../shared/domain/chat-message'
+import type { RecallWalk } from '../features/workbench/composer/recall-walk'
 
 /** One row of the strip: a user message, whose id is the handle rows are removed by. */
 export type StagedRow = UserMessage
@@ -39,6 +41,8 @@ export interface ComposerSnapshot {
   pendingImages: ChatImage[]
   /** The strip, in flush order. */
   staged: StagedRow[]
+  /** Where the recall walk stands, or null when no walk is under way. */
+  recall: RecallWalk | null
 }
 
 interface ComposerActions {
@@ -63,6 +67,9 @@ interface ComposerActions {
   trimmedDraft: () => string
   setStaged: (rows: StagedRow[]) => void
   clearStaged: () => void
+  /** The walk's own writers: one chord moves it, one ends it. */
+  setRecall: (walk: RecallWalk | null) => void
+  endRecall: () => void
   /** The composer half of Restart: the draft, the images and the strip go with the thread. */
   clear: () => void
 }
@@ -103,6 +110,7 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
   previewRaw: '',
   pendingImages: [],
   staged: [],
+  recall: null,
 
   setDraft: (draft) => set({ draft }),
   setPreviewRaw: (previewRaw) => set({ previewRaw }),
@@ -185,5 +193,10 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
   setStaged: (staged) => set({ staged }),
   clearStaged: () => set({ staged: [] }),
 
-  clear: () => set({ draft: '', previewRaw: '', pendingImages: [], staged: [] }),
+  setRecall: (recall) => set({ recall }),
+  endRecall: () => set({ recall: null }),
+
+  // The walk goes with the rest: a send, a Restart and a lot's between-task wipe
+  // all end it, and none of those call sites has to know it exists.
+  clear: () => set({ draft: '', previewRaw: '', pendingImages: [], staged: [], recall: null }),
 }))
