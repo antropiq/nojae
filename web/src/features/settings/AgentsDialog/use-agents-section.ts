@@ -277,8 +277,11 @@ export function useAgentsSection(): AgentsSection {
       },
       // `Close` is the card's only exit and it asks nothing: a form is written as
       // it stops changing, so the only thing leaving could drop is a keystroke
-      // still inside the debounce window — and the close flushes that first.
+      // still inside the debounce window — and the close flushes that first. A
+      // pending delete is abandoned by the close, and dropping it **before** the
+      // flush is what lets the flush write the form instead of being held back.
       close: () => {
+        useAgentsStore.getState().dismissDelete()
         void autoSave.flush()
         useAgentsStore.getState().closeDialog()
       },

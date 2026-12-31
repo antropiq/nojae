@@ -1623,6 +1623,31 @@ describe('nothing typed is left behind by a gesture', () => {
     expect(useAgentsStore.getState().dialogOpen).toBe(false)
   })
 
+  it('`Close` abandons a pending delete and still writes the form', async () => {
+    calls = stubDialog({
+      agents: withRows(agentsBody({ rows: dialogRows() }), userRow('scribe', 'Scribe')),
+    })
+    mountDialog()
+    await flush()
+    fireEvent.click(rowByCaption('Scribe'))
+    await flush()
+    type('agents-persona', 'typed before the close')
+    // The pending question holds auto-save back.
+    fireEvent.click(button('agents-delete'))
+    await flush()
+    expect(maybeNode('agents-confirm-delete')).not.toBeNull()
+
+    fireEvent.click(button('agents-close'))
+    await settle()
+
+    // The close drops the question and still writes the form it is leaving.
+    expect(useAgentsStore.getState().dialogOpen).toBe(false)
+    expect(postFor('/api/agents/save')?.[1]).toMatchObject({
+      id: 'scribe',
+      systemMessage: 'typed before the close',
+    })
+  })
+
   it('with nothing owed, `Close` writes nothing and leaves at once', async () => {
     calls = stubDialog()
     mountDialog()

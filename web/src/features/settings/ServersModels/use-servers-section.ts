@@ -275,8 +275,11 @@ export function useServersSection(): ServersSection {
     // The band's one actionable verb: the cross-store line asks for a model to be
     // assigned, and the place that happens is the Agents dialog. Leaving this dialog
     // is a close — the verb that writes what was typed — and the card opens on the
-    // agent the composer is answering as.
+    // agent the composer is answering as. The close writes the form first, and a
+    // pending delete is dropped before the flush so it cannot hold the write back.
     onRequestAgentModes: () => {
+      settings().dismissDelete()
+      void autoSave.flush()
       settings().closeDialog()
       useAgentsStore.getState().openDialog()
     },
@@ -291,6 +294,9 @@ export function useServersSection(): ServersSection {
         else settings().addServerRow()
       },
       close: () => {
+        // A pending delete is abandoned by the close, and dropping it **before** the
+        // flush is what lets the flush write the form instead of being held back.
+        settings().dismissDelete()
         void autoSave.flush()
         settings().closeDialog()
       },

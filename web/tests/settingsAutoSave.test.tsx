@@ -394,6 +394,25 @@ describe('nothing typed is left behind by a click', () => {
     expect(useSettingsStore.getState().serverDraft).toBeNull()
   })
 
+  it('`Close` abandons a pending delete and still writes the form', async () => {
+    mountDialog()
+    await flush()
+    fireEvent.click(row('tree-server-name', 'Local'))
+    await flush()
+    type('server-name', 'Local-renamed')
+    // The pending question holds auto-save back.
+    fireEvent.click(button('servers-delete'))
+    await flush()
+    expect(document.querySelector('[data-testid="servers-confirm-delete"]')).not.toBeNull()
+
+    fireEvent.click(button('settings-close'))
+    await settle()
+
+    // The close drops the question and still writes the form it is leaving.
+    expect(useSettingsStore.getState().open).toBe(false)
+    expect(postFor(calls, '/api/servers/save')?.[1]).toMatchObject({ id: 1, name: 'Local-renamed' })
+  })
+
   it('moving to another row writes the row being left', async () => {
     mountDialog()
     await flush()

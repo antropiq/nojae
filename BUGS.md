@@ -1,25 +1,5 @@
 # Bugs found
 
-### 6. Several exit paths discard dirty forms without flushing them
-
-**Agents Close:** `use-agents-section.ts:281-284`  
-**Settings Close:** `use-servers-section.ts:293-295`  
-**Settings “assign one” action:** `use-servers-section.ts:279-282`
-
-Both Close handlers call `void autoSave.flush()` and immediately close and clear the forms. They do not await the flush. If auto-save is blocked by an in-flight write or a pending delete, the flush returns without writing, and the forms are discarded.
-
-A deterministic reproduction for both dialogs is:
-
-1. Type a valid edit.
-2. Ask for Delete, leaving the confirmation pending.
-3. Click Close.
-
-Auto-save is blocked by `pendingDelete`, and Close clears the draft without saving it.
-
-The Settings “assign one” action is worse: it calls `closeDialog()` directly, without calling `autoSave.flush()` at all.
-
----
-
 ### 7. Agents creation can be abandoned without a save, and its response can override a newer selection
 
 **Abandonment:** `use-agents-section.ts:291-300`
