@@ -10,7 +10,7 @@ import hmac
 import logging
 import secrets
 import time
-from urllib.parse import parse_qs
+from http.cookies import CookieError, SimpleCookie
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -131,9 +131,20 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, bool
     return {"ok": True}
 
 
+def _cookie_value(cookie_header: str, name: str) -> str | None:
+    """One cookie's value from a standard ``Cookie`` header."""
+    cookies = SimpleCookie()
+    try:
+        cookies.load(cookie_header)
+    except CookieError:
+        return None
+    morsel = cookies.get(name)
+    return morsel.value if morsel is not None else None
+
+
 def cookie_signed_in(cookie_header: str) -> bool:
     """Does this ``Cookie`` header carry a cookie this boot signed within its month?"""
-    token = (parse_qs(cookie_header).get(AUTH_COOKIE) or [""])[0]
+    token = _cookie_value(cookie_header, AUTH_COOKIE)
     if not token or not _secret:
         return False
     try:
@@ -187,7 +198,7 @@ def _cookie_token(scope: Scope) -> str | None:
     """The auth cookie's value from the connection's headers, if one is carried."""
     for key, value in scope.get("headers", []):
         if key == b"cookie":
-            return (parse_qs(value.decode("latin-1")).get(AUTH_COOKIE) or [None])[0]
+            return _cookie_value(value.decode("latin-1"), AUTH_COOKIE)
     return None
 
 

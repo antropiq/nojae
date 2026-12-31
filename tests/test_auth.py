@@ -129,6 +129,18 @@ class TestTheCookieLetsACallerThrough:
         sign_in(gated)
         assert gated.get("/api/config").status_code == 200
 
+    def test_other_cookies_do_not_hide_a_valid_auth_cookie(self, gated: TestClient):
+        sign_in(gated)
+        token = gated.cookies.get(auth.AUTH_COOKIE)
+        assert token is not None
+        gated.cookies.clear()
+
+        for header in (
+            f"theme=dark; {auth.AUTH_COOKIE}={token}",
+            f"{auth.AUTH_COOKIE}={token}; theme=dark",
+        ):
+            assert gated.get("/api/config", headers={"Cookie": header}).status_code == 200
+
     def test_a_forged_cookie_is_refused(self, gated: TestClient):
         refusal = gated.get(
             "/api/config", headers={"Cookie": f"{auth.AUTH_COOKIE}=123.deadbeef"}
