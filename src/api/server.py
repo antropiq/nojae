@@ -2,7 +2,6 @@
 
 import ipaddress
 import logging
-import os
 import sys
 import tomllib
 from collections.abc import Sequence

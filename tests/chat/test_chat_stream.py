@@ -136,7 +136,7 @@ class TestStreamChat:
             ]
             monkeypatch.setattr(
                 "src.core.chat.stream_completion",
-                lambda **kwargs: streams.pop(0),
+                lambda streams=streams, **kwargs: streams.pop(0),
             )
             events = []
             executed = []
@@ -146,7 +146,10 @@ class TestStreamChat:
                 "http://s/v1",
                 events.append,
                 tools=[{"type": "function", "function": {"name": "read_file"}}],
-                tool_executor=lambda name, args: executed.append((name, args)) or "ok",
+                tool_executor=lambda name, args, executed=executed: executed.append(
+                    (name, args)
+                )
+                or "ok",
             )
 
             assert executed == []
