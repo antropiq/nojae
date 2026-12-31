@@ -4,6 +4,7 @@ Every case builds its own app: the gate is installed (or not) at ``create_app``
 from the flags of the moment, so a case sets the flags first and asks after.
 """
 
+import os
 import time
 from collections.abc import Iterator
 
@@ -222,6 +223,7 @@ class TestTheCookieLetsACallerThrough:
         server_module.run(
             ["--user", credentials[0], "--password", "placeholder", "--port", "9137"]
         )
+        assert restart_module.RESTART_CREDENTIAL_ENV not in os.environ
         try:
             with TestClient(served[0]) as client:
                 assert client.post(

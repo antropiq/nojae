@@ -313,15 +313,11 @@ def run(argv: Sequence[str] | None = None) -> None:
     parsed = parse_boot_args(argv)
     # A restart re-executes this command **without** the credential in argv:
     # the password travels in the hand-off environment instead. A restarted
-    # run reads it back here — consumed, so it lives in memory only — and a
-    # gated run puts it back for a restart of its own to carry further.
+    # run reads it back here — consumed, so it lives in memory only. A later
+    # restart builds a fresh hand-off environment from the stored boot flags.
     carried = restart_module.take_restart_credential()
     if carried is not None:
         parsed = parsed._replace(user=carried[0], password=carried[1])
-    if parsed.user is not None and parsed.password is not None:
-        os.environ[restart_module.RESTART_CREDENTIAL_ENV] = restart_module.encode_credentials(
-            parsed.user, parsed.password
-        )
     set_boot_flags(parsed)
     flags = boot_flags()
     # Re-apply here, not only in ``create_app``: the module-level app that
