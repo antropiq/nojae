@@ -12,7 +12,8 @@
 // two in flight would have the later answer overwrite the earlier one's merge.
 // One write per **shape** of a form: a write the store answered without taking the
 // bytes it was sent must not be posted again on the next tick — that would be a
-// loop.
+// loop. A write that never reached the store is owed again, so the next pause posts
+// it rather than `Close` dropping it.
 //
 // The debounce is the only timer, and the flush is the only way a gesture that
 // replaces a form (moving the selection, `Close`) writes what it is about to drop
@@ -20,6 +21,8 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
+import { EndpointRefusal } from '../../../shared/api/client'
+import type { AgentsPayload } from '../../../shared/api/schema/agents'
 import { AUTOSAVE_DELAY_MS } from '../../../shared/domain/agent-rules'
 import {
   agentWritePayload,
@@ -77,7 +80,9 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     return null
   }, [])
 
-  const writeEntry = useCallback(async (entry: AgentEntry): Promise<void> => {
+  /** Writes one owed entry, and answers whether it is **still owed** — a write that
+   * never reached the store is owed again, so the next pause posts it. */
+  const writeEntry = useCallback(async (entry: AgentEntry): Promise<boolean> => {
     const held = useAgentsStore.getState()
     const wasCreation = held.creation === entry
     const savedId = entry.id
@@ -87,13 +92,21 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
     // this snapshot is typing no write carried yet.
     const sentValues = typedSnapshot(entry)
     const previous = held.draft
-    posted.current.set(savedId, shape)
-    const answer = await live.current
-      .submit({ route: routeFor(entry), body: bodyFor(entry) })
-      .catch(() => null)
+    let answer: AgentsPayload | null = null
+    let owed = false
+    try {
+      answer = await live.current.submit({ route: routeFor(entry), body: bodyFor(entry) })
+    } catch (exc) {
+      // The store answered without taking the bytes: the shape is not owed again —
+      // the band says the sentence, and the next keystroke earns a write. A failure
+      // that never reached the store leaves the write owed for the next pause.
+      if (exc instanceof EndpointRefusal) posted.current.set(savedId, shape)
+      else owed = true
+    }
+    if (answer) posted.current.set(savedId, shape)
     // The answer still fed the composer's list (the mutation took it), but a card
     // that has dropped its forms has nothing to re-baseline.
-    if (!answer || !useAgentsStore.getState().dialogOpen) return
+    if (!answer || !useAgentsStore.getState().dialogOpen) return owed
     // The answer re-baselines the list, and only the agent this write touched
     // loses its typed state — every other agent keeps what was typed in it.
     const next = rebaselinedDraft(createAgentDraft(answer), previous, savedId)
@@ -111,6 +124,7 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
       draft: next,
       ...(wasCreation ? { creation: null, sectionKey: written ? savedId : null } : {}),
     })
+    return false
   }, [])
 
   const autoSaveNow = useCallback((): Promise<void> | null => {
@@ -128,7 +142,10 @@ export function useAgentsAutoSave(writes: AgentWrites): AgentsAutoSave {
       try {
         for (let entry = nextOwed(); entry; entry = nextOwed()) {
           if (useAgentsStore.getState().pendingDelete) break
-          await writeEntry(entry)
+          // A write that never reached the store is owed again, and the next pass
+          // would pick the same row up: stop, so one flush cannot spin on a dead
+          // link. The next pause posts it again.
+          if (await writeEntry(entry)) break
         }
       } finally {
         running.current = false

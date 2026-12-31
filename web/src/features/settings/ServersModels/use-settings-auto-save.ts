@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 import { queryClient } from '../../../app/query-client'
+import { EndpointRefusal } from '../../../shared/api/client'
 import { queryKeys } from '../../../shared/api/keys'
 import type { LspPayload, McpPayload } from '../../../shared/api/schema/hubs'
 import {
@@ -107,7 +108,8 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
   // One write per shape of the form. A write the store answered without taking the
   // bytes it was sent (a row it would not create, so the draft is never re-baselined)
   // must not be posted again on the next tick — that would be a loop. Any further
-  // keystroke changes the shape and is owed a write again.
+  // keystroke changes the shape and is owed a write again. A write that never reached
+  // the store is owed again, so the next pause posts it rather than `Close` dropping it.
   const lastPosted = useRef<string | null>(null)
   const hubBusy = useRef<Record<HubKind, boolean>>({ mcp: false, lsp: false })
   const queued = useRef<Record<HubKind, boolean>>({ mcp: false, lsp: false })
@@ -137,11 +139,17 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
     if (saveRefusalFor({ page: target, draft, caps: connectionCaps() })) return null
     const shape = `${target}|${JSON.stringify(draft)}`
     if (shape === lastPosted.current) return null
-    lastPosted.current = shape
     return live.current
       .submit(writeFor(target, draft, current.selectedServerId))
-      .then(() => undefined)
-      .catch(() => undefined)
+      .then(() => {
+        lastPosted.current = shape
+      })
+      .catch((exc: unknown) => {
+        // The store answered without taking the bytes: the shape is not owed again —
+        // the band says the sentence, and the next keystroke earns a write. A failure
+        // that never reached the store leaves the write owed for the next pause.
+        if (exc instanceof EndpointRefusal) lastPosted.current = shape
+      })
   }, [])
 
   const schedule = useCallback((): void => {

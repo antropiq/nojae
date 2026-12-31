@@ -10,12 +10,15 @@ import { queryKeys } from '../src/shared/api/keys'
 import { useSettingsStore } from '../src/store/settings'
 import { useWorkspaceStore } from '../src/store/workspace'
 import {
+  envelope,
   getCalls,
+  jsonResponse,
   postCount,
   postFor,
   posts,
   resetSettings,
   stubSettingsRoutes,
+  tree,
   type RecordedCall,
 } from './support/settings-harness'
 
@@ -254,6 +257,45 @@ describe('the dialog writes a form as soon as it stops changing', () => {
       url: 'http://moved/v1',
     })
     expect(postCount(calls, '/api/servers/add')).toBe(1)
+  })
+
+  it('a write that never reached the store is owed again on the next pause', async () => {
+    let attempts = 0
+    calls = stubSettingsRoutes({
+      saves: {
+        '/api/servers/save': (body) => {
+          attempts += 1
+          if (attempts === 1) return Promise.reject(new TypeError('Failed to fetch'))
+          // The answer reflects the write, the way the real route does.
+          const servers = tree().map((server) =>
+            server.id === Number(body.id)
+              ? {
+                  ...server,
+                  name: String(body.name),
+                  url: String(body.url),
+                  apiKey: String(body.apiKey ?? ''),
+                }
+              : server,
+          )
+          return Promise.resolve(jsonResponse(envelope(servers)))
+        },
+      },
+    })
+    mountDialog()
+    await flush()
+    fireEvent.click(row('tree-server-name', 'Local'))
+    await flush()
+
+    type('server-name', 'Local-renamed')
+    await settle()
+    // The bytes never reached the store: the band says so, and the write is owed.
+    expect(useSettingsStore.getState().writeError).toContain('Network unavailable')
+    expect(postCount(calls, '/api/servers/save')).toBe(1)
+
+    // The next pause posts the owed bytes again, and the success clears the band.
+    await settle()
+    expect(postCount(calls, '/api/servers/save')).toBe(2)
+    expect(useSettingsStore.getState().writeError).toBeNull()
   })
 })
 

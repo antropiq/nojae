@@ -174,6 +174,9 @@ export interface StubOptions {
   /** The answer of `GET /api/mcp` itself, when the point is how the route answered. */
   mcpAnswer?: () => Response | Promise<Response>
   lsp?: unknown
+  /** Overrides for one connection write route. A case that wants a write to fail, or
+   * to answer by hand, says so here; the route's own store mutation is skipped. */
+  saves?: Record<string, (body: Record<string, unknown>) => Response | Promise<Response>>
 }
 
 /** Records every request the dialog makes and answers the eight connection routes. */
@@ -221,7 +224,7 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
       const body =
         typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
       calls.push({ url: key, method, body })
-      const route = key.split('?')[0]
+      const route = key.split('?')[0] ?? key
       if (method === 'GET' && route === '/api/servers') return serversAnswer()
       if (method === 'GET' && route === '/api/config') return configAnswer()
       if (method === 'GET' && route === '/api/health') return healthAnswer()
@@ -240,6 +243,9 @@ export function stubSettingsRoutes(options: StubOptions = {}): RecordedCall[] {
         }
         return jsonResponse(hubRows(kind, override))
       }
+      // A case that wants a write to fail, or to answer by hand, says so here.
+      const saveOverride = options.saves?.[route]
+      if (saveOverride) return saveOverride(body)
       if (route === '/api/servers/add' || route === '/api/servers/save') {
         writeServer(body)
         return jsonResponse(envelope(store))

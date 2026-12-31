@@ -1489,6 +1489,35 @@ describe('auto-save (a form is written when it stops changing)', () => {
     await settle()
     expect(messageText()).toBe('')
   })
+
+  it('a write that never reached the store is owed again on the next pause', async () => {
+    const rows = dialogRows()
+    let attempts = 0
+    calls = stubDialog({
+      agents: agentsBody({ rows }),
+      saves: {
+        '/api/agents/save': () => {
+          attempts += 1
+          return attempts === 1
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : Promise.resolve(jsonResponse(agentsBody({ rows })))
+        },
+      },
+    })
+    mountDialog()
+    await flush()
+
+    type('agents-label', 'Chatter')
+    await settle()
+    // The bytes never reached the store: the band says so, and the write is owed.
+    expect(messageText()).toContain('Network unavailable')
+    expect(postCount('/api/agents/save')).toBe(1)
+
+    // The next pause posts the owed bytes again, and the success empties the line.
+    await settle()
+    expect(postCount('/api/agents/save')).toBe(2)
+    expect(messageText()).toBe('')
+  })
 })
 
 // `Close` is the card's only exit, and it asks nothing: auto-save has already
