@@ -706,7 +706,9 @@ def stream_chat(
             tool_name = call["name"]
             try:
                 tool_args = json.loads(call["arguments"]) if call["arguments"] else {}
-                invalid_json = None
+                invalid_json = None if isinstance(tool_args, dict) else TypeError(
+                    "tool arguments must be a JSON object"
+                )
             except json.JSONDecodeError as exc:
                 tool_args = {}
                 invalid_json = exc
@@ -734,7 +736,7 @@ def stream_chat(
             if invalid_json is not None:
                 # Return a clear error so the model self-corrects next iteration.
                 result_text = (
-                    f"Error: the arguments for '{tool_name}' are not valid JSON. "
+                    f"Error: the arguments for '{tool_name}' are not a valid JSON object. "
                     f"Fix the syntax and retry. Details: {invalid_json}"
                 )
                 ok = False

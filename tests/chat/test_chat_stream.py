@@ -15,6 +15,7 @@ from tests.llmkit_fakes import (
     content_chunk,
     finish_chunk,
     reasoning_chunk,
+    tool_call_chunk,
     usage_chunk,
 )
 
@@ -119,6 +120,38 @@ class TestStreamChat:
             cancel_event=cancel_event,
         )
         return events
+
+    def test_non_object_tool_arguments_are_not_executed(self, monkeypatch):
+        for arguments in ("[]", '"text"', "42"):
+            streams = [
+                FakeStream(
+                    [
+                        tool_call_chunk(
+                            call_id="call-1", name="read_file", arguments=arguments
+                        ),
+                        finish_chunk("stop"),
+                    ]
+                ),
+                FakeStream([content_chunk("corrected"), finish_chunk("stop")]),
+            ]
+            monkeypatch.setattr(
+                "src.core.chat.stream_completion",
+                lambda **kwargs: streams.pop(0),
+            )
+            events = []
+            executed = []
+            chat_core.stream_chat(
+                [{"role": "user", "content": "read"}],
+                "m",
+                "http://s/v1",
+                events.append,
+                tools=[{"type": "function", "function": {"name": "read_file"}}],
+                tool_executor=lambda name, args: executed.append((name, args)) or "ok",
+            )
+
+            assert executed == []
+            result = next(event for event in events if event["event"] == "tool_result")
+            assert result["ok"] is False
 
     def test_emits_reasoning_once_then_tokens_then_done(self, monkeypatch):
         events = self._run(
