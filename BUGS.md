@@ -1,21 +1,5 @@
 # Bugs found
 
-### 4. Adding a model can adopt another server’s model ID
-
-**Locations:**
-
-- `web/src/features/settings/ServersModels/use-connection-writes.ts:75-95`
-- `web/src/store/settings.ts:462-475`
-- Backend uniqueness constraint: `src/core/appdb/constants.py:98-112`
-
-For a new model, `savedRowOf()` searches **all servers** for a model with the requested name. The backend only enforces uniqueness per `(server_id, name)`, so the same name can legally exist under multiple servers.
-
-If another server already has that name, `adoptDraft()` assigns the wrong model’s ID to the new draft. The next edit can then call `/api/models/save` with that wrong ID and modify the other server’s model.
-
-**Reproduction:** server A has `alpha`; server B has another model but not `alpha`. Add a new model named `alpha` under B. The response lookup can select A’s `alpha`, and subsequent edits target A’s row.
-
----
-
 ### 5. Numeric-looking string edits are treated as unchanged
 
 `web/src/shared/domain/connection-rules.ts:523-529`

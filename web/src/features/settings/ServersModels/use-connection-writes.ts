@@ -44,8 +44,15 @@ export interface ConnectionWrite {
   route: ConnectionWriteRoute
   body: Record<string, unknown>
   /** The row the answer must address the form to: the posted name (the store strips
-   * it, so the lookup strips it too) and the id when the write carried one. */
-  addressed?: { kind: 'server' | 'model'; name: string; id: number | null }
+   * it, so the lookup strips it too) and the id when the write carried one. A new
+   * model also names the server it is added under, so the lookup finds it **there**
+   * and never adopts another server's row of the same name. */
+  addressed?: {
+    kind: 'server' | 'model'
+    name: string
+    id: number | null
+    serverId?: number | null
+  }
 }
 
 /** What the caller gets back: whether the write landed, and the server's sentence
@@ -86,7 +93,13 @@ function savedRowOf(
       ) ?? null
     )
   }
-  const models = body.servers.flatMap((server) => server.models)
+  // A new model is looked up by name **within the server it is added under**: the
+  // same name can legally exist under another server, and adopting that row's id
+  // would point the next write at the wrong server's model.
+  const models =
+    addressed.id === null && addressed.serverId != null
+      ? (body.servers.find((server) => server.id === addressed.serverId)?.models ?? [])
+      : body.servers.flatMap((server) => server.models)
   return (
     models.find(
       (model) =>

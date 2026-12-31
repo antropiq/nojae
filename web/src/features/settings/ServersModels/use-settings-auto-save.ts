@@ -74,7 +74,9 @@ function writeFor(
   return {
     route: isNew ? 'models/add' : 'models/save',
     body,
-    addressed: { kind: 'model', name: model.name, id: model.id },
+    // A new model names the server it is added under, so the answer's lookup finds
+    // it there instead of adopting another server's row of the same name.
+    addressed: { kind: 'model', name: model.name, id: model.id, serverId: isNew ? serverId : null },
   }
 }
 

@@ -13,10 +13,12 @@ import {
   envelope,
   getCalls,
   jsonResponse,
+  modelRow,
   postCount,
   postFor,
   posts,
   resetSettings,
+  serverRow,
   stubSettingsRoutes,
   tree,
   type RecordedCall,
@@ -258,6 +260,42 @@ describe('the dialog writes a form as soon as it stops changing', () => {
     // longer takes priority over it.
     expect(postFor(calls, '/api/models/save')?.[1]).toMatchObject({ id: 10, temperature: 0.7 })
     expect(postFor(calls, '/api/servers/save')).toBeUndefined()
+  })
+
+  it('lands a new model on its own server’s row, not another server’s same-named one', async () => {
+    // Server 1 holds `alpha`; server 2 holds `beta` but not `alpha`.
+    const store = [
+      serverRow(1, 'Local', 'http://x/v1', 'k', [modelRow(10, 'alpha')]),
+      serverRow(2, 'Cloud', 'https://y/v1', '', [modelRow(11, 'beta', { serverId: 2 })]),
+    ]
+    // The add answers with the tree after the write: server 2 now holds the new
+    // `alpha` under its own id (20), alongside `beta`.
+    const afterAdd = [
+      serverRow(1, 'Local', 'http://x/v1', 'k', [modelRow(10, 'alpha')]),
+      serverRow(2, 'Cloud', 'https://y/v1', '', [
+        modelRow(11, 'beta', { serverId: 2 }),
+        modelRow(20, 'alpha', { serverId: 2 }),
+      ]),
+    ]
+    calls = stubSettingsRoutes({
+      store,
+      saves: { '/api/models/add': () => jsonResponse(envelope(afterAdd)) },
+    })
+    mountDialog()
+    await flush()
+    // Select server 2's model, then Add a new model under that same server.
+    act(() => useSettingsStore.getState().toggleServerExpanded(2))
+    await flush()
+    fireEvent.click(row('tree-model-name', 'beta'))
+    await flush()
+    fireEvent.click(button('servers-add'))
+    await flush()
+    type('model-name', 'alpha')
+    await settle()
+
+    // The new model is addressed to server 2's row (id 20), never server 1's
+    // `alpha` (id 10) — the next edit must not target the other server's model.
+    expect(useSettingsStore.getState().modelDraft?.id).toBe(20)
   })
 
   it('lands an unsaved row on its stored id, so the next keystroke is an update', async () => {
