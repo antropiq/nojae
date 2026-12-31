@@ -1,28 +1,5 @@
 # Bugs found
 
-### 3. A hidden invalid server draft can permanently block model auto-save
-
-**Locations:**
-
-- `web/src/shared/domain/connection-rules.ts:585-606`
-- `web/src/features/settings/ServersModels/use-settings-auto-save.ts:129-144`
-- `web/src/store/settings.ts:341-353`
-
-`settingsAutoSaveTarget()` always chooses a dirty server draft before a dirty model draft. If that server draft is invalid, `autoSaveNow()` returns at the validation check and never considers the model.
-
-This state is reachable: edit a server into an invalid state, then select a model belonging to the same server. `selectModel()` leaves the dirty `serverDraft` in place while creating a `modelDraft`.
-
-**Reproduction:**
-
-1. Select a server.
-2. Clear its name or enter an invalid URL.
-3. Select one of its models and edit a model field.
-4. No model POST occurs; the invalid hidden server form continues to take priority.
-
-The message logic also prefers `modelDraft` over `serverDraft` at `use-servers-section.ts:202-205`, so the hidden server problem may not even be displayed.
-
----
-
 ### 4. Adding a model can adopt another server’s model ID
 
 **Locations:**

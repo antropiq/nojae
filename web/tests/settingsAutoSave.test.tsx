@@ -236,6 +236,30 @@ describe('the dialog writes a form as soon as it stops changing', () => {
     expect(postFor(calls, '/api/servers/save')).toBeUndefined()
   })
 
+  it('writes a dirty model even while a hidden server draft is invalid', async () => {
+    mountDialog()
+    await flush()
+    // Make the selected server's draft one the store would refuse: an empty URL.
+    fireEvent.click(row('tree-server-name', 'Local'))
+    await flush()
+    type('server-url', '')
+    await settle()
+    expect(posts(calls)).toHaveLength(0)
+
+    // Select one of its models — the invalid server draft stays behind, hidden — and edit it.
+    act(() => useSettingsStore.getState().toggleServerExpanded(1))
+    await flush()
+    fireEvent.click(row('tree-model-name', 'alpha'))
+    await flush()
+    type('model-sampler-temperature', '0.7')
+    await settle()
+
+    // The model is written on its own route: the hidden invalid server form no
+    // longer takes priority over it.
+    expect(postFor(calls, '/api/models/save')?.[1]).toMatchObject({ id: 10, temperature: 0.7 })
+    expect(postFor(calls, '/api/servers/save')).toBeUndefined()
+  })
+
   it('lands an unsaved row on its stored id, so the next keystroke is an update', async () => {
     mountDialog()
     await flush()

@@ -572,6 +572,9 @@ export interface DraftState {
   servers: readonly ConnectionServer[]
   serverDraft: ServerDraft | null
   modelDraft: ModelDraft | null
+  /** The payload's caps, so a draft the store would refuse can be told apart from
+   * one it would take. Optional: without them every dirty draft counts. */
+  caps?: ConnectionCaps | null
 }
 
 /** **Does the dialog hold something the store does not?** — the auto-save's only
@@ -581,16 +584,22 @@ export interface DraftState {
  *
  * An **unsaved** row is judged against the empty form the Add verb creates, so a form
  * opened and never typed in is not a write to make. A row the store no longer holds
- * *does* count: what is typed addresses nothing else. */
+ * *does* count: what is typed addresses nothing else.
+ *
+ * A form the store would **refuse** is not an answer: a dirty-but-invalid server form
+ * must not hide a dirty model form behind it, so a refused draft is skipped and the
+ * other form is considered in its place. */
 export function settingsAutoSaveTarget(state: DraftState | null): 'server' | 'model' | null {
   const servers = state?.servers ?? []
   const models = servers.flatMap((server) => server.models)
+  const caps = state?.caps ?? null
   if (
     draftDiffers(state?.serverDraft ?? null, {
       row: servers.find((server) => server.id === state?.serverDraft?.id) ?? null,
       fields: SERVER_DIRTY_FIELDS,
       draftOf: serverRowDraft as never,
-    })
+    }) &&
+    saveRefusalFor({ page: 'server', draft: state?.serverDraft ?? null, caps }) === null
   ) {
     return 'server'
   }
@@ -599,7 +608,8 @@ export function settingsAutoSaveTarget(state: DraftState | null): 'server' | 'mo
       row: models.find((model) => model.id === state?.modelDraft?.id) ?? null,
       fields: MODEL_DIRTY_FIELDS,
       draftOf: modelRowDraft as never,
-    })
+    }) &&
+    saveRefusalFor({ page: 'model', draft: state?.modelDraft ?? null, caps }) === null
   ) {
     return 'model'
   }

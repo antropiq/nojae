@@ -128,15 +128,17 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
     // by the wrong hand. None of it is lost: the effect below re-schedules once the
     // blocker clears.
     if (!current.open || live.current.saving || current.pendingDelete) return null
+    const caps = connectionCaps()
     const target = settingsAutoSaveTarget({
       servers: connectionServers(),
       serverDraft: current.serverDraft,
       modelDraft: current.modelDraft,
+      caps,
     })
     if (!target) return null
     const draft = target === 'model' ? current.modelDraft : current.serverDraft
     if (!draft) return null
-    if (saveRefusalFor({ page: target, draft, caps: connectionCaps() })) return null
+    if (saveRefusalFor({ page: target, draft, caps })) return null
     const shape = `${target}|${JSON.stringify(draft)}`
     if (shape === lastPosted.current) return null
     return live.current
