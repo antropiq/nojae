@@ -1,21 +1,5 @@
 # Bugs found
 
-### 8. Clearing an agent persona does not persist
-
-**Frontend:** `web/src/shared/domain/agent-rules.ts:868-889` sends `systemMessage: ''`.
-
-**Backend:**
-
-- `src/api/routes/inputs.py:534-545` converts blank strings to `None`.
-- `src/api/routes/agents.py:238-246` passes that `None` to `update_agent`.
-- `src/core/appdb/agents.py:382-402` omits the column when the value is `None`.
-
-Thus, clearing an existing persona sends an empty string, the backend interprets it as “leave unchanged,” and the old persona remains stored. The subsequent response re-baselines the form to that old value.
-
-I confirmed with a backend probe that `AgentUpdateIn(systemMessage='')` produces `systemMessage=None` while the field is present in `model_fields_set`.
-
----
-
 ### 9. Failed hub activation writes leave optimistic UI state and can be silent
 
 **Locations:**

@@ -1962,6 +1962,32 @@ class TestAgentUpdate:
         assert response.status_code == 200
         assert _agent_rows(client)["code"]["modelId"] == before
 
+    def test_clearing_the_persona_is_a_legal_save(self, client):
+        """A blank persona is "the model's own prompt", stored as ``''``.
+
+        Sending ``systemMessage: ""`` states the column holds nothing, so it must
+        land as empty — not be read as an omission that leaves the old persona.
+        """
+        client.post("/api/agents/add", json={
+            "id": "scribe", "label": "Scribe", "systemMessage": "Write it down.",
+        })
+        response = client.post("/api/agents/save", json={
+            "id": "scribe", "systemMessage": "",
+        })
+        assert response.status_code == 200
+        assert _agent_rows(client)["scribe"]["systemMessage"] == ""
+
+    def test_omitting_the_persona_leaves_it_alone(self, client):
+        """The other half: a body that never mentions the persona keeps the stored one."""
+        client.post("/api/agents/add", json={
+            "id": "scribe", "label": "Scribe", "systemMessage": "Write it down.",
+        })
+        response = client.post("/api/agents/save", json={
+            "id": "scribe", "label": "Scribe II",
+        })
+        assert response.status_code == 200
+        assert _agent_rows(client)["scribe"]["systemMessage"] == "Write it down."
+
 
 class TestAgentDelete:
     def test_a_user_created_agent_can_be_deleted(self, client):

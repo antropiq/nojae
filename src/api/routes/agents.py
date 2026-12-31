@@ -230,6 +230,11 @@ def post_agents_save(body: AgentUpdateIn, request: Request) -> dict[str, Any]:
         body, creating=False, language=request_language(request)
     )
     model_given = "modelId" in body.model_fields_set
+    # A blank persona collapses to ``None`` — the value an omitted field also
+    # answers — so ``model_fields_set`` is what tells "states the persona holds
+    # nothing" (store ``''``, the model's own prompt) from "never mentions it"
+    # (leave the column alone).
+    persona_given = "systemMessage" in body.model_fields_set
     try:
         agents = _agent_payload()["agents"]
         label = body.label
@@ -241,7 +246,7 @@ def post_agents_save(body: AgentUpdateIn, request: Request) -> dict[str, Any]:
             max_tool_iteration=body.maxToolIteration,
             mcp_enable=body.mcpEnable,
             lsp_enable=body.lspEnable,
-            system_message=body.systemMessage,
+            system_message=(body.systemMessage or "") if persona_given else None,
             **({"model_id": body.modelId} if model_given else {}),
         )
     except appdb.AppStoreError as exc:
