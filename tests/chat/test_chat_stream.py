@@ -5,6 +5,7 @@ stubbed, so what is asserted is what the loop emits — never a model's answer.
 """
 
 import threading
+from copy import deepcopy
 from typing import Any
 
 from src.core import chat as chat_core
@@ -272,6 +273,32 @@ class TestStreamChat:
         assert captured["messages"][0]["content"] == (
             "be nice" + chat_core.CONTROL_TOKEN_NOTICE
         )
+
+    def test_existing_history_is_not_mutated_between_calls(self, monkeypatch):
+        messages = [
+            {"role": "system", "content": "be nice"},
+            {"role": "user", "content": "hi"},
+        ]
+        original = deepcopy(messages)
+        captured = []
+
+        def fake_completion(**kwargs):
+            captured.append(kwargs["messages"])
+            return iter([])
+
+        monkeypatch.setattr("src.core.chat.stream_completion", fake_completion)
+        for _ in range(2):
+            chat_core.stream_chat(
+                messages,
+                "m",
+                "http://s/v1",
+                lambda event: None,
+                agent_instructions="project rules",
+            )
+
+        assert messages == original
+        assert captured[0] == captured[1]
+        assert captured[0][0]["content"].count(chat_core.CONTROL_TOKEN_NOTICE) == 1
 
     def test_agent_instructions_appended_to_the_system_message(self, monkeypatch):
         captured = {}

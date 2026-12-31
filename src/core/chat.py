@@ -232,6 +232,7 @@ def stream_chat(
     error frame at the first attempt. A mid-stream cut is never replayed: text
     already reached the panel, so only the seam *call* is guarded.
     """
+    messages = [dict(message) for message in messages]
     if not messages or messages[0].get("role") != "system":
         messages = [
             {"role": "system", "content": sysprompt or DEFAULT_LLM_SYSPROMPT},
