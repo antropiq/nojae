@@ -121,8 +121,8 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, bool
     if (
         flags.user is None
         or flags.password is None
-        or not hmac.compare_digest(body.user, flags.user)
-        or not hmac.compare_digest(body.password, flags.password)
+        or not hmac.compare_digest(body.user.encode(), flags.user.encode())
+        or not hmac.compare_digest(body.password.encode(), flags.password.encode())
     ):
         _record_failure(client)
         raise HTTPException(status_code=401, detail=_refusal(request))

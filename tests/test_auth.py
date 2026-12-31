@@ -86,6 +86,26 @@ class TestTheLogin:
         assert "samesite=lax" in cookie
         assert f"max-age={auth.SESSION_TTL_SECONDS}" in cookie
 
+    def test_unicode_credentials_do_not_raise_during_login(self):
+        config_module.set_boot_flags(
+            config_module.BootFlags(user="admín", password="pässword")
+        )
+        auth._attempts.clear()
+        try:
+            with TestClient(create_app()) as client:
+                accepted = client.post(
+                    "/api/login", json={"user": "admín", "password": "pässword"}
+                )
+                assert accepted.status_code == 200
+                refused = client.post(
+                    "/api/login", json={"user": "admín", "password": "wrong"}
+                )
+                assert refused.status_code == 401
+                assert refused.json()["detail"] == INVALID
+        finally:
+            config_module.set_boot_flags(config_module.BootFlags())
+            auth._attempts.clear()
+
     def test_a_wrong_pair_is_refused_in_one_sentence(self, gated: TestClient):
         refusal = gated.post("/api/login", json={"user": "admin", "password": "nope"})
         assert refusal.status_code == 401
