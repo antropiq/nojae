@@ -1,17 +1,1 @@
 # Bugs found
-
-## Frontend test stubs that lag the health contract
-
-- **The health stubs that build a boot block by hand are missing `boot.lastSentMessageBuffer`.** `healthBootFlags` now requires the field, and `parseResponse` throws on a mismatch, so a stub body without it fails the schema and the connection indicator stays `Disconnected`. `npx vitest run` is red in three files, seven cases: `appBar.test.tsx` (1), `connectionIndicator.test.tsx` (5) and `signIn.test.tsx` (1). Reproduced with the `chat.ts` / `chatFlush.test.ts` changes stashed, so it is not the recording task's. `web/tests/support/settings-harness.ts` was updated; `identityRefusalPainting`, `sessionFileOpenSeam` and `promptHelpers` build a boot block too and will break the same way as soon as one of them parses the payload.
-
-## Additional timing-dependent races worth recording
-
-The existing focused suites for `settingsAutoSave` and `agentModesDialog` passed, but they do not cover these failure, duplicate-name, or pending-delete cases.
-
-## Bugs trapped in this session
-
-0. **A new workspace-scoped route breaks the seam's route map, which the task brief calls unchanged.** `tests/test_workspace_seam.py::TestEveryWorkspaceScopedRouteNeedsTheField::test_the_list_names_every_scoped_http_route` asserts `scoped_http_registrations(routes_tree_source()) == set(SCOPED_HTTP_REQUESTS)`, and that walk reads every `*.py` under `src/api` — so a route added anywhere in the API appears on the left and the case fails until `SCOPED_HTTP_REQUESTS` names it. The brief for the `GET /api/sent-messages` task says that file "must keep passing **unchanged**"; what must stay unchanged is `INSTALLATION_SCOPED_PATHS` and its exact-set pin (both did). Adding the one line `("GET", "/api/sent-messages"): {}` to the map is the intended way to extend it in step.
-
-1. **A boot flag with no health payload line breaks the parity guard.** `tests/test_api.py::TestTheBootFlagsMoveTogether::test_every_flag_is_parsed_and_reported` counts the health `boot` block against `len(BootFlags._fields)`, so adding a member to `BootFlags` fails it until `src/api/server.py`'s `boot` block reports the same flag. Any task that adds a flag must land the payload line with it, or the suite is red between the two.
-
-2. **A gated run can never restart — the re-exec dies on its own command line.** `restart_command()` (`src/api/restart.py:96-97`) deliberately carries `--user` but never `--password` (the password travels in the `NOJAE_RESTART_CREDENTIAL` env hand-off). But the restarted process's `run()` calls `parse_boot_args(argv)` **first** (`src/api/server.py:312`), and that parser refuses `--user` without `--password` (`src/config.py:319-321`, `parser.error` → `SystemExit(2)`). `take_restart_credential()` is only consulted **after** the parse (`src/api/server.py:317-319`), so the env hand-off never gets a chance to restore the password. Result: pressing Restart on a run booted with `--user`/`--password` replaces the process with one that exits with code 2 before serving; the tab's health-probe poll (`RestartButton.tsx`, 30 s) then reloads onto a dead server. Reproduced: `parse_boot_args(['--user', 'alice'])` exits 2. The existing tests cover the command shape and the env hand-off separately but never the re-exec of a gated command line. (Cosmetic, same path: the refusal sentence reads `----password is missing` — `--{missing}` with `missing = "--password"`.)

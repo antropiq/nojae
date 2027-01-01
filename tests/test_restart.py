@@ -75,17 +75,48 @@ def test_restart_command_carries_the_buffer_size(
     assert command[command.index("--last-sent-message-buffer") + 1] == "0"
 
 
-def test_restart_command_carries_user_without_password(
+def test_restart_command_carries_no_credential(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The login travels in the command, the password never does."""
+    """Neither half of the credential travels in the command: the whole pair
+    rides in the environment hand-off, so a process listing shows no login and
+    the re-exec is never handed a half credential for the parser to refuse."""
     monkeypatch.setattr(
         config_module, "_boot_flags", BootFlags(user="alice", password="s3cret")
     )
     command = restart_module.restart_command()
-    assert "--user" in command and "alice" in command
+    assert "--user" not in command
     assert "--password" not in command
+    assert "alice" not in " ".join(command)
     assert "s3cret" not in " ".join(command)
+
+
+def test_gated_restart_reexecs_on_its_own_command_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The re-exec of a gated run must survive the command line it is handed.
+
+    The command-shape and hand-off cases each pass on their own while the re-exec
+    dies: the parser refuses a command line carrying ``--user`` without
+    ``--password``, and the hand-off is only consulted after that parse. This
+    re-parses the command the restart actually builds, with the hand-off in the
+    environment, and requires the credential to come back whole.
+    """
+    monkeypatch.setattr(
+        config_module, "_boot_flags", BootFlags(user="alice", password="s3cret")
+    )
+    command = restart_module.restart_command()
+    env = restart_module.restart_environment()
+    monkeypatch.setenv(
+        restart_module.RESTART_CREDENTIAL_ENV, env[restart_module.RESTART_CREDENTIAL_ENV]
+    )
+    # The child parses the flags it is handed — everything past the interpreter
+    # and the entry. A gated command line must not be refused.
+    parsed = config_module.parse_boot_args(command[3:])
+    carried = restart_module.take_restart_credential()
+    assert carried == ("alice", "s3cret")
+    final = parsed._replace(user=carried[0], password=carried[1])
+    assert (final.user, final.password) == ("alice", "s3cret")
 
 
 def test_restart_environment_hands_credential(monkeypatch: pytest.MonkeyPatch) -> None:

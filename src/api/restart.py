@@ -94,8 +94,10 @@ def restart_command() -> list[str]:
         argv.append("--llm-debug")
     if flags.ssl_verify:
         argv.append("--ssl-verify")
-    if flags.user is not None and flags.password is not None:
-        argv += ["--user", flags.user]
+    # Neither half of the credential is in the command: the parser refuses a
+    # command line carrying ``--user`` without ``--password``, and the re-exec
+    # parses its own command line before it reads the hand-off. The whole pair
+    # travels in :data:`RESTART_CREDENTIAL_ENV`, so the command stays parseable.
     return argv
 
 

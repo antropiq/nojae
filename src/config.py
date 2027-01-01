@@ -351,7 +351,7 @@ def parse_boot_args(argv: Sequence[str] | None = None) -> BootFlags:
     # gate the app on a name nobody can answer with.
     if (parsed.user is None) != (parsed.password is None):
         missing = "--password" if parsed.user is not None else "--user"
-        parser.error(f"--user and --password go together; --{missing} is missing.")
+        parser.error(f"--user and --password go together; {missing} is missing.")
     return BootFlags(
         host=parsed.host if parsed.host is not None else DEFAULT_HOST,
         llm_debug=parsed.llm_debug,

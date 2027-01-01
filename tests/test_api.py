@@ -620,8 +620,8 @@ class TestTheRestartRoute:
     ):
         """The restart is the run's own flags, not the defaults.
 
-        The password is the one member that travels no argv: it rides in the
-        environment hand-off instead, and never in the command.
+        Neither half of the sign-in credential travels any argv: the whole pair
+        rides in the environment hand-off instead, and never in the command.
         """
         from src import config as config_module
         from src.api import restart as restart_module
@@ -646,8 +646,10 @@ class TestTheRestartRoute:
         assert "--port" in command and "9137" in command
         assert "--https" in command
         assert "--llm-debug" in command
-        # The user travels, the password does not: it is in the environment.
-        assert "--user" in command and "admin" in command
+        # Neither half of the credential travels in argv: the whole pair is in
+        # the environment hand-off.
+        assert "--user" not in command
+        assert "admin" not in " ".join(command)
         assert "s3cret" not in " ".join(command)
         env = restart_module.restart_environment()
         monkeypatch.setenv(
