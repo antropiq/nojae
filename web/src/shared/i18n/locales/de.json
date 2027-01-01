@@ -198,6 +198,8 @@
       "warnings_other": "{{count}} Warnungen",
       "others_one": "{{count}} Hinweis/Info",
       "others_other": "{{count}} Hinweise/Infos",
+      "more_one": "+{{count}} weitere",
+      "more_other": "+{{count}} weitere",
       "analysing": "Analyse läuft…"
     },
     "terminal": {

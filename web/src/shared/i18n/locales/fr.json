@@ -198,6 +198,8 @@
       "warnings_other": "{{count}} avertissements",
       "others_one": "{{count}} info/indice",
       "others_other": "{{count}} infos/indices",
+      "more_one": "+{{count}} de plus",
+      "more_other": "+{{count}} de plus",
       "analysing": "analyse…"
     },
     "terminal": {

@@ -81,13 +81,13 @@ function item(severity = 'error', line = 0) {
   }
 }
 
-function analysed(items: unknown[], version = 1) {
+function analysed(items: unknown[], version = 1, suppressed = 0) {
   return {
     status: 'ok',
     server: 'pyright',
     reason: null,
     action: 'diagnostics',
-    result: { analysed: true, version, items, suppressed: 0 },
+    result: { analysed: true, version, items, suppressed },
   }
 }
 
@@ -502,6 +502,56 @@ describe('the Problems and State fields', () => {
     expect(problems?.textContent).toContain('2 hints/info')
     expect(field('errors')).toBeNull()
     expect(field('warnings')).toBeNull()
+
+    stopDiagnosticsRefresh()
+  })
+
+  // "A count is never presented as a total it is not": the hub caps what one server may
+  // report and says how many it cut, and the bar must admit the truncation rather than
+  // publish the kept items as the whole answer.
+  it('shows what the cap hid beside the counts', async () => {
+    stubAnswer(analysed([item('error'), item('error', 1)], 1, 11))
+    startDiagnosticsRefresh()
+    openActive('src/app.py')
+    mountBar()
+    await settleBar()
+
+    const problems = field('problems')
+    expect(problems).not.toBeNull()
+    expect(problems?.textContent).toContain('2 errors')
+    expect(field('more')?.textContent).toContain('+11 more')
+
+    stopDiagnosticsRefresh()
+  })
+
+  // The truncation is the only thing an answer of its own may still say: an analysis
+  // whose every item was cut is *not* clean, and the counts alone would call it so.
+  it('never calls a fully-truncated answer clean', async () => {
+    stubAnswer(analysed([], 1, 5))
+    startDiagnosticsRefresh()
+    openActive('src/app.py')
+    mountBar()
+    await settleBar()
+
+    const problems = field('problems')
+    expect(problems).not.toBeNull()
+    expect(problems?.textContent).not.toBe('no problems')
+    expect(field('more')?.textContent).toBe('+5 more')
+
+    stopDiagnosticsRefresh()
+  })
+
+  // No truncation means no qualifier: the figure is absent rather than reading `+0 more`,
+  // which would put a number on screen that judges nothing.
+  it('says nothing about the cap when nothing was hidden', async () => {
+    stubAnswer(analysed([item('error')]))
+    startDiagnosticsRefresh()
+    openActive('src/app.py')
+    mountBar()
+    await settleBar()
+
+    expect(field('problems')?.textContent).toContain('1 error')
+    expect(field('more')).toBeNull()
 
     stopDiagnosticsRefresh()
   })

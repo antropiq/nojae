@@ -198,6 +198,8 @@
       "warnings_other": "{{count}} avisos",
       "others_one": "{{count}} pista/info",
       "others_other": "{{count}} pistas/info",
+      "more_one": "+{{count}} más",
+      "more_other": "+{{count}} más",
       "analysing": "analizando…"
     },
     "terminal": {

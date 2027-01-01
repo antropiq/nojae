@@ -91,7 +91,7 @@ DIAGNOSTICS_WAIT_SECONDS = 5.0
 # stream a giant file into the context window.
 MAX_DOCUMENT_BYTES = 1_000_000
 # Default per-server cap on reported diagnostics.
-DEFAULT_MAX_DIAGNOSTICS = 40
+DEFAULT_MAX_DIAGNOSTICS = 400
 # Default idle time after which a server is torn down and respawned on the
 # next tool call (0 disables the reaper).
 DEFAULT_IDLE_SHUTDOWN_SECONDS = 300

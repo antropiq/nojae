@@ -27,19 +27,31 @@ import type { WireDiagnostic } from '../../../shared/api/schema/lsp'
 import { shownOnScreenFor, useDiagnosticsStore } from '../../../store/diagnostics'
 import { activeBufferPathOf, useEditorStore } from '../../../store/editor'
 
-/** What one answer says about the buffer on screen: its counts, and the markers for it.
- * `counts` is all zeroes and `markers` is empty when the shown answer describes another
- * path — which is the honest reading, not a verdict. */
+/** What one answer says about the buffer on screen: its counts, the markers for it, and
+ * how many items the server's cap hid. `counts` is all zeroes, `markers` is empty and
+ * `suppressed` is 0 when the shown answer describes another path — which is the honest
+ * reading, not a verdict. */
 export interface DiagnosticsReadout {
   counts: DiagnosticCounts
   markers: MonacoMarker[]
+  /** Items the cap cut from this answer, so a count is never read as a total. */
+  suppressed: number
 }
 
 /** One answer, both readings, over the same array. An answer that does not describe the
- * buffer on screen is read as nothing. */
-export function readoutFor(items: readonly WireDiagnostic[], shown: boolean): DiagnosticsReadout {
+ * buffer on screen is read as nothing, its suppressed figure included: a hidden count
+ * belongs to the answer that hid it, and to no other buffer. */
+export function readoutFor(
+  items: readonly WireDiagnostic[],
+  shown: boolean,
+  suppressed = 0,
+): DiagnosticsReadout {
   const answer = shown ? items : []
-  return { counts: diagnosticCounts(answer), markers: markersForDiagnostics(answer) }
+  return {
+    counts: diagnosticCounts(answer),
+    markers: markersForDiagnostics(answer),
+    suppressed: shown ? Math.max(suppressed, 0) : 0,
+  }
 }
 
 /** The readout for whatever buffer is on screen right now.
@@ -53,8 +65,9 @@ export function useDiagnosticsReadout(): DiagnosticsReadout {
   const bufferPath = useEditorStore((state) => activeBufferPathOf(state))
   const path = useDiagnosticsStore((state) => state.path)
   const items = useDiagnosticsStore((state) => state.items)
+  const suppressed = useDiagnosticsStore((state) => state.suppressed)
   return useMemo(
-    () => readoutFor(items, shownOnScreenFor(path, bufferPath)),
-    [items, path, bufferPath],
+    () => readoutFor(items, shownOnScreenFor(path, bufferPath), suppressed),
+    [items, suppressed, path, bufferPath],
   )
 }

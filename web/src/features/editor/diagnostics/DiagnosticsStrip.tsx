@@ -35,6 +35,9 @@
 //   * **It describes the buffer on screen.** The readouts are keyed by the active
 //     path: an answer about any other path is not an answer about this one, so the
 //     field reads absent rather than the previous buffer's numbers.
+//   * **A count is never presented as a total it is not.** The hub caps what one
+//     server may report and says how many it cut; the bar shows that figure as
+//     `+N more` beside the counts, so a truncated answer admits it is truncated.
 //
 // It is text, never a control: a second control here would turn chrome into a toolbar,
 // so even a per-chip count is refused. An empty pane, a diff tab and a preview tab have
@@ -93,7 +96,7 @@ export function DiagnosticsStrip() {
   const facts = useEditorFactsStore()
   // One readout of the accepted answer, shared with the code pane's marker feed: the
   // number in the strip and the underlines beside it are the same derivation.
-  const { counts } = useDiagnosticsReadout()
+  const { counts, suppressed } = useDiagnosticsReadout()
 
   // The Server field's read belongs to the store and not to this component — the Editor
   // is a lazy subtree that mounts once and stays mounted, and a second reader must not
@@ -126,7 +129,11 @@ export function DiagnosticsStrip() {
       }}
     >
       <ServerField server={server} bufferPath={bufferPath} />
-      <ProblemsField counts={counts} verdict={statusOf(diagnostics, bufferPath) === 'analysed'} />
+      <ProblemsField
+        counts={counts}
+        suppressed={suppressed}
+        verdict={statusOf(diagnostics, bufferPath) === 'analysed'}
+      />
       <StateField diagnostics={diagnostics} bufferPath={bufferPath} />
       <RecheckButton diagnostics={diagnostics} bufferPath={bufferPath} />
       <FactsGroup facts={facts} />
@@ -162,12 +169,18 @@ function ServerField({
  * Absent unless the state is `analysed` — `'unknown'` and `'no_server'` are both "no
  * verdict", so neither may show a number or the word clean. The counts are the feature's
  * one readout of the answer, which is also what builds the Monaco markers, so this
- * component counts nothing. */
+ * component counts nothing.
+ *
+ * `suppressed` is how many items the server's cap hid from that answer. It is shown
+ * beside the counts, because a number the bar cannot vouch for as a total is not the
+ * whole truth, and this field's promise is that it is. */
 function ProblemsField({
   counts,
+  suppressed,
   verdict,
 }: {
   counts: ReturnType<typeof useDiagnosticsReadout>['counts']
+  suppressed: number
   verdict: boolean
 }) {
   const { t } = useTranslation()
@@ -196,6 +209,17 @@ function ProblemsField({
     parts.push({
       key: 'other',
       text: t('editor.status.others', { count: other }),
+      color: 'text.secondary',
+    })
+  }
+  // What the cap hid, last of the row and muted: it qualifies the numbers before it
+  // rather than naming a severity, and it is what stops a truncated answer from
+  // reading as a total. Pushed before the clean check below, so an answer whose every
+  // item was cut can never be called clean.
+  if (suppressed > 0) {
+    parts.push({
+      key: 'more',
+      text: t('editor.status.more', { count: suppressed }),
       color: 'text.secondary',
     })
   }

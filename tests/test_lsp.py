@@ -139,7 +139,7 @@ class TestLoadLspServers:
         assert server["command"] == ["pyright-langserver", "--stdio"]
         assert server["env"] == {"PATH": "/x"}
         assert server["tools"] == ["hover", "bogus_action"]  # filtered at synthesis
-        assert server["maxDiagnostics"] == 40
+        assert server["maxDiagnostics"] == 400
         assert server["idleShutdownSeconds"] == 300
         assert "unknown_key" not in server
 

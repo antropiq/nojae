@@ -12,14 +12,20 @@ each state costs, and is the one place that asks the operator — so nothing und
 import logging
 import ssl
 import sys
+from typing import Any
 
 from src.core import tls as certificate
 
 _log = logging.getLogger("nojae")
 
 
-def serve_options(host: str) -> dict[str, object]:
+def serve_options(host: str) -> dict[str, Any]:
     """What ``run`` hands uvicorn so the server is a TLS server.
+
+    ``Any`` and not ``object`` because the result is splatted into
+    ``uvicorn.run``: a value typed ``object`` fails the check of every parameter
+    the splat has to satisfy, which is a diagnostic per keyword it does not
+    name rather than a statement about this dict.
 
     An unusable certificate ends the boot here rather than returning a value: the
     folder is settled **before** the server starts, so the cost is a sentence and
