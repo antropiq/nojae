@@ -62,6 +62,12 @@ const lazyCatalogues: Record<string, () => Promise<{ default: Record<string, unk
  * the session has already loaded is a no-op rather than a re-import. */
 const loaded = new Set<string>([DEFAULT_LANGUAGE])
 
+/** The language the most recent `setActiveLanguage` call asked for. Loading a
+ * catalogue is asynchronous, so a switch started while one is loading must win:
+ * the slower, older switch then drops its own change instead of landing the
+ * language nobody chose last. */
+let latestRequested = DEFAULT_LANGUAGE
+
 /** The catalogue of a shipped language, loaded on demand. */
 export async function loadLocale(code: string): Promise<void> {
   if (loaded.has(code)) return
@@ -94,10 +100,14 @@ setI18n(i18next)
  * all follow that attribute, so it must say the language the text is in even
  * when the catalogue was already active and there is nothing to change. */
 export async function setActiveLanguage(code: string): Promise<void> {
+  latestRequested = code
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.lang = code
   }
   if (code === i18next.language) return
   await loadLocale(code)
+  // A newer switch asked for a different language while this catalogue loaded:
+  // applying this one now would land the stale language after the newer one.
+  if (latestRequested !== code) return
   await i18next.changeLanguage(code)
 }
