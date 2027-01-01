@@ -3,9 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { ConversationGutter, FocusGutter } from '../src/features/workbench/tools/FocusGutter'
-import { useChatStore } from '../src/store/chat'
+import { useChatStore, type ChatSnapshot } from '../src/store/chat'
+import { useComposerStore } from '../src/store/composer'
 import { focusOf, useSessionStore } from '../src/store/session'
-import { resetChat } from './support/chat-harness'
+import {
+  TEXT_SIZE_DEFAULT_STEP,
+  TEXT_SIZE_STEP_COUNT,
+} from '../src/shared/domain/text-size-ladder'
+import { image, resetChat, userTurn } from './support/chat-harness'
 
 // ---------------------------------------------------------------------------
 // The focus gutter's marks, as Material **Outlined** icons.
@@ -29,6 +34,8 @@ import { resetChat } from './support/chat-harness'
 //     under the cursor;
 //   * the conversation panel's maximise mark drives the focus axis, and never
 //     leaves two focalisations on at once;
+//   * the three text-size marks move the session store's step, and each one says
+//     why it is inert;
 //   * the mark centres by its own bounds, because the `SvgIcon` *is* the flex
 //     item (the face used to achieve this by subsetting the *Propo* variant so
 //     each advance equalled its own ink);
@@ -65,6 +72,23 @@ function liveButton(): HTMLElement {
   return screen.getByTestId('workbench-gutter-live-view')
 }
 
+function biggerButton(): HTMLElement {
+  return screen.getByTestId('workbench-gutter-text-bigger')
+}
+
+function smallerButton(): HTMLElement {
+  return screen.getByTestId('workbench-gutter-text-smaller')
+}
+
+function resetButton(): HTMLElement {
+  return screen.getByTestId('workbench-gutter-text-reset')
+}
+
+/** The three text-size marks, in the order the strip draws them. */
+function textSizeButtons(): HTMLElement[] {
+  return [biggerButton(), smallerButton(), resetButton()]
+}
+
 function buttons(): HTMLElement[] {
   return Array.from(screen.getByTestId('workbench-focus-gutter').querySelectorAll('button'))
 }
@@ -88,13 +112,24 @@ function focusValue(): string {
 
 beforeEach(() => {
   resetChat()
-  useSessionStore.setState({ focusView: 'normal', leftColumnHidden: false, dockCollapsed: false })
+  useComposerStore.getState().clear()
+  useSessionStore.setState({
+    focusView: 'normal',
+    leftColumnHidden: false,
+    dockCollapsed: false,
+    textSizeStep: TEXT_SIZE_DEFAULT_STEP,
+  })
 })
 
 afterEach(() => {
   cleanup()
   resetChat()
-  useSessionStore.setState({ focusView: 'normal', leftColumnHidden: false })
+  useComposerStore.getState().clear()
+  useSessionStore.setState({
+    focusView: 'normal',
+    leftColumnHidden: false,
+    textSizeStep: TEXT_SIZE_DEFAULT_STEP,
+  })
 })
 
 describe('the marks', () => {
@@ -154,7 +189,7 @@ describe('the marks', () => {
   it('maximises the conversation, and hands the axis back', () => {
     render(<ConversationGutter />)
 
-    expect(conversationStripButtons()).toHaveLength(1)
+    expect(conversationStripButtons()).toHaveLength(4)
     expect(conversationButton()).toHaveAttribute('aria-pressed', 'false')
     expect(conversationButton()).toHaveAccessibleName('Maximise the conversation')
     const atRest = markOf(conversationButton())
@@ -226,6 +261,8 @@ describe('the strip the marks sit in', () => {
       expect(screen.getByTestId('workbench-focus-gutter')).toBeInTheDocument()
       expect(screen.getByTestId('workbench-conversation-gutter')).toBeInTheDocument()
       expect(buttons()).toHaveLength(3)
+      expect(conversationStripButtons()).toHaveLength(4)
+      for (const button of textSizeButtons()) expect(button).toBeVisible()
     }
   })
 
@@ -271,5 +308,211 @@ describe('the strip the marks sit in', () => {
 
     act(() => useChatStore.setState({ lotActive: true }))
     expect(liveButton()).toBeDisabled()
+  })
+})
+
+describe('the conversation text-size marks', () => {
+  const LAST_STEP = TEXT_SIZE_STEP_COUNT - 1
+
+  function step(): number {
+    return useSessionStore.getState().textSizeStep
+  }
+
+  function atStep(target: number): void {
+    act(() => useSessionStore.getState().setTextSizeStep(target))
+  }
+
+  /** A transcript with something to read in it. */
+  function withTranscript(): void {
+    act(() => useChatStore.setState({ messages: [userTurn('hello')] }))
+  }
+
+  /** A transcript at a step the reset is not on, so all three marks can be enabled. */
+  function readable(): void {
+    withTranscript()
+    atStep(TEXT_SIZE_DEFAULT_STEP + 1)
+  }
+
+  function atPhase(phase: 'idle' | 'answering', messages: number): void {
+    act(() =>
+      useChatStore.setState({
+        phase,
+        messages: messages === 0 ? [] : [userTurn('hello')],
+      }),
+    )
+  }
+
+  // Order is part of the contract: the strip is read top to bottom, and the
+  // maximise mark stays the first thing in it.
+  it('holds the maximise mark above the three text marks, in that order', () => {
+    render(<ConversationGutter />)
+
+    expect(conversationStripButtons().map((button) => button.getAttribute('data-testid'))).toEqual([
+      'workbench-gutter-conversation',
+      'workbench-gutter-text-bigger',
+      'workbench-gutter-text-smaller',
+      'workbench-gutter-text-reset',
+    ])
+  })
+
+  // Both halves of the gate are required: a locked mark keeps its place, it is
+  // never taken off the strip.
+  it('is enabled with a transcript at rest, and inert in the other three states', () => {
+    render(<ConversationGutter />)
+    readable()
+
+    const matrix: { messages: number; phase: 'idle' | 'answering'; enabled: boolean }[] = [
+      { messages: 0, phase: 'idle', enabled: false },
+      { messages: 0, phase: 'answering', enabled: false },
+      { messages: 1, phase: 'answering', enabled: false },
+      { messages: 1, phase: 'idle', enabled: true },
+    ]
+    for (const row of matrix) {
+      atPhase(row.phase, row.messages)
+      const why = `${row.messages} message(s), phase ${row.phase}`
+      for (const button of textSizeButtons()) {
+        if (row.enabled) expect(button, why).toBeEnabled()
+        else expect(button, why).toBeDisabled()
+      }
+      expect(conversationButton()).toBeEnabled()
+    }
+  })
+
+  it('unlocks the moment the turn ends, and stays locked for a running lot', () => {
+    render(<ConversationGutter />)
+    readable()
+
+    act(() => useChatStore.setState({ phase: 'reasoning' }))
+    for (const button of textSizeButtons()) expect(button).toBeDisabled()
+    // The maximise mark is the way back: it never stands down.
+    expect(conversationButton()).toBeEnabled()
+
+    act(() => useChatStore.setState({ phase: 'idle', lotActive: true }))
+    for (const button of textSizeButtons()) expect(button).toBeDisabled()
+
+    act(() => useChatStore.setState({ lotActive: false }))
+    for (const button of textSizeButtons()) expect(button).toBeEnabled()
+  })
+
+  // Stop, Pause and a stream cut short each leave behind their own trace — a
+  // fragment kept, an ack still owed, an error — and none of them owns the marks.
+  it('unlocks after a turn ended by Stop, by Pause, or cut short', () => {
+    render(<ConversationGutter />)
+    readable()
+
+    const ended: { label: string; left: Partial<ChatSnapshot> }[] = [
+      { label: 'stopped', left: { phase: 'idle', error: null, pausePending: false } },
+      { label: 'paused', left: { phase: 'idle', error: null, pausePending: true } },
+      { label: 'cut short', left: { phase: 'idle', error: 'stream closed', pausePending: false } },
+    ]
+    for (const end of ended) {
+      act(() => useChatStore.setState({ ...end.left, lotActive: false }))
+      for (const button of textSizeButtons()) {
+        expect(button, `unlocked after the turn was ${end.label}`).toBeEnabled()
+      }
+    }
+  })
+
+  // A draft, a staged row and a picked image are input, not conversation: none of
+  // them is something to resize.
+  it('does not read the composer as a transcript', () => {
+    render(<ConversationGutter />)
+
+    act(() => useComposerStore.getState().setPreviewRaw('a draft'))
+    for (const button of textSizeButtons()) expect(button).toBeDisabled()
+
+    act(() => useComposerStore.getState().clear())
+    act(() => useComposerStore.getState().addStagedRow('a staged row'))
+    for (const button of textSizeButtons()) expect(button).toBeDisabled()
+
+    act(() => useComposerStore.getState().clear())
+    act(() => useComposerStore.getState().addImage(image('shot.png')))
+    for (const button of textSizeButtons()) expect(button).toBeDisabled()
+
+    readable()
+    for (const button of textSizeButtons()) expect(button).toBeEnabled()
+  })
+
+  // A disabled control that lies about why is a trap: the turn, the empty
+  // transcript and the reset's own at-default state are three different sentences.
+  it('names the reason a mark is inert', () => {
+    render(<ConversationGutter />)
+
+    expect(biggerButton()).toHaveAttribute('title', 'Nothing to resize yet')
+    expect(smallerButton()).toHaveAttribute('title', 'Nothing to resize yet')
+    expect(resetButton()).toHaveAttribute('title', 'Nothing to resize yet')
+
+    atPhase('answering', 1)
+    for (const button of textSizeButtons()) {
+      expect(button).toHaveAttribute('title', 'Locked while the model is replying')
+    }
+
+    atPhase('idle', 1)
+    expect(biggerButton()).toHaveAttribute('title', 'Make the conversation text bigger')
+    expect(smallerButton()).toHaveAttribute('title', 'Make the conversation text smaller')
+    expect(resetButton()).toHaveAttribute('title', 'Already at the default text size')
+  })
+
+  // The ends of the ladder are not locks, so a mark held there keeps the title of
+  // the action it would have performed — and a click changes nothing.
+  it('holds the step marks at the ends of the ladder', () => {
+    render(<ConversationGutter />)
+    withTranscript()
+
+    atStep(0)
+    expect(smallerButton()).toBeDisabled()
+    expect(smallerButton()).toHaveAttribute('title', 'Make the conversation text smaller')
+    fireEvent.click(smallerButton())
+    expect(step()).toBe(0)
+    expect(biggerButton()).toBeEnabled()
+
+    atStep(LAST_STEP)
+    expect(biggerButton()).toBeDisabled()
+    fireEvent.click(biggerButton())
+    expect(step()).toBe(LAST_STEP)
+    expect(smallerButton()).toBeEnabled()
+  })
+
+  // The step marks walk the ladder a step at a time; the reset always lands on the
+  // same step, whichever end the reader is at.
+  it('walks the ladder, and resets to the default step from either end', () => {
+    render(<ConversationGutter />)
+    withTranscript()
+
+    fireEvent.click(biggerButton())
+    expect(step()).toBe(TEXT_SIZE_DEFAULT_STEP + 1)
+    fireEvent.click(smallerButton())
+    fireEvent.click(smallerButton())
+    expect(step()).toBe(TEXT_SIZE_DEFAULT_STEP - 1)
+
+    atStep(0)
+    expect(resetButton()).toBeEnabled()
+    fireEvent.click(resetButton())
+    expect(step()).toBe(TEXT_SIZE_DEFAULT_STEP)
+    // The mark that stood down is its own; the step marks go on working.
+    expect(resetButton()).toBeDisabled()
+    expect(biggerButton()).toBeEnabled()
+    expect(smallerButton()).toBeEnabled()
+
+    atStep(LAST_STEP)
+    fireEvent.click(resetButton())
+    expect(step()).toBe(TEXT_SIZE_DEFAULT_STEP)
+  })
+
+  it('labels each mark, and gives none of them a pressed state', () => {
+    render(<ConversationGutter />)
+    withTranscript()
+    atStep(TEXT_SIZE_DEFAULT_STEP + 1)
+
+    const strip = conversationStripButtons()
+    expect(new Set(strip.map((button) => button.getAttribute('aria-label'))).size).toBe(4)
+    expect(new Set(strip.map((button) => button.getAttribute('title'))).size).toBe(4)
+
+    for (const button of textSizeButtons()) {
+      // Actions, not switches: there is no "on" side to report.
+      expect(button).not.toHaveAttribute('aria-pressed')
+      expect(button).toHaveAccessibleName(/conversation text/)
+    }
+    expect(conversationButton()).toHaveAttribute('aria-pressed', 'false')
   })
 })

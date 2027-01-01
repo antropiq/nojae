@@ -1,5 +1,11 @@
 import { create } from 'zustand'
 
+import {
+  TEXT_SIZE_DEFAULT_STEP,
+  clampStep,
+  stepFromStored,
+} from '../shared/domain/text-size-ladder'
+
 /**
  * The screen the shell shows. This field replaces a router: the URL bar is
  * never touched, so two tabs on the same address can sit on two different
@@ -123,6 +129,36 @@ function saveFlag(key: LayoutFlagKey, value: boolean): void {
   }
 }
 
+/**
+ * The conversation's text size: a step on the ladder, not a measured pixel width
+ * and not a flag — a theme that moves its base moves the text with it. It is a
+ * view preference, so nothing about the conversation (a Restart, a folder, a
+ * screen switch) writes it; only the reader's own marks do, and every write
+ * stores a step, the reset target included.
+ */
+const TEXT_SIZE_STEP_KEY = 'nojae:chatTextSizeStep'
+
+/**
+ * The stored step, or the default when there is none, or when what is there is
+ * not a place on today's ladder. Never throws: a storage-less browser still gets
+ * a readable size.
+ */
+export function loadTextSizeStep(): number {
+  try {
+    return stepFromStored(window.localStorage.getItem(TEXT_SIZE_STEP_KEY))
+  } catch {
+    return TEXT_SIZE_DEFAULT_STEP
+  }
+}
+
+function saveTextSizeStep(step: number): void {
+  try {
+    window.localStorage.setItem(TEXT_SIZE_STEP_KEY, String(step))
+  } catch {
+    // Storage disabled: the size still holds for this session.
+  }
+}
+
 interface SessionState {
   activeView: ActiveView
   setActiveView: (view: ActiveView) => void
@@ -144,6 +180,9 @@ interface SessionState {
   toggleLeftHidden: () => void
   /** The conversation's maximisation: the axis goes to it, or back to `normal`. */
   toggleConversationFocus: () => void
+  /** Where the transcript's text size sits on the ladder. */
+  textSizeStep: number
+  setTextSizeStep: (step: number) => void
 }
 
 export const useSessionStore = create<SessionState>()((set, get) => ({
@@ -218,6 +257,19 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   toggleConversationFocus: () => {
     const state = get()
     state.setFocus(focusOf(state) === 'conversation' ? 'normal' : 'conversation')
+  },
+
+  // Hydrated at module load, so the transcript's first paint is already the size
+  // the reader left it at.
+  textSizeStep: loadTextSizeStep(),
+
+  // The one writer of the key. It clamps first, so no caller can put a step off
+  // the ladder on disk, and it always writes: returning to the default stores the
+  // default rather than dropping the key.
+  setTextSizeStep: (step) => {
+    const clamped = clampStep(step)
+    saveTextSizeStep(clamped)
+    set({ textSizeStep: clamped })
   },
 }))
 

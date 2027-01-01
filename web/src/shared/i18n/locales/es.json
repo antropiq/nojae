@@ -450,7 +450,16 @@
       "liveKeepLabel": "Conservar solo el razonamiento en pantalla",
       "liveLockedTitle": "Bloqueado mientras el modelo responde",
       "liveLeaveTitle": "Salir de la vista en vivo: vuelve a pantalla todo el historial de razonamiento",
-      "liveOnTitle": "Vista en vivo: conservar solo el razonamiento en pantalla — el historial de arriba se descarta, por velocidad"
+      "liveOnTitle": "Vista en vivo: conservar solo el razonamiento en pantalla — el historial de arriba se descarta, por velocidad",
+      "textBiggerLabel": "Aumentar el tamaño del texto de la conversación",
+      "textSmallerLabel": "Reducir el tamaño del texto de la conversación",
+      "textResetLabel": "Restablecer el tamaño del texto de la conversación",
+      "textBiggerTitle": "Agrandir el texto de la conversación",
+      "textSmallerTitle": "Reducir el texto de la conversación",
+      "textResetTitle": "Devolver el texto de la conversación a su tamaño predeterminado",
+      "textLockedBusyTitle": "Bloqueado mientras el modelo responde",
+      "textLockedEmptyTitle": "Nada que redimensionar todavía",
+      "textAtDefaultTitle": "Ya en el tamaño de texto predeterminado"
     },
     "reasoning": {
       "panelLabel": "Razonamiento del modelo y llamadas a herramientas MCP",

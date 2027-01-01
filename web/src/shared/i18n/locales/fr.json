@@ -450,7 +450,16 @@
       "liveKeepLabel": "Garder uniquement le raisonnement à l'écran",
       "liveLockedTitle": "Verrouillé pendant la réponse du modèle",
       "liveLeaveTitle": "Quitter la vue en direct : tout l'historique de raisonnement revient à l'écran",
-      "liveOnTitle": "Vue en direct : garder uniquement le raisonnement à l'écran — l'historique au-dessus est abandonné, pour la vitesse"
+      "liveOnTitle": "Vue en direct : garder uniquement le raisonnement à l'écran — l'historique au-dessus est abandonné, pour la vitesse",
+      "textBiggerLabel": "Augmenter la taille du texte de la conversation",
+      "textSmallerLabel": "Réduire la taille du texte de la conversation",
+      "textResetLabel": "Réinitialiser la taille du texte de la conversation",
+      "textBiggerTitle": "Agrandir le texte de la conversation",
+      "textSmallerTitle": "Réduire le texte de la conversation",
+      "textResetTitle": "Ramener le texte de la conversation à sa taille par défaut",
+      "textLockedBusyTitle": "Verrouillé pendant la réponse du modèle",
+      "textLockedEmptyTitle": "Rien à redimensionner pour l'instant",
+      "textAtDefaultTitle": "Déjà à la taille de texte par défaut"
     },
     "reasoning": {
       "panelLabel": "Raisonnement du modèle et appels d'outils MCP",

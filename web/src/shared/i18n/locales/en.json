@@ -450,7 +450,16 @@
       "liveKeepLabel": "Keep only the reasoning on screen",
       "liveLockedTitle": "Locked while the model is replying",
       "liveLeaveTitle": "Leave the live view: the whole reasoning history comes back on screen",
-      "liveOnTitle": "Live view: keep only the reasoning on screen — the history above it is dropped, for speed"
+      "liveOnTitle": "Live view: keep only the reasoning on screen — the history above it is dropped, for speed",
+      "textBiggerLabel": "Increase the conversation text size",
+      "textSmallerLabel": "Decrease the conversation text size",
+      "textResetLabel": "Reset the conversation text size",
+      "textBiggerTitle": "Make the conversation text bigger",
+      "textSmallerTitle": "Make the conversation text smaller",
+      "textResetTitle": "Return the conversation text to its default size",
+      "textLockedBusyTitle": "Locked while the model is replying",
+      "textLockedEmptyTitle": "Nothing to resize yet",
+      "textAtDefaultTitle": "Already at the default text size"
     },
     "reasoning": {
       "panelLabel": "Model reasoning and MCP tool calls",

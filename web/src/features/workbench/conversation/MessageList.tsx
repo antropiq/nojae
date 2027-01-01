@@ -15,11 +15,13 @@
 // place it will take. Neither is a card and neither ever reaches `messages`.
 
 import { useCallback, useRef, useState } from 'react'
-import { Box, Stack } from '@mui/material'
+import { Box, Stack, useTheme } from '@mui/material'
 
 import { useTranslation } from '../../../shared/i18n'
+import { textSizePx } from '../../../shared/domain/text-size-ladder'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore } from '../../../store/composer'
+import { useSessionStore } from '../../../store/session'
 import type { ChatImage } from '../../../shared/domain/chat-message'
 import { useAutoScroll } from '../../../shared/hooks/use-auto-scroll'
 import { DraftPreview } from './DraftPreview'
@@ -37,8 +39,13 @@ export function MessageList() {
   const transcript = useChatStore((state) => state.messages)
   const draftPreview = useComposerStore((state) => state.previewRaw)
   const stagedCount = useComposerStore((state) => state.staged.length)
+  // The step against the theme's base is the one size the conversation is drawn
+  // at, and it joins what the auto-scroll re-anchors on: a reflow of the whole
+  // flow is worth a re-pin exactly like a new message is.
+  const textStep = useSessionStore((state) => state.textSizeStep)
+  const textPx = textSizePx(Number(useTheme().typography.fontSize), textStep)
   const panelRef = useRef<HTMLDivElement>(null)
-  const { onScroll } = useAutoScroll(panelRef, [transcript, draftPreview, stagedCount])
+  const { onScroll } = useAutoScroll(panelRef, [transcript, draftPreview, stagedCount, textPx])
 
   const [preview, setPreview] = useState<ChatImage | null>(null)
   const openPreview = useCallback((image: ChatImage) => setPreview(image), [])
@@ -54,7 +61,9 @@ export function MessageList() {
       onScroll={onScroll}
       sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
     >
-      <Stack spacing={1} sx={{ p: 1 }}>
+      {/* The one declaration that sizes the conversation: everything drawn in the
+          flow inherits it, and nothing in the panel restates a size of its own. */}
+      <Stack spacing={1} sx={{ p: 1, fontSize: textPx }}>
         {transcript.map((message, index) => (
           <MessageCard
             key={message.id}

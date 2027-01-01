@@ -30,6 +30,16 @@ function sorted(params: string[]): string {
 
 const reference = leaves(en)
 
+type LanguageCode = (typeof SHIPPED_LANGUAGES)[number]['code']
+
+/** The maximise mark's verb, per shipped language — the reset must not share it. */
+const RESTORE_VERBS: Record<LanguageCode, string> = {
+  en: 'Restore',
+  fr: 'Restaurer',
+  de: 'wiederherstellen',
+  es: 'Restaurar',
+}
+
 describe('every shipped catalogue holds the reference shape', () => {
   it.each(SHIPPED_LANGUAGES)('$code carries every English key', async ({ code }) => {
     const catalogue = leaves((await import(`./../src/shared/i18n/locales/${code}.json`)).default)
@@ -44,5 +54,22 @@ describe('every shipped catalogue holds the reference shape', () => {
       .filter(([key, params]) => sorted(catalogue.get(key)!) !== sorted(params))
       .map(([key]) => key)
     expect(mismatched, `${code} interpolates different parameters`).toEqual([])
+  })
+})
+
+describe('the text-size marks keep their wording apart', () => {
+  // Two marks share the 12 px gutter: they must not answer to the same verb, and
+  // the busy lock must be the same sentence the live view already uses.
+  it.each(SHIPPED_LANGUAGES)('$code locks for busy on the live view sentence', async ({ code }) => {
+    const gutter = (await import(`./../src/shared/i18n/locales/${code}.json`)).default.workbench
+      .focusGutter
+    expect(gutter.textLockedBusyTitle).toBe(gutter.liveLockedTitle)
+  })
+
+  it.each(SHIPPED_LANGUAGES)('$code never says "restore" for the reset', async ({ code }) => {
+    const gutter = (await import(`./../src/shared/i18n/locales/${code}.json`)).default.workbench
+      .focusGutter
+    const reset = `${gutter.textResetLabel} ${gutter.textResetTitle}`
+    expect(reset.toLowerCase(), `${code} reset wording`).not.toContain(RESTORE_VERBS[code].toLowerCase())
   })
 })

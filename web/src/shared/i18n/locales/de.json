@@ -450,7 +450,16 @@
       "liveKeepLabel": "Nur das Reasoning auf dem Bildschirm behalten",
       "liveLockedTitle": "Gesperrt, während das Modell antwortet",
       "liveLeaveTitle": "Die Live-Ansicht verlassen: die gesamte Reasoning-Historie kommt auf den Bildschirm zurück",
-      "liveOnTitle": "Live-Ansicht: nur das Reasoning auf dem Bildschirm behalten — die Historie darüber wird für die Geschwindigkeit verworfen"
+      "liveOnTitle": "Live-Ansicht: nur das Reasoning auf dem Bildschirm behalten — die Historie darüber wird für die Geschwindigkeit verworfen",
+      "textBiggerLabel": "Schriftgröße der Unterhaltung erhöhen",
+      "textSmallerLabel": "Schriftgröße der Unterhaltung verringern",
+      "textResetLabel": "Schriftgröße der Unterhaltung zurücksetzen",
+      "textBiggerTitle": "Den Text der Unterhaltung vergrößern",
+      "textSmallerTitle": "Den Text der Unterhaltung verkleinern",
+      "textResetTitle": "Den Text der Unterhaltung auf die Standardgröße zurücksetzen",
+      "textLockedBusyTitle": "Gesperrt, während das Modell antwortet",
+      "textLockedEmptyTitle": "Noch nichts zu vergrößern",
+      "textAtDefaultTitle": "Bereits in der Standard-Schriftgröße"
     },
     "reasoning": {
       "panelLabel": "Reasoning des Modells und MCP-Tool-Aufrufe",

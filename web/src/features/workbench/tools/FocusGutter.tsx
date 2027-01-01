@@ -9,7 +9,7 @@
 // is where the way back always lives. The focus gutter is the focus control on
 // top, the hide control below, the Live View under them — the frequent gesture is
 // the upper one. The conversation gutter holds the conversation panel's own
-// maximise mark, and nothing else.
+// maximise mark, and the three marks that size the panel's text below it.
 //
 // The marks used to be glyphs of one generated face, "JetBrains Mono Nerd Icons
 // UI", whose code points were named by a table and subset into a woff2. They
@@ -29,10 +29,19 @@ import { Box, IconButton } from '@mui/material'
 import ChevronLeftOutlinedIcon from '@mui/icons-material/ChevronLeftOutlined'
 import ChevronRightOutlinedIcon from '@mui/icons-material/ChevronRightOutlined'
 import CloseFullscreenOutlinedIcon from '@mui/icons-material/CloseFullscreenOutlined'
+import FormatSizeOutlinedIcon from '@mui/icons-material/FormatSizeOutlined'
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import ZoomInOutlinedIcon from '@mui/icons-material/ZoomInOutlined'
+import ZoomOutOutlinedIcon from '@mui/icons-material/ZoomOutOutlined'
 
+import {
+  isDefaultStep,
+  stepAfter,
+  stepBefore,
+  TEXT_SIZE_DEFAULT_STEP,
+} from '../../../shared/domain/text-size-ladder'
 import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
 import { focusOf, useSessionStore } from '../../../store/session'
@@ -141,14 +150,30 @@ export function FocusGutter() {
 }
 
 // The conversation's own strip: the thin column at the very right of the row,
-// beside the conversation panel. It holds the one control that maximises and
-// restores that panel — the reasoning panel's maximise lives in the caret
-// gutter. Never hidden by a state: like the caret column, it is where the way
-// back lives.
+// beside the conversation panel. It holds the maximise mark for that panel — the
+// reasoning panel's maximise lives in the caret gutter — and below it the three
+// marks that size the transcript's text. Never hidden by a state: like the caret
+// column, it is where the way back lives.
 export function ConversationGutter() {
   const { t } = useTranslation()
   const focus = useSessionStore((state) => focusOf(state))
   const maximised = focus === 'conversation'
+
+  // The one live verdict, and whether there is a transcript to read.
+  const busy = useChatStore((state) => state.busy())
+  const empty = useChatStore((state) => state.messages.length === 0)
+
+  const step = useSessionStore((state) => state.textSizeStep)
+  const setTextSizeStep = useSessionStore((state) => state.setTextSizeStep)
+
+  const lockTitle = busy
+    ? t('workbench.focusGutter.textLockedBusyTitle')
+    : t('workbench.focusGutter.textLockedEmptyTitle')
+  const readable = !busy && !empty
+  // A mark's title names why it is inert; the clamp is not a reason, so a mark at
+  // the end of the ladder keeps the title of the action it would have performed.
+  const say = (action: string, reason: string | null = null) =>
+    !readable ? lockTitle : (reason ?? action)
 
   return (
     <Box
@@ -170,6 +195,48 @@ export function ConversationGutter() {
         sx={markStyle}
       >
         {maximised ? <CloseFullscreenOutlinedIcon /> : <OpenInFullOutlinedIcon />}
+      </IconButton>
+
+      {/* These three are actions, not switches, so none of them carries an
+          aria-pressed. A mark locked by the turn or by an empty transcript stays
+          mounted in its place. */}
+      <IconButton
+        data-testid="workbench-gutter-text-bigger"
+        size="small"
+        disabled={!readable || stepAfter(step) === step}
+        aria-label={t('workbench.focusGutter.textBiggerLabel')}
+        title={say(t('workbench.focusGutter.textBiggerTitle'))}
+        onClick={() => setTextSizeStep(stepAfter(step))}
+        sx={markStyle}
+      >
+        <ZoomInOutlinedIcon />
+      </IconButton>
+
+      <IconButton
+        data-testid="workbench-gutter-text-smaller"
+        size="small"
+        disabled={!readable || stepBefore(step) === step}
+        aria-label={t('workbench.focusGutter.textSmallerLabel')}
+        title={say(t('workbench.focusGutter.textSmallerTitle'))}
+        onClick={() => setTextSizeStep(stepBefore(step))}
+        sx={markStyle}
+      >
+        <ZoomOutOutlinedIcon />
+      </IconButton>
+
+      {/* The reset target is the ladder's default step, never the current one: no
+          arrow glyph here, because a circular arrow is this app's destructive
+          Restart elsewhere. */}
+      <IconButton
+        data-testid="workbench-gutter-text-reset"
+        size="small"
+        disabled={!readable || isDefaultStep(step)}
+        aria-label={t('workbench.focusGutter.textResetLabel')}
+        title={say(t('workbench.focusGutter.textResetTitle'), isDefaultStep(step) ? t('workbench.focusGutter.textAtDefaultTitle') : null)}
+        onClick={() => setTextSizeStep(TEXT_SIZE_DEFAULT_STEP)}
+        sx={markStyle}
+      >
+        <FormatSizeOutlinedIcon />
       </IconButton>
     </Box>
   )
