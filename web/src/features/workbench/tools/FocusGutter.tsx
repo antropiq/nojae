@@ -92,9 +92,15 @@ export function FocusGutter() {
         data-testid="workbench-gutter-focus"
         size="small"
         aria-pressed={focus === 'reasoning'}
-        aria-label={focus === 'reasoning' ? t('workbench.focusGutter.focusRestoreLabel') : t('workbench.focusGutter.focusShowLabel')}
+        aria-label={
+          focus === 'reasoning'
+            ? t('workbench.focusGutter.focusRestoreLabel')
+            : t('workbench.focusGutter.focusShowLabel')
+        }
         title={
-          focus === 'reasoning' ? t('workbench.focusGutter.focusRestoreTitle') : t('workbench.focusGutter.focusShowTitle')
+          focus === 'reasoning'
+            ? t('workbench.focusGutter.focusRestoreTitle')
+            : t('workbench.focusGutter.focusShowTitle')
         }
         onClick={toggleFocus}
         sx={markStyle}
@@ -108,8 +114,16 @@ export function FocusGutter() {
         data-testid="workbench-gutter-hide"
         size="small"
         aria-pressed={leftHidden}
-        aria-label={leftHidden ? t('workbench.focusGutter.hideColumnLabel') : t('workbench.focusGutter.showColumnLabel')}
-        title={leftHidden ? t('workbench.focusGutter.hideColumnLabel') : t('workbench.focusGutter.showColumnLabel')}
+        aria-label={
+          leftHidden
+            ? t('workbench.focusGutter.hideColumnLabel')
+            : t('workbench.focusGutter.showColumnLabel')
+        }
+        title={
+          leftHidden
+            ? t('workbench.focusGutter.hideColumnLabel')
+            : t('workbench.focusGutter.showColumnLabel')
+        }
         onClick={toggleLeftHidden}
         sx={markStyle}
       >
@@ -131,7 +145,9 @@ export function FocusGutter() {
         disabled={busy}
         aria-pressed={liveView}
         aria-label={
-          liveView ? t('workbench.focusGutter.liveWholeHistoryLabel') : t('workbench.focusGutter.liveKeepLabel')
+          liveView
+            ? t('workbench.focusGutter.liveWholeHistoryLabel')
+            : t('workbench.focusGutter.liveKeepLabel')
         }
         title={
           busy
@@ -189,8 +205,16 @@ export function ConversationGutter() {
         data-testid="workbench-gutter-conversation"
         size="small"
         aria-pressed={maximised}
-        aria-label={maximised ? t('workbench.focusGutter.conversationRestoreLabel') : t('workbench.focusGutter.conversationMaximiseLabel')}
-        title={maximised ? t('workbench.focusGutter.conversationRestoreTitle') : t('workbench.focusGutter.conversationMaximiseTitle')}
+        aria-label={
+          maximised
+            ? t('workbench.focusGutter.conversationRestoreLabel')
+            : t('workbench.focusGutter.conversationMaximiseLabel')
+        }
+        title={
+          maximised
+            ? t('workbench.focusGutter.conversationRestoreTitle')
+            : t('workbench.focusGutter.conversationMaximiseTitle')
+        }
         onClick={() => useSessionStore.getState().toggleConversationFocus()}
         sx={markStyle}
       >
@@ -232,7 +256,10 @@ export function ConversationGutter() {
         size="small"
         disabled={!readable || isDefaultStep(step)}
         aria-label={t('workbench.focusGutter.textResetLabel')}
-        title={say(t('workbench.focusGutter.textResetTitle'), isDefaultStep(step) ? t('workbench.focusGutter.textAtDefaultTitle') : null)}
+        title={say(
+          t('workbench.focusGutter.textResetTitle'),
+          isDefaultStep(step) ? t('workbench.focusGutter.textAtDefaultTitle') : null,
+        )}
         onClick={() => setTextSizeStep(TEXT_SIZE_DEFAULT_STEP)}
         sx={markStyle}
       >

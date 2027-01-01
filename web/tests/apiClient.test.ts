@@ -249,7 +249,10 @@ describe('the identity refusal', () => {
   // than handing back `undefined` for the caller to check a schema against and
   // mistake for a server answer of its own.
   it('routes a 401 on a gated request to the seam, and drops it', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(401, { detail: 'Invalid credentials' })),
+    )
 
     const refusal = await apiGet('/api/config').catch((exc: unknown) => exc)
 
@@ -261,7 +264,10 @@ describe('the identity refusal', () => {
   })
 
   it('routes a refused write the same way', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(401, { detail: 'Invalid credentials' })),
+    )
 
     const refusal = await apiSend('/api/batch/lot/release', { prefix: 'p' }).catch(
       (exc: unknown) => exc,
@@ -276,7 +282,10 @@ describe('the identity refusal', () => {
   // carrying the refusal the tab had already acted on.
   it('drops the refusals that follow the sign-out it already acted on', async () => {
     useSessionStore.getState().noteIdentityRefusal('/api/chat')
-    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(401, { detail: 'Invalid credentials' })),
+    )
 
     const refusal = await apiGet('/api/config').catch((exc: unknown) => exc)
 
@@ -285,7 +294,10 @@ describe('the identity refusal', () => {
   })
 
   it('never routes the login\u2019s own 401 \u2014 that is the form\u2019s line', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(401, { detail: 'Invalid credentials' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(401, { detail: 'Invalid credentials' })),
+    )
 
     const refusal = await apiSend('/api/login', { user: 'admin', password: 'nope' }).catch(
       (exc: unknown) => exc,
@@ -297,7 +309,10 @@ describe('the identity refusal', () => {
   })
 
   it('leaves a non-session refusal exactly as it was', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(422, { detail: 'no such folder' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(422, { detail: 'no such folder' })),
+    )
 
     const refusal = await apiGet('/api/fs/tree').catch((exc: unknown) => exc)
 

@@ -217,7 +217,9 @@ describe('the dialog writes a form as soon as it stops changing', () => {
 
     type('model-sampler-topP', '0.5')
     await settle()
-    const last = posts(calls).filter(([url]) => url.includes('/api/models/save')).pop()
+    const last = posts(calls)
+      .filter(([url]) => url.includes('/api/models/save'))
+      .pop()
     expect(last?.[1]).toMatchObject({ temperature: 0.95, topP: 0.5 })
   })
 

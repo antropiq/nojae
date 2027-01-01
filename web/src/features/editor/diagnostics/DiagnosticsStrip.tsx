@@ -176,7 +176,11 @@ function ProblemsField({
   const { errors, warnings, total } = counts
   const parts: { key: string; text: string; color: string }[] = []
   if (errors > 0)
-    parts.push({ key: 'errors', text: t('editor.status.errors', { count: errors }), color: 'error.main' })
+    parts.push({
+      key: 'errors',
+      text: t('editor.status.errors', { count: errors }),
+      color: 'error.main',
+    })
   if (warnings > 0)
     parts.push({
       key: 'warnings',

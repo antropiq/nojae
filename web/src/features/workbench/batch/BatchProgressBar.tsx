@@ -38,7 +38,10 @@ const OUTCOME_LABEL: Record<string, string> = {
 // task number: the retry count is what the user is owed.
 function noteFor(record: TurnRecord): string {
   const label = i18n.t(OUTCOME_LABEL[record.outcome] ?? record.outcome)
-  const suffix = record.attempt > 0 ? ` ${i18n.t('workbench.batch.retrySuffix', { attempt: record.attempt })}` : ''
+  const suffix =
+    record.attempt > 0
+      ? ` ${i18n.t('workbench.batch.retrySuffix', { attempt: record.attempt })}`
+      : ''
   const unmarked = record.markedDone === false ? i18n.t('workbench.batch.stillUnmarked') : ''
   return `${i18n.t('workbench.batch.taskNote', { number: record.number })} ${label}${suffix}${unmarked}`
 }

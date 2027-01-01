@@ -775,7 +775,9 @@ describe('marked rows: the batch as tree state', () => {
     const entryFor = view.result.current.entryFor
 
     act(() => useTreeStore.getState().select(entryFor('notes.md'), context, { ctrlKey: true }))
-    act(() => useTreeStore.getState().select(entryFor('src/core/job.py'), context, { ctrlKey: true }))
+    act(() =>
+      useTreeStore.getState().select(entryFor('src/core/job.py'), context, { ctrlKey: true }),
+    )
 
     // A marked row, and a cross-parent selection: a delete covers all of them.
     expect(useTreeStore.getState().deleteBatchFor('notes.md')).toEqual([

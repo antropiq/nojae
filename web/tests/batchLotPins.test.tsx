@@ -234,7 +234,7 @@ describe('the lot runs in the Task runner', () => {
       tr('workbench.batch.guardSentence', {
         needs: [
           tr('workbench.batch.needConnectors', {
-            names: "planner (read the lot and mark a task done)",
+            names: 'planner (read the lot and mark a task done)',
           }),
           tr('workbench.batch.needAgent', { label: RUNNER_ROW_LABEL }),
         ].join(' and '),

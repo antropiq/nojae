@@ -205,9 +205,9 @@ describe('lotSignOutSentence', () => {
 describe('nextBatchAction', () => {
   it('a task row not marked done is relaunched, with a rising retry number', () => {
     for (let attempt = 0; attempt < MAX_TASK_RETRIES; attempt += 1) {
-      expect(
-        nextBatchAction({ outcome: 'done', markedDone: false, attempt, active: true }),
-      ).toBe('retry')
+      expect(nextBatchAction({ outcome: 'done', markedDone: false, attempt, active: true })).toBe(
+        'retry',
+      )
     }
   })
 
@@ -232,9 +232,9 @@ describe('nextBatchAction', () => {
   })
 
   it('Stop outranks a pending retry', () => {
-    expect(
-      nextBatchAction({ outcome: 'done', markedDone: false, attempt: 0, active: false }),
-    ).toBe('stopped')
+    expect(nextBatchAction({ outcome: 'done', markedDone: false, attempt: 0, active: false })).toBe(
+      'stopped',
+    )
     expect(
       nextBatchAction({ outcome: 'stopped', markedDone: null, attempt: 2, active: true }),
     ).toBe('stopped')
@@ -242,9 +242,9 @@ describe('nextBatchAction', () => {
 
   it('a failed turn ends the lot before the completion check can matter', () => {
     for (const outcome of ['error', 'not-started'] as TurnOutcome[]) {
-      expect(
-        nextBatchAction({ outcome, markedDone: false, attempt: 0, active: true }),
-      ).toBe('failed')
+      expect(nextBatchAction({ outcome, markedDone: false, attempt: 0, active: true })).toBe(
+        'failed',
+      )
     }
   })
 
@@ -351,9 +351,7 @@ describe('the loop relaunches a task whose row was never marked done', () => {
     // The first try plus MAX_TASK_RETRIES relaunches, all about task 1.
     expect(sent).toHaveLength(MAX_TASK_RETRIES + 1)
     for (let attempt = 1; attempt <= MAX_TASK_RETRIES; attempt += 1) {
-      expect(sent[attempt]).toBe(
-        taskInstructionForAttempt(FIRST, FIRST.content, attempt),
-      )
+      expect(sent[attempt]).toBe(taskInstructionForAttempt(FIRST, FIRST.content, attempt))
     }
     // Every relaunch says why it is being made.
     for (let attempt = 1; attempt <= MAX_TASK_RETRIES; attempt += 1) {
@@ -514,12 +512,18 @@ describe('the decision table agrees with the backend twin', () => {
 
   it('answers every backend row the same way', () => {
     for (const [outcome, markedDone, attempt, active, expected] of ROWS) {
-      expect({ outcome, markedDone, attempt, active, action: nextBatchAction({
+      expect({
         outcome,
         markedDone,
         attempt,
         active,
-      }) }).toEqual({ outcome, markedDone, attempt, active, action: expected })
+        action: nextBatchAction({
+          outcome,
+          markedDone,
+          attempt,
+          active,
+        }),
+      }).toEqual({ outcome, markedDone, attempt, active, action: expected })
     }
   })
 

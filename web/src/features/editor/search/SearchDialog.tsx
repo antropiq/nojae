@@ -163,9 +163,11 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
             {t('editor.search.searchIn')}{' '}
             <span data-testid="search-scope-path">{scope?.label ?? ''}</span>{' '}
             <span data-testid="search-scope-kind">
-              ({SCOPE_KIND_LABEL[scope?.kind ?? '']
+              (
+              {SCOPE_KIND_LABEL[scope?.kind ?? '']
                 ? t(SCOPE_KIND_LABEL[scope?.kind ?? ''] ?? '')
-                : ''})
+                : ''}
+              )
             </span>
           </Typography>
 
@@ -237,9 +239,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                   onChange={(event) => setRegex(event.target.checked)}
                 />
               }
-              label={
-                <span title={t('editor.search.regexTitle')}>{t('editor.search.regex')}</span>
-              }
+              label={<span title={t('editor.search.regexTitle')}>{t('editor.search.regex')}</span>}
             />
           </Stack>
 

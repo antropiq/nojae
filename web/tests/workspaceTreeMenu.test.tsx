@@ -8,13 +8,7 @@ import { queryClient } from '../src/app/query-client'
 import { useEditorStore } from '../src/store/editor'
 import { useTreeStore } from '../src/store/tree'
 import type { CommandTarget } from '../src/store/tree'
-import {
-  callsTo,
-  demoListings,
-  resetTree,
-  stubTreeRoutes,
-  type Disk,
-} from './support/tree-harness'
+import { callsTo, demoListings, resetTree, stubTreeRoutes, type Disk } from './support/tree-harness'
 
 // ---------------------------------------------------------------------------
 // The menu as the user meets it: right-click a row of each kind and read out what
@@ -103,11 +97,14 @@ beforeEach(() => {
   disk.extra = false
   resetTree('/work/machine/demo')
   calls = stubTreeRoutes({ listings: demoListings(disk) })
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
 })
 
 describe('the context menu, per row kind', () => {
@@ -284,7 +281,12 @@ describe('the context menu, per row kind', () => {
 
     await openMenuFor('src/a.py')
     clickMenuItem('Search…')
-    expect(searches.at(-1)).toMatchObject({ path: 'src/a.py', name: 'a.py', dir: false, parent: 'src' })
+    expect(searches.at(-1)).toMatchObject({
+      path: 'src/a.py',
+      name: 'a.py',
+      dir: false,
+      parent: 'src',
+    })
 
     // The root row's subject is the workspace itself, so its name is the
     // workspace's own basename — never the empty string that row's path *is*.

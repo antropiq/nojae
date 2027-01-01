@@ -24,10 +24,7 @@ export const TREE_PAGE_STEP = 60
 
 /** The rows of one listing that are on screen. `extra` is how far the page has been
  * grown past `TREE_PAGE_SIZE`. */
-export function pageOf<R extends { path: string }>(
-  entries: readonly R[],
-  extra = 0,
-): readonly R[] {
+export function pageOf<R extends { path: string }>(entries: readonly R[], extra = 0): readonly R[] {
   const limit = TREE_PAGE_SIZE + extra
   return entries.length > limit ? entries.slice(0, limit) : entries
 }

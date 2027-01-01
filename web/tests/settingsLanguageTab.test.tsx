@@ -106,7 +106,11 @@ function options(): [string, string][] {
 
 /** The option whose radio is checked. */
 function checked(): string[] {
-  return [...document.querySelectorAll('[data-testid="settings-language"] [data-testid^="language-option-"]')]
+  return [
+    ...document.querySelectorAll(
+      '[data-testid="settings-language"] [data-testid^="language-option-"]',
+    ),
+  ]
     .filter((label) => (label.querySelector('input') as HTMLInputElement).checked)
     .map((label) => label.getAttribute('data-testid') ?? '')
 }
@@ -144,8 +148,7 @@ describe('the option list', () => {
     const expected: [string, string][] = [
       ['language-option-auto', 'Auto (browser)'],
       ...SHIPPED_LANGUAGES.map(
-        (entry) =>
-          [`language-option-${entry.code}`, entry.name] as [string, string],
+        (entry) => [`language-option-${entry.code}`, entry.name] as [string, string],
       ),
     ]
     expect(options()).toEqual(expected)

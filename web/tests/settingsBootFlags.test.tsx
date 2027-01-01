@@ -95,7 +95,10 @@ function healthReads(): number {
 }
 
 /** The section, over an installation this test owns, with one route stubbed. */
-function answers(boot: Record<string, unknown> = {}, certificate: Record<string, unknown> = {}): void {
+function answers(
+  boot: Record<string, unknown> = {},
+  certificate: Record<string, unknown> = {},
+): void {
   calls = stubSettingsRoutes({
     health: () => Promise.resolve(jsonResponse(healthBody({ host: LAN, ...boot }, certificate))),
   })

@@ -160,11 +160,9 @@ function parseEnvelope(payload: unknown): LspQueryEnvelope {
 function refusalSentence(exc: unknown): string {
   if (exc instanceof EndpointRefusal) {
     const detail = (exc.body as { detail?: unknown } | null)?.detail
-    return (
-      typeof detail === 'string' && detail
-        ? detail
-        : tr('editor.notices.requestRefused', { status: exc.status })
-    )
+    return typeof detail === 'string' && detail
+      ? detail
+      : tr('editor.notices.requestRefused', { status: exc.status })
   }
   return tr('editor.notices.apiUnreachableLower')
 }

@@ -70,14 +70,7 @@ describe('a tool round drives the phase', () => {
     )
     stop()
 
-    expect(seen).toEqual([
-      'waiting',
-      'answering',
-      'tool_call',
-      'tool_result',
-      'answering',
-      'idle',
-    ])
+    expect(seen).toEqual(['waiting', 'answering', 'tool_call', 'tool_result', 'answering', 'idle'])
   })
 
   // Each of the two states is what the bar shows while the turn sits in it, so
@@ -109,14 +102,7 @@ describe('a tool round drives the phase', () => {
     )
     stop()
 
-    expect(seen).toEqual([
-      'waiting',
-      'reasoning',
-      'tool_call',
-      'tool_result',
-      'answering',
-      'idle',
-    ])
+    expect(seen).toEqual(['waiting', 'reasoning', 'tool_call', 'tool_result', 'answering', 'idle'])
   })
 
   // The backend flags thinking with ONE `reasoning` marker per turn, so a round

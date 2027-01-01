@@ -122,14 +122,12 @@ export function dispatchTreeCommand(
       // and the marks widen the question: when the row is part of a marked set the
       // whole set travels, so Delete is one gesture over the selection.
       const paths = useTreeStore.getState().deleteBatchFor(target.path)
-      useEditorStore
-        .getState()
-        .requestDelete(
-          paths.map((path) => {
-            const entry = entryFor(path)
-            return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
-          }),
-        )
+      useEditorStore.getState().requestDelete(
+        paths.map((path) => {
+          const entry = entryFor(path)
+          return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
+        }),
+      )
       return
     }
     case 'refresh': {

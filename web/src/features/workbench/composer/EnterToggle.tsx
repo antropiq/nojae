@@ -28,7 +28,11 @@ export function EnterToggle({ enterSends, onToggle }: EnterToggleProps) {
       size="small"
       // Pressed = the inverted setting, which is the one the user chose.
       aria-pressed={!enterSends}
-      aria-label={enterSends ? t('workbench.composer.enterSendsAria') : t('workbench.composer.enterNewlineAria')}
+      aria-label={
+        enterSends
+          ? t('workbench.composer.enterSendsAria')
+          : t('workbench.composer.enterNewlineAria')
+      }
       title={
         enterSends
           ? t('workbench.composer.enterSendsTitle')

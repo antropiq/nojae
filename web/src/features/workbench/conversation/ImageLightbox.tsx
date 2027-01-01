@@ -30,7 +30,9 @@ export function ImageLightbox({ image, onClose }: ImageLightboxProps) {
         paper: {
           'data-testid': 'image-lightbox',
           // The image's name is the only thing that says what is on screen.
-          'aria-label': image ? t('workbench.conversation.lightboxNamed', { name: image.name }) : t('workbench.conversation.lightboxUnnamed'),
+          'aria-label': image
+            ? t('workbench.conversation.lightboxNamed', { name: image.name })
+            : t('workbench.conversation.lightboxUnnamed'),
           sx: { p: 0, position: 'relative', bgcolor: 'background.paper' },
         },
       }}

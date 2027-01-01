@@ -100,10 +100,7 @@ const BLANK_LINE_RUN = /\n{3,}/g
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b)
 
 function preserveBlankLineRuns(raw: string): string {
-  return raw.replace(
-    BLANK_LINE_RUN,
-    (run) => '\n' + `\n${ZERO_WIDTH_SPACE}`.repeat(run.length - 1),
-  )
+  return raw.replace(BLANK_LINE_RUN, (run) => '\n' + `\n${ZERO_WIDTH_SPACE}`.repeat(run.length - 1))
 }
 
 export function renderMarkdown(

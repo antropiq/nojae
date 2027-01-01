@@ -77,7 +77,9 @@ export function sessionFileRows(body: FsSessionFilesPayload | undefined): Sessio
         path: entry.path,
         group: which,
         bullet: i18n.t(
-          which === 'new' ? SESSION_FILE_BULLET_LABELS.isNew : SESSION_FILE_BULLET_LABELS.isModified,
+          which === 'new'
+            ? SESSION_FILE_BULLET_LABELS.isNew
+            : SESSION_FILE_BULLET_LABELS.isModified,
         ),
         hint: rule.hint,
         destination: rule.destination,

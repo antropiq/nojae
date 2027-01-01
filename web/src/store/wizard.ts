@@ -268,7 +268,9 @@ export const useWizardStore = create<WizardStore>()((set, get) => {
     } catch (exc) {
       set({ candidates: [], notes: [] })
       if (exc instanceof EndpointRefusal) {
-        return fail(ofRefusal(exc, (status) => tr('settings.wizard.catalogueReadFailed', { status })))
+        return fail(
+          ofRefusal(exc, (status) => tr('settings.wizard.catalogueReadFailed', { status })),
+        )
       }
       return fail(describeTransportError(exc))
     }

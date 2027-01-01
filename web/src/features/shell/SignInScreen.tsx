@@ -20,13 +20,7 @@ import { useTranslation } from '../../shared/i18n'
 import { ConnectionIndicator } from './ConnectionIndicator'
 import { postLogin } from './use-sign-in'
 
-export function SignInScreen({
-  shown,
-  onSignedIn,
-}: {
-  shown: boolean
-  onSignedIn: () => void
-}) {
+export function SignInScreen({ shown, onSignedIn }: { shown: boolean; onSignedIn: () => void }) {
   const { t } = useTranslation()
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')

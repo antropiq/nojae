@@ -219,8 +219,6 @@ describe('the state readout names the honest stop', () => {
         <StateReadout chat={IDLE_CHAT} batch={{ ...IDLE_BATCH, status: 'stopped' }} />
       </Providers>,
     )
-    expect(
-      screen.getByRole('status', { name: 'batch stopped — sign-in lost' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'batch stopped — sign-in lost' })).toBeInTheDocument()
   })
 })

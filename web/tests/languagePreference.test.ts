@@ -116,7 +116,10 @@ describe('the boot wait', () => {
 
   it('answers within its budget when the backend never replies', async () => {
     // A request that hangs: the app must still be drawn, in the fallback language.
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    )
     const startedAt = Date.now()
     await bootstrapLanguage(50)
     expect(Date.now() - startedAt).toBeLessThan(2000)
@@ -127,7 +130,12 @@ describe('the boot wait', () => {
     let release: (res: Response) => void = () => undefined
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => new Promise<Response>((resolve) => { release = resolve })),
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve
+          }),
+      ),
     )
     await bootstrapLanguage(20)
     expect(i18n.language).toBe('en')

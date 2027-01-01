@@ -38,7 +38,6 @@ describe('the theme', () => {
     expect(theme.colorSchemeSelector).toBe('data-theme')
     expect(theme.getColorSchemeSelector('dark')).toContain('[data-theme="dark"]')
   })
-
 })
 
 describe('the colour roles', () => {

@@ -54,9 +54,7 @@ function lotBody({
     title: 'Checkout',
     status: 'taskified',
     bigPicture:
-      bigPicture === null
-        ? null
-        : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
+      bigPicture === null ? null : { id: 7, title: 'The map', state: 'ready', content: bigPicture },
     tasks,
     taskCount: tasks.length,
   }
@@ -204,9 +202,7 @@ describe('the documentation dropdown', () => {
     await batch().refreshLot()
 
     // The dialog's guard reads this list; the frontend keeps no copy of its own.
-    expect(batch().requiredConnectors).toEqual([
-      { id: 'served-only', what: 'do the served thing' },
-    ])
+    expect(batch().requiredConnectors).toEqual([{ id: 'served-only', what: 'do the served thing' }])
   })
 
   it('a workspace whose store cannot be read is an error, not an empty list', async () => {

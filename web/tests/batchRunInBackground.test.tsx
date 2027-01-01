@@ -187,7 +187,9 @@ async function openReadyDialog(): Promise<RecordedCall[]> {
     target: { value: '7' },
   })
   await waitFor(() =>
-    expect(screen.getAllByTestId('batch-launch').every((b) => !b.hasAttribute('disabled'))).toBe(true),
+    expect(screen.getAllByTestId('batch-launch').every((b) => !b.hasAttribute('disabled'))).toBe(
+      true,
+    ),
   )
   return calls
 }

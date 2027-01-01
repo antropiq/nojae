@@ -63,7 +63,11 @@ export function CopyChip({ text, ...iconButton }: CopyChipProps) {
       className="message-copy"
       data-testid="message-copy"
       disabled={!canCopy}
-      aria-label={state === 'copied' ? t('workbench.conversation.replyCopied') : t('workbench.conversation.copyAria')}
+      aria-label={
+        state === 'copied'
+          ? t('workbench.conversation.replyCopied')
+          : t('workbench.conversation.copyAria')
+      }
       title={t(TITLE[state])}
       onClick={() => void copy()}
       {...iconButton}

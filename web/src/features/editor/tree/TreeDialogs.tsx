@@ -57,8 +57,7 @@ export function TreeDialogs({ onSubmitMove, onConfirmDelete, shownEntriesOf }: T
           days: TRASH_RETENTION_DAYS,
         })
       : t('editor.tree.delete.confirmTitleMany', { count: rows.length, days: TRASH_RETENTION_DAYS })
-  const shown =
-    rows.length === 1 && rows[0]?.dir ? shownEntriesOf(rows[0].path) : 0
+  const shown = rows.length === 1 && rows[0]?.dir ? shownEntriesOf(rows[0].path) : 0
 
   return (
     <>

@@ -261,7 +261,9 @@ describe('the app’s own tools are switches like any other', () => {
 
     const ids = appOwnedRows().map((row) => row.id)
     expect(useHubStore.getState().mcp.connectors.map((entry) => entry.id)).toEqual(ids)
-    expect(useHubStore.getState().mcp.enabled).toEqual(Object.fromEntries(ids.map((id) => [id, true])))
+    expect(useHubStore.getState().mcp.enabled).toEqual(
+      Object.fromEntries(ids.map((id) => [id, true])),
+    )
     expect(hubAllowlists().mcpEnabled).toEqual(ids)
   })
 
@@ -272,11 +274,19 @@ describe('the app’s own tools are switches like any other', () => {
     let rows = appOwnedPayload()
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({ installed: true, connectors: rows, externalsError: null, built: false }),
-      }) as Response),
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              installed: true,
+              connectors: rows,
+              externalsError: null,
+              built: false,
+            }),
+          }) as Response,
+      ),
     )
 
     await useHubStore.getState().load('mcp')

@@ -85,7 +85,10 @@ export function diffNote(tab: DiffRecord): { key: string; options?: Record<strin
   if (tab.source === 'conflict') return { key: 'editor.area.diffNoteConflict' }
   if (tab.status === 'deleted') return { key: 'editor.area.diffNoteDeleted' }
   if (tab.renamedFrom) {
-    return { key: 'editor.area.diffNoteRenamed', options: { from: tab.renamedFrom, path: tab.path } }
+    return {
+      key: 'editor.area.diffNoteRenamed',
+      options: { from: tab.renamedFrom, path: tab.path },
+    }
   }
   return { key: 'editor.area.diffNoteDefault' }
 }
@@ -140,7 +143,10 @@ export function showSaveAll(dirtyCount: number): boolean {
   return dirtyCount > 1
 }
 
-export function saveAllTitle(dirtyCount: number): { key: string; options: Record<string, unknown> } {
+export function saveAllTitle(dirtyCount: number): {
+  key: string
+  options: Record<string, unknown>
+} {
   return { key: 'editor.area.saveAllTitle', options: { count: dirtyCount } }
 }
 

@@ -270,12 +270,8 @@ describe('the working location', () => {
     const tabs = screen.getByRole('tablist', { name: 'Screens' })
 
     // DOM order, not pixels: the picker comes after the brand name and before the tabs.
-    expect(
-      brand.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      field().compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(brand.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field().compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('shows the tab’s resolved folder, and is not editable', async () => {
@@ -464,7 +460,9 @@ describe('the state readout', () => {
     const reserved = cls
       ? rules.find(
           (rule) =>
-            rule instanceof CSSStyleRule && rule.selectorText.includes(`.${cls}`) && rule.style.minWidth,
+            rule instanceof CSSStyleRule &&
+            rule.selectorText.includes(`.${cls}`) &&
+            rule.style.minWidth,
         )
       : undefined
 
@@ -545,9 +543,7 @@ describe('the restart control', () => {
 
     const theme = screen.getByTestId('theme-toggle')
     // DOM order, not pixels: the control is the bar's last one.
-    expect(
-      theme.compareDocumentPosition(restart()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(theme.compareDocumentPosition(restart()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(restart()).toHaveAccessibleName('Restart the server')
   })
 

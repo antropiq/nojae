@@ -10,7 +10,11 @@
 // immediately, without a reload. The active choice is the stored preference.
 
 import { Box, Radio, RadioGroup, FormControlLabel } from '@mui/material'
-import { SHIPPED_LANGUAGES, useTranslation, type StoredLanguagePreference } from '../../../shared/i18n'
+import {
+  SHIPPED_LANGUAGES,
+  useTranslation,
+  type StoredLanguagePreference,
+} from '../../../shared/i18n'
 import { useLanguageStore } from '../../../store/language'
 
 export function LanguageSection() {
@@ -26,7 +30,10 @@ export function LanguageSection() {
       data-testid="settings-language"
       sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}
     >
-      <Box data-testid="settings-language-options" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
+      <Box
+        data-testid="settings-language-options"
+        sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}
+      >
         <RadioGroup
           aria-label={t('settings.language.groupAria')}
           value={choice}

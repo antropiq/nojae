@@ -48,9 +48,7 @@ export function ConnectionIndicator() {
   // a refused caller by design, so it cannot tell the two apart. It is the
   // gate's own answer — a refusal the tab acted on, or a gate asked of a tab
   // that has not been given a sign-in.
-  const refusedTab = useSessionStore(
-    (s) => s.refused || (s.requiresAuth === true && !s.signedIn),
-  )
+  const refusedTab = useSessionStore((s) => s.refused || (s.requiresAuth === true && !s.signedIn))
 
   // Refusal outranks the probe: a refused tab is never "Connected", whatever the
   // open probe answered. A refused tab is also never "Checking…" — the tab's

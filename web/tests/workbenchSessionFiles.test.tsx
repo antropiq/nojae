@@ -60,7 +60,9 @@ function payload(
 
 /** The payload of entries named by kind, so a case can ask for a deleted file or a
  * kind this build does not know. */
-function payloadOf(byKind: Record<'new' | 'modified', Record<string, string>[]>): FsSessionFilesPayload {
+function payloadOf(
+  byKind: Record<'new' | 'modified', Record<string, string>[]>,
+): FsSessionFilesPayload {
   const group = (entries: Record<string, string>[]): FsStatusEntry[] =>
     entries.flatMap((one) => Object.entries(one).map(([path, kind]) => entry(path, kind)))
   return {
@@ -364,7 +366,9 @@ describe('the rows as controls', () => {
 
     await openPanel(2)
 
-    const tabbable = [...screen.getByTestId('session-files-panel').querySelectorAll('[tabindex="0"]')]
+    const tabbable = [
+      ...screen.getByTestId('session-files-panel').querySelectorAll('[tabindex="0"]'),
+    ]
     expect(tabbable).toHaveLength(1)
     expect(tabbable[0]).toHaveAttribute('data-testid', 'session-file-row-link')
   })

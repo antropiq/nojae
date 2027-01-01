@@ -155,9 +155,7 @@ describe('the save guard: a stale mtime answers 409, never an overwrite', () => 
     await openRecord('src/a.py', 1000)
     useEditorStore.getState().updateText('src/a.py', 'mine\n')
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(
-        jsonResponse({ detail: 'Cannot save: /w is being moved' }, false, 409),
-      ),
+      Promise.resolve(jsonResponse({ detail: 'Cannot save: /w is being moved' }, false, 409)),
     )
 
     const result = await useEditorStore.getState().saveFile('src/a.py')

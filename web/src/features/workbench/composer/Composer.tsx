@@ -167,15 +167,17 @@ export function Composer({
   // The magic stick: the same two gates Send answers to — a busy composer and the
   // agent's own verdict — plus the draft it rewrites. Shift on the click is read by
   // the button and travels as the ask's own `translate`.
-  const { enhance, busy: enhancing, refusal: enhanceRefusal } = usePromptEnhance({
+  const {
+    enhance,
+    busy: enhancing,
+    refusal: enhanceRefusal,
+  } = usePromptEnhance({
     busy: locked,
     gateReason,
     agentMode: agent?.id ?? null,
   })
   // The magic stick's own column, drawn beside the pencil inside `AgentSelect`.
-  const magicStick = (
-    <EnhanceButton refusal={enhanceRefusal} busy={enhancing} onEnhance={enhance} />
-  )
+  const magicStick = <EnhanceButton refusal={enhanceRefusal} busy={enhancing} onEnhance={enhance} />
   const loadSession = useSessionLoader({ agents, rows })
 
   // The draft mirrored as markdown: what is previewed is exactly what is sent.
@@ -499,7 +501,9 @@ export function Composer({
               data-testid="composer-stop"
               size="small"
               aria-label={t('workbench.composer.stopLabel')}
-              title={batch.active ? t('workbench.composer.stopBatch') : t('workbench.composer.stop')}
+              title={
+                batch.active ? t('workbench.composer.stopBatch') : t('workbench.composer.stop')
+              }
               // A lot's Stop is the lot's own verb: it clears the loop's flag first
               // (so the inter-task guard sees it) and aborts the turn in flight.
               onClick={() =>
@@ -694,7 +698,9 @@ function ConversationCopyButton({
       data-testid="composer-copy"
       size="small"
       disabled={!hasThread || batchActive}
-      aria-label={state === 'copied' ? t('workbench.composer.copiedAria') : t('workbench.composer.copyAria')}
+      aria-label={
+        state === 'copied' ? t('workbench.composer.copiedAria') : t('workbench.composer.copyAria')
+      }
       title={
         state === 'copied'
           ? t('workbench.composer.copied')

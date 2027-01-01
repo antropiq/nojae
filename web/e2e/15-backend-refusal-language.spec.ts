@@ -71,7 +71,7 @@ test('a backend refusal follows the interface language, live', async ({ page }) 
   // The live switch — the Settings dialog's own radio — to French, and the
   // same create again: the refusal comes back in French, with no restart.
   await chooseLanguage(page, 'fr')
-  expect(await refusedCreate(page)).toContain('Refusé par la règle de l\'espace de travail')
+  expect(await refusedCreate(page)).toContain("Refusé par la règle de l'espace de travail")
   expect(existsOnDisk(HIDDEN_NAME)).toBe(false)
 
   // And back to English: the same gesture, the English sentence again.

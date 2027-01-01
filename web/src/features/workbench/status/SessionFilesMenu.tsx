@@ -141,7 +141,9 @@ function SessionFileRow({
   const suffix = line.note ? ` ${line.note}` : ''
   const name = `${line.path}${suffix} — ${line.bullet}`
   const tip = `${line.path}${suffix}\n${line.bullet}`
-  const text = hint ? i18n.t('workbench.status.rowPathHint', { path: line.path, hint }) : `${line.path}${suffix}`
+  const text = hint
+    ? i18n.t('workbench.status.rowPathHint', { path: line.path, hint })
+    : `${line.path}${suffix}`
   const tipText = hint ? i18n.t('workbench.status.rowPathHint', { path: line.path, hint }) : tip
 
   return (
@@ -184,7 +186,12 @@ function SessionFileRow({
           sx={{ minHeight: SESSION_FILE_ROW_HEIGHT, p: 0 }}
         >
           {/* The accent and the underline a link reads as, on a row that is not one. */}
-          <Link component="span" variant="body2" underline="always" sx={{ fontFamily: 'mono.fontFamily' }}>
+          <Link
+            component="span"
+            variant="body2"
+            underline="always"
+            sx={{ fontFamily: 'mono.fontFamily' }}
+          >
             {line.path}
           </Link>
         </MenuItem>

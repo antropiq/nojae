@@ -140,7 +140,12 @@ describe('an image opened from the tree', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) =>
       init?.method === 'DELETE'
         ? Promise.resolve(
-            jsonResponse({ path: 'shots', dir: true, entries: 2, trashedTo: '.nojae/trash/x/shots' }),
+            jsonResponse({
+              path: 'shots',
+              dir: true,
+              entries: 2,
+              trashedTo: '.nojae/trash/x/shots',
+            }),
           )
         : Promise.resolve(jsonResponse({})),
     )

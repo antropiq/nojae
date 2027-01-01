@@ -136,7 +136,9 @@ export function useComposerSend({
     if (refused.length) {
       // The chat error line is where a refused send is announced, and nothing
       // moved.
-      useChatStore.setState({ error: tr('workbench.composer.nothingSent', { rows: joinNames(refused) }) })
+      useChatStore.setState({
+        error: tr('workbench.composer.nothingSent', { rows: joinNames(refused) }),
+      })
       return
     }
 

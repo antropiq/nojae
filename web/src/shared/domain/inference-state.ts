@@ -24,13 +24,7 @@
  * two different vocabularies.
  */
 export type ChatPhase =
-  | 'idle'
-  | 'waiting'
-  | 'reasoning'
-  | 'answering'
-  | 'tool_call'
-  | 'tool_result'
-  | 'reconnecting'
+  'idle' | 'waiting' | 'reasoning' | 'answering' | 'tool_call' | 'tool_result' | 'reconnecting'
 
 /** The members of `ChatPhase` that mean a reply is in flight. */
 export type ChatPhaseInFlight = Exclude<ChatPhase, 'idle'>

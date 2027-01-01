@@ -74,5 +74,7 @@ export function sessionFileRowRule({ entry, group }: SessionFileEntry): SessionF
     destination === 'file'
       ? group === 'new' && !entry.comparable
       : group === 'modified' && entry.comparable
-  return agrees ? { destination, hint: null } : { destination: null, hint: sessionFileUnknownKindHint() }
+  return agrees
+    ? { destination, hint: null }
+    : { destination: null, hint: sessionFileUnknownKindHint() }
 }

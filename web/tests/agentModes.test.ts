@@ -964,9 +964,12 @@ describe('the delete confirmation pair is absent, not hidden', () => {
     })
     expect(deleteConfirmationFor(scribe, { confirming: false }).rendered).toBe(false)
     // Nothing to confirm for a row that cannot be deleted, even if asked.
-    expect(
-      deleteConfirmationFor({ ...scribe, deletable: false }, { confirming: true }),
-    ).toEqual({ rendered: false, question: '', cancel: null, confirm: null })
+    expect(deleteConfirmationFor({ ...scribe, deletable: false }, { confirming: true })).toEqual({
+      rendered: false,
+      question: '',
+      cancel: null,
+      confirm: null,
+    })
   })
 
   it('names the row it asks about, by the caption the list shows', () => {

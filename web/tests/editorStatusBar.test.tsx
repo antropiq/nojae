@@ -21,9 +21,7 @@ vi.mock('../src/features/editor/terminal/EditorTerminal', () => ({
 import { Providers } from '../src/app/providers'
 import { queryClient } from '../src/app/query-client'
 import { EditorView } from '../src/features/editor/EditorView'
-import {
-  DiagnosticsStrip,
-} from '../src/features/editor/diagnostics/DiagnosticsStrip'
+import { DiagnosticsStrip } from '../src/features/editor/diagnostics/DiagnosticsStrip'
 import {
   startDiagnosticsRefresh,
   stopDiagnosticsRefresh,
@@ -702,7 +700,6 @@ describe('the context fields', () => {
       document.querySelector('[data-testid="editor-status-facts"]')?.getAttribute('aria-live'),
     ).toBe('off')
   })
-
 })
 
 // The bar is the shell's last row, not one of its panes: it sits under the tree as

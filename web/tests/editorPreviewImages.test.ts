@@ -75,9 +75,7 @@ beforeEach(() => {
 
 describe('the preview rewrites relative image references', () => {
   it('anchors a reference next to the file, in a subfolder and `./`-prefixed', async () => {
-    stubFile(
-      mdDoc('![a](diagram.png)\n\n![b](imgs/plan.png)\n\n![c](./shots/x.webp)\n'),
-    )
+    stubFile(mdDoc('![a](diagram.png)\n\n![b](imgs/plan.png)\n\n![c](./shots/x.webp)\n'))
     const record = await store().openPreview('docs/a.md')
     expect(record?.kind).toBe('preview')
     const html = record?.html ?? ''
@@ -103,7 +101,9 @@ describe('the preview rewrites relative image references', () => {
 
   it('leaves external and absolute references untouched', async () => {
     stubFile(
-      mdDoc('[ext](https://x.example/a.png)\n\n![e](https://x.example/a.png)\n\n![abs](/docs/p.png)\n'),
+      mdDoc(
+        '[ext](https://x.example/a.png)\n\n![e](https://x.example/a.png)\n\n![abs](/docs/p.png)\n',
+      ),
     )
     const record = await store().openPreview('docs/a.md')
     const html = record?.html ?? ''

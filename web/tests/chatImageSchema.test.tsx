@@ -200,7 +200,10 @@ describe('the schema mirrors the backend rule', () => {
     // sentence names a run of the wrong length rather than a bad character.
     expect(dataUrlRefusal('data:image/png;base64,AAAAA')).toBe(tr('workbench.composer.notBase64'))
     expect(dataUrlRefusal(dataUrl('image/png', base64For(MAX_IMAGE_BYTES + 2)))).toBe(
-      tr('workbench.composer.imageOverBytes', { bytes: base64DecodedBytes(base64For(MAX_IMAGE_BYTES + 2)), max: MAX_IMAGE_BYTES }),
+      tr('workbench.composer.imageOverBytes', {
+        bytes: base64DecodedBytes(base64For(MAX_IMAGE_BYTES + 2)),
+        max: MAX_IMAGE_BYTES,
+      }),
     )
     expect(dataUrlRefusal(dataUrl('image/png'))).toBeNull()
   })
@@ -213,11 +216,16 @@ describe('the schema mirrors the backend rule', () => {
       tr('workbench.composer.unsupportedImageType', { type: 'image/tiff' }),
     )
     expect(attachRefusal({ type: '', size: 10 })).toBe(
-      tr('workbench.composer.unsupportedImageType', { type: tr('workbench.composer.selectedFile') }),
+      tr('workbench.composer.unsupportedImageType', {
+        type: tr('workbench.composer.selectedFile'),
+      }),
     )
     expect(attachRefusal({ type: 'image/png', size: MAX_IMAGE_BYTES })).toBeNull()
     expect(attachRefusal({ type: 'image/png', size: MAX_IMAGE_BYTES + 1 })).toBe(
-      tr('workbench.composer.imageTooLarge', { size: humanFileSize(MAX_IMAGE_BYTES + 1), max: humanFileSize(MAX_IMAGE_BYTES) }),
+      tr('workbench.composer.imageTooLarge', {
+        size: humanFileSize(MAX_IMAGE_BYTES + 1),
+        max: humanFileSize(MAX_IMAGE_BYTES),
+      }),
     )
   })
 
@@ -320,7 +328,12 @@ describe('the composer holds a list of images', () => {
     await attach(huge)
 
     await waitFor(() =>
-      expect(errorLine().textContent).toContain(tr('workbench.composer.imageTooLarge', { size: humanFileSize(MAX_IMAGE_BYTES + 1), max: humanFileSize(MAX_IMAGE_BYTES) })),
+      expect(errorLine().textContent).toContain(
+        tr('workbench.composer.imageTooLarge', {
+          size: humanFileSize(MAX_IMAGE_BYTES + 1),
+          max: humanFileSize(MAX_IMAGE_BYTES),
+        }),
+      ),
     )
     expect(pendingNames()).toEqual([])
   })

@@ -4,10 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { MessageList } from '../src/features/workbench/conversation/MessageList'
 import { ReasoningPanel } from '../src/features/workbench/reasoning/ReasoningPanel'
-import {
-  TEXT_SIZE_DEFAULT_STEP,
-  TEXT_SIZE_STEP_COUNT,
-} from '../src/shared/domain/text-size-ladder'
+import { TEXT_SIZE_DEFAULT_STEP, TEXT_SIZE_STEP_COUNT } from '../src/shared/domain/text-size-ladder'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
 import { useSessionStore } from '../src/store/session'
@@ -145,7 +142,6 @@ describe('the reading position across a text-size step', () => {
     expect(scroll.writes).toEqual([1000])
     expect(scroll.at()).toBe(1000)
   })
-
 })
 
 describe('what a step costs the transcript', () => {

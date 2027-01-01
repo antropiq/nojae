@@ -13,16 +13,14 @@ function requestedPath(url: string | null): string | null {
 }
 
 describe('fsImageRawUrl — relative references', () => {
-  it('anchors a bare reference on the previewed file\'s folder', () => {
+  it("anchors a bare reference on the previewed file's folder", () => {
     const url = fsImageRawUrl(ROOT, 'docs/guide.md', 'diagram.png')
     expect(requestedPath(url)).toBe('docs/diagram.png')
     expect(url).toContain('/api/fs/raw?path=')
   })
 
   it('anchors a reference of a root-level file at the workspace root', () => {
-    expect(requestedPath(fsImageRawUrl(ROOT, 'readme.md', 'imgs/plan.png'))).toBe(
-      'imgs/plan.png',
-    )
+    expect(requestedPath(fsImageRawUrl(ROOT, 'readme.md', 'imgs/plan.png'))).toBe('imgs/plan.png')
   })
 
   it('folds a `./` prefix', () => {

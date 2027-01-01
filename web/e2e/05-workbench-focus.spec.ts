@@ -134,7 +134,7 @@ test.describe('WorkBench focus layout: three states, one gutter', () => {
     }
     await expect(page.locator(GUTTER_CONVERSATION)).toBeVisible()
     await expect(
-      page.getByLabel(await page.locator(GUTTER_CONVERSATION).getAttribute('aria-label') ?? '', {
+      page.getByLabel((await page.locator(GUTTER_CONVERSATION).getAttribute('aria-label')) ?? '', {
         exact: true,
       }),
     ).toBeVisible()

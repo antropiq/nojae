@@ -122,13 +122,7 @@ function agentsBody(): AgentsPayload {
 }
 
 function renderComposer({ batchActive = false } = {}): void {
-  render(
-    <Composer
-      agents={agentsBody()}
-      config={undefined}
-      batch={{ active: batchActive }}
-    />,
-  )
+  render(<Composer agents={agentsBody()} config={undefined} batch={{ active: batchActive }} />)
 }
 
 function wand(): HTMLElement {
@@ -179,10 +173,7 @@ describe('the magic stick in the agent row', () => {
     renderComposer()
     writeDraft(DRAFT)
     expect(wand()).toHaveAccessibleName(tr('workbench.composer.enhance'))
-    expect(wand()).toHaveAttribute(
-      'title',
-      tr('workbench.composer.enhanceTitle'),
-    )
+    expect(wand()).toHaveAttribute('title', tr('workbench.composer.enhanceTitle'))
     expect(spinner()).toBeNull()
   })
 })
@@ -256,10 +247,7 @@ describe('what the button refuses', () => {
     writeDraft('   ')
 
     await waitFor(() => expect(wand()).toBeDisabled())
-    expect(wand()).toHaveAttribute(
-      'title',
-      tr('workbench.composer.enhanceEmptyDraft'),
-    )
+    expect(wand()).toHaveAttribute('title', tr('workbench.composer.enhanceEmptyDraft'))
     // An inert button takes no click, so the refusal is the disabled control itself.
     expect(asked.seen).toHaveLength(0)
   })
@@ -281,10 +269,7 @@ describe('what the button refuses', () => {
     writeDraft(DRAFT)
 
     await waitFor(() => expect(wand()).toBeDisabled())
-    expect(wand()).toHaveAttribute(
-      'title',
-      tr('workbench.composer.enhanceLocked'),
-    )
+    expect(wand()).toHaveAttribute('title', tr('workbench.composer.enhanceLocked'))
     expect(asked.seen).toHaveLength(0)
   })
 })
@@ -305,9 +290,7 @@ describe('an answer that is not an answer', () => {
     await userEvent.click(wand())
 
     await waitFor(() =>
-      expect(useChatStore.getState().error).toContain(
-        'the model endpoint answered HTTP 503',
-      ),
+      expect(useChatStore.getState().error).toContain('the model endpoint answered HTTP 503'),
     )
     expect(draftField().value).toBe(DRAFT)
   })

@@ -94,7 +94,10 @@ export function stubFolderBrowse(options: BrowseStubOptions = {}): BrowseStub {
         if (level.folders.some((entry) => entry.name === body.name)) {
           return answers({ detail: `Folder already exists: ${body.name}` }, 409)
         }
-        const created = browseLevel(body.folder, [...level.folders, browseFolder(`${body.folder.replace(/\/+$/, '')}/${body.name}`)])
+        const created = browseLevel(body.folder, [
+          ...level.folders,
+          browseFolder(`${body.folder.replace(/\/+$/, '')}/${body.name}`),
+        ])
         levels[body.folder] = created
         return answers({ folder: `${body.folder.replace(/\/+$/, '')}/${body.name}` })
       }

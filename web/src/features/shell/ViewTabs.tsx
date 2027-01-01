@@ -56,32 +56,32 @@ export function ViewTabs({
       {VIEWS.map(({ view, labelKey, Icon }) => {
         const label = t(`appbar.tabs.${labelKey}`)
         return (
-        <Tab
-          key={view}
-          value={view}
-          data-testid={`tab-${view}`}
-          // `label` rather than children, so the accessible name stays the screen's
-          // name and the icon stays decoration.
-          label={label}
-          icon={<Icon sx={{ fontSize: density.iconSize }} />}
-          iconPosition="start"
-          disabled={batchActive}
-          title={batchActive ? t('appbar.tabs.unavailableBatch') : label}
-          sx={{
-            minHeight: 0,
-            minWidth: 0,
-            // The strip's own gap separates the labels; Material's button padding
-            // is what made each one a wide block.
-            p: '4px 8px',
-            // Sentence case and the bar's own text size: the caps and the wide
-            // tracking are what made these read as buttons.
-            textTransform: 'none',
-            letterSpacing: 0,
-            // The quiet label of the screen that is not showing, and the accent for
-            // the one that is — the role `primary` already names for an active tab.
-            '&:hover': { color: 'text.primary' },
-          }}
-        />
+          <Tab
+            key={view}
+            value={view}
+            data-testid={`tab-${view}`}
+            // `label` rather than children, so the accessible name stays the screen's
+            // name and the icon stays decoration.
+            label={label}
+            icon={<Icon sx={{ fontSize: density.iconSize }} />}
+            iconPosition="start"
+            disabled={batchActive}
+            title={batchActive ? t('appbar.tabs.unavailableBatch') : label}
+            sx={{
+              minHeight: 0,
+              minWidth: 0,
+              // The strip's own gap separates the labels; Material's button padding
+              // is what made each one a wide block.
+              p: '4px 8px',
+              // Sentence case and the bar's own text size: the caps and the wide
+              // tracking are what made these read as buttons.
+              textTransform: 'none',
+              letterSpacing: 0,
+              // The quiet label of the screen that is not showing, and the accent for
+              // the one that is — the role `primary` already names for an active tab.
+              '&:hover': { color: 'text.primary' },
+            }}
+          />
         )
       })}
     </Tabs>

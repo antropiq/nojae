@@ -6,10 +6,7 @@ import { ConversationGutter, FocusGutter } from '../src/features/workbench/tools
 import { useChatStore, type ChatSnapshot } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
 import { focusOf, useSessionStore } from '../src/store/session'
-import {
-  TEXT_SIZE_DEFAULT_STEP,
-  TEXT_SIZE_STEP_COUNT,
-} from '../src/shared/domain/text-size-ladder'
+import { TEXT_SIZE_DEFAULT_STEP, TEXT_SIZE_STEP_COUNT } from '../src/shared/domain/text-size-ladder'
 import { image, resetChat, userTurn } from './support/chat-harness'
 
 // ---------------------------------------------------------------------------
@@ -94,9 +91,7 @@ function buttons(): HTMLElement[] {
 }
 
 function conversationStripButtons(): HTMLElement[] {
-  return Array.from(
-    screen.getByTestId('workbench-conversation-gutter').querySelectorAll('button'),
-  )
+  return Array.from(screen.getByTestId('workbench-conversation-gutter').querySelectorAll('button'))
 }
 
 /** The one `SvgIcon` a control draws, by its Material name. */
@@ -241,7 +236,6 @@ describe('the marks', () => {
       }
     }
   })
-
 })
 
 describe('the strip the marks sit in', () => {

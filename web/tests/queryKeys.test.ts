@@ -72,9 +72,7 @@ describe('query keys', () => {
     expect(queryKeys.fsStatus('/one')).not.toEqual(queryKeys.fsFiles('/one'))
     // One key per workspace: a stale option list must not survive a workspace
     // switch and offer another folder's lots.
-    expect(queryKeys.batchDocumentations('/one')).not.toEqual(
-      queryKeys.batchDocumentations('/two'),
-    )
+    expect(queryKeys.batchDocumentations('/one')).not.toEqual(queryKeys.batchDocumentations('/two'))
     expect(queryKeys.batchLot('/one', 7)).not.toEqual(queryKeys.batchLot('/one', 8))
     expect(queryKeys.batchLot('/one', 7)).not.toEqual(queryKeys.batchLot('/two', 7))
     // The tree's marks and the session's list answer each other's staleness if they

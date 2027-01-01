@@ -139,9 +139,7 @@ export async function setRoot(page: Page, target: string): Promise<void> {
   // The label adopts the folder the **server** answered, so it is compared
   // against the response, never against the walked text.
   const resolved = String((await res.json()).workspace)
-  await expect
-    .poll(async () => fold(await label.innerText()))
-    .toBe(fold(resolved))
+  await expect.poll(async () => fold(await label.innerText())).toBe(fold(resolved))
 }
 
 /**

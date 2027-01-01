@@ -20,7 +20,10 @@ describe('the MCP row', () => {
   it('reads the app-owned mark on every row', () => {
     const payload = mcpPayload.safeParse({
       installed: true,
-      connectors: [{ ...ROW, appOwned: true }, { ...ROW, id: 'mine', appOwned: false }],
+      connectors: [
+        { ...ROW, appOwned: true },
+        { ...ROW, id: 'mine', appOwned: false },
+      ],
       externalsError: null,
     })
 

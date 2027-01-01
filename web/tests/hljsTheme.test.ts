@@ -56,8 +56,9 @@ describe('the code theme', () => {
 
     const uncovered = new Map<string, string[]>()
     for (const [language, code] of SNIPPETS) {
-      const missing = emittedClasses(renderMarkdown('```' + language + '\n' + code + '\n```'))
-        .filter((name) => !themed.has(name))
+      const missing = emittedClasses(
+        renderMarkdown('```' + language + '\n' + code + '\n```'),
+      ).filter((name) => !themed.has(name))
       if (missing.length) uncovered.set(language, missing)
     }
     expect([...uncovered].map(([lang, missing]) => `${lang}: ${missing.join(' ')}`)).toEqual([])

@@ -13,9 +13,7 @@ import { tr } from '../../../shared/i18n'
 /** `Move 3 files`, with the honest singular at N=1. It is the move dialog's title
  * *and* its button label, because both name the action the click performs. */
 export function moveCountLabel(count: number): string {
-  return count === 1
-    ? tr('editor.tree.move.titleOne')
-    : tr('editor.tree.move.titleMany', { count })
+  return count === 1 ? tr('editor.tree.move.titleOne') : tr('editor.tree.move.titleMany', { count })
 }
 
 /** The title of one row's question, with the honest plural for a set. */

@@ -59,11 +59,7 @@ export function useContextWindowCap(activity: SessionActivityState): number | nu
   const config = useQuery(configQuery())
   const agents = useQuery(agentsQuery())
   const selected = useAgentsStore((current) => current.current)
-  return contextWindowCap(
-    config.data?.models,
-    agents.data?.agents,
-    capAgentId(activity, selected),
-  )
+  return contextWindowCap(config.data?.models, agents.data?.agents, capAgentId(activity, selected))
 }
 
 export interface SessionMeters {

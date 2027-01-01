@@ -173,10 +173,7 @@ export function modelListingQuery(
       const params = new URLSearchParams({ serverUrl })
       const headers: Record<string, string> = {}
       if (apiKey) headers['nojae-model-api-key'] = apiKey
-      return parseResponse(
-        modelListingPayload,
-        await apiGet(`/api/models?${params}`, { headers }),
-      )
+      return parseResponse(modelListingPayload, await apiGet(`/api/models?${params}`, { headers }))
     },
   }
 }

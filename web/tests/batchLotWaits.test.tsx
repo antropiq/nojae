@@ -111,10 +111,7 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
     // lot no relaunch and no retry note (that vocabulary is for a row the agent did
     // not mark, and the wait is not that).
     expect(waited.sent).toEqual(clean.sent)
-    expect(waited.sent).toEqual([
-      taskInstructionOf(FIRST),
-      taskInstructionOf(SECOND),
-    ])
+    expect(waited.sent).toEqual([taskInstructionOf(FIRST), taskInstructionOf(SECOND)])
     // One record per turn, with the loop's own outcome word — no new one.
     expect(waited.outcomes).toEqual(clean.outcomes)
     expect(waited.outcomes).toEqual([
@@ -164,10 +161,7 @@ describe('a task turn that waited on a refused endpoint is an ordinary turn', ()
     expect(chatUrls).toHaveLength(2)
     // The two turns ran in the lot's runner, one POST each: the client retried
     // nothing of its own around the endpoint's wait.
-    expect(payloads.map((payload) => payload.agentMode)).toEqual([
-      RUNNER_ROW_ID,
-      RUNNER_ROW_ID,
-    ])
+    expect(payloads.map((payload) => payload.agentMode)).toEqual([RUNNER_ROW_ID, RUNNER_ROW_ID])
   })
 
   // The wait is a status line, not content, so the transcript the loop reads its
@@ -222,9 +216,7 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
 
     expect(chatUrls).toHaveLength(1)
     expect(run.sent).toHaveLength(1) // task 2 never started
-    expect(run.outcomes).toEqual([
-      { number: 1, attempt: 0, outcome: 'error', markedDone: null },
-    ])
+    expect(run.outcomes).toEqual([{ number: 1, attempt: 0, outcome: 'error', markedDone: null }])
     expect(run.status).toBe('failed')
     expect(batch().active).toBe(false)
     expect(batch().current).toBeNull()
@@ -264,9 +256,9 @@ describe('a lot whose wait ran out its budget still fails, exactly as before', (
     expect(exhausted.status).toBe(plain.status)
     expect(exhausted.index).toBe(plain.index)
     expect(exhausted.sent).toEqual(plain.sent)
-    expect(
-      nextBatchAction({ outcome: 'error', markedDone: null, attempt: 0, active: true }),
-    ).toBe('failed')
+    expect(nextBatchAction({ outcome: 'error', markedDone: null, attempt: 0, active: true })).toBe(
+      'failed',
+    )
   })
 })
 

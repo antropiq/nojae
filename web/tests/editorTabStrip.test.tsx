@@ -317,7 +317,7 @@ describe('the save toolbar is pinned beside the strip, not inside it', () => {
     expect(strip?.contains(toolbar)).toBe(false)
   })
 
-  it('stays the row\'s last element however many tabs are open', () => {
+  it("stays the row's last element however many tabs are open", () => {
     const head = document.querySelector('[data-testid="editor-area-head"]')
     if (!head) throw new Error('no head')
     const lastTestId = () => head.lastElementChild?.getAttribute('data-testid')

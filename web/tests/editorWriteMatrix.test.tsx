@@ -440,11 +440,9 @@ describe('a mutation meeting the layer that is not its own', () => {
       },
     })
 
-    const result = await useEditorStore.getState().trashPaths([
-      'src/a.py',
-      'src/blocked.py',
-      'src/c.py',
-    ])
+    const result = await useEditorStore
+      .getState()
+      .trashPaths(['src/a.py', 'src/blocked.py', 'src/c.py'])
     expect(result.ok).toBe(false)
     expect(result.trashed).toEqual(['src/a.py'])
     // The refusal stopped the set at the path that was refused: the first was

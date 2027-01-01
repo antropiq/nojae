@@ -345,9 +345,7 @@ describe('an empty candidate answer is a stop', () => {
 
     expect(candidateRows()).toHaveLength(0)
     const message = screen.getByTestId('wizard-message')
-    expect(message.textContent).toBe(
-      `${stopSentence('/w/.nojae/lsp-settings.json')}`,
-    )
+    expect(message.textContent).toBe(`${stopSentence('/w/.nojae/lsp-settings.json')}`)
     // The road ends here: no "continue", no entry, no field, no link to the JSON.
     expect(screen.queryByTestId('wizard-continue')).not.toBeInTheDocument()
     expect(textControls()).toBe(0)
@@ -633,9 +631,7 @@ describe('page 3 applies the member', () => {
 
     const missing = screen.getByTestId('wizard-missing').textContent ?? ''
     expect(missing).toContain('/w/.nojae/lsp-settings.json')
-    expect(missing).toBe(
-      tr('settings.wizard.missingFile', { path: '/w/.nojae/lsp-settings.json' }),
-    )
+    expect(missing).toBe(tr('settings.wizard.missingFile', { path: '/w/.nojae/lsp-settings.json' }))
     // The block still opens with the entry's id, not with a file's outer braces.
     expect(screen.getByTestId('wizard-snippet').textContent).toBe(SNIPPET)
   })

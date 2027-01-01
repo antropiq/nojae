@@ -44,7 +44,10 @@ export function sessionFilesRefusal(exc: unknown): string {
   if (typeof detail === 'string' && detail) return detail
   const status = (exc as { status?: number } | null)?.status
   if (typeof status === 'number') return tr('workbench.status.sessionFilesFailed', { status })
-  return describeRefusal((exc as { body?: unknown } | null)?.body, tr('workbench.status.sessionFilesFailedNoStatus'))
+  return describeRefusal(
+    (exc as { body?: unknown } | null)?.body,
+    tr('workbench.status.sessionFilesFailedNoStatus'),
+  )
 }
 
 /**

@@ -28,9 +28,11 @@ export function SettingsButton({ busy }: { busy: boolean }) {
       data-testid="appbar-settings"
       size="small"
       disabled={locked}
-      aria-label={locked
-        ? t('appbar.settings.lockedLabel', { reason: idleReason.toLowerCase() })
-        : t('appbar.settings.open')}
+      aria-label={
+        locked
+          ? t('appbar.settings.lockedLabel', { reason: idleReason.toLowerCase() })
+          : t('appbar.settings.open')
+      }
       title={locked ? idleReason : t('appbar.settings.title')}
       onClick={openDialog}
     >

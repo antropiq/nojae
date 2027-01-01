@@ -326,7 +326,9 @@ function IterationGauge() {
         value={iteration}
         max={max}
         label={t('workbench.reasoning.iterationTitle')}
-        caption={t('workbench.reasoning.iterationCaption', { title: t('workbench.reasoning.iterationTitle') })}
+        caption={t('workbench.reasoning.iterationCaption', {
+          title: t('workbench.reasoning.iterationTitle'),
+        })}
       />
     </Stack>
   )

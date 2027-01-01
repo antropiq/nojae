@@ -372,7 +372,11 @@ export function useAgentsSection(): AgentsSection {
         // is null because no row here was written as a form. The draft read is the
         // one the user holds **now** — typing made while the delete was in flight
         // lives in it, and the snapshot taken before the request would eat it.
-        const next = rebaselinedDraft(createAgentDraft(answer), useAgentsStore.getState().draft, null)
+        const next = rebaselinedDraft(
+          createAgentDraft(answer),
+          useAgentsStore.getState().draft,
+          null,
+        )
         useAgentsStore.setState({
           draft: next,
           sectionKey: successor

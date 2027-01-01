@@ -360,14 +360,12 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
       // dialog, one request per path.
       delete: (target) => {
         const paths = useTreeStore.getState().deleteBatchFor(target.path)
-        useEditorStore
-          .getState()
-          .requestDelete(
-            paths.map((path) => {
-              const entry = entryFor(path)
-              return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
-            }),
-          )
+        useEditorStore.getState().requestDelete(
+          paths.map((path) => {
+            const entry = entryFor(path)
+            return { path, name: entry?.name ?? path, dir: entry?.dir ?? false }
+          }),
+        )
       },
       'new-file': (target) => useTreeStore.getState().startCreate(target.path, false, entryFor),
       'new-folder': (target) => useTreeStore.getState().startCreate(target.path, true, entryFor),
@@ -620,12 +618,13 @@ export function WorkspaceNavigator({ onSearch, onMove }: WorkspaceNavigatorProps
           const result = await useEditorStore.getState().confirmDelete()
           // Every path that landed — including the ones a refusal stopped the set at
           // — is re-listed and dropped from the marks.
-          const landed = result.paths ?? result.trashed ?? (result.ok && result.path ? [result.path] : [])
+          const landed =
+            result.paths ?? result.trashed ?? (result.ok && result.path ? [result.path] : [])
           for (const path of landed) {
             await reads.forgetBranch(path)
-            useTreeStore.getState().setMarked(
-              useTreeStore.getState().marked.filter((item) => !underPath(item, path)),
-            )
+            useTreeStore
+              .getState()
+              .setMarked(useTreeStore.getState().marked.filter((item) => !underPath(item, path)))
           }
         }}
         shownEntriesOf={(path) => reads.listingFor(path).entries.length}

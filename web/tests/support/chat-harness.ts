@@ -212,9 +212,30 @@ export function workspaceOf(url: string): string {
 
 export function mcpPayloadBody({
   connectors = [
-    { id: 'console', label: 'Console', active: true, status: 'running', error: null, appOwned: true },
-    { id: 'fedit', label: 'File edit', active: true, status: 'stopped', error: null, appOwned: true },
-    { id: 'retired', label: 'Retired', active: false, status: 'stopped', error: null, appOwned: false },
+    {
+      id: 'console',
+      label: 'Console',
+      active: true,
+      status: 'running',
+      error: null,
+      appOwned: true,
+    },
+    {
+      id: 'fedit',
+      label: 'File edit',
+      active: true,
+      status: 'stopped',
+      error: null,
+      appOwned: true,
+    },
+    {
+      id: 'retired',
+      label: 'Retired',
+      active: false,
+      status: 'stopped',
+      error: null,
+      appOwned: false,
+    },
   ],
   built = false,
 } = {}) {

@@ -14,9 +14,18 @@ vi.mock('../src/features/editor/buffers/MonacoEditor', () => ({
 vi.mock('../src/features/editor/buffers/MonacoDiffViewer', () => ({
   MonacoDiffViewer: () => null,
 }))
-vi.mock('@xterm/xterm', async () => (await import('./support/terminal-harness')).fakeXterm.modules.xterm)
-vi.mock('@xterm/addon-fit', async () => (await import('./support/terminal-harness')).fakeXterm.modules.fit)
-vi.mock('@xterm/addon-web-links', async () => (await import('./support/terminal-harness')).fakeXterm.modules.links)
+vi.mock(
+  '@xterm/xterm',
+  async () => (await import('./support/terminal-harness')).fakeXterm.modules.xterm,
+)
+vi.mock(
+  '@xterm/addon-fit',
+  async () => (await import('./support/terminal-harness')).fakeXterm.modules.fit,
+)
+vi.mock(
+  '@xterm/addon-web-links',
+  async () => (await import('./support/terminal-harness')).fakeXterm.modules.links,
+)
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -168,7 +177,9 @@ async function openPanel(): Promise<void> {
 
 /** The panel's row control for a path. */
 function rowLink(path: string): HTMLElement {
-  const row = screen.getAllByTestId('session-file-row').find((one) => one.textContent?.includes(path))
+  const row = screen
+    .getAllByTestId('session-file-row')
+    .find((one) => one.textContent?.includes(path))
   const link = row?.querySelector('[data-testid="session-file-row-link"]')
   if (!(link instanceof HTMLElement)) throw new Error(`no row control for ${path}`)
   return link
@@ -194,8 +205,7 @@ function recordRequests(): void {
 function readsOf(calls: readonly RecordedCall[], path: string): number {
   return calls.filter(
     (call) =>
-      (call.url.split('?')[0] === '/api/fs/file' ||
-        call.url.split('?')[0] === '/api/fs/diff') &&
+      (call.url.split('?')[0] === '/api/fs/file' || call.url.split('?')[0] === '/api/fs/diff') &&
       call.url.includes(encodeURIComponent(path)),
   ).length
 }
@@ -244,9 +254,7 @@ describe('the open intent, from the row to the store', () => {
     await openPanel()
     await userEvent.click(rowLink('new_file.py'))
 
-    await waitFor(() =>
-      expect(screen.queryByTestId('session-files-panel')).not.toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.queryByTestId('session-files-panel')).not.toBeInTheDocument())
     await act(async () => {
       useSessionStore.getState().setActiveView('workbench')
     })

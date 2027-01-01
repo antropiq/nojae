@@ -235,9 +235,7 @@ describe('the sign-in screen', () => {
     // The login leaves the surface once the gate is answered; the app bar it
     // covered is there — it was never unmounted.
     expect(await screen.findByTestId('appbar')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.queryByTestId('sign-in-screen')).not.toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.queryByTestId('sign-in-screen')).not.toBeInTheDocument())
   })
 
   it('stays in the app on a refresh when the cookie still holds', async () => {
@@ -308,9 +306,7 @@ describe('a tab that loses its sign-in', () => {
    * probe's next poll — the two ways a running tab discovers it. */
   async function signOutUnderRunningTab(): Promise<void> {
     loseCookie()
-    await useChatStore
-      .getState()
-      .send({ userMessages: [userTurn('refused')], agentMode: 'code' })
+    await useChatStore.getState().send({ userMessages: [userTurn('refused')], agentMode: 'code' })
     await pollHealth()
     expect(screen.getByTestId('sign-in-screen')).toBeInTheDocument()
   }
@@ -471,9 +467,7 @@ describe('a tab that loses its sign-in', () => {
       </Providers>,
     )
     // The stub is the one the app booted with, so the boot read is refused 422.
-    await vi.waitFor(() =>
-      expect(useWorkspaceStore.getState().error).toBe('no such folder'),
-    )
+    await vi.waitFor(() => expect(useWorkspaceStore.getState().error).toBe('no such folder'))
     expect(useSessionStore.getState().refused).toBe(false)
   })
 })

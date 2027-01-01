@@ -17,7 +17,10 @@ function leaves(value: unknown, prefix = ''): Map<string, string[]> {
     if (typeof child === 'object' && child !== null) {
       for (const [leaf, params] of leaves(child, path)) found.set(leaf, params)
     } else {
-      found.set(path, [...String(child).matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1] ?? ''))
+      found.set(
+        path,
+        [...String(child).matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1] ?? ''),
+      )
     }
   }
   return found
@@ -70,6 +73,8 @@ describe('the text-size marks keep their wording apart', () => {
     const gutter = (await import(`./../src/shared/i18n/locales/${code}.json`)).default.workbench
       .focusGutter
     const reset = `${gutter.textResetLabel} ${gutter.textResetTitle}`
-    expect(reset.toLowerCase(), `${code} reset wording`).not.toContain(RESTORE_VERBS[code].toLowerCase())
+    expect(reset.toLowerCase(), `${code} reset wording`).not.toContain(
+      RESTORE_VERBS[code].toLowerCase(),
+    )
   })
 })

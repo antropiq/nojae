@@ -95,9 +95,7 @@ describe('the markdown surface', () => {
     expect(image?.hasAttribute('data-src')).toBe(false)
     expect(image?.hasAttribute('data-image-unavailable')).toBe(false)
     expect(container.innerHTML).not.toContain('/api/fs/raw')
-    const imageRequests = fetchSpy.mock.calls.filter(([url]) =>
-      String(url).includes('/api/fs/raw'),
-    )
+    const imageRequests = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/fs/raw'))
     expect(imageRequests).toHaveLength(0)
   })
 
@@ -111,9 +109,7 @@ describe('the markdown surface', () => {
     const image = container.querySelector('img')
     expect(image?.getAttribute('src')).toBe('imgs/chart.png')
     expect(container.innerHTML).not.toContain('/api/fs/raw')
-    const imageRequests = fetchSpy.mock.calls.filter(([url]) =>
-      String(url).includes('/api/fs/raw'),
-    )
+    const imageRequests = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/fs/raw'))
     expect(imageRequests).toHaveLength(0)
   })
 })

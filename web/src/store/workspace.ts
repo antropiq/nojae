@@ -278,8 +278,7 @@ export async function setWorkspace(target: string): Promise<WorkspacePayload | n
     store.setState({ lastMove: { ok: true, sentence: null } })
     return body
   } catch (exc) {
-    const sentence =
-      exc instanceof EndpointRefusal ? exc.message : describeTransportError(exc)
+    const sentence = exc instanceof EndpointRefusal ? exc.message : describeTransportError(exc)
     // `workspace` — what every request is built from — does not move; a refusal
     // is an answer, never a silent substitution.
     store.setState({ lastMove: { ok: false, sentence } })

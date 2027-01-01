@@ -149,7 +149,13 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
       </DialogTitle>
       <DialogContent
         dividers
-        sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, overflow: 'hidden' }}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <IconButton
@@ -208,30 +214,30 @@ export function BrowseFolderDialog({ open, onClose }: { open: boolean; onClose: 
                 {(answer?.folders ?? []).map((entry) => {
                   const selected = entry.path === chosen
                   return (
-                  // One gesture, one effect: a row press chooses the folder, and a
-                  // press on the chosen one walks into it. Standing somewhere is
-                  // never a choice of its own.
-                  <ListItemButton
-                    key={entry.path}
-                    data-testid={`browse-folder-entry-${entry.name}`}
-                    selected={selected}
-                    onClick={() => {
-                      setChosen(entry.path)
-                      if (entry.children && selected) setFolder(entry.path)
-                    }}
-                  >
-                    {selected ? (
-                      <FolderOpenIcon fontSize="small" sx={{ mr: 1 }} />
-                    ) : (
-                      <FolderIcon fontSize="small" sx={{ mr: 1 }} />
-                    )}
-                    <ListItemText
-                      primary={<span title={entry.path}>{entry.name}</span>}
-                      slotProps={{ primary: { noWrap: true } }}
-                    />
-                  </ListItemButton>
-                )
-              })}
+                    // One gesture, one effect: a row press chooses the folder, and a
+                    // press on the chosen one walks into it. Standing somewhere is
+                    // never a choice of its own.
+                    <ListItemButton
+                      key={entry.path}
+                      data-testid={`browse-folder-entry-${entry.name}`}
+                      selected={selected}
+                      onClick={() => {
+                        setChosen(entry.path)
+                        if (entry.children && selected) setFolder(entry.path)
+                      }}
+                    >
+                      {selected ? (
+                        <FolderOpenIcon fontSize="small" sx={{ mr: 1 }} />
+                      ) : (
+                        <FolderIcon fontSize="small" sx={{ mr: 1 }} />
+                      )}
+                      <ListItemText
+                        primary={<span title={entry.path}>{entry.name}</span>}
+                        slotProps={{ primary: { noWrap: true } }}
+                      />
+                    </ListItemButton>
+                  )
+                })}
                 {/* The ready-to-modify row: one name, created at Enter. It sits in
                     the list wherever the level stands, and only while creating. */}
                 {creating && (

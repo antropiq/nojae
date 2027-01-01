@@ -60,7 +60,9 @@ describe('session file row destination', () => {
 
   it('the bullet never contradicts the outcome: a green row never opens a diff', () => {
     // Whatever the kind says, a row in the new group answers only with the file.
-    expect(sessionFileRowRule({ entry: entry('modified', true), group: 'new' }).destination).not.toBe('diff')
+    expect(
+      sessionFileRowRule({ entry: entry('modified', true), group: 'new' }).destination,
+    ).not.toBe('diff')
     // And whatever the committed-side flag says, a file answer means no committed side.
     const fileRow = sessionFileRowRule({ entry: entry('untracked', false), group: 'new' })
     expect(fileRow.destination).toBe('file')
@@ -70,7 +72,12 @@ describe('session file row destination', () => {
     // An entry with extra fields the rule does not name still answers the same.
     const plain = sessionFileRowRule({ entry: entry('modified', true), group: 'modified' })
     const withOldPath = sessionFileRowRule({
-      entry: { path: 'notes/renamed.md', kind: 'modified', comparable: true, oldPath: 'notes/old.md' },
+      entry: {
+        path: 'notes/renamed.md',
+        kind: 'modified',
+        comparable: true,
+        oldPath: 'notes/old.md',
+      },
       group: 'modified',
     })
     expect(withOldPath).toEqual(plain)

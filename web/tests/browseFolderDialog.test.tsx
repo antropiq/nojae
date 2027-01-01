@@ -118,9 +118,7 @@ async function waitForLevel(count: number) {
 async function chooseFolder(folder: string) {
   await waitFor(() => expect(rowFor(folder)).toBeInTheDocument())
   await click(rowFor(folder))
-  await waitFor(() =>
-    expect(screen.getByTestId('browse-folder-chosen').textContent).toBe(folder),
-  )
+  await waitFor(() => expect(screen.getByTestId('browse-folder-chosen').textContent).toBe(folder))
 }
 
 /** Walk into a folder: the first press chooses it, the next one opens it. */
@@ -133,10 +131,7 @@ async function enterFolder(folder: string, level: number) {
 }
 
 /** Stub the picker's read and mount the bar with it. */
-function stubAndMount(
-  chat: BarChatState = IDLE_CHAT,
-  batch: BarBatchState = IDLE_BATCH,
-) {
+function stubAndMount(chat: BarChatState = IDLE_CHAT, batch: BarBatchState = IDLE_BATCH) {
   reads = stubFolderBrowse({ levels: LEVELS })
   renderBar(chat, batch)
   return reads
@@ -392,7 +387,9 @@ describe('creating a folder from the picker', () => {
     await userEvent.keyboard('{Enter}')
 
     await waitFor(() =>
-      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent('Folder already exists: app'),
+      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent(
+        'Folder already exists: app',
+      ),
     )
     expect(stub.mkdirs).toEqual([])
     // The refusal chose nothing.
@@ -415,7 +412,9 @@ describe('creating a folder from the picker', () => {
     await userEvent.keyboard('{Enter}')
 
     await waitFor(() =>
-      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent('Folder already exists: delta'),
+      expect(screen.getByTestId('browse-folder-message')).toHaveTextContent(
+        'Folder already exists: delta',
+      ),
     )
     // A refusal leaves the row ready to modify, and chooses nothing.
     expect(screen.getByTestId('browse-folder-new-entry')).toBeInTheDocument()

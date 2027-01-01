@@ -23,7 +23,8 @@ const FOLDER = '/Users/someone/dev/nojae'
 
 function titleFor(phase: ChatPhase, active: boolean, workspace = FOLDER): string {
   const { unmount } = renderHook(
-    ({ phase, active, workspace }) => useTabTitle({ chat: { phase }, batch: { active }, workspace }),
+    ({ phase, active, workspace }) =>
+      useTabTitle({ chat: { phase }, batch: { active }, workspace }),
     { initialProps: { phase, active, workspace } },
   )
   const title = document.title
@@ -54,7 +55,8 @@ describe('the tab title', () => {
 
   it('follows the verdict across a re-render, and never stacks a prefix', () => {
     const { rerender, unmount } = renderHook(
-      ({ phase, active, workspace }) => useTabTitle({ chat: { phase }, batch: { active }, workspace }),
+      ({ phase, active, workspace }) =>
+        useTabTitle({ chat: { phase }, batch: { active }, workspace }),
       {
         initialProps: { phase: 'reasoning', active: false, workspace: FOLDER } as {
           phase: ChatPhase

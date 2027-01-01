@@ -64,11 +64,14 @@ beforeEach(() => {
   disk.extra = false
   resetTree('/work/demo')
   calls = stubTreeRoutes({ listings: demoListings(disk) })
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   useSessionStore.getState().setActiveView('editor')
 })
 

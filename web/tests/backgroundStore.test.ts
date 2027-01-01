@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  BACKGROUND_POLL_MS,
-  useBackgroundStore,
-} from '../src/store/background'
+import { BACKGROUND_POLL_MS, useBackgroundStore } from '../src/store/background'
 import { useAgentsStore } from '../src/store/agents'
 import { useBatchStore } from '../src/store/batch'
 import { useHubStore } from '../src/store/hubs'
@@ -249,7 +246,9 @@ describe('the launch', () => {
 
     expect(result.ok).toBe(true)
     const launch = calls.find((call) => call.url.includes('/api/batch/background/launch'))
-    expect(launch?.url).toBe(`/api/batch/background/launch?workspace=${encodeURIComponent(WORKSPACE)}`)
+    expect(launch?.url).toBe(
+      `/api/batch/background/launch?workspace=${encodeURIComponent(WORKSPACE)}`,
+    )
     expect(launch?.headers[SESSION_HEADER]).toBeTruthy()
     expect(launch?.body).toMatchObject({
       mcpEnabled: ['fedit', 'planner'],

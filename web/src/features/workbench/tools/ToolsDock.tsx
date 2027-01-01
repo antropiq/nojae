@@ -146,7 +146,9 @@ export function ToolsDock() {
           disabled={busy}
           aria-expanded={expanded}
           aria-controls={expanded ? 'workbench-tools-dock-panels' : undefined}
-          aria-label={expanded ? t('workbench.toolsDock.hideLabel') : t('workbench.toolsDock.showLabel')}
+          aria-label={
+            expanded ? t('workbench.toolsDock.hideLabel') : t('workbench.toolsDock.showLabel')
+          }
           title={foldTitle}
           onClick={() => foldDock(expanded, busy)}
           sx={{ ml: 'auto' }}

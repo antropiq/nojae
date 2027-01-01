@@ -342,7 +342,9 @@ export function EditorTerminal() {
             data-testid="terminal-fold"
             aria-expanded={expanded}
             aria-controls={expanded ? TERMINAL_BODY_ID : undefined}
-            aria-label={t(expanded ? 'editor.terminal.foldHideAria' : 'editor.terminal.foldShowAria')}
+            aria-label={t(
+              expanded ? 'editor.terminal.foldHideAria' : 'editor.terminal.foldShowAria',
+            )}
             title={t(expanded ? 'editor.terminal.foldHideTitle' : 'editor.terminal.foldShowTitle')}
             onClick={() => setTerminalCollapsed(expanded)}
             sx={{ width: density.rowHeight + 4, height: density.rowHeight + 4, margin: 0 }}

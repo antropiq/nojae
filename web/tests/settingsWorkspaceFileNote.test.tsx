@@ -126,9 +126,33 @@ describe('the MCP section says what the declaration file is', () => {
   const APP_OWNED = {
     installed: true,
     connectors: [
-      { id: 'console', label: 'Console', description: 'Runs a command.', active: true, status: 'running', error: null, appOwned: true },
-      { id: 'fedit', label: 'File editor', description: 'Edits files.', active: true, status: 'running', error: null, appOwned: true },
-      { id: 'planner', label: 'Planner', description: 'Reads the store.', active: true, status: 'running', error: null, appOwned: true },
+      {
+        id: 'console',
+        label: 'Console',
+        description: 'Runs a command.',
+        active: true,
+        status: 'running',
+        error: null,
+        appOwned: true,
+      },
+      {
+        id: 'fedit',
+        label: 'File editor',
+        description: 'Edits files.',
+        active: true,
+        status: 'running',
+        error: null,
+        appOwned: true,
+      },
+      {
+        id: 'planner',
+        label: 'Planner',
+        description: 'Reads the store.',
+        active: true,
+        status: 'running',
+        error: null,
+        appOwned: true,
+      },
     ],
     externalsError: null,
   }

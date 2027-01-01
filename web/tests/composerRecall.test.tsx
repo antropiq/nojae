@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
 import { Composer } from '../src/features/workbench/composer/Composer'
-import {
-  isMacintosh,
-  recallGesture,
-} from '../src/features/workbench/composer/use-composer-keys'
+import { isMacintosh, recallGesture } from '../src/features/workbench/composer/use-composer-keys'
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
@@ -367,7 +364,9 @@ describe('what ends the walk', () => {
     textarea().dispatchEvent(enter)
     await settled()
 
-    expect(calls.filter((call) => call.method === 'POST' && call.url.startsWith('/api/chat'))).toHaveLength(1)
+    expect(
+      calls.filter((call) => call.method === 'POST' && call.url.startsWith('/api/chat')),
+    ).toHaveLength(1)
     expect(useComposerStore.getState().recall).toBeNull()
   })
 

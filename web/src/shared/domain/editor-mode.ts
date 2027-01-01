@@ -83,9 +83,7 @@ export function badgeTitleOf(facts: EditorModeFacts): string {
     // The one pane-wide indicator of unsaved work that survives a tab switch, and
     // the wording follows the mode: "Ctrl+S" on a locked pane would lie.
     if (facts.dirty) {
-      parts.push(
-        tr(editable ? 'editor.tree.badgeTitleDirty' : 'editor.tree.badgeTitleDirtyLocked'),
-      )
+      parts.push(tr(editable ? 'editor.tree.badgeTitleDirty' : 'editor.tree.badgeTitleDirtyLocked'))
     }
     if (facts.deleted) {
       parts.push(tr('editor.tree.badgeTitleDeleted'))

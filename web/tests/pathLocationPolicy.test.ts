@@ -40,9 +40,7 @@ describe('describePolicy — the tone of each state', () => {
     const described = describePolicy({ state: 'created', path: policyPath, error: null })
     expect(described?.tone).toBe('plain')
     expect(described?.text).toContain(policyPath)
-    expect(described?.text).toBe(
-      tr('appbar.policy.created', { path: policyPath }),
-    )
+    expect(described?.text).toBe(tr('appbar.policy.created', { path: policyPath }))
     // The bar has room for a warning, not for a caption: a plain line is not one.
     expect(warnLine({ state: 'created', path: policyPath, error: null })).toBeNull()
   })

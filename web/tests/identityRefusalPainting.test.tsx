@@ -166,9 +166,7 @@ describe('a signed-out tab paints the refusal nowhere', () => {
     // The sign-out under the running tab, discovered the way the app discovers
     // it: a send whose request the server now refuses.
     loseCookie()
-    await useChatStore
-      .getState()
-      .send({ userMessages: [userTurn('refused')], agentMode: 'code' })
+    await useChatStore.getState().send({ userMessages: [userTurn('refused')], agentMode: 'code' })
     await flush()
 
     // The tab is refused, and the three lines that could carry the server's
@@ -181,7 +179,9 @@ describe('a signed-out tab paints the refusal nowhere', () => {
     expect(useChatStore.getState().error).toBeNull()
     // The session's one statement is the indicator's label — the form is
     // untouched and has spoken nothing (no pair was typed).
-    expect(screen.getAllByRole('status', { name: 'Authentication error' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('status', { name: 'Authentication error' }).length).toBeGreaterThan(
+      0,
+    )
   })
 })
 
@@ -204,7 +204,9 @@ describe('a non-identity failure keeps painting the server’s sentence', () => 
     // The bar's line is the read's own sentence: verbatim, as it always was.
     const detail = "nojae's settings store cannot be read."
     const refusal = new EndpointRefusal(422, { detail }, detail)
-    expect(storeLineOf({ data: undefined, error: refusal }, i18n.t(['appbar', 'noModelConfigured']))).toBe(detail)
+    expect(
+      storeLineOf({ data: undefined, error: refusal }, i18n.t(['appbar', 'noModelConfigured'])),
+    ).toBe(detail)
   })
 
   it('the install config read, on the bar itself', async () => {
@@ -242,9 +244,7 @@ describe('a non-identity failure keeps painting the server’s sentence', () => 
     await flush()
     expect(screen.getByTestId('appbar')).toBeInTheDocument()
 
-    await useChatStore
-      .getState()
-      .send({ userMessages: [userTurn('hello')], agentMode: 'code' })
+    await useChatStore.getState().send({ userMessages: [userTurn('hello')], agentMode: 'code' })
     await flush()
 
     expect(await screen.findByTestId('composer-error')).toHaveTextContent('no model configured')

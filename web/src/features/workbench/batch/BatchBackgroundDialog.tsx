@@ -63,7 +63,9 @@ export function BatchBackgroundDialog() {
       aria-labelledby="batch-background-dialog-title"
       data-testid="batch-background-dialog"
     >
-      <DialogTitle id="batch-background-dialog-title">{t('workbench.batchEnding.title')}</DialogTitle>
+      <DialogTitle id="batch-background-dialog-title">
+        {t('workbench.batchEnding.title')}
+      </DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ minWidth: 360 }}>
           <Typography data-testid="batch-background-lot" component="p" variant="body2">

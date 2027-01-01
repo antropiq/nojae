@@ -8,11 +8,7 @@ import { AgentsDialog } from '../src/features/settings/AgentsDialog/AgentsDialog
 import { CREATION_KEY, agentInPlay, useAgentsStore } from '../src/store/agents'
 import { queryKeys } from '../src/shared/api/keys'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
-import {
-  AUTOSAVE_DELAY_MS,
-  noModelLabel,
-  personaByteCount,
-} from '../src/shared/domain/agent-rules'
+import { AUTOSAVE_DELAY_MS, noModelLabel, personaByteCount } from '../src/shared/domain/agent-rules'
 import {
   APP_OWNED_ID,
   CAPS,

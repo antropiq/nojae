@@ -382,7 +382,7 @@ export function EditorArea() {
                     sx={{ px: 1, py: 0.25 }}
                   >
                     {previewTruncatedNote ? trText(t, previewTruncatedNote) : ''}
-                </Typography>
+                  </Typography>
                 ) : null}
                 {/* App-owned, and it carries the pane's id like the other two panels. It
                     is *not* the Monaco host: that one is `overflow: hidden` because
@@ -506,9 +506,7 @@ function EmptyPane({ loading, rootLabel }: { loading: boolean; rootLabel: string
         {loading ? t('shared.loading') : t('editor.area.emptyTitle', { label: rootLabel })}
       </Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary' }} data-testid="editor-empty-hint">
-        {loading
-          ? t('editor.area.loadingHint', { label: rootLabel })
-          : t('editor.area.emptyHint')}
+        {loading ? t('editor.area.loadingHint', { label: rootLabel }) : t('editor.area.emptyHint')}
       </Typography>
     </Stack>
   )
@@ -648,7 +646,9 @@ function PreviewSurface({ html, labelledBy }: { html: string; labelledBy: string
 // document. Images without the marker (untouched references) keep the browser's
 // own behaviour.
 function markPreviewImages(root: HTMLElement): void {
-  for (const image of root.querySelectorAll<HTMLImageElement>('img[data-image-unavailable="false"]')) {
+  for (const image of root.querySelectorAll<HTMLImageElement>(
+    'img[data-image-unavailable="false"]',
+  )) {
     const mark = () => image.setAttribute('data-image-unavailable', 'true')
     if (image.complete) {
       if (!image.naturalWidth) mark()
@@ -662,13 +662,7 @@ function markPreviewImages(root: HTMLElement): void {
  * server serving the content type. A route that cannot serve the file answers
  * with a refusal status, and the panel says so in place of a broken picture —
  * the same honesty mark the preview's unavailable images carry. */
-function ImageSurface({
-  record,
-  labelledBy,
-}: {
-  record: ImageRecord
-  labelledBy: string
-}) {
+function ImageSurface({ record, labelledBy }: { record: ImageRecord; labelledBy: string }) {
   const { t } = useTranslation()
   // The URL is the failure's identity: a new URL (a new tab, or a re-open with a
   // fresh token) starts unmarked, so React discards the old mark when it changes

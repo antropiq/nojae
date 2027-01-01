@@ -7,10 +7,7 @@ import { Providers } from '../src/app/providers'
 import { i18n, loadLocale, setActiveLanguage } from '../src/shared/i18n'
 import de from '../src/shared/i18n/locales/de.json'
 import { noBufferText } from '../src/store/editor-status'
-import {
-  failureEndpointSentence,
-  setMeUpLabel,
-} from '../src/shared/domain/wizard-rules'
+import { failureEndpointSentence, setMeUpLabel } from '../src/shared/domain/wizard-rules'
 import { noModelLabel } from '../src/shared/domain/agent-rules'
 import {
   sessionFileDeletedHint,
@@ -41,7 +38,10 @@ async function switchTo(code: string): Promise<void> {
 
 beforeEach(() => {
   // No backend in this suite: the section only reads the catalogue.
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }) as Response))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }) as Response),
+  )
 })
 
 afterEach(async () => {
@@ -82,7 +82,9 @@ describe('a missing key in a non-English catalogue', () => {
       settings: { language: Record<string, string> }
     }
     delete deCatalogue.settings.language.groupAria
-    ;(i18n.store as unknown as { data: Record<string, unknown> }).data.de = { translation: deCatalogue }
+    ;(i18n.store as unknown as { data: Record<string, unknown> }).data.de = {
+      translation: deCatalogue,
+    }
 
     await act(async () => {
       await i18n.changeLanguage('de')

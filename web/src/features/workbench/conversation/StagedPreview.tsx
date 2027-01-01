@@ -32,7 +32,11 @@ import { useTranslation } from '../../../shared/i18n'
 import { flushGateReason, type ChatImage } from '../../../shared/domain/chat-message'
 import { useChatStore } from '../../../store/chat'
 import { useComposerStore, type StagedRow } from '../../../store/composer'
-import { dropStagedRow, pullStagedRowBack, stagingLockedTitle } from '../composer/use-composer-staging'
+import {
+  dropStagedRow,
+  pullStagedRowBack,
+  stagingLockedTitle,
+} from '../composer/use-composer-staging'
 import { ImageLightbox } from './ImageLightbox'
 import { MarkdownStream } from './MarkdownStream'
 
@@ -123,7 +127,9 @@ function StagedRowCard({
           size="small"
           disabled={locked}
           aria-label={t('workbench.conversation.stagedPullAria', { number })}
-          title={locked ? stagingLockedTitle() : t('workbench.conversation.stagedPullTitle', { number })}
+          title={
+            locked ? stagingLockedTitle() : t('workbench.conversation.stagedPullTitle', { number })
+          }
           onClick={() => pullStagedRowBack(row.id, locked)}
         >
           <UndoOutlinedIcon fontSize="small" />
@@ -132,7 +138,11 @@ function StagedRowCard({
           size="small"
           disabled={locked}
           aria-label={t('workbench.conversation.stagedRemoveAria', { number })}
-          title={locked ? stagingLockedTitle() : t('workbench.conversation.stagedRemoveTitle', { number })}
+          title={
+            locked
+              ? stagingLockedTitle()
+              : t('workbench.conversation.stagedRemoveTitle', { number })
+          }
           onClick={() => dropStagedRow(row.id, locked)}
         >
           <CloseOutlinedIcon fontSize="small" />

@@ -30,7 +30,13 @@ import { queryClient } from '../app/query-client'
 import { tr } from '../shared/i18n'
 import { describeRefusal, EndpointRefusal } from '../shared/api/client'
 import { queryKeys } from '../shared/api/keys'
-import { fsRawImageUrl, isServedImagePath, readFsDiff, readFsFile, trashFsPath } from '../shared/api/fs'
+import {
+  fsRawImageUrl,
+  isServedImagePath,
+  readFsDiff,
+  readFsFile,
+  trashFsPath,
+} from '../shared/api/fs'
 import type { FsStatEntry } from '../shared/api/schema/fs'
 import {
   diffKeyFor,
@@ -199,7 +205,11 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
         text: describeRefusal(exc.body, tr('editor.notices.couldNotOpen', { status: exc.status })),
       }
     }
-    return { path, tone: 'error', text: tr('editor.notices.apiUnreachable', { error: String(exc) }) }
+    return {
+      path,
+      tone: 'error',
+      text: tr('editor.notices.apiUnreachable', { error: String(exc) }),
+    }
   }
 
   // A binary answer is not an error — the file is fine, it is just not text. No tab
@@ -278,7 +288,11 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
                   tr('editor.notices.couldNotReadDiff', { status: exc.status }),
                 ),
               }
-            : { path, tone: 'error', text: tr('editor.notices.apiUnreachable', { error: String(exc) }) },
+            : {
+                path,
+                tone: 'error',
+                text: tr('editor.notices.apiUnreachable', { error: String(exc) }),
+              },
       })
       return null
     } finally {
@@ -365,7 +379,11 @@ export const useEditorStore = create<EditorStore>()((set: EditorSliceSet, get: E
     }
     // The token is the cache-buster: baked into the record's URL, so the browser
     // answers it once for as long as the tab is open.
-    const record = imageRecordFrom(path, fsRawImageUrl(workspace(), path, nextPreviewImageToken()), 0)
+    const record = imageRecordFrom(
+      path,
+      fsRawImageUrl(workspace(), path, nextPreviewImageToken()),
+      0,
+    )
     set((state) => ({ open: [...state.open, record], active: record.key }))
     return record
   }

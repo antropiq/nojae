@@ -153,9 +153,7 @@ describe('the pane it is mounted by', () => {
     useSessionStore.setState({ activeView: 'editor', terminalCollapsed: false, panelSizes: {} })
 
     await act(async () => {
-      render(
-        createElement(Providers, null, createElement(EditorTerminal)),
-      )
+      render(createElement(Providers, null, createElement(EditorTerminal)))
     })
 
     const body = screen.getByTestId(TERMINAL_BODY_ID)

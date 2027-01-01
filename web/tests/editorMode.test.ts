@@ -180,11 +180,7 @@ describe('one rule, shown and enforced', () => {
 
     useNoticesStore
       .getState()
-      .notice(
-        'error',
-        'Could not save a.py: the file changed on disk since it was read',
-        'a.py',
-      )
+      .notice('error', 'Could not save a.py: the file changed on disk since it was read', 'a.py')
     expect(editorMode()).toBe('read_write')
     expect(badgeTitle()).toContain('Could not save a.py: the file changed on disk')
 

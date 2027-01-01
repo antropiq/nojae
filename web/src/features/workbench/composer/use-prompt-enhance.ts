@@ -97,9 +97,11 @@ export interface PromptEnhance {
   refusal: string | null
 }
 
-export function usePromptEnhance(
-  { busy, gateReason, agentMode }: Omit<EnhanceGate, 'draft'>,
-): PromptEnhance {
+export function usePromptEnhance({
+  busy,
+  gateReason,
+  agentMode,
+}: Omit<EnhanceGate, 'draft'>): PromptEnhance {
   const draft = useComposerStore((state) => state.draft)
   // In flight is view state: it belongs to the button that pressed and dies with it.
   // Nothing else in the app can start one, so the refusal below is the whole of the

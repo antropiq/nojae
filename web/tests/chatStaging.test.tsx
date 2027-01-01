@@ -13,11 +13,7 @@ import { MAX_FLUSH_IMAGES, MAX_IMAGE_BYTES, humanFileSize } from '../src/shared/
 import { tr } from '../src/shared/i18n'
 import { conversationMarkdown } from '../src/shared/domain/chat-message'
 import { conversationJson } from '../src/features/workbench/composer/session-file'
-import {
-  flushImageCount,
-  useComposerStore,
-  type StagedRow,
-} from '../src/store/composer'
+import { flushImageCount, useComposerStore, type StagedRow } from '../src/store/composer'
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
 import { chatPosts, image, resetChat, stubRoutes } from './support/chat-harness'
@@ -67,7 +63,9 @@ function renderComposer(): void {
       <Composer
         agents={agentsBody()}
         config={{
-          models: [{ id: 1, name: 'model-1', serverId: 1, serverName: 'lab', supportsVision: true }],
+          models: [
+            { id: 1, name: 'model-1', serverId: 1, serverName: 'lab', supportsVision: true },
+          ],
         }}
         batch={{ active: false }}
       />
@@ -499,7 +497,10 @@ describe('the image budget bounds the request a flush would make', () => {
 
     const line = await screen.findByTestId('composer-error')
     expect(line.textContent).toContain(
-      tr('workbench.composer.imageTooLarge', { size: humanFileSize(10 * 1024 * 1024 + 1), max: humanFileSize(MAX_IMAGE_BYTES) }),
+      tr('workbench.composer.imageTooLarge', {
+        size: humanFileSize(10 * 1024 * 1024 + 1),
+        max: humanFileSize(MAX_IMAGE_BYTES),
+      }),
     )
     // Not the budget sentence: this is the per-image size limit, not the count.
     expect(line.textContent).not.toBe(

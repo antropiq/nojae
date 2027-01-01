@@ -173,7 +173,9 @@ describe('the header on the two requests that address a reply', () => {
 
     const turn = send('too fast?')
     // Nothing went out while the mint was pending.
-    expect(chatPosts(calls).filter((call) => !call.url.startsWith('/api/chat/pause'))).toHaveLength(0)
+    expect(chatPosts(calls).filter((call) => !call.url.startsWith('/api/chat/pause'))).toHaveLength(
+      0,
+    )
 
     release()
     await expect(turn).resolves.toBe(true)
@@ -193,7 +195,9 @@ describe('the header on the two requests that address a reply', () => {
 
     await expect(send('no id')).resolves.toBe(false)
 
-    expect(chatPosts(calls).filter((call) => !call.url.startsWith('/api/chat/pause'))).toHaveLength(0)
+    expect(chatPosts(calls).filter((call) => !call.url.startsWith('/api/chat/pause'))).toHaveLength(
+      0,
+    )
     expect(chat().phase).toBe('idle')
     expect(chat().error).toBe(sessionRefusal())
   })

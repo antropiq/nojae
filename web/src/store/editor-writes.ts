@@ -179,7 +179,11 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
       // `error` and survive a focus change — a click must not eat the reason a buffer
       // is still unsaved). It is news that the disk moved.
       if (get().active !== current.key) {
-        notices().notice('warn', tr('editor.notices.saveConflict', { path: current.path }), current.path)
+        notices().notice(
+          'warn',
+          tr('editor.notices.saveConflict', { path: current.path }),
+          current.path,
+        )
       }
       syncConflict()
       return { ok: false, reason: 'conflict', path: current.path }
@@ -197,7 +201,10 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
     // path lands. The server's sentence is shown verbatim.
     const text = tr('editor.notices.saveRefused', {
       path: current.path,
-      reason: describeRefusal(refusal.body, tr('editor.notices.requestRefused', { status: refusal.status })),
+      reason: describeRefusal(
+        refusal.body,
+        tr('editor.notices.requestRefused', { status: refusal.status }),
+      ),
     })
     notices().notice('error', text, current.path)
     return { ok: false, reason: 'refused', path: current.path, text }
@@ -357,7 +364,11 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
         // pane is not showing, so the news needs its own line — one, since a path that
         // stays gone stamps only once.
         if (fresh && get().active !== key) {
-          notices().notice('warn', tr('editor.notices.conflictDeleted', { path: record.path }), record.path)
+          notices().notice(
+            'warn',
+            tr('editor.notices.conflictDeleted', { path: record.path }),
+            record.path,
+          )
         }
       }
       return
@@ -418,7 +429,11 @@ export function editorWritesSlice(set: EditorSliceSet, get: EditorSliceGet): Edi
     // user is *not* looking at, no dialog will appear, so this is the only copy of the
     // news — one line, because a disk that stays moved stamps once.
     if (fresh && get().active !== key) {
-      notices().notice('warn', tr('editor.notices.conflictStale', { path: current.path }), current.path)
+      notices().notice(
+        'warn',
+        tr('editor.notices.conflictStale', { path: current.path }),
+        current.path,
+      )
     }
   }
 

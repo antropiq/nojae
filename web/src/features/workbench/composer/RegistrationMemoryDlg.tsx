@@ -142,7 +142,9 @@ function BulletForm({
   // no longer holds (deleted elsewhere) is named by the count it would have joined.
   const title = isNew
     ? t('workbench.composer.newBulletTitle')
-    : t('workbench.composer.bulletTitle', { number: bulletNumber(row ? rows.indexOf(row) : rows.length) })
+    : t('workbench.composer.bulletTitle', {
+        number: bulletNumber(row ? rows.indexOf(row) : rows.length),
+      })
 
   // The card's one message: the cap sentence as it is typed, or the store's refusal,
   // verbatim. Nothing else in the card says anything.
@@ -271,7 +273,11 @@ function BulletForm({
               size="small"
               disabled={write.isPending || overCap}
             >
-              {write.isPending ? t('workbench.composer.saving') : isNew ? t('workbench.composer.add') : t('workbench.composer.save')}
+              {write.isPending
+                ? t('workbench.composer.saving')
+                : isNew
+                  ? t('workbench.composer.add')
+                  : t('workbench.composer.save')}
             </Button>
           </Stack>
         </Box>

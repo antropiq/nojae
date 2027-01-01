@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import {
-  TEXT_SIZE_DEFAULT_STEP,
-  TEXT_SIZE_STEP_COUNT,
-} from '../src/shared/domain/text-size-ladder'
+import { TEXT_SIZE_DEFAULT_STEP, TEXT_SIZE_STEP_COUNT } from '../src/shared/domain/text-size-ladder'
 import { loadTextSizeStep, useSessionStore } from '../src/store/session'
 import { useChatStore } from '../src/store/chat'
 import { resetChat } from './support/chat-harness'
@@ -53,7 +50,7 @@ describe('the stored text-size step', () => {
     }
   })
 
-  it('lands inside today\'s ladder on a stored step from a wider one', () => {
+  it("lands inside today's ladder on a stored step from a wider one", () => {
     window.localStorage.setItem(STEP_KEY, '40')
     const step = loadTextSizeStep()
     expect(step).toBeGreaterThanOrEqual(0)

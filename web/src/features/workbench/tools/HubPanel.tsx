@@ -115,7 +115,8 @@ export function HubPanel({
     // A reply in flight freezes the switches too: the allowlist a turn carries is
     // decided before that turn runs.
     if (locked || busy) return t('workbench.toolsDock.rowTitle.locked')
-    if (entry.status !== 'running') return t(`workbench.toolsDock.status.${kind}`, { status: entry.status })
+    if (entry.status !== 'running')
+      return t(`workbench.toolsDock.status.${kind}`, { status: entry.status })
     return t('workbench.toolsDock.rowTitle.use', { label: entry.label })
   }
 
@@ -159,13 +160,17 @@ export function HubPanel({
           size="small"
           disabled={!canRestart}
           aria-label={t(
-            restarting ? 'workbench.toolsDock.restartTitle.ariaRestarting' : 'workbench.toolsDock.restartTitle.ariaRestart',
+            restarting
+              ? 'workbench.toolsDock.restartTitle.ariaRestarting'
+              : 'workbench.toolsDock.restartTitle.ariaRestart',
             { hub },
           )}
           title={
             batchActive
               ? t('workbench.toolsDock.restartTitle.batchActive')
-              : t(`workbench.toolsDock.restartTitle.${restarting ? 'restarting' : 'restart'}${hub === 'MCP' ? 'Mcp' : 'Lsp'}`)
+              : t(
+                  `workbench.toolsDock.restartTitle.${restarting ? 'restarting' : 'restart'}${hub === 'MCP' ? 'Mcp' : 'Lsp'}`,
+                )
           }
           onClick={onRestart}
         >

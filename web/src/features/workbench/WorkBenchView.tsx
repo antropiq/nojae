@@ -339,9 +339,7 @@ export function WorkBenchView() {
             ref={composerRef}
             data-testid="workbench-composer-pane"
             sx={{
-              ...(composerInFlow
-                ? { ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }) }
-                : {}),
+              ...(composerInFlow ? { ...(composerSplit.sizedPaneStyle ?? { flex: '1 1 0' }) } : {}),
               display: composerInFlow ? 'block' : 'none',
               minHeight: composerInFlow ? COMPOSER_MIN_HEIGHT : 0,
             }}

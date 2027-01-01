@@ -730,5 +730,4 @@ describe('a large listing', () => {
     expect(await view.result.current.reveal(`f${BIG - 1}.py`)).toBe(true)
     await waitFor(() => expect(view.result.current.visiblePaths).toContain(`f${BIG - 1}.py`))
   })
-
 })

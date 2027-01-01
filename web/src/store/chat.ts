@@ -427,7 +427,9 @@ async function runTurn(options: SendOptions): Promise<void> {
         break
       case 'transport':
         // The browser's own link broke. Nothing is retried here.
-        useChatStore.setState({ error: tr('editor.notices.apiUnreachable', { error: String(outcome.error) }) })
+        useChatStore.setState({
+          error: tr('editor.notices.apiUnreachable', { error: String(outcome.error) }),
+        })
         break
       case 'incomplete':
         // A body that ended with no terminal frame is an unfinished turn: the

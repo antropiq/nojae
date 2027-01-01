@@ -64,7 +64,12 @@ export const useLanguageStore = create<LanguageState>()((set) => ({
     // A switch made while the read was in flight is the newer word: the read
     // answers with what was stored before it, so it must not overwrite it.
     if (version < started) return
-    const language = resolveLanguage(preference, browserLanguages(), SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE)
+    const language = resolveLanguage(
+      preference,
+      browserLanguages(),
+      SUPPORTED_LANGUAGES,
+      DEFAULT_LANGUAGE,
+    )
     set({ preference, activeLanguage: language })
     await setActiveLanguage(language)
   },
@@ -104,7 +109,10 @@ export const useLanguageStore = create<LanguageState>()((set) => ({
  * applies its language, the app just redrawing like any switch does.
  * A budget of 0 waits for the read alone. */
 export function bootstrapLanguage(budgetMs: number = BOOT_LANGUAGE_BUDGET_MS): Promise<void> {
-  const boot = useLanguageStore.getState().initialize().catch(() => undefined)
+  const boot = useLanguageStore
+    .getState()
+    .initialize()
+    .catch(() => undefined)
   if (budgetMs <= 0) return boot
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, budgetMs)

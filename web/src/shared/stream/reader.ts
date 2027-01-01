@@ -276,7 +276,10 @@ export async function readChatStream(
     return {
       kind: 'refusal',
       status: response.status,
-      sentence: describeRefusal(payload, tr('editor.notices.chatRefused', { status: response.status })),
+      sentence: describeRefusal(
+        payload,
+        tr('editor.notices.chatRefused', { status: response.status }),
+      ),
     }
   }
   if (!response.body) return { kind: 'incomplete' }
