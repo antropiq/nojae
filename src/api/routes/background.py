@@ -287,8 +287,15 @@ def build_pins(
     reference, so a hub restart elsewhere cannot move the tools its tasks reach.
     """
     resolved_root = workspace_seam.canonical(workspace_root)
-    mode, _findings = agent_modes.resolve_mode(agent_id)
+    mode, findings = agent_modes.resolve_mode(agent_id)
     if mode is None:
+        # The chat route's rule: the findings ride along, so an unreadable
+        # store answers its own sentence naming the store — carried as a
+        # sentence no catalogue holds, which the renderer passes through —
+        # instead of the typo wording with its one-item "available" list.
+        reported = agent_modes.findings_sentence(findings)
+        if reported:
+            raise PinRefusal(Refusal(reported, {}))
         available = ", ".join(
             entry.id for entry in agent_modes.resolve_modes()["modes"]
         )

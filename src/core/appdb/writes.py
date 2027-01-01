@@ -109,6 +109,10 @@ def _write(sql: str, params: tuple[Any, ...] = ()) -> int:
         conn.execute("COMMIT")
     except sqlite3.Error as exc:
         appdb._rollback(conn)
+        # The read seam's rule: a handle that failed once would fail again, so
+        # it is dropped here and the thread's next write reconnects instead of
+        # staying poisoned until the process is restarted.
+        appdb.close_thread_connection()
         raise AppStoreError(
             Refusal(
                 "appdb.write_failed",

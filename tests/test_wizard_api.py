@@ -377,6 +377,31 @@ class TestTheConnectionIsResolvedOncePerRequest:
             assert AGENT in detail
         assert seam.calls == []
 
+    def test_an_unreadable_store_refuses_by_naming_the_store_not_the_agent(
+        self,
+        client: TestClient,
+        seam: Seam,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """The wizard's copy of the rule: a store that cannot be read answers
+        its own sentence naming the store, never the typo wording — whose
+        "available" list would be the misleading one-item fallback."""
+        root = a_project(tmp_path / "project", "main.py")
+        emptied = tmp_path.parent / "store-gone"
+        emptied.mkdir(exist_ok=True)
+        monkeypatch.setattr(appdb, "PROJECT_ROOT", emptied)
+
+        response = client.post(
+            "/api/wizard/propose", params=locate(root), json={"agentMode": AGENT}
+        )
+
+        assert response.status_code == 422, response.text
+        detail = response.json()["detail"]
+        assert str(emptied / appdb.DB_FILENAME) in detail
+        assert "Available:" not in detail
+        assert seam.calls == []
+
     def test_an_unknown_family_is_a_422_naming_the_field(
         self, client: TestClient, seam: Seam, tmp_path: Path
     ):

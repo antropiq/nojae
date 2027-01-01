@@ -66,12 +66,22 @@ def _flush_texts(messages: Sequence[ChatMessage]) -> list[str]:
     return texts
 
 
-def _unknown_agent_mode_detail(agent_id: str, language: str | None) -> str:
-    """The sentence naming an unknown ``agentMode``, with the available list in it.
+def _unknown_agent_mode_detail(
+    agent_id: str,
+    findings: Sequence[agent_modes.ModeFinding],
+    language: str | None,
+) -> str:
+    """The refusal for an agent the turn could not resolve.
 
-    The wizard route refuses the same wrong id: both render the **same key**,
-    so the two refusals keep the same words in every language.
+    The findings ride along from the resolve, so a store that could not be read
+    answers its **own sentence** — naming the store — instead of the typo
+    wording with its misleading one-item "available" list. A plain unknown id
+    (the store readable, nothing reported) keeps the typo wording, with the
+    list in it; the wizard route refuses the same wrong id with the same words.
     """
+    reported = agent_modes.findings_sentence(findings)
+    if reported:
+        return reported
     available = ", ".join(entry.id for entry in agent_modes.resolve_modes()["modes"])
     return render(
         "agents.unknown_mode", {"mode": agent_id, "available": available}, language
@@ -128,22 +138,21 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
     # generated blocks append after AGENTS.md. It is resolved **per request**,
     # so a change lands on the *next* turn of an existing conversation, the
     # same way an AGENTS.md edit does.
-    mode, _mode_findings = agent_modes.resolve_mode(body.agentMode)
+    mode, mode_findings = agent_modes.resolve_mode(body.agentMode)
     language = request_language(request)
     if mode is None:
-        # Unknown id → 422 naming it, never a silent fall back to another
-        # agent: the only way to reach here is a typo — in a stale tab after
-        # a rename, or in a hand-made request — and a default would answer
-        # the user's question with the wrong agent and no clue. The detail
-        # lists what *is* available so the fix is in the message. (A *missing*
-        # id never reaches here: the request model refuses it, because there
-        # is no server-side default this branch could fall back to.) Raised
-        # before the pause handle is armed and before the SSE generator
-        # exists — a request that never streams must not own the handle a
-        # later request needs.
+        # Two ways to get here, and the findings tell them apart: an unknown
+        # id → 422 naming it, never a silent fall back to another agent, with
+        # the available list so the fix is in the message; an unreadable store
+        # → the store's own sentence naming the store. (A *missing* id never
+        # reaches here: the request model refuses it, because there is no
+        # server-side default this branch could fall back to.) Raised before
+        # the pause handle is armed and before the SSE generator exists — a
+        # request that never streams must not own the handle a later request
+        # needs.
         raise HTTPException(
             status_code=422,
-            detail=_unknown_agent_mode_detail(body.agentMode, language),
+            detail=_unknown_agent_mode_detail(body.agentMode, mode_findings, language),
         )
     # The **agent's row** is what says which model answers this turn: the mode
     # names the persona, and the store's row of the same id carries the

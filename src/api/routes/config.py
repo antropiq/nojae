@@ -61,18 +61,25 @@ def _load_config(
 
 
 def _store_block() -> dict[str, Any]:
-    """Is nojae's settings store usable, and the one sentence when it is not.
+    """Is nojae's settings store usable **now**, and the one sentence when not.
 
     The only thing the app bar says about the connection: whether *this* turn
     can run is the composer's business, because that is where the agent is
     chosen and where the fix is one click away. One warning in two places
     would mean two sentences to keep in step.
+
+    The boot's answer is only the starting point: a store that becomes
+    unreadable while the process runs must not be reported usable by a stale
+    boot answer, so the store is re-checked here, at read time, with a read.
     """
     state = appdb.store_state()
-    return {
-        "usable": state["state"] == "ok",
-        "sentence": None if state["state"] == "ok" else state["sentence"],
-    }
+    if state["state"] != "ok":
+        return {"usable": False, "sentence": state["sentence"]}
+    try:
+        appdb._read(appdb._select("agents", ("id",), order="rowid"))
+    except appdb.AppStoreError as exc:
+        return {"usable": False, "sentence": str(exc)}
+    return {"usable": True, "sentence": None}
 
 
 def _retry_budget_block() -> dict[str, Any]:

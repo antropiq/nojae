@@ -179,6 +179,24 @@ class TestConfigEndpoint:
         assert response.status_code == 422
         assert "/nowhere" in response.json()["detail"]
 
+    def test_the_store_block_rechecks_the_store_at_read_time(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The app bar must not keep saying "usable" from a stale boot answer.
+
+        A store that becomes unreadable while the process runs — the live
+        incident's divergence — leaves the boot's kept state at "ok"; the block
+        re-checks with a read and answers the store's own sentence.
+        """
+        emptied = tmp_path.parent / "store-gone"
+        emptied.mkdir(exist_ok=True)
+        monkeypatch.setattr(appdb, "PROJECT_ROOT", emptied)
+
+        block = api_config._store_block()
+
+        assert block["usable"] is False
+        assert str(emptied / appdb.DB_FILENAME) in block["sentence"]
+
 
 class TestContextWindow:
     """Unit tests for the /api/config n_ctx probe (real function, stubbed httpx)."""
@@ -2148,6 +2166,32 @@ class TestChatAgentModeField:
                         modes_defaults.TASK_RUNNER_MODE_ID,
                         modes_defaults.TODO_BUILDER_MODE_ID):
             assert mode_id in detail
+        # Nothing streamed: the worker never ran.
+        assert seen == {}
+
+    def test_an_unreadable_store_refuses_by_naming_the_store_not_the_agent(
+        self, chat_stub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The live incident's refusal, pinned.
+
+        When the store cannot be read the agent read answers zero agents — and
+        the wire must say *that*, not "unknown agent mode" with the
+        misleading one-item "available" list the reserved fallback leaves.
+        """
+        client, seen, _hub, _asked = chat_stub
+        # The store moves out from under the running process — the boot's kept
+        # answer still says "ok", which is the point: only a read-time check
+        # sees the divergence.
+        emptied = tmp_path.parent / "store-gone"
+        emptied.mkdir(exist_ok=True)
+        monkeypatch.setattr(appdb, "PROJECT_ROOT", emptied)
+
+        response = _chat(client, agentMode="chat")
+
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert str(emptied / appdb.DB_FILENAME) in detail
+        assert "todoBuilder" not in detail
         # Nothing streamed: the worker never ran.
         assert seen == {}
 

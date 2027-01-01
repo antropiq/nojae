@@ -35,6 +35,7 @@ remove the agent the lot contract pins.
 
 import importlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -266,6 +267,17 @@ def _findings_of(resolved: dict[str, Any]) -> list[ModeFinding]:
         ModeFinding(str(item.get("kind") or KIND_ERROR), str(item.get("message") or ""))
         for item in resolved.get("findings") or []
     ]
+
+
+def findings_sentence(findings: Sequence[ModeFinding]) -> str:
+    """The findings as one sentence, or ``""`` when there are none.
+
+    A refusal for an agent that could not be resolved rides these words with
+    it: a store that could not be read then answers its own sentence — naming
+    the store — instead of blaming the id the caller typed with a misleading
+    one-item "available" list.
+    """
+    return "; ".join(finding.message for finding in findings if finding.message)
 
 
 def resolve_modes() -> dict[str, Any]:

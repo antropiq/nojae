@@ -352,6 +352,45 @@ class TestTheReadsAreUncached:
         )
 
 
+class TestAFailedHandleIsDroppedNotKept:
+    """A handle that failed once is dropped, so the thread reconnects.
+
+    The live incident this pins: a store whose file state changed underneath
+    the process left per-thread handles answering failure forever — every chat
+    turn refused with an "unknown agent" until the Restart button. The cure is
+    that a failure on a cached handle is its last: the seams drop it, and the
+    next read or write on that thread reconnects.
+    """
+
+    def test_a_failed_read_drops_the_handle_and_the_next_read_reconnects(
+        self, seeded: Path
+    ):
+        healthy = appdb.resolve_agents()["agents"]
+        assert healthy, "the seeded store has agents"
+        # Poison this thread's cached handle the way a disrupted store leaves
+        # one: still cached, but unusable.
+        appdb.connection().close()
+
+        broken = appdb.resolve_agents()
+        assert broken["agents"] == []
+        assert str(seeded / "nojae.db") in broken["findings"][0]["message"]
+
+        healed = appdb.resolve_agents()
+        assert healed["agents"] == healthy
+
+    def test_a_failed_write_drops_the_handle_and_the_next_write_reconnects(
+        self, seeded: Path
+    ):
+        appdb.connection().close()
+
+        with pytest.raises(appdb.AppStoreError):
+            appdb.save_language("de")
+
+        # The next write reconnects instead of failing on the same handle.
+        appdb.save_language("fr")
+        assert appdb.load_language() == "fr"
+
+
 # -- EndpointsConfig.from_store --------------------------------------------------
 
 class TestFromStore:

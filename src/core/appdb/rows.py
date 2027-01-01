@@ -156,11 +156,17 @@ def _read(sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
     keeps its never-raises promise by catching that one type: a file that opens
     but has no schema (a boot killed between the create and the migration) would
     otherwise escape as a raw ``OperationalError`` and take the dropdown with it.
+
+    A failure on a **cached** handle also drops it: a handle that failed once
+    (a file replaced underneath the process, a disrupted WAL) would fail again,
+    and the thread would stay poisoned until the process is restarted. Dropped,
+    the next read reconnects instead.
     """
     target = appdb.database_path()
     try:
         return list(appdb.connection().execute(sql, params))
     except sqlite3.Error as exc:
+        appdb.close_thread_connection()
         raise AppStoreError(
             Refusal("appdb.read_failed", {"path": appdb._describe(target), "error": exc})
         ) from exc

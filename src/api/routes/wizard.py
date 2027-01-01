@@ -46,14 +46,18 @@ def _wizard_agent(agent_id: str, language: str | None) -> dict[str, Any]:
     Never a silent default agent: an id that names no row is a typo, and
     answering it with another agent would answer the user's question with the
     wrong one. The detail lists what *is* available, with the field's name in
-    front so the client can place it.
+    front so the client can place it — unless the findings say the store
+    itself could not be read, in which case the store's own sentence is the
+    refusal, never the typo wording.
     """
     raw = (agent_id or "").strip()
-    mode, _mode_findings = agent_modes.resolve_mode(raw)
+    mode, mode_findings = agent_modes.resolve_mode(raw)
     if mode is None:
+        reported = agent_modes.findings_sentence(mode_findings)
         raise HTTPException(
             status_code=422,
-            detail=render(
+            detail=reported
+            or render(
                 "wizard.unknown_mode",
                 {"mode": raw, "available": _available_agent_modes()},
                 language,
@@ -450,7 +454,14 @@ def post_prompt_enhance(body: PromptEnhanceIn, request: Request) -> dict[str, An
     draft = body.draft.strip()
     if not draft:
         raise HTTPException(status_code=422, detail=render("prompt.empty_draft", {}, language))
-    connection = _wizard_connection(_wizard_agent(body.agentMode, language), language)
+    resolved = _wizard_connection(_wizard_agent(body.agentMode, language), language)
+    # The ask owns its own Connection type: the resolution travels into it whole.
+    connection = prompt_enhance.Connection(
+        model=resolved.model,
+        server_url=resolved.server_url,
+        api_key=resolved.api_key,
+        sampling=resolved.sampling,
+    )
     answer = prompt_enhance.enhance(connection, draft, translate=bool(body.translate))
     return {
         "outcome": answer["outcome"],

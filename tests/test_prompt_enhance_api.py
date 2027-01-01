@@ -116,6 +116,23 @@ class TestTheAgentNamedByTheBodyIsTheOneAsked:
         assert call["model"] == "enhance-model"
         assert call["server_url"] == SERVER
 
+    def test_the_resolved_connection_travels_whole_into_the_ask(
+        self, client, seam, monkeypatch, tmp_path
+    ):
+        """Key and sampling travel with model and server: nothing is dropped."""
+        neutralise_store(
+            monkeypatch,
+            tmp_path,
+            serverUrl=SERVER,
+            endpoint="enhance-model",
+            serverApiKey="sk-pin-1",
+            temperature=0.7,
+        )
+        enhance(client)
+        call = seam.calls[-1]
+        assert call["api_key"] == "sk-pin-1"
+        assert call["sampling"]["temperature"] == 0.7
+
     def test_the_draft_travels_verbatim(self, client, seam):
         enhance(client, draft="  add a test for\nthe composer  ")
         # The outside is padding, not the message; the framing is core's, and the

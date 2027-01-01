@@ -713,6 +713,26 @@ class TestThePins:
             refused.value.refusal.key, refused.value.refusal.params, None
         )
 
+    def test_an_unreadable_store_refuses_the_launch_naming_the_store(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The launcher's copy of the chat rule: a store that cannot be read
+        answers its own sentence naming the store, never the typo wording."""
+        lot = make_lot(tmp_path, ["First"])
+        emptied = tmp_path.parent / "store-gone"
+        emptied.mkdir(exist_ok=True)
+        monkeypatch.setattr(appdb, "PROJECT_ROOT", emptied)
+
+        with pytest.raises(runner.PinRefusal) as refused:
+            build_pins(tmp_path, lot["documentation"])
+
+        # The refusal carries the store's own sentence (no catalogue key to
+        # render), and it names the store's path.
+        sentence = render(
+            refused.value.refusal.key, refused.value.refusal.params, None
+        )
+        assert str(emptied / appdb.DB_FILENAME) in sentence
+
     def test_an_agent_with_no_model_refuses_the_launch(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
     ):
