@@ -538,6 +538,89 @@ describe('nothing typed is left behind by a click', () => {
   })
 })
 
+// A tick made while an activation write is in flight is queued, not lost. A
+// declaration refresh answering mid-write must not re-derive the queued tick away
+// before the write loop's next pass reads it.
+describe('a hub tick made while a write is in flight', () => {
+  it('is not dropped by a declaration refresh answering mid-write', async () => {
+    const folder = useWorkspaceStore.getState().workspace
+    const declaration = {
+      installed: true,
+      servers: [
+        { id: 'pyright', label: 'Pyright', active: true, status: 'running', error: null },
+        { id: 'vue', label: 'Vue', active: false, status: 'stopped', error: null },
+        { id: 'bash', label: 'Bash', active: false, status: 'stopped', error: null },
+      ],
+      serversError: null,
+    }
+    // The first activation write hangs until the case releases it, so the second
+    // tick lands while the write is in flight and is queued.
+    let writes = 0
+    let release: ((value: Response) => void) | null = null
+    const firstWrite = new Promise<Response>((resolve) => void (release = resolve))
+    calls = stubSettingsRoutes({
+      lsp: declaration,
+      saves: {
+        '/api/lsp': () => {
+          writes += 1
+          if (writes === 1) return firstWrite
+          return Promise.resolve(
+            jsonResponse({
+              ...declaration,
+              servers: declaration.servers.map((row) => ({ ...row, active: true })),
+            }),
+          )
+        },
+      },
+    })
+    queryClient.setQueryData(queryKeys.lsp(folder), declaration)
+    mountDialog()
+    await flush()
+    expect(useSettingsStore.getState().lspActivated).toEqual(['pyright'])
+
+    act(() => useSettingsStore.getState().setSection('lsp'))
+    await flush()
+
+    const switches = [
+      ...document.querySelectorAll<HTMLInputElement>('[data-testid="hub-activate"] input'),
+    ]
+    // Tick Vue on: the write starts and hangs. Tick Bash on while it is in flight:
+    // the tick is queued, not lost.
+    fireEvent.click(switches[1] as HTMLInputElement)
+    await flush()
+    fireEvent.click(switches[2] as HTMLInputElement)
+    await flush()
+    expect(useSettingsStore.getState().lspActivated).toEqual(['pyright', 'vue', 'bash'])
+
+    // A declaration refresh answers while the write is in flight. It must not
+    // re-derive the queued tick away: the write loop is still owed it.
+    act(() => {
+      queryClient.setQueryData(queryKeys.lsp(folder), {
+        ...declaration,
+        servers: declaration.servers.map((row) => ({ ...row, status: 'stopped' })),
+      })
+    })
+    await flush()
+    expect(useSettingsStore.getState().lspActivated).toEqual(['pyright', 'vue', 'bash'])
+
+    // The write lands; the queued pass writes the tick the refresh did not drop.
+    await act(async () => {
+      release?.(
+        jsonResponse({
+          ...declaration,
+          servers: declaration.servers.map((row) => ({ ...row, active: true })),
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await settle()
+
+    // The queued tick was written: an activation POST carries Bash.
+    const activations = posts(calls).filter(([url]) => url.includes('/api/lsp'))
+    expect(activations.some(([, body]) => (body.enabled as string[])?.includes('bash'))).toBe(true)
+  })
+})
+
 describe('the MCP section shows the two kinds of row', () => {
   it('titles an app-owned row with its label and says what it is', async () => {
     const folder = useWorkspaceStore.getState().workspace

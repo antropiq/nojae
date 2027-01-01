@@ -91,6 +91,10 @@ export interface SettingsState {
   /** The ids the two hub sections' switches hold, seeded from the declaration. */
   mcpActivated: string[]
   lspActivated: string[]
+  /** An activation write is in flight for this kind. The ticks the store holds are
+   * not in the declaration yet, so a read answering must not re-derive them away —
+   * the write loop is still owed them. */
+  hubWriting: Record<'mcp' | 'lsp', boolean>
   /** The one sentence a refused write left behind. A read's failure is not here: it
    * is the query's own error, and the two are different facts. */
   writeError: string | null
@@ -99,6 +103,7 @@ export interface SettingsState {
   /** Re-derive one section's ticks from the declaration the read answered. */
   seedActivated: (kind: 'mcp' | 'lsp', rows: readonly { id: string; active: boolean }[]) => void
   toggleActivated: (kind: 'mcp' | 'lsp', id: string, on: boolean) => void
+  setHubWriting: (kind: 'mcp' | 'lsp', writing: boolean) => void
   openDialog: () => void
   /** Leaving writes nothing of its own — the auto-save has written everything by the
    * time `Close` is clicked — but it drops the copies and the pending question. */
@@ -247,6 +252,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   writeError: null,
   mcpActivated: [],
   lspActivated: [],
+  hubWriting: { mcp: false, lsp: false },
 
   setWriteError: (writeError) => set({ writeError }),
 
@@ -266,6 +272,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const next = on ? [...new Set([...held, id])] : held.filter((entry) => entry !== id)
     set(kind === 'mcp' ? { mcpActivated: next } : { lspActivated: next })
   },
+
+  setHubWriting: (kind, writing) =>
+    set((state) => ({ hubWriting: { ...state.hubWriting, [kind]: writing } })),
 
   // Opening the dialog *is* a read of the store: the Servers section's whole payload
   // is `/api/servers`. A read already in flight is joined by the query itself rather

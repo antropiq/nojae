@@ -340,6 +340,7 @@ export function resetSettings(workspace = '/w/demo'): void {
     writeError: null,
     mcpActivated: [],
     lspActivated: [],
+    hubWriting: { mcp: false, lsp: false },
   })
   useWorkspaceStore.setState({ workspace, booted: true, mcpSettings: null })
   useHubStore.setState({

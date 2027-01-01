@@ -113,7 +113,6 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
   // keystroke changes the shape and is owed a write again. A write that never reached
   // the store is owed again, so the next pause posts it rather than `Close` dropping it.
   const lastPosted = useRef<string | null>(null)
-  const hubBusy = useRef<Record<HubKind, boolean>>({ mcp: false, lsp: false })
   const queued = useRef<Record<HubKind, boolean>>({ mcp: false, lsp: false })
   // The write's in-flight answer and its submit are read at the moment of the write,
   // not from the render that scheduled the timer.
@@ -173,12 +172,15 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
     // Asked again while a write is in flight: remember the asking and go round once
     // that write has answered, so a tick made mid-write is stored rather than lost.
     // Asking is never queued twice — one more pass covers every tick made since the
-    // pass that is running started.
-    if (hubBusy.current[kind]) {
+    // pass that is running started. The busy flag lives on the store, not a ref here,
+    // because the seeding effect in `useHubSections` must see it: a read answering
+    // mid-write would otherwise re-derive the queued tick away before this loop's
+    // next pass reads it.
+    if (useSettingsStore.getState().hubWriting[kind]) {
       queued.current[kind] = true
       return
     }
-    hubBusy.current[kind] = true
+    useSettingsStore.getState().setHubWriting(kind, true)
     try {
       do {
         queued.current[kind] = false
@@ -194,7 +196,7 @@ export function useSettingsAutoSave(writes: ConnectionWrites): AutoSave {
         // would clear the declaration the close said nothing about.
       } while (queued.current[kind] && useSettingsStore.getState().open)
     } finally {
-      hubBusy.current[kind] = false
+      useSettingsStore.getState().setHubWriting(kind, false)
     }
   }, [])
 

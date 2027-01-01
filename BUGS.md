@@ -6,7 +6,6 @@
 
 ## Additional timing-dependent races worth recording
 
-- **Queued hub ticks:** a second tick while a hub write is busy only sets `queued` and returns (`use-settings-auto-save.ts:165-167`). A subsequent declaration refresh can call `seedActivated()` and overwrite the newer switch state before the queued pass reads it (`use-hub-sections.ts:65-72`).
 - **Language switching:** `selectLanguage()` checks its version before awaiting `setActiveLanguage()`, but `setActiveLanguage()` itself asynchronously loads a catalogue and changes i18next (`store/language.ts:72-95`, `shared/i18n/index.ts:96-103`). Two overlapping switches can therefore finish out of order.
 
 The existing focused suites for `settingsAutoSave` and `agentModesDialog` passed, but they do not cover these failure, duplicate-name, or pending-delete cases.

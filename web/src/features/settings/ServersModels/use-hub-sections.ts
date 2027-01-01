@@ -62,12 +62,18 @@ export function useHubSections(): HubSections {
   // them from the declaration already in the cache: a close drops the copies, and a
   // cached answer whose identity did not change would otherwise leave every switch
   // drawn as off — which the next close would then write back as an empty activation.
+  //
+  // An activation write in flight holds ticks the declaration does not carry yet, so a
+  // read answering mid-write must not re-derive them away: the write loop's next pass
+  // is still owed them, and re-deriving now would drop the tick the user just made.
   useEffect(() => {
     if (!open) return
+    if (useSettingsStore.getState().hubWriting.mcp) return
     if (mcp.data) seedActivated('mcp', mcp.data.connectors)
   }, [open, mcp.data, seedActivated])
   useEffect(() => {
     if (!open) return
+    if (useSettingsStore.getState().hubWriting.lsp) return
     if (lsp.data) seedActivated('lsp', lsp.data.servers)
   }, [open, lsp.data, seedActivated])
 
