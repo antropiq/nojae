@@ -1635,6 +1635,65 @@ describe('auto-save (a form is written when it stops changing)', () => {
   })
 })
 
+// A close drops the forms on purpose, so a read or a delete still in flight when
+// the card leaves must not bring them back when its answer lands late.
+describe('a close during a read or a delete', () => {
+  it('a late read answer does not repopulate the forms after a close', async () => {
+    let release: ((value: Response) => void) | null = null
+    const pending = new Promise<Response>((resolve) => void (release = resolve))
+    calls = stubDialog({ read: () => pending })
+    mountDialog()
+    await flush()
+
+    // The read is still in flight: the card holds no forms yet.
+    expect(useAgentsStore.getState().draft).toBeNull()
+
+    fireEvent.click(button('agents-close'))
+    await flush()
+    expect(useAgentsStore.getState().dialogOpen).toBe(false)
+
+    await act(async () => {
+      release?.(jsonResponse(agentsBody({ rows: dialogRows() })))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    // The close dropped the forms; the late answer must not bring them back.
+    expect(useAgentsStore.getState().draft).toBeNull()
+    expect(useAgentsStore.getState().sectionKey).toBeNull()
+  })
+
+  it('a late delete answer does not repopulate the forms after a close', async () => {
+    let release: ((value: Response) => void) | null = null
+    const pending = new Promise<Response>((resolve) => void (release = resolve))
+    calls = stubDialog({
+      agents: withRows(agentsBody({ rows: dialogRows() }), userRow('scribe', 'Scribe')),
+      saves: { '/api/agents/delete': () => pending },
+    })
+    mountDialog()
+    await flush()
+    fireEvent.click(rowByCaption('Scribe'))
+    await flush()
+    fireEvent.click(button('agents-delete'))
+    await flush()
+    fireEvent.click(button('agents-confirm-delete'))
+    await flush()
+
+    // The delete is in flight; the card closes before it answers.
+    fireEvent.click(button('agents-close'))
+    await flush()
+    expect(useAgentsStore.getState().dialogOpen).toBe(false)
+
+    await act(async () => {
+      release?.(jsonResponse(agentsBody({ rows: dialogRows() })))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    // The close dropped the forms; the late answer must not bring them back.
+    expect(useAgentsStore.getState().draft).toBeNull()
+    expect(useAgentsStore.getState().sectionKey).toBeNull()
+  })
+})
+
 // `Close` is the card's only exit, and it asks nothing: auto-save has already
 // written what stopped changing, so the only thing leaving could drop is a
 // keystroke still inside the debounce window — and the close flushes that first.

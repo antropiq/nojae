@@ -6,11 +6,10 @@
 
 ## Additional timing-dependent races worth recording
 
-- **Agents late responses after Close:** `runRead()` and `confirmDelete()` do not check `dialogOpen` after awaiting. A late response can repopulate the draft and selection after the dialog has closed (`use-agents-section.ts:177-215,343-368`).
 - **Queued hub ticks:** a second tick while a hub write is busy only sets `queued` and returns (`use-settings-auto-save.ts:165-167`). A subsequent declaration refresh can call `seedActivated()` and overwrite the newer switch state before the queued pass reads it (`use-hub-sections.ts:65-72`).
 - **Language switching:** `selectLanguage()` checks its version before awaiting `setActiveLanguage()`, but `setActiveLanguage()` itself asynchronously loads a catalogue and changes i18next (`store/language.ts:72-95`, `shared/i18n/index.ts:96-103`). Two overlapping switches can therefore finish out of order.
 
-The existing focused suites for `settingsAutoSave` and `agentModesDialog` passed, but they do not cover these failure, delayed-response, duplicate-name, or pending-delete cases.
+The existing focused suites for `settingsAutoSave` and `agentModesDialog` passed, but they do not cover these failure, duplicate-name, or pending-delete cases.
 
 ## Bugs trapped in this session
 

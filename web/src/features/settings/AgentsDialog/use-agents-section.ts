@@ -179,6 +179,9 @@ export function useAgentsSection(): AgentsSection {
     agents.setReading(true)
     try {
       const answer = await queryClient.fetchQuery(agentsQuery())
+      // A close during the read drops the forms: a late answer must not
+      // repopulate a draft the card has already let go of.
+      if (!useAgentsStore.getState().dialogOpen) return
       const next = createAgentDraft(answer)
       // The landing rule: the composer's current agent when the list holds it, and
       // otherwise the first agent — the fallback the card always had.
@@ -194,7 +197,9 @@ export function useAgentsSection(): AgentsSection {
       // A failed read **hides nothing and changes nothing**: the card says so in
       // its one line, and the composer's dropdown keeps whatever it had. The
       // server's own sentence is used when it gave one; the card names the read it
-      // failed at when it did not.
+      // failed at when it did not. A close during the read leaves no card to say
+      // it to, so a late failure is dropped like a late answer.
+      if (!useAgentsStore.getState().dialogOpen) return
       useAgentsStore
         .getState()
         .setReadError(
@@ -352,6 +357,10 @@ export function useAgentsSection(): AgentsSection {
         const answer = await writes
           .submit({ route: 'agents/delete', body: { id: pendingEntry.id } })
           .catch(() => null)
+        // A close during the delete drops the forms: a late answer must not
+        // repopulate a draft the card has already let go of, nor ask for focus
+        // on buttons that are no longer in the DOM.
+        if (!useAgentsStore.getState().dialogOpen) return
         if (!answer) {
           // The reason is in the card's message line; focus goes back to the Delete
           // verb, which is still live for the row that was not deleted.
