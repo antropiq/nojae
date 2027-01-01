@@ -15,7 +15,7 @@ function gateCatalogue(code: string): { release: () => void; restore: () => void
     const result = await original(...args)
     if (args[0] === code) await gate
     return result
-  }) as typeof original
+  }) as unknown as typeof original
   return {
     release: releaseFn,
     restore: () => {
