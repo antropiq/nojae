@@ -753,7 +753,11 @@ export const useBatchStore = create<BatchStore>()((set, get) => ({
       pinnedDocumentation: documentation,
       pinnedWorkspace,
       agentNote: null,
-      total: tasks.length,
+      // The counter's scale is the **whole lot**, not just the runnable subset: a
+      // restart walks the tasks that are still `ready`, but each keeps its lot
+      // `position`, so the total must be every task or the top number would run
+      // past the bottom one (task 6 of a 6-task lot reading "6/5" when one is done).
+      total: lot.tasks.length,
       index: 0,
       outcomes: [],
       status: 'running',

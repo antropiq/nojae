@@ -655,6 +655,27 @@ class TestTheLaunchPreparation:
             (2, "Second"),
         ]
 
+    def test_a_restart_counts_the_whole_lot_not_just_what_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
+    ):
+        """A restart with done tasks keeps the lot's whole count as the total.
+
+        The counter's numerator is a task's position in the lot, so the
+        denominator must be the lot's whole task count: shrinking it to the
+        runnable subset would let the last task's position run past the total.
+        """
+        lot = make_lot(tmp_path, ["First", "Second", "Third"])
+        # The restart case: a first run marked the first task done.
+        mark_done(lot["tasks"][0])
+        _write("UPDATE documentations SET status = ? WHERE id = ?",
+               ("in_progress", lot["documentation"]))
+
+        run = build_run(tmp_path, lot["documentation"])
+
+        # Only the two ready tasks run, but the total is the lot's whole count.
+        assert [task.position for task in run._pins.tasks] == [2, 3]
+        assert run._pins.task_total == 3
+
 
 class TestThePins:
     """Everything a run is about is frozen at launch; live edits reach nothing."""

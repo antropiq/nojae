@@ -467,7 +467,9 @@ class BackgroundLotRun:
         except appdb.AppStoreError as exc:
             raise _store_listing_error(exc) from exc
         pins.tasks = frozen
-        pins.task_total = len(frozen)
+        # The denominator is the lot's whole task count, not the runnable
+        # subset: positions count against the lot, so done tasks keep it whole.
+        pins.task_total = len(lot["tasks"])
         pins.documentation_title = lot["title"]
 
     # -- the loop ------------------------------------------------------------------

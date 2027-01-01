@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
 
 import { useBatchStore } from '../src/store/batch'
+import { BatchProgressBar } from '../src/features/workbench/batch/BatchProgressBar'
+import { Providers } from '../src/app/providers'
 import { resetBatch, seedLot, stubRoutes, task } from './support/batch-harness'
 
 const batchState = () => useBatchStore.getState()
@@ -16,9 +19,16 @@ const batchState = () => useBatchStore.getState()
 const STALE = task(1, 'The interrupted task', 'on_going')
 const READY = task(2, 'The task that never ran')
 
+// A lot a first run finished part-way: task 1 reads `done`, the rest are still
+// `ready`. The restart walks the remaining tasks, but each keeps its lot position.
+const FINISHED = task(1, 'The finished task', 'done')
+const SECOND = task(2, 'The second task')
+const THIRD = task(3, 'The third task')
+
 beforeEach(resetBatch)
 
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
 })
 
@@ -50,5 +60,39 @@ describe('a lot a run left behind restarts', () => {
 
     expect(sent).toEqual([])
     expect(batchState().active).toBe(false)
+  })
+
+  // The counter's scale is the whole lot, not the runnable subset: a restart walks
+  // the tasks still `ready`, but each keeps its lot `position`, so the total must
+  // count every task or the top number would run past the bottom one.
+  it('counts the whole lot, so the counter never runs past its total', async () => {
+    const readings: string[] = []
+    stubRoutes({
+      sent: [],
+      tasks: [FINISHED, SECOND, THIRD],
+      lotStatus: 'in_progress',
+      onFrameApplied: () => {
+        readings.push(screen.getByTestId('batch-progress-counter').textContent ?? '')
+      },
+    })
+    await seedLot([FINISHED, SECOND, THIRD], { status: 'in_progress' })
+    const view = render(
+      <Providers>
+        <BatchProgressBar />
+      </Providers>,
+    )
+
+    await batchState().launch()
+
+    // The total is every task of the lot, not the two still runnable.
+    expect(batchState().total).toBe(3)
+    // Every reading counts against the whole lot, and the top never exceeds it.
+    expect(readings.length).toBeGreaterThan(0)
+    for (const reading of readings) {
+      const [top, bottom] = reading.replace(' task', '').split('/')
+      expect(bottom).toBe('3')
+      expect(Number(top)).toBeLessThanOrEqual(Number(bottom))
+    }
+    view.unmount()
   })
 })
