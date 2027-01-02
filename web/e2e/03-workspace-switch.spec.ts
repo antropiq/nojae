@@ -30,9 +30,10 @@ import { BROWSE_MESSAGE, browseEntry } from './support/browse-folder'
 // holds only what is genuinely workspace-declared.
 //
 // No LLM call is needed except in the one streaming check at the end. The new root
-// is a scratch folder under the repo, created and removed by this spec with node's
-// `fs` — not through `/api/fs/file`: admitting it seeds a `.nojae/` there, and that
-// folder is reserved, so the Editor will not delete the subtree that holds it.
+// is a scratch folder under the repo, created by this spec with node's `fs` and
+// removed **once per run** by the suite (`./scratch-folders`) — not through
+// `/api/fs/file`: admitting it seeds a `.nojae/` there, and that folder is
+// reserved, so the Editor will not delete the subtree that holds it.
 //
 // The old spec's three Editor cases — a move closing the tabs of the root it leaves,
 // the notice for a tab closed with unsaved changes, and a delete in a moved
@@ -79,8 +80,14 @@ async function removeSentinelHelper(request: import('@playwright/test').APIReque
 
 // The reserved folder is kept **between the tests of this file**: one admission
 // seeds it, and the later tests assert about moves rather than about a fresh seed.
-// Everything the tests created beside it is cleared; the folder itself is removed by
-// the suite's teardown, once the pool no longer needs it.
+// Everything the tests created beside it is cleared; the folder itself is removed
+// once per run by the suite, never from here.
+//
+// **Nothing in this file may delete the folder.** A worker is started again after a
+// failing test, so a file-level hook runs a second time mid-file — and the pool
+// holds the folder in memory for the life of the server, so a reserved folder
+// deleted under it is never seeded again. The tests that follow would then wait
+// for files that cannot come back and fail on the wrong thing.
 function clearVisibleEntries(): void {
   fs.mkdirSync(WORKSPACE, { recursive: true })
   for (const entry of fs.readdirSync(WORKSPACE)) {
@@ -88,10 +95,6 @@ function clearVisibleEntries(): void {
     fs.rmSync(path.join(WORKSPACE, entry), { recursive: true, force: true })
   }
 }
-
-test.beforeAll(() => {
-  fs.rmSync(WORKSPACE, { recursive: true, force: true })
-})
 
 test.beforeEach(() => {
   clearVisibleEntries()

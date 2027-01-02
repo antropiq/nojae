@@ -263,5 +263,9 @@ export default defineConfig({
       env: { NOJAE_API_ORIGIN: API_ORIGIN },
     },
   ],
+  // The scratch folders are removed once per run, here rather than in a spec's
+  // `beforeAll`: a worker is started again after a failing test, so a file hook
+  // runs a second time mid-file and would delete a folder a later test stands on.
+  globalSetup: './e2e/scratch-folders',
   globalTeardown: './e2e/global-teardown.ts',
 })
