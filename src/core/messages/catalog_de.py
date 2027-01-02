@@ -264,6 +264,15 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "Auf {root} läuft keine Chat-Antwort",
+    "chat.answer.none_pending": "Auf {root} wartet keine Frage auf eine Antwort",
+    "chat.answer.other_question": (
+        "Die auf {root} wartende Frage ist nicht die, die Sie gerade "
+        "beantwortet haben"
+    ),
+    "chat.answer.already_answered": (
+        "Die auf {root} wartende Frage wurde bereits beantwortet oder "
+        "verworfen"
+    ),
     "prompt.empty_draft": (
         "Es gibt keine Nachricht zum Verbessern: schreiben Sie zuerst etwas"
     ),

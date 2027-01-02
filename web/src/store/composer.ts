@@ -43,6 +43,9 @@ export interface ComposerSnapshot {
   staged: StagedRow[]
   /** Where the recall walk stands, or null when no walk is under way. */
   recall: RecallWalk | null
+  /** Rises on every "focus the draft" ask, so the composer can tell one from
+   * another even when two asks land with the same value in between. */
+  focusRequest: number
 }
 
 interface ComposerActions {
@@ -70,6 +73,9 @@ interface ComposerActions {
   /** The walk's own writers: one chord moves it, one ends it. */
   setRecall: (walk: RecallWalk | null) => void
   endRecall: () => void
+  /** Asks the composer's field to take the keyboard. A counter, not a flag, so a
+   * second ask while it already holds focus is still an ask the field answers. */
+  requestDraftFocus: () => void
   /** The composer half of Restart: the draft, the images and the strip go with the thread. */
   clear: () => void
 }
@@ -111,6 +117,7 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
   pendingImages: [],
   staged: [],
   recall: null,
+  focusRequest: 0,
 
   setDraft: (draft) => set({ draft }),
   setPreviewRaw: (previewRaw) => set({ previewRaw }),
@@ -195,6 +202,9 @@ export const useComposerStore = create<ComposerStore>()((set, get) => ({
 
   setRecall: (recall) => set({ recall }),
   endRecall: () => set({ recall: null }),
+
+  // The composer owns how it takes the keyboard; this is only the ask.
+  requestDraftFocus: () => set((state) => ({ focusRequest: state.focusRequest + 1 })),
 
   // The walk goes with the rest: a send, a Restart and a lot's between-task wipe
   // all end it, and none of those call sites has to know it exists.

@@ -34,6 +34,7 @@ import { create } from 'zustand'
 import { apiSend, withWorkspace } from '../shared/api/client'
 import { tr } from '../shared/i18n'
 import { sessionHeaders, sessionRefusal, tabSessionId } from '../shared/api/tab-session'
+import { answerParkedQuestion, dismissParkedQuestion } from '../shared/api/interaction'
 import {
   emptyAssistant,
   flushGateReason,
@@ -42,6 +43,7 @@ import {
   nextMessageId,
   snapshotAssistant,
   type ChatMessage,
+  type InteractionEntry,
   type TurnState,
   type UserMessage,
 } from '../shared/domain/chat-message'
@@ -160,6 +162,10 @@ export interface ChatStore extends ChatSnapshot {
   dropLastUserGroup: () => UserMessage[]
   /** The batch store's answer, mirrored here: it owns the conversation or it does not. */
   setLotActive: (active: boolean) => void
+  /** The panel's click: this label is the parked turn's answer. */
+  answerInteraction: (messageId: string, questionId: string, label: string) => Promise<void>
+  /** The panel's **X**: none of the options, and the composer takes the keyboard. */
+  dismissInteraction: (messageId: string, questionId: string) => Promise<void>
   /** The one busy rule: a control that locks mid-reply asks this, not `phase`. */
   busy: () => boolean
 }
@@ -450,6 +456,46 @@ async function runTurn(options: SendOptions): Promise<void> {
   }
 }
 
+// -- the panel's click -------------------------------------------------------
+
+/**
+ * Settles one question of a reply: the working copy first, so the next flush
+ * publishes the state the click landed and not the one it replaced.
+ *
+ * Answers whether there was a live question to settle. One that is already
+ * settled has nothing to answer, which is also what keeps a second click from
+ * posting a second answer.
+ */
+function settleQuestion(
+  messageId: string,
+  questionId: string,
+  patch: Partial<InteractionEntry>,
+): boolean {
+  const message = useChatStore.getState().messages.find((row) => row.id === messageId)
+  if (message?.role !== 'assistant') return false
+  const entry = message.interactions.find((row) => row.id === questionId)
+  if (!entry || entry.state !== 'pending') return false
+
+  const apply = (row: InteractionEntry): InteractionEntry =>
+    row.id === questionId ? { ...row, ...patch } : row
+  const live = writer?.assistant
+  if (live && live.id === messageId) live.interactions = live.interactions.map(apply)
+  useChatStore.setState((state) => ({
+    messages: state.messages.map((row) =>
+      row.id === messageId && row.role === 'assistant'
+        ? { ...row, interactions: row.interactions.map(apply) }
+        : row,
+    ),
+  }))
+  return true
+}
+
+/** A refusal is the app's to log, never the panel's to explain: what the user
+ * reads is the panel itself, already inert. */
+function logRefusal(action: string, failure: unknown): void {
+  console.warn(`Chat interaction ${action} was refused:`, failure)
+}
+
 // -- the pause request -------------------------------------------------------
 
 // The stream belongs to `shared/stream/reader.ts`: exactly one module reads a
@@ -642,6 +688,31 @@ export const useChatStore = create<ChatStore>()((set, get) => ({
     writer = null
     set({ messages: get().messages.slice(0, start), error: null })
     return group
+  },
+
+  // The panel's two gestures. Both flip the entry the moment the click lands, so
+  // the panel is locked before the request is even out, and neither ever touches
+  // `phase`: the turn leaves `awaiting_user` when the frame arrives, which is the
+  // server's doing and not the click's.
+  answerInteraction: async (messageId, questionId, label) => {
+    if (!settleQuestion(messageId, questionId, { state: 'answered', answer: label })) return
+    try {
+      await answerParkedQuestion(useWorkspaceStore.getState().workspace, questionId, label)
+    } catch (failure) {
+      logRefusal('answer', failure)
+    }
+  },
+
+  // A dismissal is not a pause: nothing is armed, no request ends the turn and
+  // nothing stops it — the agent wraps up on its own terms while the user types.
+  dismissInteraction: async (messageId, questionId) => {
+    if (!settleQuestion(messageId, questionId, { state: 'dismissed' })) return
+    useComposerStore.getState().requestDraftFocus()
+    try {
+      await dismissParkedQuestion(useWorkspaceStore.getState().workspace, questionId)
+    } catch (failure) {
+      logRefusal('dismissal', failure)
+    }
   },
 
   // The batch store owns the lot; it writes this flag because what it answers is

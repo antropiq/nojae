@@ -18,7 +18,7 @@ from src.api.routes import config as api_config
 from src.api.server import create_app
 from src.config import max_tool_iteration
 from src.core import chat as chat_core
-from src.core import mcphub
+from src.core import interaction, mcphub
 from src.core.mcphub import (
     McpManager,
     connector_environment,
@@ -1129,7 +1129,7 @@ class TestMcpEndpoints:
         assert body["externalsError"] is None
 
     def test_every_row_says_whether_the_app_owns_it(self, mcp_client, tmp_path):
-        """The mark is on the row, so the browser never spells the three ids."""
+        """The mark is on the row, so the browser never spells the app's own ids."""
         self._externals_file(tmp_path)
         client, _ = mcp_client
 
@@ -1142,6 +1142,22 @@ class TestMcpEndpoints:
         assert by_id["chrome-devtools"]["appOwned"] is False
         # One spelling on the wire: the internal key does not travel beside it.
         assert not [row for row in rows if "app_owned" in row]
+
+    def test_the_question_row_answers_the_panel_without_a_command(
+        self, mcp_client, tmp_path
+    ):
+        """The tools dock needs a row like the others, with no process behind it."""
+        self._externals_file(tmp_path)
+        client, _ = mcp_client
+
+        rows = {row["id"]: row for row in client.get("/api/mcp").json()["connectors"]}
+        row = rows["interaction"]
+
+        assert row["appOwned"] is True
+        assert row["label"] == "Interaction"
+        assert row["description"]
+        assert not row["command"]
+        assert row["kind"] != "local"
 
     def test_an_app_owned_row_answers_its_label_and_description(
         self, mcp_client, tmp_path
@@ -1272,12 +1288,14 @@ class TestMcpEndpoints:
 
         assert response.status_code == 200
         data = json.loads(path.read_text(encoding="utf-8"))
-        # The one switch that is off is recorded; the two that are on say nothing,
+        # Every switch that is off is recorded; the ones that are on say nothing,
         # since on is what the absence of a file already means.
-        assert data == {"console": {"enable": False}}
+        assert data == {"console": {"enable": False},
+                        "interaction": {"enable": False}}
         by_id = {c["id"]: c for c in response.json()["connectors"]}
         assert by_id["console"]["active"] is False
         assert by_id["fedit"]["active"] is True
+        assert by_id["interaction"]["active"] is False
 
     def test_post_unknown_connector_returns_422(self, mcp_client, tmp_path):
         self._externals_file(tmp_path)
@@ -2092,8 +2110,14 @@ class TestChatMcpWiring:
         )
         assert response.status_code == 200
         assert hub.ids == [*mcphub.APP_OWNED_CONNECTOR_IDS, "context7"]
-        assert captured["tools"] == tools
-        assert captured["tool_servers"] == {"execute_command": "context7"}
+        # The hubs' tools, plus the app's own question tool the route merges in.
+        assert [t["function"]["name"] for t in captured["tools"]] == [
+            "execute_command", interaction.TOOL_NAME,
+        ]
+        assert captured["tool_servers"] == {
+            "execute_command": "context7",
+            interaction.TOOL_NAME: interaction.CONNECTOR_ID,
+        }
         assert captured["exec"] == "context7:execute_command"
 
     def test_nothing_enabled_keeps_call_shape(self, mcp_client, monkeypatch):
@@ -2103,9 +2127,11 @@ class TestChatMcpWiring:
 
         def fake_stream(messages, model, server_url, emit, sampling=None,
                         cancel_event=None, pause_event=None, api_key="none", sysprompt=None,
+                        tools=None, tool_executor=None, tool_servers=None,
                         retry_budget=None, agent_instructions=None,
                         skills_instructions=None):
             captured["ok"] = True
+            captured["tools"] = [t["function"]["name"] for t in tools or []]
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
 
@@ -2116,3 +2142,5 @@ class TestChatMcpWiring:
         )
         assert response.status_code == 200
         assert captured["ok"] is True
+        # No hub, so no connector tool; the app answers its own question in-process.
+        assert captured["tools"] == [interaction.TOOL_NAME]

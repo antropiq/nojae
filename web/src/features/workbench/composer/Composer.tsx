@@ -117,6 +117,9 @@ export function Composer({
 
   const draft = useComposerStore((state) => state.draft)
   const pendingImages = useComposerStore((state) => state.pendingImages)
+  // A dismissal asks the field to take the keyboard. The ask is a counter, so a
+  // second dismissal is still answered even though the field already has focus.
+  const focusRequest = useComposerStore((state) => state.focusRequest)
 
   // Which bullet the registration dialog edits: the store's id, `NEW_BULLET` for a
   // row the store does not hold yet, or null for closed. Never an index — with no
@@ -188,15 +191,33 @@ export function Composer({
     return () => clearTimeout(timer)
   }, [draft])
 
-  const appendBullet = useCallback((content: string) => {
-    useComposerStore.getState().appendDraft(content)
-    // A controlled field: the caret goes back once the appended text has reached
-    // the DOM.
+  /** The field takes the keyboard on the next frame: a controlled field, so the
+   * caret can only be put back once what it should hold has reached the DOM. */
+  const focusDraft = useCallback(() => {
     requestAnimationFrame(() => {
       const el = draftRef.current
       if (el && document.activeElement !== el) el.focus()
     })
   }, [])
+
+  const appendBullet = useCallback(
+    (content: string) => {
+      useComposerStore.getState().appendDraft(content)
+      focusDraft()
+    },
+    [focusDraft],
+  )
+
+  // A dismissed question's ask: the field is already typable during a reply, so
+  // this is a focus move and not a state change. Only a request made **while this
+  // field exists** is answered: mounting must not steal the keyboard for an ask
+  // another composer already took.
+  const answered = useRef(focusRequest)
+  useEffect(() => {
+    if (focusRequest === answered.current) return
+    answered.current = focusRequest
+    focusDraft()
+  }, [focusDraft, focusRequest])
 
   // Which Enter sends, which writes a newline, and which stages, and which arrow
   // walks the workspace's sent messages. The recall chord is read **before** the

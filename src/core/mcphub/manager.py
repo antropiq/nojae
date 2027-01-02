@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import constants
+from .builtins import is_in_process
 from .discovery import mcp_installed, mcp_reach_is_refused
 from .formatting import extract_tool_result_text, tools_to_openai_format
 from .process import connector_environment
@@ -43,6 +44,15 @@ def _install_failure(connector: dict[str, Any]) -> str | None:
     """
     sentence = connector.get("install_error")
     return sentence if isinstance(sentence, str) and sentence else None
+
+
+def _runnable(connector: dict[str, Any]) -> bool:
+    """Should a start path try to bring this row up?
+
+    A row this process answers itself has no session to open, so every start,
+    stop and restart path leaves it alone: its status is not the hub's to change.
+    """
+    return not is_in_process(connector)
 
 
 class McpManager:
@@ -84,12 +94,23 @@ class McpManager:
         goes to a row carrying the damaged-installation sentence of an app-owned
         connector — the app's own file is missing, and no attempt can fix that.
         ``remote`` entries keep their ``stopped`` starting state — they have no
-        local path reach — and a disabled entry is the user's own switch, so it
-        stays ``stopped``.
+        local path reach — a disabled entry is the user's own switch, so it stays
+        ``stopped``, and a row this process answers itself is ``running`` from
+        here onward, whatever the rest of the deployment allows.
         """
         refused = mcp_reach_is_refused()
         records: dict[str, dict[str, Any]] = {}
         for connector in connectors:
+            if is_in_process(connector):
+                # No process to run and none to start: this process **is** the
+                # connector, so it is up whenever the app is, and never an error.
+                records[connector["id"]] = {
+                    **connector,
+                    "kind": connector.get("kind", ""),
+                    "status": "running",
+                    "error": None,
+                }
+                continue
             refusal = (
                 constants.LOCAL_REACH_REFUSAL
                 if refused and _wants_local_run(connector)
@@ -115,6 +136,8 @@ class McpManager:
         self._started = True
         if not self._installed:
             for info in self._connectors.values():
+                if not _runnable(info):
+                    continue
                 info["status"] = "stopped"
                 info["error"] = constants.CONNECTORS_MISSING_HINT
             return
@@ -124,7 +147,7 @@ class McpManager:
         futures = [
             asyncio.run_coroutine_threadsafe(self._start_one(cid), self._loop)
             for cid, info in self._connectors.items()
-            if info.get("enable")
+            if info.get("enable") and _runnable(info)
         ]
         await asyncio.gather(*(asyncio.wrap_future(f) for f in futures))
 
@@ -145,6 +168,8 @@ class McpManager:
         gate, with the sentence that names that file.
         """
         info = self._connectors[connector_id]
+        if not _runnable(info):
+            return
         if info.get("kind") == "local" and mcp_reach_is_refused():
             info["status"] = "error"
             info["error"] = constants.LOCAL_REACH_REFUSAL
@@ -256,6 +281,8 @@ class McpManager:
         info = self._connectors.get(connector_id)
         if info is None or self._loop is None or self._stopped:
             return
+        if not _runnable(info):
+            return
         if _wants_local_run(info) and mcp_reach_is_refused():
             info["status"] = "error"
             info["error"] = constants.LOCAL_REACH_REFUSAL
@@ -269,7 +296,8 @@ class McpManager:
 
     def stop_connector(self, connector_id: str) -> None:
         """Tear one connector down, waiting briefly so callers can re-read status."""
-        if connector_id not in self._connectors or self._loop is None or self._stopped:
+        info = self._connectors.get(connector_id)
+        if info is None or not _runnable(info) or self._loop is None or self._stopped:
             return
         with suppress(Exception):
             asyncio.run_coroutine_threadsafe(
@@ -401,9 +429,11 @@ class McpManager:
         # the stack (above) shuts it down, there is nothing else to terminate.
 
     async def _stop_on_loop(self) -> None:
-        for connector_id in list(self._connectors):
+        for connector_id, info in list(self._connectors.items()):
+            if not _runnable(info):
+                continue
             await self._close_connector(connector_id)
-            self._connectors[connector_id]["status"] = "stopped"
+            info["status"] = "stopped"
 
     async def stop_all(self) -> None:
         """Close every client session (and with it every local stdio child). Idempotent."""

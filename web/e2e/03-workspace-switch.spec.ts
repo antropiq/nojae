@@ -150,12 +150,13 @@ test('a move adopts the server’s answer and re-reads the tools for the new fol
     'lsp-settings.template.json',
     'read-write-policy.json',
   ])
-  // And the app's three tools are offered here anyway, with no declaration file.
+  // And the app's own tools are offered here anyway, with no declaration file.
   const mcpBody = await mcpAnswer.json()
   expect(mcpBody.connectors.map((row: { id: string }) => row.id)).toEqual([
     'console',
     'fedit',
     'planner',
+    'interaction',
   ])
 
   // Moving back is the same gesture, and the tab follows it.
@@ -384,6 +385,7 @@ test('a move leaves the store unchanged and seeds no store files', async ({ page
     'console',
     'fedit',
     'planner',
+    'interaction',
   ])
 
   // AC-1: every row the store answers with is unchanged, and the composer's own

@@ -262,7 +262,8 @@ class TestStreamedDisplayIsSanitized:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             emit({"api_key_seen": api_key, "event": "done", "took": 0.0,
                   "ttft": 0.0, "tokens": 0, "tokensEstimated": False})
 
@@ -304,7 +305,8 @@ class TestStreamedDisplayIsSanitized:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["instructions"] = agent_instructions
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
@@ -327,7 +329,8 @@ class TestStreamedDisplayIsSanitized:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["instructions"] = agent_instructions
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
@@ -390,7 +393,8 @@ class TestStreamedDisplayIsSanitized:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             emit({"event": "error", "message": "boom"})
 
         monkeypatch.setattr(api_chat, "stream_chat", fake)
@@ -406,7 +410,8 @@ class TestStreamedDisplayIsSanitized:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             emit({"event": "error", "message": "cut short", "truncated": True})
 
         monkeypatch.setattr(api_chat, "stream_chat", fake)

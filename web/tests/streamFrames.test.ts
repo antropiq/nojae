@@ -23,6 +23,12 @@ const toolCall: ServerFrame = {
   maxIterations: 8,
 }
 const toolResult: ServerFrame = { event: 'tool_result', id: 'call-1', ok: true, preview: '3 lines' }
+const interaction: ServerFrame = {
+  event: 'interaction',
+  id: 'q-1',
+  question: 'Which of the two should I refactor first?',
+  options: ['the parser', 'the renderer'],
+}
 const usage: ServerFrame = {
   event: 'usage',
   tokens: 120,
@@ -59,6 +65,7 @@ const frames: ServerFrame[] = [
   reasoningDelta,
   toolCall,
   toolResult,
+  interaction,
   usage,
   done,
   pauseAck,
@@ -94,6 +101,15 @@ describe('the frame union', () => {
     expect(serverFrame.safeParse({ ...usage, tokens: '120' }).success).toBe(false)
   })
 
+  it('refuses a question frame that carries no options, or a label that is not text', () => {
+    const withoutOptions = { ...interaction } as Record<string, unknown>
+    delete withoutOptions.options
+    expect(serverFrame.safeParse(withoutOptions).success).toBe(false)
+    expect(serverFrame.safeParse({ ...interaction, options: [] }).success).toBe(true)
+
+    expect(serverFrame.safeParse({ ...interaction, options: ['yes', 42] }).success).toBe(false)
+  })
+
   it('names the field that broke', () => {
     const parsed = serverFrame.safeParse({ ...toolResult, ok: 'yes' })
     expect(parsed.success).toBe(false)
@@ -116,6 +132,7 @@ describe('the dispatch', () => {
       reasoning_delta: (frame) => seen.push(`reasoning_delta:${frame.text}`),
       tool_call: (frame) => seen.push(`tool_call:${frame.id}/${frame.iteration}`),
       tool_result: (frame) => seen.push(`tool_result:${frame.id}/${frame.ok}`),
+      interaction: (frame) => seen.push(`interaction:${frame.id}/${frame.options.length}`),
       usage: (frame) => seen.push(`usage:${frame.tokens}`),
       done: (frame) => seen.push(`done:${frame.took}/${frame.waited}`),
       pause_ack: (frame) => seen.push(`pause_ack:${frame.partial}`),
@@ -131,6 +148,7 @@ describe('the dispatch', () => {
       'reasoning_delta:thinking',
       'tool_call:call-1/2',
       'tool_result:call-1/true',
+      'interaction:q-1/2',
       'usage:120',
       'done:61.2/40',
       'pause_ack:true',
@@ -159,6 +177,7 @@ export function handlersMissingOneFrame(): FrameHandlers {
     reasoning_delta: () => undefined,
     tool_call: () => undefined,
     tool_result: () => undefined,
+    interaction: () => undefined,
     done: () => undefined,
     pause_ack: () => undefined,
     reconnecting: () => undefined,

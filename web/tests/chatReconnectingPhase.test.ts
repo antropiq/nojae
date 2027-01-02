@@ -179,6 +179,7 @@ const ALL_PHASES: Record<ChatPhase, true> = {
   tool_call: true,
   tool_result: true,
   reconnecting: true,
+  awaiting_user: true,
 }
 
 const PHASE_VALUES = Object.keys(ALL_PHASES) as ChatPhase[]

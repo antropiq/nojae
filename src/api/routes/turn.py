@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 from src.config import max_tool_iteration, ssl_verify_enabled
-from src.core import agent_modes, conversation_capture
+from src.core import agent_modes, conversation_capture, interaction
 from src.core.llmkit.client import models_url
 from src.core.lsphub import all_servers
 from src.core.mcphub import load_externals
@@ -128,6 +128,31 @@ def turn_can_open_a_file(tool_kwargs: dict[str, Any]) -> bool:
     the dict.
     """
     return bool(tool_kwargs.get(MCP_TOOL_NAMES_KWARG))
+
+
+def turn_can_ask_user(
+    mode: agent_modes.AgentMode | None,
+    mcp_enabled: list[str] | None,
+    from_lot: bool,
+) -> bool:
+    """May this turn ask the user a question with ``ask_user``?
+
+    The four gates the tool is admitted by, and they only ever narrow: the
+    app-owned row's switch in Settings, the agent's hub gate, the conversation's
+    connector allowlist, and the turn's kind. A lot's task turn answers no, so a
+    machine-driven task can never park with no Pause in front of it.
+
+    The switch is read off the same connector list the rest of the turn's
+    admission uses, which also makes a workspace that declares no such row answer
+    no: the app's own switch is what turns the affordance on.
+    """
+    if from_lot:
+        return False
+    if mode is not None and not mode.mcptools:
+        return False
+    if mcp_enabled is not None and interaction.CONNECTOR_ID not in mcp_enabled:
+        return False
+    return interaction.CONNECTOR_ID in _active_connector_ids()
 
 
 def _mcp_tool_kwargs(

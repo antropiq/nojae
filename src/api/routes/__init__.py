@@ -58,6 +58,7 @@ from src.api.routes.inputs import (
     _model_columns,
     _sampler_range_sentence,
 )
+from src.api.routes.interaction import router as interaction_router
 from src.api.routes.planner import router as planner_router
 from src.api.routes.preferences import router as preferences_router
 from src.api.routes.prompt_helpers import router as prompt_helpers_router
@@ -103,6 +104,7 @@ from src.api.routes.turn import (
     _lsp_tool_kwargs,
     _mcp_tool_kwargs,
     _model_ids,
+    turn_can_ask_user,
     turn_can_open_a_file,
 )
 from src.api.routes.wizard import router as wizard_router
@@ -124,7 +126,7 @@ def build_router() -> APIRouter:
     # language preference. Then the Editor's: its file surface, the workspace
     # read, its terminal, the two batch reads and the Planner's two reads. Then
     # the workspace's own tools, the connector wizard, the composer's buffer
-    # read, and the chat turn.
+    # read, the chat turn, and the click that answers a question it parked on.
     router.include_router(config_router)
     router.include_router(prompt_helpers_router)
     router.include_router(connection_router)
@@ -140,6 +142,7 @@ def build_router() -> APIRouter:
     router.include_router(wizard_router)
     router.include_router(recall_router)
     router.include_router(chat_router)
+    router.include_router(interaction_router)
     router.include_router(session_router)
 
     return router

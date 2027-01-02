@@ -17,6 +17,10 @@
 // are what the app bar's badge distinguishes — the round is neither thinking nor
 // answering while a connector works, and reading it as `answering` (which the
 // first token of the round had set) would say the opposite of what is happening.
+//
+// `awaiting_user` is in flight for the same reason though the wait is not the
+// endpoint's: the turn is parked on a question the user has to answer, so the slot
+// stays held and the composer keeps its lock until they do.
 
 /**
  * Every phase a turn can sit in, including the resting one. The chat store
@@ -24,7 +28,14 @@
  * two different vocabularies.
  */
 export type ChatPhase =
-  'idle' | 'waiting' | 'reasoning' | 'answering' | 'tool_call' | 'tool_result' | 'reconnecting'
+  | 'idle'
+  | 'waiting'
+  | 'reasoning'
+  | 'answering'
+  | 'tool_call'
+  | 'tool_result'
+  | 'reconnecting'
+  | 'awaiting_user'
 
 /** The members of `ChatPhase` that mean a reply is in flight. */
 export type ChatPhaseInFlight = Exclude<ChatPhase, 'idle'>
@@ -42,6 +53,7 @@ export const PHASES_IN_FLIGHT = [
   'tool_call',
   'tool_result',
   'reconnecting',
+  'awaiting_user',
 ] as const satisfies readonly ChatPhaseInFlight[]
 
 /**

@@ -38,7 +38,7 @@ export const hubRow = z.object({
  * An MCP row: a `hubRow` that says whether Nojaé itself brings the connector.
  *
  * `appOwned` is the mark the route puts on every row, so this side never has to
- * know the three ids the app owns; an app-owned row also answers with its human
+ * know the ids the app owns; an app-owned row also answers with its human
  * `label` and its `description`, and carries no secret-bearing key at all.
  */
 export const mcpRow = hubRow.extend({

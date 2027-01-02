@@ -31,6 +31,7 @@ const ALL_PHASES: Record<ChatPhase, true> = {
   tool_call: true,
   tool_result: true,
   reconnecting: true,
+  awaiting_user: true,
 }
 
 const PHASE_VALUES = Object.keys(ALL_PHASES) as ChatPhase[]
@@ -63,6 +64,12 @@ describe('the phase list is the one list', () => {
   // flight, so the glyph holds and the chime stays silent.
   it('counts the wait on a refused endpoint as in flight', () => {
     expect(PHASES_IN_FLIGHT).toContain('reconnecting')
+  })
+
+  // A question the user has not answered holds the slot the same way: the reply is
+  // not over, so nothing may report the turn as ended while it waits on a person.
+  it('counts a question waiting on the user as in flight', () => {
+    expect(PHASES_IN_FLIGHT).toContain('awaiting_user')
   })
 })
 

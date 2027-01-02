@@ -136,6 +136,8 @@ export interface RecordedCall {
 export interface StubOptions {
   /** What the one posted chat request answers with. */
   onChat?: (init?: RequestInit) => Response | Promise<Response>
+  /** What the panel's answer or dismissal gets back. */
+  onAnswer?: (init?: RequestInit) => Response | Promise<Response>
   /** What the mint answers with, before the tab has an id. */
   onSession?: (init?: RequestInit) => Response | Promise<Response>
   mcp?: unknown
@@ -168,7 +170,13 @@ export function sessionOf(call: RecordedCall): string {
  * answer with `mcp`/`lsp`, so a case can seed a snapshot without reaching into
  * the hub store by hand.
  */
-export function stubRoutes({ onChat, onSession, mcp, lsp }: StubOptions = {}): RecordedCall[] {
+export function stubRoutes({
+  onChat,
+  onAnswer,
+  onSession,
+  mcp,
+  lsp,
+}: StubOptions = {}): RecordedCall[] {
   const calls: RecordedCall[] = []
   vi.stubGlobal(
     'fetch',
@@ -185,6 +193,9 @@ export function stubRoutes({ onChat, onSession, mcp, lsp }: StubOptions = {}): R
         return onSession ? await onSession(init) : jsonResponse({ id: nextSessionId() })
       }
       if (key.startsWith('/api/chat/pause')) return jsonResponse({ paused: 'requested' })
+      if (key.startsWith('/api/chat/answer')) {
+        return onAnswer ? await onAnswer(init) : jsonResponse({ answered: 'accepted' })
+      }
       if (key.startsWith('/api/chat')) {
         return onChat ? await onChat(init) : chatResponse(DONE)
       }
@@ -198,7 +209,14 @@ export function stubRoutes({ onChat, onSession, mcp, lsp }: StubOptions = {}): R
 
 /** The chat POSTs among the recorded calls, with their parsed bodies. */
 export function chatPosts(calls: RecordedCall[]): RecordedCall[] {
-  return calls.filter((call) => call.method === 'POST' && call.url.startsWith('/api/chat'))
+  return calls.filter(
+    (call) => call.method === 'POST' && call.url.startsWith('/api/chat') && !isAnswerPost(call),
+  )
+}
+
+/** A POST carrying the panel's answer or dismissal. */
+export function isAnswerPost(call: RecordedCall): boolean {
+  return call.method === 'POST' && call.url.startsWith('/api/chat/answer')
 }
 
 /** The folder a recorded URL names, or '' when it named none. */

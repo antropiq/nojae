@@ -23,11 +23,12 @@ import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
 
 import { useTranslation } from '../../../shared/i18n'
 import { useChatStore } from '../../../store/chat'
-import { lastUserGroupStart } from '../../../shared/domain/chat-message'
+import { lastUserGroupStart, replyFlow } from '../../../shared/domain/chat-message'
 import { messageClipboardText } from '../../../shared/domain/message-clipboard'
-import { type ChatImage } from '../../../shared/domain/chat-message'
+import { type ChatImage, type InteractionEntry } from '../../../shared/domain/chat-message'
 import { editLastGroup } from '../composer/use-composer-staging'
 import { CopyChip } from './CopyChip'
+import { InteractionDismissChip, InteractionPanel } from './InteractionPanel'
 import { MarkdownStream } from './MarkdownStream'
 
 export interface MessageCardProps {
@@ -120,6 +121,10 @@ export const MessageCard = memo(function MessageCard({
     )
   }
 
+  // The question the corner X acts on, read once so the chip and its gesture
+  // cannot disagree about which one it is.
+  const question = lastQuestion(message)
+
   return (
     <Paper
       data-testid={`message-card-${ordinal}`}
@@ -138,11 +143,32 @@ export const MessageCard = memo(function MessageCard({
         },
       }}
     >
+      {/* The corner pair: the X sits immediately left of the copy chip and answers
+          the pointer the same way it does. A reply that asked nothing carries the
+          copy chip alone. */}
+      <InteractionDismissChip
+        entry={question}
+        onDismiss={() => dismissQuestion(messageId, question)}
+      />
       <CopyChip
         text={messageClipboardText(message)}
         sx={{ position: 'absolute', top: 0.5, right: 0.5, opacity: 0.4 }}
       />
-      <MarkdownStream raw={message.raw} mermaid />
+      {/* The reply as one flow: a piece of its text, the question asked at that
+          place, the text the round wrote after the answer. The order is the pure
+          rule's alone, and the slicing is for drawing only — the reply's own text
+          is still the one string everything else reads. */}
+      {replyFlow(message.raw, message.interactions).map((piece, index) =>
+        piece.kind === 'panel' ? (
+          <InteractionPanel
+            key={piece.entry.id}
+            entry={piece.entry}
+            onAnswer={(label) => answerQuestion(messageId, piece.entry, label)}
+          />
+        ) : piece.text.trim() ? (
+          <MarkdownStream key={`text-${index}`} raw={piece.text} mermaid />
+        ) : null,
+      )}
       {message.truncated ? (
         <Caption tone="error" icon>
           {t('workbench.conversation.cutShort')}
@@ -159,6 +185,25 @@ export const MessageCard = memo(function MessageCard({
     </Paper>
   )
 })
+
+/** The reply's question the corner X acts on: its last one still on screen. There
+ * is at most one pending question per reply, since the turn waits inside it. */
+function lastQuestion(message: { interactions: InteractionEntry[] }): InteractionEntry | undefined {
+  const onScreen = message.interactions.filter((entry) => entry.state !== 'dismissed')
+  return onScreen.length ? onScreen[onScreen.length - 1] : undefined
+}
+
+// The panel's two gestures leave the card here. The card holds no interaction
+// state: the request, the entry's new state and the composer's focus are the
+// conversation's own.
+function answerQuestion(messageId: string, entry: InteractionEntry, label: string): void {
+  void useChatStore.getState().answerInteraction(messageId, entry.id, label)
+}
+
+function dismissQuestion(messageId: string, entry?: InteractionEntry): void {
+  if (!entry) return
+  void useChatStore.getState().dismissInteraction(messageId, entry.id)
+}
 
 // A caption about the turn, announced as a status: it appears when the reply
 // ends, and the user may not be looking at it when it does.

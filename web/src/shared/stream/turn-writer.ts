@@ -26,6 +26,7 @@ import {
   generatedChars,
   measuredSeconds,
   type AssistantMessage,
+  type InteractionEntry,
   type ToolCallEntry,
 } from '../domain/chat-message'
 import { tr } from '../i18n'
@@ -281,6 +282,25 @@ export function createTurnWriter(
       ask({ waitOver: true, phase: 'tool_call' as const })
     },
 
+    interaction: (frame) => {
+      // A question the round asked: it joins the reply after the call's own badge,
+      // in the order the calls happened. Nothing goes into `raw` — a question is
+      // tool traffic, so it stays off the clipboard and out of a re-posted thread.
+      const entry: InteractionEntry = {
+        id: frame.id,
+        question: frame.question,
+        options: [...frame.options],
+        state: 'pending',
+        // Where the panel sits: the text as it stands right now, so the answer a
+        // later round writes lands below it. Never recomputed after this.
+        position: assistant.raw.length,
+      }
+      assistant.interactions.push(entry)
+      dirty = true
+      // The round is not waiting on a connector any more, it is waiting on a person.
+      ask({ phase: 'awaiting_user' as const })
+    },
+
     tool_result: (frame) => {
       const tool = assistant.tools.find((item) => item.id === frame.id)
       if (tool) {
@@ -462,6 +482,11 @@ export function createTurnWriter(
       // badge stuck on the pulsing "running" state.
       for (const tool of assistant.tools) {
         if (tool.state === 'running') tool.state = 'error'
+      }
+      // A question nobody settled because the turn ended, paused or was aborted:
+      // nothing is clickable any more, so it stays as a record of what was asked.
+      for (const entry of assistant.interactions) {
+        if (entry.state === 'pending') entry.state = 'record'
       }
       assistant.streaming = false
       dirty = true

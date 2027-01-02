@@ -693,6 +693,13 @@
       "lightboxUnnamed": "Image preview",
       "closePreview": "Close preview"
     },
+    "interaction": {
+      "dismissAria": "Dismiss this question",
+      "dismissTitle": "None of these — the answer will be typed in the prompt",
+      "neverAnswered": "This question was never answered.",
+      "answerLine": "Your answer: {{label}}",
+      "answerMarker": "Chosen as the answer"
+    },
     "status": {
       "sessionFiles": "session files",
       "notARepository": "this working location is not a git repository",
@@ -714,7 +721,8 @@
           "tool_call": "tool call",
           "tool_result": "tool result",
           "answering": "answering",
-          "reconnecting": "Reconnecting"
+          "reconnecting": "Reconnecting",
+          "awaiting_user": "waiting for you"
         },
         "waitLine": "Reconnecting {{attempt}}/{{budget}} — {{message}} · retrying in {{seconds}}s",
         "idle": "idle",

@@ -13,6 +13,7 @@ from src.api.events import sse_format
 from src.api.routes.config import _agent_row_for, _load_config
 from src.api.routes.hubs import _acquire_hub_set_async
 from src.api.routes.inputs import ChatIn, ChatMessage
+from src.api.routes.interaction import interaction_executor
 from src.api.routes.seam import request_language, require_workspace
 from src.api.routes.session import session_of
 from src.api.routes.state import (
@@ -25,10 +26,11 @@ from src.api.routes.state import (
 from src.api.routes.turn import (
     MCP_TOOL_NAMES_KWARG,
     _chat_tool_kwargs,
+    turn_can_ask_user,
     turn_can_open_a_file,
 )
 from src.config import agent_instructions_block, boot_flags, network_fail_budget
-from src.core import agent_modes, appdb, conversation_capture
+from src.core import agent_modes, appdb, conversation_capture, interaction
 from src.core import skills as skills_core
 from src.core.chat import stream_chat
 from src.core.messages import render
@@ -86,6 +88,46 @@ def _unknown_agent_mode_detail(
     return render(
         "agents.unknown_mode", {"mode": agent_id, "available": available}, language
     )
+
+
+def _merge_ask_user(
+    tool_kwargs: dict[str, Any],
+    folder: str,
+    session: str,
+    emit: Any,
+    pause_event: threading.Event,
+    cancel_event: threading.Event,
+) -> dict[str, Any]:
+    """Add ``ask_user`` to a turn's tools, additively.
+
+    The merge keeps the shape the hubs' merge produces: one ``tools`` list, one
+    executor and one server map, so the app's own question is attributed to its
+    hub in the reasoning panel like every other call. The name is deliberately
+    **not** among the recorded MCP names — it opens no file — and it counts
+    against the tool-loop cap like an MCP round.
+    """
+    answer_question = interaction_executor(
+        folder, session, emit, pause_event, cancel_event
+    )
+    hub_executor = tool_kwargs.get("tool_executor")
+
+    def tool_executor(name: str, arguments: dict[str, Any]) -> str:
+        if name == interaction.TOOL_NAME:
+            return answer_question(arguments)
+        if hub_executor is None:
+            raise KeyError(name)
+        return hub_executor(name, arguments)
+
+    servers = dict(tool_kwargs.get("tool_servers") or {})
+    servers[interaction.TOOL_NAME] = interaction.CONNECTOR_ID
+    tools = list(tool_kwargs.get("tools") or [])
+    tools.append(interaction.ASK_USER_TOOL)
+    return {
+        **tool_kwargs,
+        "tools": tools,
+        "tool_executor": tool_executor,
+        "tool_servers": servers,
+    }
 
 
 @router.post("/chat")
@@ -271,6 +313,15 @@ async def post_chat(body: ChatIn, request: Request) -> StreamingResponse:
         elif kind in TERMINAL_EVENTS:
             capture()
         loop.call_soon_threadsafe(queue.put_nowait, event)
+
+    # The app's own question tool joins this turn here and nowhere else: its
+    # executor needs this reply's ``emit`` and its two flags, which exist only
+    # inside a post. The question frame is not answer text, so it reaches neither
+    # the reply above nor the thread a document lock stamps.
+    if turn_can_ask_user(mode, body.mcpEnabled, body.fromLot):
+        tool_kwargs = _merge_ask_user(
+            tool_kwargs, resolved.root, session, emit, pause_event, cancel_event
+        )
 
     async def pump() -> None:
         try:

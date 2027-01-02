@@ -76,7 +76,7 @@ from src.api.routes import SESSION_HEADER, turn
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.server import create_app
-from src.core import editorfs, workspace
+from src.core import editorfs, mcphub, workspace
 from src.core.messages import render
 from src.core.models import EndpointsConfig
 from tests.conftest import endpoint_stub, neutralise_store, workspace_params
@@ -689,12 +689,12 @@ class TestItemFiveTheTreeAndTheConnectors:
         assert offered_b.status_code == 200, offered_b.text
 
         # The distinguishing fact is the connector each folder *declared*: the
-        # app's own three are in both, because their definition comes from code.
+        # app's own rows are in both, because their definition comes from code.
         offered_ids_a = [row["id"] for row in offered_a.json()["connectors"]]
         offered_ids_b = [row["id"] for row in offered_b.json()["connectors"]]
         assert "only-in-a" in offered_ids_a
         assert "only-in-a" not in offered_ids_b
-        assert set(offered_ids_b) == {"console", "fedit", "planner"}
+        assert set(offered_ids_b) == set(mcphub.APP_OWNED_CONNECTOR_IDS)
 
 
 # ---------------------------------------------------------------------------
@@ -1694,10 +1694,13 @@ class TestItemTwelveNothingReachesAnotherTab:
             {"model": "model-chat", "messages": tab_one},
             {"model": "model-code", "messages": tab_two},
         ]
-        # The only conversation surface is the post and its Pause: nothing the
-        # service holds could be loaded, restarted or stopped from another tab.
+        # The only conversation surface is the post, its Pause and the answer to
+        # a question it parked on — each addressed by the (folder, tab) pair, so
+        # nothing the service holds could be loaded, restarted or stopped from
+        # another tab.
         assert chat_routes(routes_source()) == [
             "POST /api/chat",
+            "POST /api/chat/answer",
             "POST /api/chat/pause",
         ]
 

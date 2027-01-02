@@ -83,6 +83,17 @@ workspace — as many as you have added, and no fixed count), and Save / Load of
 conversation as a plain JSON file. Markdown renders with KaTeX, highlighted code
 and Mermaid diagrams, always through the sanitizer.
 
+An agent that needs a decision to carry on can ask for it with a click: the
+question is drawn inside its own reply as a few short options, and the reply
+waits for the choice. The option you pick is what the agent acts on, in that same
+reply, with everything it was holding still in mind — no new prompt, no
+re-explaining. The **X** at the card's corner says none of them fits: the
+question is dropped, the cursor lands in the prompt field and you say it yourself.
+Any agent that may reach its tools can ask, and the affordance is switched off
+per conversation by the **Interaction** row of the WorkBench **Tools** panel's MCP
+list, beside **Console**, **File editor** and **Planner**; with it off, the agent
+simply asks in prose, as it always did.
+
 When the model endpoint refuses and could answer later, one quiet line appears in
 that strip for as long as the wait lasts — **`Reconnecting 2/3`**, then the
 endpoint's own sentence quoted exactly as it came, and the seconds until the

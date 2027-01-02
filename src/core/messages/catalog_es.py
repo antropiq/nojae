@@ -254,6 +254,13 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "Ninguna respuesta de chat está en streaming sobre {root}",
+    "chat.answer.none_pending": "Ninguna pregunta espera una respuesta sobre {root}",
+    "chat.answer.other_question": (
+        "La pregunta en espera sobre {root} no es la que acaba de responder"
+    ),
+    "chat.answer.already_answered": (
+        "La pregunta en espera sobre {root} ya fue respondida o descartada"
+    ),
     "prompt.empty_draft": (
         "No hay ningún mensaje que mejorar: escriba algo primero"
     ),

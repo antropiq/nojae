@@ -281,13 +281,13 @@ class TestOneSetOfToolsPerWorkspace:
         assert first.hub_set.lsp is not second.hub_set.lsp
         # And each was built from **its own** declaration: the folder is the only
         # thing that differs between the two sets. `playwright` is only in the
-        # second one; the app's own three are in both, from code.
+        # second one; the app's own rows are in both, from code.
         assert [entry["id"] for entry in first.hub_set.mcp.entries] == [
-            "console", "fedit", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
         ]
         assert [
             entry["id"] for entry in second.hub_set.mcp.entries
-        ] == ["console", "fedit", "planner", "playwright"]
+        ] == [*mcphub.APP_OWNED_CONNECTOR_IDS, "playwright"]
         assert pool.roots() == [str(roots[0]), str(roots[1])]
 
     def test_two_spellings_of_one_folder_are_one_entry(
@@ -842,7 +842,7 @@ class TestAdmissionSeeds:
 
         A declaration file is created by the first write that has something to
         record, so an admission leaves none behind — and the manager built for
-        that folder is still handed the three app's own connectors, because their
+        that folder is still handed the app's own connectors, because their
         definition comes from code.
         """
         root = roots[0]
@@ -850,7 +850,7 @@ class TestAdmissionSeeds:
         assert hub_set is not None
         assert not (reserved(root) / mcphub.constants.MCP_SETTINGS_FILENAME).exists()
         assert [entry["id"] for entry in hub_set.mcp.entries] == [
-            "console", "fedit", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
         ]
 
     def test_admission_also_drains_the_workspaces_trash(
@@ -1082,9 +1082,11 @@ class TestThePlaceholderPerWorkspace:
             # The install-root placeholder keeps its meaning, in every workspace.
             assert command[command.index("--install") + 1] == install
             # The app's own rows are there too, expanded from code in this very
-            # workspace.
+            # workspace. The row with no process behind it has no argv to expand.
             for connector_id in mcphub.APP_OWNED_CONNECTOR_IDS:
                 app_command = entries[connector_id]["command"]
+                if not app_command:
+                    continue
                 assert app_command[app_command.index("--root-dir") + 1] == str(root)
             assert hub_set.lsp.entries[0]["workspaceRoot"] == str(root)
 
@@ -1267,7 +1269,7 @@ class TestStatusAndShutdown:
         # folder's answer — the app's own rows, from code — and not whichever
         # folder the process holds.
         assert [entry["id"] for entry in mcp.restarts[0][0]] == [
-            "console", "fedit", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
         ]
         assert [entry["id"] for entry in lsp.restarts[0][0]] == ["pyright"]
         # The LSP restart is handed the ids whose ``enable`` flag is on — the one
@@ -1354,12 +1356,12 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         body = client.get("/api/mcp", params=workspace_params(root)).json()
 
         rows = {row["id"]: row for row in body["connectors"]}
-        assert set(rows) == {"console", "fedit", "planner"}
+        assert set(rows) == set(mcphub.APP_OWNED_CONNECTOR_IDS)
         assert rows["planner"]["active"] is True
         assert rows["planner"]["kind"] == "local"
         # The mark travels on every row, so the browser reads the panel's titles
         # and never spells an id the app owns.
-        assert [row["appOwned"] for row in rows.values()] == [True, True, True]
+        assert [row["appOwned"] for row in rows.values()] == [True] * len(rows)
         assert rows["planner"]["label"] == "Planner"
         # Its definition comes from code: the launch carries the workspace and
         # the store file, both resolved from the app's own answers — and no
@@ -1420,10 +1422,10 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         assert lsp_restart.json()["built"] is True
 
         # A's own two managers were rebuilt, in place, from A's declarations
-        # (the app's own three, from code, beside A's declared language server).
+        # (the app's own rows, from code, beside A's declared language server).
         assert len(set_a.mcp.restarts) == 1
         assert [entry["id"] for entry in set_a.mcp.restarts[0][0]] == [
-            "console", "fedit", "planner",
+            *mcphub.APP_OWNED_CONNECTOR_IDS,
         ]
         assert len(set_a.lsp.restarts) == 1
         assert [entry["id"] for entry in set_a.lsp.restarts[0][0]] == ["pyright"]
@@ -1481,7 +1483,8 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
         for entry in handed:
             if entry["id"] in mcphub.APP_OWNED_CONNECTOR_IDS:
                 assert entry["app_owned"] is True
-                assert entry["command"][0] == config_module.python_root()
+                if entry["command"]:
+                    assert entry["command"][0] == config_module.python_root()
         notes = response.json()["externalsError"].splitlines()
         assert len(notes) == 2
         assert "fedit" in notes[0] and "planner" in notes[1]
@@ -1560,8 +1563,8 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
 
         Admission leaves none, and a switch that is already on records nothing —
         but switching an app-owned connector off has something to say, so the
-        file appears holding that one switch and the choice survives the read
-        back.
+        file appears holding every switch that is off and the choices survive the
+        read back.
         """
         client, _boot = route_client
         root = tmp_path / "never-declared"
@@ -1577,10 +1580,14 @@ class TestTheHubRoutesAnswerTheRequestsWorkspace:
 
         assert response.status_code == 200
         declared = json.loads(path.read_text(encoding="utf-8"))
-        assert declared == {"console": {"enable": False}}
+        assert declared == {
+            "console": {"enable": False},
+            "interaction": {"enable": False},
+        }
         rows = {row["id"]: row for row in response.json()["connectors"]}
         assert rows["console"]["active"] is False
         assert rows["fedit"]["active"] is True and rows["planner"]["active"] is True
+        assert rows["interaction"]["active"] is False
 
     def test_the_ceiling_refuses_a_hub_route_with_the_pools_sentence(
         self, route_client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

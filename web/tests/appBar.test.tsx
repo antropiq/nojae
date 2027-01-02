@@ -355,6 +355,7 @@ describe('the state readout', () => {
     tool_result: 'tool result',
     answering: 'answering',
     reconnecting: 'Reconnecting',
+    awaiting_user: 'waiting for you',
   }
 
   it('reads idle when nothing runs', async () => {

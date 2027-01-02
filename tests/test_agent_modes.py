@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from mcp_connectors import planning_shared
-from src.core import agent_modes, appdb
+from src.core import agent_modes, appdb, interaction
 from src.core import agent_modes_defaults as defaults
 
 # -- helpers --------------------------------------------------------------------
@@ -621,6 +621,86 @@ class TestTheLotIsARowNotAFile:
         block = defaults.lot_conventions_block()
         for state in planning_shared.TASK_STATES:
             assert state in block
+
+
+#: The two personas whose text is **not** about the question tool, held verbatim:
+#: a later edit that hands the affordance to one of them fails here. The lot
+#: runner's text is pinned by its own test above.
+FROZEN_PERSONAS = {
+    "CHAT_PERSONA": (
+        "You are a helpful assistant. You can answer questions of every kind, "
+        "even some not related to the current project or unrelated to software "
+        "engineering.",
+        "If you have tools, you can use them to read files, fetch information "
+        "from Internet, edit files, etc but **you must not edit, create new "
+        "files in the current projects directory**.",
+    ),
+    "CODE_PERSONA": (
+        "You are an experienced senior software engineering working on an active "
+        "project workspace.",
+        "You can use all available tools to accomplish the task that is given to "
+        "you.",
+        "* Always follow the given user instructions or the spec file provided.",
+        "* Do not make design choice of your own. When a spec is provided, trust "
+        "it and implement defined features. When there is a missing piece in "
+        "user's provided instruction, ask for clarification but do not make up a "
+        "design choice by your own.",
+        "* Do not make up features on your own. You must only add code to handle "
+        "the provided spec features or the set of instructions given by the user.",
+        "* When using tools, report feedback to the user as soon as you can.",
+        "* Do not **overthing** and to not **overengineering** solutions to be "
+        "implemented. Follow the *KISS* principle.",
+        "* If a file is bigger than 2000 lines, try to figure out how to split it "
+        "by refactoring the existing code without breaking the logic.",
+        "* Always write unit test cases for the code you have provided.",
+        "* During the session, if you find a BUG not related to your task, report "
+        "it at the end but do not try to fix it.",
+        "* Definition of Done is: 1) The feature is implemented, 2) all tests are "
+        "green.",
+    ),
+}
+
+
+class TestOnlyTheArchitectIsToldAboutTheQuestion:
+    """The habit is taught to one agent; the rest learn the tool from its
+    description alone, so their prose stays as it was."""
+
+    def _text(self, attribute: str) -> str:
+        return "\n".join(persona_lines(attribute))
+
+    def test_it_may_ask_one_question_and_carry_on_from_the_answer(self):
+        text = self._text("ARCHITECT_PERSONA")
+        assert interaction.TOOL_NAME in text
+        assert "one question at a time" in text
+        assert "instead of ending your turn" in text
+
+    def test_it_is_told_the_tool_can_be_switched_off(self):
+        """An affordance named without its absence is a promise the gates break."""
+        text = self._text("ARCHITECT_PERSONA").lower()
+        assert "switched off" in text
+        assert "not offered" in text
+        assert "in prose" in text
+
+    def test_it_never_parks_the_user_on_an_answerable_question(self):
+        text = self._text("ARCHITECT_PERSONA").lower()
+        assert "never park" in text
+        assert "specification or the code" in text
+
+    def test_it_is_not_told_how_to_render_anything(self):
+        """The contract is the tool's description: no screen, no caps, no shape."""
+        text = self._text("ARCHITECT_PERSONA").lower()
+        for word in ("json", "panel", "button", "option", str(interaction.MAX_OPTIONS)):
+            assert word not in text, word
+
+    def test_no_other_persona_names_the_tool(self):
+        """The lot runner is never offered it, and nobody else needs the line."""
+        for attribute, mode_id in PERSONA_TUPLES:
+            if attribute != "ARCHITECT_PERSONA":
+                assert interaction.TOOL_NAME not in self._text(attribute), mode_id
+
+    def test_the_personas_that_learn_nothing_keep_their_text(self):
+        for attribute, expected in FROZEN_PERSONAS.items():
+            assert persona_lines(attribute) == list(expected), attribute
 
 
 class TestPersonaProse:

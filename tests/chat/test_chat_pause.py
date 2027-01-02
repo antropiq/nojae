@@ -71,7 +71,8 @@ class TestChatPauseEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["pause_event"] = pause_event
             started.set()
             # The route always hands the stream a flag; the default None only
@@ -122,7 +123,8 @@ class TestChatPauseEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 1,
                   "tokensEstimated": False})
 

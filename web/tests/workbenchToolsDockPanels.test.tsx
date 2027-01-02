@@ -32,12 +32,13 @@ class NoopObserver {
   disconnect() {}
 }
 
-/** The three rows a workspace with no declaration file gets: Nojaé's own tools. */
+/** The rows a workspace with no declaration file gets: Nojaé's own tools. */
 function appOwnedRows() {
   return [
     { id: 'console', label: 'Console', status: 'running' },
     { id: 'fedit', label: 'File editor', status: 'running' },
     { id: 'planner', label: 'Planner', status: 'running' },
+    { id: 'interaction', label: 'Interaction', status: 'running' },
   ]
 }
 
@@ -208,7 +209,10 @@ describe('the tools dock always has its body', () => {
     renderShell()
 
     fireEvent.click(screen.getByTestId('workbench-dock-toggle'))
-    expect(screen.getByTestId('workbench-dock-summary').textContent).toBe('MCP 3/3 · LSP 1/1')
+    const on = appOwnedRows().length
+    expect(screen.getByTestId('workbench-dock-summary').textContent).toBe(
+      `MCP ${on}/${on} · LSP 1/1`,
+    )
   })
 })
 
@@ -227,10 +231,10 @@ describe('the MCP restart names both of its sources', () => {
   })
 })
 
-// Three app-owned rows and no declaration file: three switches, labelled as the
-// tools they are, all on — and a turn carries all three.
+// The app's own rows and no declaration file: one switch each, labelled as the
+// tools they are, all on — and a turn carries every one of them.
 describe('the app’s own tools are switches like any other', () => {
-  it('offers the three of them, labelled, with their status and all on', () => {
+  it('offers every one of them, labelled, with their status and all on', () => {
     renderShell()
 
     for (const row of appOwnedRows()) {
@@ -251,9 +255,9 @@ describe('the app’s own tools are switches like any other', () => {
     expect(screen.getByTestId('lsp-status-pyright')).toHaveAttribute('title', 'Status: running')
   })
 
-  // The snapshot is what the workspace activated: a payload of three app-owned
-  // rows and no declaration file gives three toggles, ON by default.
-  it('snapshots three rows and carries all three in the allowlist', async () => {
+  // The snapshot is what the workspace activated: a payload of the app's own
+  // rows and no declaration file gives one toggle each, ON by default.
+  it('snapshots the app’s own rows and carries them all in the allowlist', async () => {
     resetChat()
     stubRoutes({ mcp: mcpPayloadBody({ connectors: appOwnedPayload() }) })
 

@@ -283,6 +283,181 @@ export async function stubPause(page: Page): Promise<void> {
   )
 }
 
+/** The tab session header, spelled as `src/shared/api/tab-session.ts` spells it: a
+ * wire name, read off the answer request rather than assumed. */
+const SESSION_HEADER = 'nojae-session-id'
+
+/** The page-side hook the two-phase turn writes through. */
+const STREAM_HOOK = 'nojaeParkedStream'
+
+/** One answer post: where it went, which tab sent it, and what it carried. */
+export interface AnswerPost {
+  url: string
+  /** The tab's session header, or null when the request went out unaddressed. */
+  session: string | null
+  body: Record<string, unknown>
+}
+
+export interface ParkedTurn {
+  /** The answer posts, in arrival order. */
+  answers: AnswerPost[]
+  /** The pause posts: a dismissal must leave this empty. */
+  pauses: string[]
+  /** The id the question frame carries, so an answer can be checked against it. */
+  questionId: string
+}
+
+/**
+ * A turn that parks on a question, streamed in two phases: `token` → `tool_call` →
+ * the `interaction` frame, then — held until the answer request arrives —
+ * `tool_result` → `token` → `done`.
+ *
+ * `route.fulfill` writes a whole body at once, so a body that has to stay **open**
+ * across the answer cannot come from a route: the reader would see the end of the
+ * body, close the turn, and the question would be a record before anybody clicked.
+ * So the page is handed a stream of its own for `/api/chat`, and the second phase
+ * is written into it when the answer lands — `stubChat`'s gate, held by a request
+ * instead of by a `release()` call.
+ *
+ * Arm it **before** the page loads: the stream hook is installed by an init script.
+ */
+export async function stubParkedTurn(
+  page: Page,
+  {
+    question,
+    options,
+    opening,
+    tail,
+  }: {
+    question: string
+    options: string[]
+    /** The reply's text before the question. */
+    opening: string
+    /** The reply's text after the answer: the round the question produced. */
+    tail: string
+  },
+): Promise<ParkedTurn> {
+  const answers: AnswerPost[] = []
+  const pauses: string[] = []
+  const questionId = 'q-1'
+  const callId = 'call-1'
+  const callArgs = JSON.stringify({ question, options })
+
+  // The frames in the field names `src/core/chat.py` emits and
+  // `web/src/shared/stream/frames.ts` validates, so a stub that drifts from the
+  // wire fails the app's own schema rather than quietly testing nothing.
+  const phaseOne =
+    sseBlock(0, { event: 'token', text: opening }) +
+    sseBlock(1, {
+      event: 'tool_call',
+      id: callId,
+      tool: 'ask_user',
+      server: 'interaction',
+      argsPreview: callArgs,
+      args: callArgs,
+      iteration: 1,
+      maxIterations: 8,
+    }) +
+    sseBlock(2, { event: 'interaction', id: questionId, question, options })
+  const phaseTwo =
+    sseBlock(3, {
+      event: 'tool_result',
+      id: callId,
+      ok: true,
+      preview: 'answered',
+      result: 'answered',
+    }) +
+    sseBlock(4, { event: 'token', text: tail }) +
+    sseBlock(5, donePayload(0.2, 0.1, 0.1))
+
+  // The hook's name travels with the frames: an init script is serialised on its
+  // own, so nothing from this module's scope reaches the page but its argument.
+  await page.addInitScript(
+    ({ hook, frames }) => {
+      const realFetch = globalThis.fetch
+      const encoder = new TextEncoder()
+      const hooks = globalThis as unknown as Record<
+        string,
+        { write: (text: string) => void; close: () => void }
+      >
+      let source: ReadableStreamDefaultController<Uint8Array> | null = null
+      let closed = false
+      globalThis.fetch = (input, init) => {
+        const target =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(target, location.href)
+        if (url.pathname !== '/api/chat') return realFetch(input, init)
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            source = controller
+            controller.enqueue(encoder.encode(frames))
+          },
+        })
+        hooks[hook] = {
+          write(text) {
+            if (!closed) source?.enqueue(encoder.encode(text))
+          },
+          close() {
+            closed = true
+            source?.close()
+          },
+        }
+        return Promise.resolve(
+          new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+        )
+      }
+    },
+    { hook: STREAM_HOOK, frames: phaseOne },
+  )
+
+  await page.route(
+    (url) => url.pathname === '/api/chat/answer',
+    async (route) => {
+      const request = route.request()
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
+      answers.push({
+        url: request.url(),
+        session: request.headers()[SESSION_HEADER] ?? null,
+        body,
+      })
+      await page.evaluate(
+        ([hook, frames]) => {
+          const stream = (
+            globalThis as unknown as Record<
+              string,
+              { write: (text: string) => void; close: () => void }
+            >
+          )[hook]
+          stream?.write(frames)
+          stream?.close()
+        },
+        [STREAM_HOOK, phaseTwo] as const,
+      )
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body.dismiss ? { dismissed: 'accepted' } : { answered: 'accepted' }),
+      })
+    },
+  )
+
+  // Recorded rather than answered blind: a dismissal is not a pause, and "none was
+  // requested" is only provable against a route that would have seen one.
+  await page.route(
+    (url) => url.pathname === '/api/chat/pause',
+    (route) => {
+      pauses.push(route.request().url())
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ paused: 'requested' }),
+      })
+    },
+  )
+
+  return { answers, pauses, questionId }
+}
+
 /** Staging as the user does it: the draft moves to the strip and the composer empties. */
 export async function stageDraft(page: Page, text: string): Promise<void> {
   await page.locator(DRAFT).fill(text)

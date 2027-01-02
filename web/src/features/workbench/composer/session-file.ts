@@ -5,7 +5,7 @@
 // every send already re-posts the thread through `messagePayload()`. Images keep
 // their standard `image_url` parts, so the base64 data URL round-trips.
 //
-// Tool-loop turns and the per-turn badges are never written: the browser holds
+// A tool loop's own turns and its badges are never written: the browser holds
 // only preview-capped tool summaries, so writing them back would be fabrication,
 // and the system prompt is rebuilt server-side per send.
 //
@@ -13,12 +13,13 @@
 // restored thumbnail: the backend's content-part model ignores unknown keys, so
 // it is dropped on the way to the model.
 //
-// The one extra field an assistant turn may carry is `reasoning` — that reply's
-// streamed thinking flows, one entry per reasoning block of the panel timeline.
-// It lives beside `content`, never inside it: thinking is not conversation text,
-// and putting it in `content` would change what the model sees on the next send.
-// Panel render state only — the payload builder reads `raw`/`images` alone, so a
-// restored flow can never reach the model.
+// An assistant turn may carry two extra fields, both panel render state: `reasoning`,
+// that reply's streamed thinking flows — one entry per reasoning block of the panel
+// timeline — and `interactions`, the questions the reply asked with their labels, the
+// chosen one and their place in the text. Both live beside `content`, never inside it:
+// they are not conversation text, and putting them in `content` would change what the
+// model sees on the next send. The payload builder reads `raw`/`images` alone, so a
+// restored flow or question can never reach the model either.
 
 import { z } from 'zod'
 
@@ -35,13 +36,18 @@ import {
   type ChatImage,
   type ChatMessage,
 } from '../../../shared/domain/chat-message'
+import { TOOL_LINE_MARKER } from '../../../shared/render/markdown'
 
 export const SESSION_FILE_FORMAT = 'nojae-chat-session'
 // v2 added the optional per-assistant-turn `reasoning` list, v3 started saving the
-// attached images instead of stripping them, v4 records the conversation's agent
-// in the envelope. Older files simply carry no image parts and no `agentMode`, so
-// the loader needs no version branch either way.
-export const SESSION_FILE_VERSION = 4
+// attached images instead of stripping them, v4 records the conversation's agent in
+// the envelope, v5 keeps the questions a reply asked as an optional `interactions`
+// list, v6 gives each of those questions its place in the turn's own text so a
+// reloaded reply reads in the order it was written. Older files simply carry no
+// image parts, no `agentMode` and no `interactions`, and an interaction with no
+// place simply draws after the text, so the loader needs no version branch either
+// way.
+export const SESSION_FILE_VERSION = 6
 // Stands in for a loaded image part whose data URL is unusable (a hand-edited or
 // truncated file), so an image-only turn keeps a non-empty content — an empty one
 // would fail the next send.
@@ -54,12 +60,23 @@ export const SESSION_IMAGE_PLACEHOLDER = '[image from the saved session could no
 // turn by `parseSessionFile` instead.
 export const MAX_SESSION_FILE_BYTES = 64 * 1024 * 1024
 
+/** One question a saved reply asked, as the card draws it back. */
+export interface LoadedInteraction {
+  question: string
+  options: string[]
+  /** The chosen label, absent when the question was never answered. */
+  answer?: string
+  /** Its place in that turn's written content; absent means after the whole text. */
+  position?: number
+}
+
 /** One turn of a loaded file, in the shape the store rebuilds from it. */
 export interface LoadedTurn {
   role: 'user' | 'assistant'
   content: string
   images: ChatImage[]
   reasoning: string[]
+  interactions: LoadedInteraction[]
 }
 
 export interface LoadedSession {
@@ -77,6 +94,7 @@ export interface SessionFileMessage {
   role: string
   content: string | unknown[]
   reasoning?: string[]
+  interactions?: LoadedInteraction[]
 }
 
 export interface SessionFile {
@@ -94,6 +112,28 @@ function reasoningFlows(message: AssistantMessage): string[] {
     .filter((block) => block.kind === 'reasoning')
     .map((block) => block.text ?? '')
     .filter((text) => text.trim())
+}
+
+/** A question's place measured on the text the file writes: the live one counts the
+ * rendering-only tool-line sentinels, and the written text holds none of them, so
+ * the same strip the payload builder applies has to be applied to the index too. */
+function writtenPosition(raw: string, at: number): number {
+  return raw.slice(0, at).split(TOOL_LINE_MARKER).join('').length
+}
+
+/** The questions of one reply that are still in the flow, with the chosen label.
+ * A dismissed question was taken out of the flow and is not written back. */
+function askedQuestions(message: AssistantMessage): LoadedInteraction[] {
+  return message.interactions
+    .filter((entry) => entry.state !== 'dismissed')
+    .map((entry) => ({
+      question: entry.question,
+      options: entry.options,
+      ...(entry.answer ? { answer: entry.answer } : {}),
+      ...(entry.position === undefined
+        ? {}
+        : { position: writtenPosition(message.raw, entry.position) }),
+    }))
 }
 
 /**
@@ -150,6 +190,8 @@ export function conversationJson(
       // Omitted entirely when the reply streamed no thinking, so files stay small.
       const flows = reasoningFlows(message)
       if (flows.length) item.reasoning = flows
+      const asked = askedQuestions(message)
+      if (asked.length) item.interactions = asked
     }
     items.push(item)
   }
@@ -256,6 +298,92 @@ function normalizeLoadedReasoning(reasoning: unknown, index: number): string[] {
 }
 
 /**
+ * The optional per-assistant-turn questions of a loaded turn. A malformed entry
+ * fails loudly naming its turn: dropping half a transcript would change what the
+ * conversation reads as. The question's own id is deliberately not part of it — a
+ * record has no live question left to answer.
+ */
+function normalizeLoadedInteractions(
+  asked: unknown,
+  index: number,
+  contentLength: number,
+): LoadedInteraction[] {
+  if (asked === undefined || asked === null) return []
+  if (!Array.isArray(asked)) {
+    throw new Error(`Message ${index + 1} has an "interactions" field that is not a list.`)
+  }
+  const entries: LoadedInteraction[] = []
+  let lastPosition: number | undefined
+  for (const entry of asked) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`Message ${index + 1} has an "interactions" entry that is not an object.`)
+    }
+    const row = entry as {
+      question?: unknown
+      options?: unknown
+      answer?: unknown
+      position?: unknown
+    }
+    if (typeof row.question !== 'string' || !row.question.trim()) {
+      throw new Error(`Message ${index + 1} has an "interactions" entry with no question.`)
+    }
+    const options = row.options
+    if (
+      !Array.isArray(options) ||
+      !options.length ||
+      options.some((option) => typeof option !== 'string' || !option.trim())
+    ) {
+      throw new Error(
+        `Message ${index + 1} has an "interactions" entry whose options are not a list of labels.`,
+      )
+    }
+    if (row.answer !== undefined && typeof row.answer !== 'string') {
+      throw new Error(`Message ${index + 1} has an "interactions" entry whose answer is not text.`)
+    }
+    const answer = typeof row.answer === 'string' && row.answer.trim() ? row.answer : undefined
+    // A place is judged, not trusted: it has to fall inside this turn's text and it
+    // must not run backwards, or the panel would be drawn outside the text it
+    // belongs to.
+    const position = normalizeLoadedPosition(row.position, index, contentLength, lastPosition)
+    if (position !== undefined) lastPosition = position
+    entries.push({
+      question: row.question,
+      options,
+      ...(answer ? { answer } : {}),
+      ...(position === undefined ? {} : { position }),
+    })
+  }
+  return entries
+}
+
+/** One entry's place: absent is legal — the entry then draws after the text — and
+ * anything that cannot cut the turn's text is refused, naming its turn. */
+function normalizeLoadedPosition(
+  position: unknown,
+  index: number,
+  contentLength: number,
+  previous: number | undefined,
+): number | undefined {
+  if (position === undefined) return undefined
+  if (typeof position !== 'number' || !Number.isInteger(position)) {
+    throw new Error(
+      `Message ${index + 1} has an "interactions" entry whose position is not a whole number.`,
+    )
+  }
+  if (position < 0 || position > contentLength) {
+    throw new Error(
+      `Message ${index + 1} has an "interactions" entry whose position falls outside its text.`,
+    )
+  }
+  if (previous !== undefined && position < previous) {
+    throw new Error(
+      `Message ${index + 1} has an "interactions" entry whose position runs backwards.`,
+    )
+  }
+  return position
+}
+
+/**
  * Validates a session file's text and returns its turns. Throws with a precise
  * message: silently dropping a system/tool turn would change the conversation's
  * meaning, so an invalid file must fail loudly. Unknown extra keys are ignored,
@@ -303,6 +431,7 @@ export function parseSessionFile(text: string): LoadedSession {
       role?: unknown
       content?: unknown
       reasoning?: unknown
+      interactions?: unknown
       tool_calls?: unknown
     }
     if (turn.tool_calls) {
@@ -321,7 +450,12 @@ export function parseSessionFile(text: string): LoadedSession {
     if (!content.trim() && images.length === 0) continue
     // A user turn never carries thinking: the key is ignored there.
     const reasoning = role === 'assistant' ? normalizeLoadedReasoning(turn.reasoning, index) : []
-    messages.push({ role, content, images, reasoning })
+    // A user turn never carries a question: the key is ignored there.
+    const interactions =
+      role === 'assistant'
+        ? normalizeLoadedInteractions(turn.interactions, index, content.length)
+        : []
+    messages.push({ role, content, images, reasoning, interactions })
   }
   if (!messages.length) throw new Error('Session file holds no usable message.')
   return { messages, agentMode }

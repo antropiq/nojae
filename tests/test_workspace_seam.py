@@ -1290,6 +1290,9 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
         }
     },
     ("POST", "/api/chat/pause"): {},
+    # The answer a tab sends into the reply parked on one of its questions: about
+    # a folder like every other, so it draws the seam's refusal without one.
+    ("POST", "/api/chat/answer"): {"json": {"questionId": "q", "label": "Yes"}},
 }
 
 

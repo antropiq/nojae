@@ -237,6 +237,13 @@ CATALOG: dict[str, str] = {
     ),
     # --- the chat turn --------------------------------------------------------------
     "chat.no_reply": "No chat reply is streaming on {root}",
+    "chat.answer.none_pending": "No question is waiting for an answer on {root}",
+    "chat.answer.other_question": (
+        "The question waiting on {root} is not the one you just answered"
+    ),
+    "chat.answer.already_answered": (
+        "The question waiting on {root} has already been answered or dismissed"
+    ),
     # --- the composer's enhance ask ---------------------------------------------------
     "prompt.empty_draft": "There is no message to enhance: write something first",
     # --- the editor's file surface: the path locks ------------------------------------

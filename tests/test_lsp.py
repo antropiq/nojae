@@ -24,7 +24,7 @@ from src.api import routes
 from src.api.routes import chat as api_chat
 from src.api.routes import config as api_config
 from src.api.server import create_app
-from src.core import mcphub, proctree, proctree_jobs
+from src.core import interaction, mcphub, proctree, proctree_jobs
 from src.core.lsphub import (
     TOOL_SPECS,
     LspManager,
@@ -2983,8 +2983,14 @@ class TestChatLspWiring:
         )
         assert response.status_code == 200
         assert hub.ids == ["pyright"]
-        assert [d["function"]["name"] for d in captured["tools"]] == ["lsp_pyright_hover"]
-        assert captured["tool_servers"] == {"lsp_pyright_hover": "pyright"}
+        # The LSP tool, plus the app's own question tool the route merges in.
+        assert [d["function"]["name"] for d in captured["tools"]] == [
+            "lsp_pyright_hover", interaction.TOOL_NAME,
+        ]
+        assert captured["tool_servers"] == {
+            "lsp_pyright_hover": "pyright",
+            interaction.TOOL_NAME: interaction.CONNECTOR_ID,
+        }
         # The cap value still travels (so the gauge's max matches the setting),
         # but every LSP tool is marked uncapped, so no LSP round ever counts
         # against it — the knob is MCP's alone.
@@ -3032,10 +3038,12 @@ class TestChatLspWiring:
         assert [d["function"]["name"] for d in captured["tools"]] == [
             "execute_command",
             "lsp_pyright_hover",
+            interaction.TOOL_NAME,
         ]
         assert captured["tool_servers"] == {
             "execute_command": "console_mcp",
             "lsp_pyright_hover": "pyright",
+            interaction.TOOL_NAME: interaction.CONNECTOR_ID,
         }
         # The router sends each tool to its own hub.
         assert captured["exec_execute_command"] == "mcp:execute_command"

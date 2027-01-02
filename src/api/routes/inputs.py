@@ -850,6 +850,35 @@ class ChatIn(BaseModel):
         return value
 
 
+class ChatAnswerIn(BaseModel):
+    """One answer to the question a parked reply is waiting on.
+
+    **Exactly one** of the two ways an answer arrives: ``label`` (a click on an
+    option) or ``dismiss: true`` (the panel's **X**). Both, or neither, is a 422
+    from the model, because it is a shape question about the call and not a
+    state of the slot.
+
+    A label is **not** checked against the option list here: the registry holds
+    the pending question, so it is the one that can say whether ``questionId``
+    is the live one.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    questionId: str
+    label: str | None = None
+    dismiss: bool = False
+
+    @model_validator(mode="after")
+    def _require_one_way(self) -> "ChatAnswerIn":
+        if (self.label is not None) == self.dismiss:
+            raise ValueError(
+                "an answer names exactly one of `label` (the option clicked) or "
+                "`dismiss: true` (the panel's close)"
+            )
+        return self
+
+
 # -- the foreground lot run's own two writes -----------------------------------
 
 

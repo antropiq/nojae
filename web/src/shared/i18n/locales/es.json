@@ -693,6 +693,13 @@
       "lightboxUnnamed": "Vista previa de imagen",
       "closePreview": "Cerrar la vista previa"
     },
+    "interaction": {
+      "dismissAria": "Descartar esta pregunta",
+      "dismissTitle": "Ninguna: la respuesta se escribirá en el campo",
+      "neverAnswered": "Esta pregunta nunca fue respondida.",
+      "answerLine": "Tu respuesta: {{label}}",
+      "answerMarker": "Elegida como respuesta"
+    },
     "status": {
       "sessionFiles": "archivos de sesión",
       "notARepository": "este lugar de trabajo no es un repositorio git",
@@ -714,7 +721,8 @@
           "tool_call": "llamada de herramienta",
           "tool_result": "resultado de herramienta",
           "answering": "respondiendo",
-          "reconnecting": "Reconectando"
+          "reconnecting": "Reconectando",
+          "awaiting_user": "esperando tu respuesta"
         },
         "waitLine": "Reconectando {{attempt}}/{{budget}} — {{message}} · reintentando en {{seconds}} s",
         "idle": "inactivo",

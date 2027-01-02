@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { Composer } from '../src/features/workbench/composer/Composer'
-import { applySession } from '../src/features/workbench/composer/use-session-loader'
+import { applySession, loadedMessages } from '../src/features/workbench/composer/use-session-loader'
 import {
   conversationJson,
   MAX_SESSION_FILE_BYTES,
@@ -13,12 +13,20 @@ import {
   sessionFileName,
 } from '../src/features/workbench/composer/session-file'
 import { MAX_IMAGE_BYTES } from '../src/shared/api/schema/chat'
+import { replyFlow } from '../src/shared/domain/chat-message'
+import { TOOL_LINE_MARKER } from '../src/shared/render/markdown'
 import { useAgentsStore } from '../src/store/agents'
 import { useChatStore } from '../src/store/chat'
 import { useComposerStore } from '../src/store/composer'
 import { useHubStore } from '../src/store/hubs'
 import { resetChat } from './support/chat-harness'
 import type { AgentsPayload } from '../src/shared/api/schema/agents'
+import type {
+  AssistantMessage,
+  ChatMessage,
+  InteractionEntry,
+} from '../src/shared/domain/chat-message'
+import type { LoadedTurn } from '../src/features/workbench/composer/session-file'
 
 // ---------------------------------------------------------------------------
 // The session file round-trip the composer offers.
@@ -43,6 +51,10 @@ const agents: AgentsPayload = {
     { id: 'reviewer', label: 'Reviewer', modelId: 2, modelName: 'model-2' },
   ],
 }
+
+const QUESTION = 'Stage and commit the changes?'
+const OPTIONS = ['Yes, on this branch', 'No, leave them alone']
+const CHOSEN = OPTIONS[1]!
 
 function renderComposer() {
   return render(<Composer agents={agents} config={{ models: [] }} batch={{ active: false }} />)
@@ -154,6 +166,156 @@ describe('the file the composer writes', () => {
   it('stamps the file to the minute, so a save is tellable', () => {
     const name = sessionFileName(new Date(2026, 0, 5, 7, 3))
     expect(name).toBe('chat-session-2026-01-05-0703.json')
+  })
+})
+
+describe('the question a saved reply asked', () => {
+  function asked(interactions: InteractionEntry[]): ChatMessage {
+    return { ...emptyAssistantLike('m2'), raw: 'done', interactions }
+  }
+
+  function entry(extra: Partial<InteractionEntry> = {}): InteractionEntry {
+    return { id: 'q-1', question: QUESTION, options: OPTIONS, state: 'pending', ...extra }
+  }
+
+  /** A reply written to a file and read back out of it. */
+  function roundTrip(interactions: InteractionEntry[]): unknown {
+    const text = JSON.stringify(conversationJson([asked(interactions)], null))
+    return parseSessionFile(text).messages
+  }
+
+  it('round-trips a question with its labels and its chosen one', () => {
+    const turns = roundTrip([entry({ state: 'answered', answer: CHOSEN })])
+    expect(turns).toMatchObject([
+      {
+        role: 'assistant',
+        interactions: [{ question: QUESTION, options: OPTIONS, answer: CHOSEN }],
+      },
+    ])
+  })
+
+  // A question the user dismissed left the flow, so writing it back would put a
+  // removed block on the screen again.
+  it('writes nothing for a question that was dismissed', () => {
+    const text = JSON.stringify(conversationJson([asked([entry({ state: 'dismissed' })])], null))
+    expect(text).not.toContain(QUESTION)
+    expect(parseSessionFile(text).messages[0]?.interactions).toEqual([])
+  })
+
+  // Saved while the question was still waiting, it becomes the never-answered
+  // record: the question and its labels, and no answer.
+  it('keeps a question that was still pending at save time, with no answer', () => {
+    const turns = roundTrip([entry()])
+    expect(turns).toMatchObject([
+      { role: 'assistant', interactions: [{ question: QUESTION, options: OPTIONS }] },
+    ])
+  })
+
+  it('writes no interactions key on a reply that asked nothing', () => {
+    const text = JSON.stringify(conversationJson([asked([])], null))
+    expect(text).not.toContain('interactions')
+  })
+
+  // The question's id is the live question's handle: a record has none, and the
+  // file must not carry one.
+  it('writes no question id', () => {
+    const text = JSON.stringify(
+      conversationJson([asked([entry({ state: 'answered', answer: CHOSEN })])], null),
+    )
+    expect(text).not.toContain('q-1')
+  })
+})
+
+describe('the place a saved question was asked at', () => {
+  const BEFORE = 'Let me look at the parser.'
+  const AFTER = 'So I start with the parser.'
+
+  /** A live reply holding one answered question asked at `askedAt` of its streamed
+   * text, written to a file and read back out of it. */
+  function wrote(raw: string, askedAt: number | undefined): LoadedTurn {
+    const file = conversationJson(
+      [
+        {
+          ...emptyAssistantLike('m1'),
+          raw,
+          interactions: [
+            {
+              id: 'q-1',
+              question: QUESTION,
+              options: OPTIONS,
+              state: 'answered' as const,
+              answer: CHOSEN,
+              ...(askedAt === undefined ? {} : { position: askedAt }),
+            },
+          ],
+        },
+      ],
+      null,
+    )
+    return parseSessionFile(JSON.stringify(file)).messages[0]!
+  }
+
+  /** The reply such a turn comes back as: what the card is handed to draw. */
+  function reloaded(turn: LoadedTurn): AssistantMessage {
+    const [reply] = loadedMessages({ messages: [turn], agentMode: null })
+    return reply as AssistantMessage
+  }
+
+  function pieceText(pieces: ReturnType<typeof replyFlow>): string[] {
+    return pieces.filter((piece) => piece.kind === 'text').map((piece) => piece.text)
+  }
+
+  it('round-trips a question with the place it was asked at', () => {
+    const turn = wrote(`${BEFORE}\n\n${AFTER}`, BEFORE.length)
+
+    expect(turn.content).toBe(`${BEFORE}\n\n${AFTER}`)
+    expect(turn.interactions[0]).toMatchObject({ question: QUESTION, position: BEFORE.length })
+  })
+
+  // The live place counts the post-tool-round sentinel, which the written text holds
+  // none of, so the number written out has to be measured on the written text.
+  it('measures the place on the text it writes, the sentinels out', () => {
+    const streamed = `${BEFORE}\n\n${TOOL_LINE_MARKER}${AFTER}`
+    const askedAt = streamed.indexOf(AFTER) + 4
+
+    const turn = wrote(streamed, askedAt)
+
+    expect(turn.content).toBe(`${BEFORE}\n\n${AFTER}`)
+    expect(turn.interactions[0]?.position).toBe(askedAt - 1)
+
+    const reply = reloaded(turn)
+    const pieces = replyFlow(reply.raw, reply.interactions)
+    expect(pieces.map((piece) => piece.kind)).toEqual(['text', 'panel', 'text'])
+    expect(pieceText(pieces)).toEqual([`${BEFORE}\n\n${AFTER.slice(0, 4)}`, AFTER.slice(4)])
+  })
+
+  // A file written before the place was kept says nothing about it, and such a
+  // question still draws after the text — exactly as it does today.
+  it('draws a question the file gives no place to after the text', () => {
+    const turn = parseSessionFile(
+      JSON.stringify({
+        format: SESSION_FILE_FORMAT,
+        version: 5,
+        messages: [
+          {
+            role: 'assistant',
+            content: `${BEFORE}\n\n${AFTER}`,
+            interactions: [{ question: QUESTION, options: OPTIONS, answer: CHOSEN }],
+          },
+        ],
+      }),
+    ).messages[0]!
+
+    expect(turn.interactions[0]?.position).toBeUndefined()
+    const reply = reloaded(turn)
+    const pieces = replyFlow(reply.raw, reply.interactions)
+    expect(pieces.map((piece) => piece.kind)).toEqual(['text', 'panel'])
+    expect(pieceText(pieces)).toEqual([`${BEFORE}\n\n${AFTER}`])
+  })
+
+  it('writes no place for a question that carries none', () => {
+    const turn = wrote(`${BEFORE}\n\n${AFTER}`, undefined)
+    expect(turn.interactions[0]).not.toHaveProperty('position')
   })
 })
 
@@ -366,6 +528,66 @@ describe('the loader’s own rules', () => {
     ).toThrow(/entry that is not a string/)
   })
 
+  // A file written before questions were kept carries no such key at all.
+  it('loads a file that carries no question at all', () => {
+    const session = parseSessionFile(
+      JSON.stringify({
+        format: SESSION_FILE_FORMAT,
+        version: 4,
+        messages: [{ role: 'assistant', content: 'answered' }],
+      }),
+    )
+    expect(session.messages[0]?.interactions).toEqual([])
+  })
+
+  // Half a question is worse than none: the file is refused, naming its turn.
+  it('refuses a malformed interaction entry, naming its turn', () => {
+    const file = (interactions: unknown) =>
+      JSON.stringify({
+        messages: [
+          { role: 'user', content: 'asked' },
+          { role: 'assistant', content: 'answered', interactions },
+        ],
+      })
+
+    expect(() => parseSessionFile(file({ question: QUESTION, options: 'yes' }))).toThrow(
+      /Message 2 .*not a list/,
+    )
+    expect(() => parseSessionFile(file([{ options: OPTIONS }]))).toThrow(/Message 2 .*no question/)
+    expect(() => parseSessionFile(file([{ question: QUESTION, options: [7] }]))).toThrow(
+      /Message 2 .*not a list of labels/,
+    )
+  })
+
+  // A place is judged rather than trusted: it has to fall inside its own turn's text,
+  // be a whole number, and not run backwards — or the panel would be cut out of the
+  // text it belongs to.
+  it('refuses a place that cannot cut the turn text, naming its turn', () => {
+    const file = (positions: unknown[]) =>
+      JSON.stringify({
+        messages: [
+          { role: 'user', content: 'asked' },
+          {
+            role: 'assistant',
+            content: 'answered',
+            interactions: positions.map((position) => ({
+              question: QUESTION,
+              options: OPTIONS,
+              position,
+            })),
+          },
+        ],
+      })
+
+    expect(() => parseSessionFile(file([8]))).not.toThrow()
+    expect(() => parseSessionFile(file([9]))).toThrow(/Message 2 .*outside its text/)
+    expect(() => parseSessionFile(file([-1]))).toThrow(/Message 2 .*outside its text/)
+    expect(() => parseSessionFile(file(['4']))).toThrow(/Message 2 .*not a whole number/)
+    expect(() => parseSessionFile(file([1.5]))).toThrow(/Message 2 .*not a whole number/)
+    expect(() => parseSessionFile(file([null]))).toThrow(/Message 2 .*not a whole number/)
+    expect(() => parseSessionFile(file([6, 2]))).toThrow(/Message 2 .*runs backwards/)
+  })
+
   it('holds no usable message means no session', () => {
     expect(() => parseSessionFile(JSON.stringify([{ role: 'user', content: '   ' }]))).toThrow(
       /holds no usable message/,
@@ -384,6 +606,7 @@ function emptyAssistantLike(id: string) {
     images: [],
     tools: [],
     blocks: [],
+    interactions: [],
     pendingStreamQuote: false,
     tokens: 0,
     took: 0,

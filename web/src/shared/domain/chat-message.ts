@@ -41,6 +41,32 @@ export interface ToolCallEntry {
   result?: string
 }
 
+/**
+ * A question the reply asked, drawn in the reply's own card.
+ *
+ * Not a `MessageBlock`: the left column's timeline keeps the ordinary tool badge,
+ * and the question belongs to the card. `pending` is the only clickable state;
+ * `record` is what one that outlived its stream becomes.
+ */
+export interface InteractionEntry {
+  id: string
+  question: string
+  options: string[]
+  state: 'pending' | 'answered' | 'dismissed' | 'record'
+  /** The label the user chose, verbatim. */
+  answer?: string
+  /**
+   * Where the panel is drawn: an index into the reply's own text, taken when the
+   * question frame landed and never recomputed. Absent means after the whole text,
+   * which is what a reply saved before this field holds.
+   */
+  position?: number
+}
+
+/** One thing a reply's card draws, in order: a slice of its text, or a question. */
+export type ReplyFlowPiece =
+  { kind: 'text'; text: string } | { kind: 'panel'; entry: InteractionEntry }
+
 /** The panel timeline: one flow of streamed thinking, or one tool badge. */
 export type MessageBlock =
   { kind: 'reasoning'; text: string } | { kind: 'tool'; tool: ToolCallEntry }
@@ -61,6 +87,8 @@ export interface AssistantMessage extends MessageBase {
   role: 'assistant'
   tools: ToolCallEntry[]
   blocks: MessageBlock[]
+  /** The questions this reply asked, in the order the calls happened. */
+  interactions: InteractionEntry[]
   /** True between a tool result and the next round's first answer token. */
   pendingStreamQuote: boolean
   tokens: number
@@ -128,6 +156,7 @@ export function emptyAssistant(id: string): AssistantMessage {
     images: [],
     tools: [],
     blocks: [],
+    interactions: [],
     pendingStreamQuote: false,
     tokens: 0,
     took: 0,
@@ -164,6 +193,7 @@ export function snapshotAssistant(message: AssistantMessage): AssistantMessage {
     blocks: message.blocks.map((block) =>
       block.kind === 'reasoning' ? { ...block } : { kind: 'tool', tool: { ...block.tool } },
     ),
+    interactions: message.interactions.map((entry) => ({ ...entry })),
   }
 }
 
@@ -213,6 +243,41 @@ export function messagePayload(message: {
     parts.push({ type: 'image_url', image_url: { url: image.dataUrl } })
   }
   return { role: message.role, content: parts }
+}
+
+/**
+ * The order a reply's card draws in: a slice of its text, a question panel, the
+ * text that followed the answer, the next panel — one flow instead of all the text
+ * and then all the questions.
+ *
+ * A position is an index into the exact text it is handed, so the caller decides
+ * which string that is and nothing is converted here. A question the user dismissed
+ * leaves no piece behind; one that carries no position keeps today's place, after
+ * the text.
+ */
+export function replyFlow(text: string, entries: readonly InteractionEntry[]): ReplyFlowPiece[] {
+  const pieces: ReplyFlowPiece[] = []
+  const unplaced: InteractionEntry[] = []
+  let cursor = 0
+  for (const entry of entries) {
+    if (entry.state === 'dismissed') continue
+    const at = entry.position
+    if (at === undefined) {
+      unplaced.push(entry)
+      continue
+    }
+    // Judged against the text and against the pieces already drawn, so a position
+    // outside it or running backwards can never cut a piece twice.
+    const cut = Math.min(Math.max(at, cursor), text.length)
+    if (cut > cursor) {
+      pieces.push({ kind: 'text', text: text.slice(cursor, cut) })
+      cursor = cut
+    }
+    pieces.push({ kind: 'panel', entry })
+  }
+  if (cursor < text.length) pieces.push({ kind: 'text', text: text.slice(cursor) })
+  for (const entry of unplaced) pieces.push({ kind: 'panel', entry })
+  return pieces
 }
 
 /**

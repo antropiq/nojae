@@ -29,7 +29,8 @@ class TestChatEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             emit({"event": "token", "text": "Hel"})
             emit({"event": "token", "text": "lo"})
             emit({"event": "done", "took": 1.0, "ttft": 0.1, "tokens": 3,
@@ -50,7 +51,8 @@ class TestChatEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["model"] = model
             seen["server_url"] = server_url
             seen["messages"] = messages
@@ -78,7 +80,8 @@ class TestChatEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["messages"] = messages
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
@@ -106,7 +109,8 @@ class TestChatEndpoint:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["messages"] = messages
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
@@ -175,7 +179,8 @@ class TestChatIncomingSanitization:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["messages"] = messages
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})
@@ -297,7 +302,8 @@ class TestAWaitRidesTheRoute:
         def fake(messages, model, server_url, emit, sampling=None, cancel_event=None,
                  pause_event=None, api_key="none", sysprompt=None, retry_budget=None,
                  agent_instructions=None, mode_instructions=None,
-                 skills_instructions=None):
+                 skills_instructions=None, tools=None, tool_executor=None,
+                 tool_servers=None):
             seen["retry_budget"] = retry_budget
             emit({"event": "done", "took": 0.0, "ttft": 0.0, "tokens": 0,
                   "tokensEstimated": False})

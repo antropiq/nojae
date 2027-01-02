@@ -693,6 +693,13 @@
       "lightboxUnnamed": "Bildvorschau",
       "closePreview": "Vorschau schließen"
     },
+    "interaction": {
+      "dismissAria": "Diese Frage verwerfen",
+      "dismissTitle": "Keine davon — die Antwort wird in die Eingabe geschrieben",
+      "neverAnswered": "Diese Frage wurde nie beantwortet.",
+      "answerLine": "Deine Antwort: {{label}}",
+      "answerMarker": "Als Antwort gewählt"
+    },
     "status": {
       "sessionFiles": "Sitzungsdateien",
       "notARepository": "dieser Arbeitsort ist kein git-Repository",
@@ -714,7 +721,8 @@
           "tool_call": "Tool-Aufruf",
           "tool_result": "Tool-Ergebnis",
           "answering": "antwortet",
-          "reconnecting": "Verbindung wird wiederhergestellt"
+          "reconnecting": "Verbindung wird wiederhergestellt",
+          "awaiting_user": "Wartet auf Sie"
         },
         "waitLine": "Verbindung wird wiederhergestellt {{attempt}}/{{budget}} — {{message}} · neuer Versuch in {{seconds}} s",
         "idle": "Leerlauf",

@@ -623,7 +623,9 @@ describe('the chat store keeps the session total across turns', () => {
 
     const loaded = applySession(
       {
-        messages: [{ role: 'user', content: 'restored', images: [], reasoning: [] }],
+        messages: [
+          { role: 'user', content: 'restored', images: [], reasoning: [], interactions: [] },
+        ],
         agentMode: null,
       },
       { agents: undefined, rows: AGENTS },

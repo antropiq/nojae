@@ -26,6 +26,8 @@
 //   * it stays **lit**: the turn is still in flight, so the tone is the running
 //     indicator's — an idle-looking readout during a wait would tell the user the
 //     app had given up.
+//   * `awaiting_user` names the wait the user owns: reading it as a tool call would
+//     blame a connector for a pause a person holds.
 //
 // The tables are partial on purpose: a phase that joins the union later reads as
 // busy through the fallbacks rather than as blank.
@@ -49,6 +51,7 @@ const LABEL: Partial<Record<ChatPhase, string>> = {
   tool_result: 'workbench.status.state.phases.tool_result',
   answering: 'workbench.status.state.phases.answering',
   reconnecting: 'workbench.status.state.phases.reconnecting',
+  awaiting_user: 'workbench.status.state.phases.awaiting_user',
 }
 
 // Colour by role only: `primary` is the running indicator, `info` the
@@ -61,6 +64,7 @@ const PHASE_TONE: Partial<Record<ChatPhase, Tone>> = {
   tool_result: 'primary',
   answering: 'primary',
   reconnecting: 'info',
+  awaiting_user: 'primary',
 }
 
 // Catalogue keys: the label a lot's outcome keeps on the readout.

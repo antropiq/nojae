@@ -52,6 +52,19 @@ export function loadedMessages(session: LoadedSession): ChatMessage[] {
       images: turn.images,
       streaming: false,
       blocks: turn.reasoning.map((text) => ({ kind: 'reasoning' as const, text })),
+      // A loaded question is never pending: a pending question is a live stream's
+      // fact and does not outlive its stream. The id is local — nothing can answer
+      // this one any more.
+      interactions: turn.interactions.map((asked, index) => ({
+        id: `${id}-asked-${index}`,
+        question: asked.question,
+        options: asked.options,
+        state: 'record' as const,
+        ...(asked.answer ? { answer: asked.answer } : {}),
+        // The file's number is already an index into this turn's text, which is the
+        // string the flow is drawn against.
+        ...(asked.position === undefined ? {} : { position: asked.position }),
+      })),
     }
   })
 }

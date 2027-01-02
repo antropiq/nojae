@@ -61,6 +61,14 @@ export const toolResultFrame = z.object({
   result: z.string().optional(),
 })
 
+/** A question the round asks the user, and the labels they may click. */
+export const interactionFrame = z.object({
+  event: z.literal('interaction'),
+  id: z.string(),
+  question: z.string(),
+  options: z.array(z.string()),
+})
+
 /** Cumulative generation figures, as soon as a round stops generating. */
 export const usageFrame = z.object({
   event: z.literal('usage'),
@@ -118,6 +126,7 @@ export const serverFrame = z.discriminatedUnion('event', [
   reasoningDeltaFrame,
   toolCallFrame,
   toolResultFrame,
+  interactionFrame,
   usageFrame,
   doneFrame,
   pauseAckFrame,
@@ -180,6 +189,9 @@ export function dispatchFrame(handlers: FrameHandlers): (frame: ServerFrame) => 
         return
       case 'tool_result':
         handlers.tool_result(frame)
+        return
+      case 'interaction':
+        handlers.interaction(frame)
         return
       case 'usage':
         handlers.usage(frame)
