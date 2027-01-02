@@ -1263,6 +1263,8 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/lsp/log"): {"params": {"server": "x"}},
     ("GET", "/api/batch/tasks"): {"params": {"documentation": 1}},
     ("GET", "/api/batch/documentations"): {},
+    ("GET", "/api/planner/tree"): {},
+    ("GET", "/api/planner/node"): {"params": {"kind": "task", "id": 1}},
     ("GET", "/api/sent-messages"): {},
     ("POST", "/api/batch/lot/claim"): {},
     ("POST", "/api/batch/lot/open"): {"json": {"documentation": 1}},

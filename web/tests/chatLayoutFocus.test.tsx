@@ -196,6 +196,7 @@ describe('a dragged width is store state', () => {
       'chatSplit',
       'editorSidebar',
       'editorTerminal',
+      'plannerTree',
     ])
   })
 

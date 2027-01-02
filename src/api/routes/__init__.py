@@ -58,6 +58,7 @@ from src.api.routes.inputs import (
     _model_columns,
     _sampler_range_sentence,
 )
+from src.api.routes.planner import router as planner_router
 from src.api.routes.preferences import router as preferences_router
 from src.api.routes.prompt_helpers import router as prompt_helpers_router
 from src.api.routes.recall import router as recall_router
@@ -121,9 +122,9 @@ def build_router() -> APIRouter:
     # The settings store's own routes: the app bar's connection read, the
     # prompt-helper bullets, the servers and models, the agents, and the
     # language preference. Then the Editor's: its file surface, the workspace
-    # read, its terminal, and the two batch reads. Then the workspace's own
-    # tools, the connector wizard, the composer's buffer read, and the chat
-    # turn.
+    # read, its terminal, the two batch reads and the Planner's two reads. Then
+    # the workspace's own tools, the connector wizard, the composer's buffer
+    # read, and the chat turn.
     router.include_router(config_router)
     router.include_router(prompt_helpers_router)
     router.include_router(connection_router)
@@ -133,6 +134,7 @@ def build_router() -> APIRouter:
     router.include_router(workspace_router)
     router.include_router(terminal_router)
     router.include_router(batch_router)
+    router.include_router(planner_router)
     router.include_router(background_lot_router)
     router.include_router(hubs_router)
     router.include_router(wizard_router)

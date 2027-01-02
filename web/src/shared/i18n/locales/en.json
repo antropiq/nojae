@@ -7,6 +7,47 @@
     "identityRefusal": "This tab is not signed in; the request was dropped.",
     "sessionRefusal": "this tab has no session id — reload the page to mint one"
   },
+  "planner": {
+    "loadPlanner": "Loading Planner…",
+    "placeholder": "The planning tree and its preview live here.",
+    "previewPlaceholder": "Select a row to read it.",
+    "treeSplitter": "Resize the planning tree (drag, arrow keys, double-click to reset)",
+    "tree": {
+      "ariaLabel": "Planning tree",
+      "loading": "Reading the planning tree…"
+    },
+    "kinds": {
+      "workspace": "Workspace",
+      "specification": "Specification",
+      "bigPicture": "Big picture",
+      "task": "Task"
+    },
+    "markers": {
+      "draft": "Draft",
+      "ready": "Ready",
+      "taskified": "Taskified",
+      "inProgress": "In progress",
+      "done": "Done",
+      "archived": "Archived",
+      "onGoing": "On going",
+      "failed": "Failed"
+    },
+    "preview": {
+      "ariaLabel": "Node preview",
+      "created": "Created",
+      "updated": "Last updated",
+      "position": "Position",
+      "remarks": "Remarks",
+      "noRemarks": "No remark recorded.",
+      "loading": "Reading this node…",
+      "empty": "Nothing to read yet — this workspace holds no specification."
+    },
+    "summary": {
+      "heading": "This workspace",
+      "specifications": "Specifications by status",
+      "tasks": "Tasks by state"
+    }
+  },
   "editor": {
     "ariaLabel": "Editor",
     "loadEditor": "Loading Editor…",
@@ -312,6 +353,7 @@
     "noModelConfigured": "no model configured",
     "tabs": {
       "ariaLabel": "Screens",
+      "planner": "Planner",
       "workbench": "WorkBench",
       "editor": "Editor",
       "unavailableBatch": "Unavailable while a batch runs"

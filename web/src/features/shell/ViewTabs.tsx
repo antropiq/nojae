@@ -1,17 +1,18 @@
-// The two screens, as a tab strip: two labels sitting on the bar with a rule under
-// the one that is showing. The strip is the control and the rule is its state, so
-// a tab carries no fill, no border and no radius — nothing that would read as a
-// button next to the bar's real buttons.
+// The screens, as a tab strip: the labels sitting on the bar with a rule under the
+// one that is showing. The strip is the control and the rule is its state, so a tab
+// carries no fill, no border and no radius — nothing that would read as a button
+// next to the bar's real buttons.
 //
 // A click writes one field of the session store and nothing else: there is no
 // router, so the URL bar stays untouched and two tabs on the same address can sit
 // on two different screens — and on two different folders.
 //
-// A running batch pins the app to the WorkBench: both tabs go inert, because
-// the lot owns the conversation across the gap between two task turns and leaving
-// the Editor reachable would advertise a screen with nothing running in it.
+// A running batch pins the app to the WorkBench: every tab goes inert, because the
+// lot owns the conversation across the gap between two task turns and leaving the
+// other screens reachable would advertise one with nothing running in it.
 
 import { Tab, Tabs } from '@mui/material'
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import { useTranslation } from '../../shared/i18n'
@@ -19,7 +20,10 @@ import { useTranslation } from '../../shared/i18n'
 import { density } from '../../app/theme/density'
 import type { ActiveView } from '../../store/session'
 
+// The strip's order, and only that: the screen the app opens on comes from the
+// session store, not from this list's first entry.
 const VIEWS = [
+  { view: 'planner', labelKey: 'planner', Icon: AccountTreeOutlinedIcon },
   { view: 'workbench', labelKey: 'workbench', Icon: DashboardOutlinedIcon },
   { view: 'editor', labelKey: 'editor', Icon: CodeOutlinedIcon },
 ] as const
@@ -38,12 +42,12 @@ export function ViewTabs({
     <Tabs
       value={activeView}
       onChange={(_event, value: ActiveView) => onSelect(value)}
-      // Two tabs never overflow the bar, so the strip never shows scroll buttons.
+      // The strip never overflows the bar, so it never shows scroll buttons.
       variant="scrollable"
       scrollButtons={false}
       aria-label={t('appbar.tabs.ariaLabel')}
       sx={{
-        // The strip keeps the width of its two labels. `Tabs` clips with
+        // The strip keeps the width of its labels. `Tabs` clips with
         // `overflow: hidden`, so on a narrow bar the squeeze has to land on the
         // location field, which truncates its path by design — not on a tab.
         flex: '0 0 auto',

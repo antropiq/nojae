@@ -7,6 +7,47 @@
     "identityRefusal": "Esta pestaña no ha iniciado sesión; la petición se descartó.",
     "sessionRefusal": "esta pestaña no tiene id de sesión — recarga la página para generar uno"
   },
+  "planner": {
+    "loadPlanner": "Cargando el planificador…",
+    "placeholder": "Aquí viven el árbol de planificación y su vista previa.",
+    "previewPlaceholder": "Seleccione una fila para leerla.",
+    "treeSplitter": "Redimensiona el árbol de planificación (arrastra, flechas, doble clic para restablecer)",
+    "tree": {
+      "ariaLabel": "Árbol de planificación",
+      "loading": "Leyendo el árbol de planificación…"
+    },
+    "kinds": {
+      "workspace": "Espacio de trabajo",
+      "specification": "Especificación",
+      "bigPicture": "Panorama general",
+      "task": "Tarea"
+    },
+    "markers": {
+      "draft": "Borrador",
+      "ready": "Listo",
+      "taskified": "Lotificado",
+      "inProgress": "En curso",
+      "done": "Hecho",
+      "archived": "Archivado",
+      "onGoing": "En curso",
+      "failed": "Fallido"
+    },
+    "preview": {
+      "ariaLabel": "Vista previa del nodo",
+      "created": "Creado",
+      "updated": "Última actualización",
+      "position": "Posición",
+      "remarks": "Observaciones",
+      "noRemarks": "Ninguna observación registrada.",
+      "loading": "Leyendo este nodo…",
+      "empty": "Nada que leer todavía — este espacio de trabajo no contiene ninguna especificación."
+    },
+    "summary": {
+      "heading": "Este espacio de trabajo",
+      "specifications": "Especificaciones por estado",
+      "tasks": "Tareas por estado"
+    }
+  },
   "editor": {
     "ariaLabel": "Editor",
     "loadEditor": "Cargando el Editor…",
@@ -312,6 +353,7 @@
     "noModelConfigured": "ningún modelo configurado",
     "tabs": {
       "ariaLabel": "Pantallas",
+      "planner": "Planificador",
       "workbench": "WorkBench",
       "editor": "Editor",
       "unavailableBatch": "No disponible mientras corre un lote"

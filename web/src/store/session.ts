@@ -11,7 +11,7 @@ import {
  * never touched, so two tabs on the same address can sit on two different
  * screens — and on two different folders.
  */
-export type ActiveView = 'workbench' | 'editor'
+export type ActiveView = 'workbench' | 'editor' | 'planner'
 
 /**
  * The splitters the app owns, named by the part of the screen they size. The
@@ -23,6 +23,7 @@ export const PANEL_SIZE_KEYS = [
   'chatSplit',
   'editorSidebar',
   'editorTerminal',
+  'plannerTree',
 ] as const
 
 export type PanelSizeKey = (typeof PANEL_SIZE_KEYS)[number]

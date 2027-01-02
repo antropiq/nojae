@@ -21,6 +21,8 @@ const workspaceScoped: readonly (readonly unknown[])[] = [
   queryKeys.fsSessionFiles(ROOT),
   queryKeys.batchLot(ROOT, 7),
   queryKeys.batchDocumentations(ROOT),
+  queryKeys.plannerTree(ROOT),
+  queryKeys.plannerNode(ROOT, 'task', 13),
   queryKeys.mcp(ROOT),
   queryKeys.lsp(ROOT),
   queryKeys.lspLog(ROOT, 'pyright'),
@@ -84,6 +86,15 @@ describe('query keys', () => {
     )
     // One buffer per folder: a tab that moves must not walk another's asks.
     expect(queryKeys.sentMessages('/one')).not.toEqual(queryKeys.sentMessages('/two'))
+    // The planner: one folder's plan is not another's, and a documentation and a
+    // task of the same number are two different bodies.
+    expect(queryKeys.plannerTree('/one')).not.toEqual(queryKeys.plannerTree('/two'))
+    expect(queryKeys.plannerNode('/one', 'task', 7)).not.toEqual(
+      queryKeys.plannerNode('/two', 'task', 7),
+    )
+    expect(queryKeys.plannerNode('/one', 'task', 7)).not.toEqual(
+      queryKeys.plannerNode('/one', 'documentation', 7),
+    )
   })
 
   it('keys a stat read by the set of paths, not by their order', () => {
@@ -99,6 +110,7 @@ describe('query keys', () => {
     expect(workspaceKeyPrefixes).toEqual([
       ['fs'],
       ['batch'],
+      ['planner'],
       ['hubs'],
       ['sent-messages'],
       ['workspace'],
@@ -112,6 +124,11 @@ describe('query keys', () => {
       ['wizard', 'connection'],
     ])
 
+    // Both planner reads answer under the `planner` prefix, so moving a folder
+    // drops exactly those two and no other cache entry.
+    for (const key of [queryKeys.plannerTree(ROOT), queryKeys.plannerNode(ROOT, 'task', 13)]) {
+      expect(['planner'].every((part, i) => key[i] === part)).toBe(true)
+    }
     for (const key of workspaceScoped) {
       expect(
         workspaceKeyPrefixes.some((prefix) => prefix.every((part, i) => key[i] === part)),

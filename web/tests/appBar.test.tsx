@@ -145,17 +145,18 @@ describe('the app bar', () => {
   it('names its controls with the ids the specs use', () => {
     renderShell()
 
-    for (const id of ['appbar', 'tab-workbench', 'tab-editor', 'theme-toggle']) {
+    for (const id of ['appbar', 'tab-planner', 'tab-workbench', 'tab-editor', 'theme-toggle']) {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
   })
 
-  it('selects the WorkBench, and the Editor control says it is not selected', () => {
+  it('selects the WorkBench, and the other tabs say they are not selected', () => {
     renderShell()
 
     expect(screen.getByRole('tab', { name: 'WorkBench' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Editor' })).toHaveAttribute('aria-selected', 'false')
-    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(screen.getByRole('tab', { name: 'Planner' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
   })
 
   it('switches by writing the session store, and touches no URL', async () => {
@@ -312,14 +313,15 @@ describe('the working location', () => {
     await screen.findByText('Unavailable while a session is running')
   })
 
-  it('is locked while a lot runs, and so are the two tabs', async () => {
+  it('is locked while a lot runs, and so is every tab', async () => {
     renderShell({ batch: { active: true, status: 'running' } })
 
     await waitFor(() => expect(useWorkspaceStore.getState().booted).toBe(true))
 
     expect(setButton()).toBeDisabled()
-    expect(screen.getByTestId('tab-editor')).toBeDisabled()
-    expect(screen.getByTestId('tab-workbench')).toBeDisabled()
+    for (const id of ['tab-planner', 'tab-workbench', 'tab-editor']) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+    }
   })
 })
 

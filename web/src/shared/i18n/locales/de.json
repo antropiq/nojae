@@ -7,6 +7,47 @@
     "identityRefusal": "Dieser Tab ist nicht angemeldet; die Anfrage wurde verworfen.",
     "sessionRefusal": "dieser Tab hat keine Session-ID — laden Sie die Seite neu, um eine zu erhalten"
   },
+  "planner": {
+    "loadPlanner": "Planer wird geladen…",
+    "placeholder": "Hier stehen der Planungsbaum und seine Vorschau.",
+    "previewPlaceholder": "Wählen Sie eine Zeile aus, um sie zu lesen.",
+    "treeSplitter": "Die Größe des Planungsbaums ändern (Ziehen, Pfeiltasten, Doppelklick zum Zurücksetzen)",
+    "tree": {
+      "ariaLabel": "Planungsbaum",
+      "loading": "Der Planungsbaum wird gelesen…"
+    },
+    "kinds": {
+      "workspace": "Arbeitsbereich",
+      "specification": "Spezifikation",
+      "bigPicture": "Überblick",
+      "task": "Aufgabe"
+    },
+    "markers": {
+      "draft": "Entwurf",
+      "ready": "Bereit",
+      "taskified": "Taskifiziert",
+      "inProgress": "In Bearbeitung",
+      "done": "Fertig",
+      "archived": "Archiviert",
+      "onGoing": "In Bearbeitung",
+      "failed": "Fehlgeschlagen"
+    },
+    "preview": {
+      "ariaLabel": "Knotenvorschau",
+      "created": "Erstellt",
+      "updated": "Zuletzt aktualisiert",
+      "position": "Position",
+      "remarks": "Bemerkungen",
+      "noRemarks": "Keine Bemerkung verzeichnet.",
+      "loading": "Dieser Knoten wird gelesen…",
+      "empty": "Noch nichts zu lesen — dieser Arbeitsbereich enthält keine Spezifikation."
+    },
+    "summary": {
+      "heading": "Dieser Arbeitsbereich",
+      "specifications": "Spezifikationen nach Status",
+      "tasks": "Aufgaben nach Zustand"
+    }
+  },
   "editor": {
     "ariaLabel": "Editor",
     "loadEditor": "Editor wird geladen…",
@@ -312,6 +353,7 @@
     "noModelConfigured": "kein Modell konfiguriert",
     "tabs": {
       "ariaLabel": "Ansichten",
+      "planner": "Planer",
       "workbench": "WorkBench",
       "editor": "Editor",
       "unavailableBatch": "Nicht verfügbar, während ein Batch läuft"

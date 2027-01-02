@@ -31,6 +31,7 @@ export type WorkspaceKey = string
 export const workspaceKeyPrefixes = [
   ['fs'],
   ['batch'],
+  ['planner'],
   ['hubs'],
   ['sent-messages'],
   ['workspace'],
@@ -163,6 +164,18 @@ export const queryKeys = {
 
   /** `GET /api/batch/documentations` — the `taskified` lots this workspace holds. */
   batchDocumentations: (root: WorkspaceKey) => ['batch', 'documentations', root] as const,
+
+  /** `GET /api/planner/tree` — every specification of this folder, no body. */
+  plannerTree: (root: WorkspaceKey) => ['planner', 'tree', root] as const,
+
+  /**
+   * `GET /api/planner/node` — one node's body.
+   *
+   * The kind is part of the key beside the id: a documentation and a task with
+   * the same number are two different answers, and neither is another folder's.
+   */
+  plannerNode: (root: WorkspaceKey, kind: 'documentation' | 'task', id: number) =>
+    ['planner', 'node', root, kind, id] as const,
 
   /**
    * `GET /api/mcp` — this folder's declared connectors with live status.

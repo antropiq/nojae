@@ -32,14 +32,22 @@ const EditorView = lazy(() =>
   })),
 )
 
-// Module state rather than a hook's: the mount flag outlives a remount of this
-// component, exactly as a tab click leaves it.
-let editorMounted = false
+const PlannerView = lazy(() =>
+  import('../features/planner/PlannerView').then((m) => ({
+    default: m.PlannerView,
+  })),
+)
 
-/** The one owner of the screen switch: the lazy chunk is mounted here and only
- * here, so an intent raised off a tab click mounts the Editor the same way. */
+// Module state rather than a hook's: the mount flags outlive a remount of this
+// component, exactly as a tab click leaves them.
+let editorMounted = false
+let plannerMounted = false
+
+/** The one owner of the screen switch: the lazy chunks are mounted here and only
+ * here, so an intent raised off a tab click mounts a screen the same way. */
 function openView(view: ActiveView): void {
   if (view === 'editor') editorMounted = true
+  if (view === 'planner') plannerMounted = true
   useSessionStore.getState().setActiveView(view)
 }
 
@@ -181,6 +189,22 @@ export function App({
           >
             <Suspense fallback={<p>{t('editor.loadEditor')}</p>}>
               <EditorView />
+            </Suspense>
+          </Box>
+        ) : null}
+
+        {/* The Planner is mounted the same way: never before its first open, never
+            unmounted afterwards, so what is on the screen survives a switch away. */}
+        {plannerMounted || activeView === 'planner' ? (
+          <Box
+            sx={{
+              flex: 1,
+              minHeight: 0,
+              display: activeView === 'planner' ? 'block' : 'none',
+            }}
+          >
+            <Suspense fallback={<p>{t('planner.loadPlanner')}</p>}>
+              <PlannerView />
             </Suspense>
           </Box>
         ) : null}

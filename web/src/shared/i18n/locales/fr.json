@@ -7,6 +7,47 @@
     "identityRefusal": "Cet onglet n'est pas connecté ; la requête a été rejetée.",
     "sessionRefusal": "cet onglet n'a pas d'identifiant de session — rechargez la page pour en obtenir un"
   },
+  "planner": {
+    "loadPlanner": "Chargement du planificateur…",
+    "placeholder": "L'arborescence de planification et son aperçu vivent ici.",
+    "previewPlaceholder": "Sélectionnez une ligne pour la lire.",
+    "treeSplitter": "Redimensionner l'arborescence de planification (glisser, touches fléchées, double-clic pour réinitialiser)",
+    "tree": {
+      "ariaLabel": "Arborescence de planification",
+      "loading": "Lecture de l'arborescence de planification…"
+    },
+    "kinds": {
+      "workspace": "Espace de travail",
+      "specification": "Spécification",
+      "bigPicture": "Vue d'ensemble",
+      "task": "Tâche"
+    },
+    "markers": {
+      "draft": "Brouillon",
+      "ready": "Prêt",
+      "taskified": "Lotifié",
+      "inProgress": "En cours",
+      "done": "Terminé",
+      "archived": "Archivé",
+      "onGoing": "En cours",
+      "failed": "Échoué"
+    },
+    "preview": {
+      "ariaLabel": "Aperçu du nœud",
+      "created": "Créé",
+      "updated": "Mis à jour",
+      "position": "Position",
+      "remarks": "Remarques",
+      "noRemarks": "Aucune remarque enregistrée.",
+      "loading": "Lecture de ce nœud…",
+      "empty": "Rien à lire pour l'instant — cet espace de travail ne contient aucune spécification."
+    },
+    "summary": {
+      "heading": "Cet espace de travail",
+      "specifications": "Spécifications par statut",
+      "tasks": "Tâches par état"
+    }
+  },
   "editor": {
     "ariaLabel": "Éditeur",
     "loadEditor": "Chargement de l'éditeur…",
@@ -312,6 +353,7 @@
     "noModelConfigured": "aucun modèle configuré",
     "tabs": {
       "ariaLabel": "Écrans",
+      "planner": "Planificateur",
       "workbench": "Atelier",
       "editor": "Éditeur",
       "unavailableBatch": "Indisponible pendant l'exécution d'un lot"

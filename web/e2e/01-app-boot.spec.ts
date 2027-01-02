@@ -51,7 +51,7 @@ async function bootShell(page: import('@playwright/test').Page) {
   return { config, workspace }
 }
 
-test.describe('App boot: the shell, the two tabs, the connection', () => {
+test.describe('App boot: the shell, the three tabs, the connection', () => {
   test('the shell renders and its bar is there', async ({ page }) => {
     await bootShell(page)
 
@@ -63,13 +63,15 @@ test.describe('App boot: the shell, the two tabs, the connection', () => {
     await expect(page.getByRole('tablist', { name: 'Screens' })).toBeVisible()
   })
 
-  test('two tabs exist, WorkBench selected', async ({ page }) => {
+  test('three tabs exist, WorkBench selected', async ({ page }) => {
     await bootShell(page)
 
-    await expect(page.getByRole('tab')).toHaveCount(2)
+    await expect(page.getByRole('tab')).toHaveCount(3)
+    await expect(page.getByTestId('tab-planner')).toHaveAccessibleName('Planner')
     await expect(page.getByTestId('tab-workbench')).toHaveAccessibleName('WorkBench')
     await expect(page.getByTestId('tab-editor')).toHaveAccessibleName('Editor')
     await expect(page.getByTestId('tab-workbench')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('tab-planner')).toHaveAttribute('aria-selected', 'false')
     await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'false')
     await expect(page.getByTestId('workbench-view')).toBeVisible()
   })
