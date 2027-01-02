@@ -30,6 +30,7 @@ const TREE: PlannerTreePayload = {
       updatedAt: '2027-01-01T09:00:00+00:00',
       contentSize: 40,
       taskCount: 0,
+      hasConversation: false,
       bigPicture: null,
       tasks: [],
     },

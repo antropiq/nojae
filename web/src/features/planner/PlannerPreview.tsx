@@ -38,6 +38,32 @@ function taskOf(node: PlannerNodePayload | undefined) {
   return node?.kind === 'task' ? node : null
 }
 
+/** The drafting-thread half of a node read, or null, for the same reason. */
+function threadOf(node: PlannerNodePayload | undefined) {
+  return node?.kind === 'conversation' ? node : null
+}
+
+/** The Markdown a node read paints. A thread paints its turns as one document: a
+ * heading naming the role, then the turn's text, in the envelope's own order. */
+function bodyOf(
+  node: PlannerNodePayload | undefined,
+  roles: { user: string; assistant: string },
+): string {
+  if (node?.kind === 'conversation') {
+    return node.turns
+      .map((turn) => `## ${turn.role === 'user' ? roles.user : roles.assistant}\n\n${turn.text}`)
+      .join('\n\n')
+  }
+  return node?.content ?? ''
+}
+
+/** The name a head gives its node. A thread carries no name of its own, so the
+ * screen names it with the row's own word. */
+function titleOf(node: PlannerNodePayload | undefined, threadName: string): string {
+  if (node === undefined) return ''
+  return node.kind === 'conversation' ? threadName : node.title
+}
+
 /** A stamp as a person reads it; the store's own text when it cannot be read. */
 function stamp(value: string | undefined): string {
   if (!value) return ''
@@ -59,19 +85,37 @@ function Field({ label, testId, value }: { label: string; testId: string; value:
 }
 
 /** The head: the kind, the title, the standing, and — for a task — its place in the
- * run and the specification that owns it.
+ * run and the specification that owns it; for a drafting thread, the specification it
+ * was captured from and the agent that wrote it.
  *
- * `isTask` comes from the chosen row and not from the answer, so the two fields a task
- * alone carries are there — empty, then filled — from the moment the row is chosen. */
-function Head({ node, isTask }: { node: PlannerNodePayload | undefined; isTask: boolean }) {
+ * `isTask` and `isThread` come from the chosen row and not from the answer, so the
+ * fields one row alone carries are there — empty, then filled — from the moment the
+ * row is chosen. */
+function Head({
+  node,
+  isTask,
+  isThread,
+}: {
+  node: PlannerNodePayload | undefined
+  isTask: boolean
+  isThread: boolean
+}) {
   const { t } = useTranslation()
 
   const task = taskOf(node)
+  const thread = threadOf(node)
+  const threadName = t('planner.kinds.conversation')
 
   // The store's word for this node's standing, spelled as the tree spells it: a word
   // the vocabulary has never carried is shown as itself, never as a missing key.
   const standing =
-    node === undefined ? '' : node.kind === 'documentation' ? node.status : node.state
+    node === undefined
+      ? ''
+      : node.kind === 'documentation'
+        ? node.status
+        : node.kind === 'task'
+          ? node.state
+          : ''
   const standingKey = standing === '' ? null : markerLabelKey(standing)
   const marker = standing === '' || standingKey === null ? standing : t(standingKey)
 
@@ -81,21 +125,33 @@ function Head({ node, isTask }: { node: PlannerNodePayload | undefined; isTask: 
       ? ''
       : node.kind === 'documentation'
         ? 'planner.kinds.specification'
-        : node.isBigPicture
-          ? 'planner.kinds.bigPicture'
-          : 'planner.kinds.task'
+        : node.kind === 'conversation'
+          ? 'planner.kinds.conversation'
+          : node.isBigPicture
+            ? 'planner.kinds.bigPicture'
+            : 'planner.kinds.task'
 
   return (
     <Box
       data-testid="planner-preview-head"
-      sx={{ px: 2, pt: 1.5, pb: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}
+      sx={{
+        px: 2,
+        pt: 1.5,
+        pb: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 0.5,
+        // A line under the head: it reads as a fixed panel over the scrolling body.
+        borderBottom: '1px solid',
+        borderColor: 'divider',
+      }}
     >
       <Stack direction="row" spacing={1} sx={HEAD_TITLE_LINE}>
         <Typography variant="overline" color="text.secondary" data-testid="planner-preview-kind">
           {kindKey === '' ? '' : t(kindKey)}
         </Typography>
         <Typography variant="h6" noWrap data-testid="planner-preview-title">
-          {node?.title ?? ''}
+          {titleOf(node, threadName)}
         </Typography>
       </Stack>
       <Stack direction="row" sx={HEAD_LINE}>
@@ -109,11 +165,18 @@ function Head({ node, isTask }: { node: PlannerNodePayload | undefined; isTask: 
             value={task ? String(task.position) : ''}
           />
         ) : null}
-        {isTask ? (
+        {isTask || isThread ? (
           <Field
             label={t('planner.kinds.specification')}
             testId="planner-preview-specification"
-            value={task?.documentationTitle ?? ''}
+            value={(isTask ? task?.documentationTitle : thread?.documentationTitle) ?? ''}
+          />
+        ) : null}
+        {isThread ? (
+          <Field
+            label={t('planner.preview.agent')}
+            testId="planner-preview-agent"
+            value={thread?.agentMode ?? ''}
           />
         ) : null}
       </Stack>
@@ -180,7 +243,18 @@ export function PlannerPreview() {
   })
 
   const body = node.data
-  const html = useMemo(() => (body ? renderMarkdown(body.content, { mermaid: true }) : ''), [body])
+  const thread = threadOf(body)
+  const html = useMemo(
+    () =>
+      renderMarkdown(
+        bodyOf(body, {
+          user: t('planner.preview.roleUser'),
+          assistant: t('planner.preview.roleAssistant'),
+        }),
+        { mermaid: true },
+      ),
+    [body, t],
+  )
 
   const rootRef = useRef<HTMLDivElement>(null)
   const tokenRef = useRef(0)
@@ -201,7 +275,9 @@ export function PlannerPreview() {
   }, [html])
 
   // The root has no body and no stamps: the region is named by what it is.
-  const label = rootSelected ? t('planner.kinds.workspace') : (body?.title ?? '')
+  const label = rootSelected
+    ? t('planner.kinds.workspace')
+    : titleOf(body, t('planner.kinds.conversation'))
 
   return (
     <Box
@@ -226,7 +302,11 @@ export function PlannerPreview() {
         </Box>
       ) : (
         <>
-          <Head node={body} isTask={selected?.kind === 'task'} />
+          <Head
+            node={body}
+            isTask={selected?.kind === 'task'}
+            isThread={selected?.kind === 'conversation'}
+          />
 
           {/* The head keeps its place: the scroll belongs to what sits below it, so
               the page never scrolls and a new selection never moves the head. */}
@@ -234,11 +314,33 @@ export function PlannerPreview() {
             data-testid="planner-preview-scroll"
             sx={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto', px: 2, pb: 2 }}
           >
+            {/* A thread whose oldest turns were dropped says so above itself, so a
+                tail is never read as a whole. */}
+            {thread !== null && thread.droppedTurns > 0 ? (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                data-testid="planner-preview-dropped"
+              >
+                {t('planner.preview.droppedTurns', { count: thread.droppedTurns })}
+              </Typography>
+            ) : null}
             <Box
               ref={rootRef}
               data-testid="planner-preview-body"
               dangerouslySetInnerHTML={{ __html: sanitize(html) }}
             />
+            {/* A thread that holds no turn is not a refusal: the read answered, and
+                there was nothing in the column to read. */}
+            {thread !== null && thread.turns.length === 0 ? (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                data-testid="planner-preview-no-turns"
+              >
+                {t('planner.preview.noTurns')}
+              </Typography>
+            ) : null}
             {/* A body still on its way leaves the area reserved and says so, instead
                 of the panel collapsing and jumping when the answer lands. */}
             {node.isPending ? (

@@ -5,18 +5,19 @@ import { queryKeys } from '../src/shared/api/keys'
 import { queryClient } from '../src/app/query-client'
 import { plannerNodePayload, plannerTreePayload } from '../src/shared/api/schema/planner'
 
-// The two planner payloads, checked against what `src/core/planner_read.py`
-// actually answers.
+// The planner payloads, checked against what `src/core/planner_read.py` actually
+// answers.
 //
 // The invariant that matters is the absence of a body from the tree: a
-// specification, its map and each task travel as identities only. A `content` key
-// arriving anyway is dropped here rather than read, so the tree can never quietly
-// grow into a hundred markdown bodies.
+// specification, its map and each task travel as identities only, and the thread
+// travels nowhere in it either — the tree carries only the fact that one was
+// captured. A `content` key arriving anyway is dropped here rather than read, so
+// the tree can never quietly grow into a hundred markdown bodies.
 
 const STAMP = '2027-01-01T09:00:00+00:00'
 
 /** One well-formed tree row: a specification, its map and two tasks. */
-function treeRow() {
+function treeRow(hasConversation = false) {
   return {
     id: 3,
     title: 'Checkout',
@@ -24,6 +25,7 @@ function treeRow() {
     updatedAt: STAMP,
     contentSize: 12,
     taskCount: 2,
+    hasConversation,
     bigPicture: { id: 11, title: 'The map', state: 'ready' },
     tasks: [
       { id: 12, position: 1, title: 'First', state: 'done', contentSize: 7 },
@@ -56,6 +58,21 @@ describe('the planner tree payload', () => {
 
     expect(parsed.success).toBe(true)
     expect(parsed.success && parsed.data.specifications[0]?.bigPicture).toBeNull()
+  })
+
+  it('names whether a drafting thread was captured, both ways', () => {
+    const absent = plannerTreePayload.safeParse(treeAnswer(treeRow(false)))
+    expect(absent.success && absent.data.specifications[0]?.hasConversation).toBe(false)
+
+    const captured = plannerTreePayload.safeParse(treeAnswer(treeRow(true)))
+    expect(captured.success && captured.data.specifications[0]?.hasConversation).toBe(true)
+  })
+
+  it('refuses a row that forgot the fact, rather than defaulting it', () => {
+    const row: Record<string, unknown> = treeRow()
+    delete row.hasConversation
+
+    expect(plannerTreePayload.safeParse(treeAnswer(row)).success).toBe(false)
   })
 
   it('carries no body, however the answer is dressed', () => {
@@ -125,6 +142,83 @@ describe('the planner node payload', () => {
   it('refuses a kind the union does not name', () => {
     expect(plannerNodePayload.safeParse({ kind: 'workspace', id: 3 }).success).toBe(false)
     expect(plannerNodePayload.safeParse({ id: 3, content: '# orphan' }).success).toBe(false)
+  })
+})
+
+describe('the drafting thread node', () => {
+  function thread(overrides: Record<string, unknown> = {}) {
+    return {
+      kind: 'conversation',
+      id: 3,
+      documentationId: 3,
+      documentationTitle: 'Checkout',
+      documentationStatus: 'taskified',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      agentMode: null,
+      droppedTurns: 0,
+      turns: [
+        { role: 'user', text: 'Draw the tree' },
+        { role: 'assistant', text: 'Here it is.' },
+        { role: 'user', text: 'Thanks' },
+      ],
+      ...overrides,
+    }
+  }
+
+  it('parses the turns in the order the envelope held them', () => {
+    const parsed = plannerNodePayload.safeParse(thread())
+    expect(parsed.success).toBe(true)
+    if (!parsed.success || parsed.data.kind !== 'conversation') return
+
+    expect(parsed.data.documentationTitle).toBe('Checkout')
+    expect(parsed.data.documentationStatus).toBe('taskified')
+    expect(parsed.data.turns.map((turn) => turn.text)).toEqual([
+      'Draw the tree',
+      'Here it is.',
+      'Thanks',
+    ])
+    expect(parsed.data.agentMode).toBeNull()
+    expect(parsed.data.droppedTurns).toBe(0)
+  })
+
+  it('reads a thread whose capture dropped turns, and one with none at all', () => {
+    const dropped = plannerNodePayload.safeParse(thread({ agentMode: 'code', droppedTurns: 2 }))
+    expect(dropped.success && dropped.data.kind === 'conversation').toBe(true)
+    if (!dropped.success || dropped.data.kind !== 'conversation') return
+    expect(dropped.data.agentMode).toBe('code')
+    expect(dropped.data.droppedTurns).toBe(2)
+
+    const empty = plannerNodePayload.safeParse(thread({ turns: [] }))
+    expect(empty.success && empty.data.kind === 'conversation').toBe(true)
+    if (!empty.success || empty.data.kind !== 'conversation') return
+    expect(empty.data.turns).toEqual([])
+  })
+
+  it('refuses a turn whose role is neither speaker of the thread', () => {
+    for (const role of ['system', 'tool', 'USER', 7]) {
+      const parsed = plannerNodePayload.safeParse(thread({ turns: [{ role, text: 'Hi' }] }))
+      expect(parsed.success).toBe(false)
+    }
+  })
+
+  it('keeps the two older arms out of it: a specification and a task carry no turns', () => {
+    const parsed = plannerNodePayload.safeParse({
+      kind: 'documentation',
+      id: 3,
+      title: 'Checkout',
+      status: 'ready',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      content: '# The specification',
+      turns: [{ role: 'user', text: 'Hi' }],
+      droppedTurns: 4,
+    })
+
+    expect(parsed.success).toBe(true)
+    if (!parsed.success || parsed.data.kind !== 'documentation') return
+    expect('turns' in parsed.data).toBe(false)
+    expect('droppedTurns' in parsed.data).toBe(false)
   })
 })
 

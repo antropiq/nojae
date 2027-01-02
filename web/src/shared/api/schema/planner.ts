@@ -6,9 +6,10 @@
 // **identities only**. No Markdown body travels in it, so no field here carries
 // one — the body of a row is read when that row is selected.
 //
-// The node read is the other half: one specification's body, or one task's body
-// with its remarks and the specification that owns it. The two answers carry
-// different fields, which is what `kind` tells the compiler.
+// The node read is the other half, and it answers three bodies: one
+// specification's, one task's with its remarks and the specification that owns it,
+// and one drafting thread as ordered turns. The three carry different fields,
+// which is what `kind` tells the compiler.
 //
 // The big picture is a task row in the store, so the tree names it as the lot's
 // map and the node read answers it as a task saying `isBigPicture`.
@@ -42,6 +43,8 @@ export const plannerTreeSpecification = z.object({
   contentSize: z.number(),
   /** How many tasks the lot has to run, the map excluded. */
   taskCount: z.number(),
+  /** A drafting thread was captured. The thread itself never travels in the tree. */
+  hasConversation: z.boolean(),
   bigPicture: plannerTreeBigPicture.nullable(),
   tasks: z.array(plannerTreeTask),
 })
@@ -53,8 +56,8 @@ export const plannerTreePayload = z.object({
   specifications: z.array(plannerTreeSpecification),
 })
 
-/** The two kinds a node of the tree is, as the node read names them. */
-export const plannerNodeKind = z.enum(['documentation', 'task'])
+/** The three kinds a node of the tree is, as the node read names them. */
+export const plannerNodeKind = z.enum(['documentation', 'task', 'conversation'])
 
 /** A specification's body, with both of its stamps. */
 export const plannerDocumentationNode = z.object({
@@ -86,10 +89,33 @@ export const plannerTaskNode = z.object({
   documentationStatus: z.string(),
 })
 
+/** One turn of a drafting thread: who spoke, and what was said. */
+export const plannerConversationTurn = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string(),
+})
+
+/** A specification's drafting thread, as ordered data. No `title` and no `content`:
+ * the screen names the row, and the specification's own body is not part of it. */
+export const plannerConversationNode = z.object({
+  kind: z.literal('conversation'),
+  id: z.number(),
+  documentationId: z.number(),
+  documentationTitle: z.string(),
+  documentationStatus: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  agentMode: z.string().nullable(),
+  /** How many turns the capture dropped for want of room, zero when none. */
+  droppedTurns: z.number(),
+  turns: z.array(plannerConversationTurn),
+})
+
 /** The payload of `GET /api/planner/node`: one node's body, whichever kind. */
 export const plannerNodePayload = z.discriminatedUnion('kind', [
   plannerDocumentationNode,
   plannerTaskNode,
+  plannerConversationNode,
 ])
 
 export type PlannerTreeTask = z.infer<typeof plannerTreeTask>
@@ -99,4 +125,6 @@ export type PlannerTreePayload = z.infer<typeof plannerTreePayload>
 export type PlannerNodeKind = z.infer<typeof plannerNodeKind>
 export type PlannerDocumentationNode = z.infer<typeof plannerDocumentationNode>
 export type PlannerTaskNode = z.infer<typeof plannerTaskNode>
+export type PlannerConversationTurn = z.infer<typeof plannerConversationTurn>
+export type PlannerConversationNode = z.infer<typeof plannerConversationNode>
 export type PlannerNodePayload = z.infer<typeof plannerNodePayload>

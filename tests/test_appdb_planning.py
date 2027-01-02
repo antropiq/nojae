@@ -594,3 +594,84 @@ class TestTheConversationHistory:
         assert caught.value.refusal is not None
         assert caught.value.refusal.key == "planning.history_too_large"
         assert _history(lot["documentation"]) == ""
+
+    def test_the_flags_key_every_specification_of_the_folder(self, folder: Path):
+        bare = appdb.planning_add_documentation(folder, "Bare")
+        captured = appdb.planning_add_documentation(folder, "Captured")
+        appdb.planning_save_conversation_history(
+            str(folder),
+            captured["id"],
+            json.dumps({"format": "nojae-chat-session", "messages": []}),
+        )
+        assert appdb.planning_documentation_conversation_flags(str(folder)) == {
+            bare["id"]: False,
+            captured["id"]: True,
+        }
+
+    def test_the_flags_carry_no_thread_text(self, folder: Path, lot):
+        appdb.planning_save_conversation_history(
+            str(folder),
+            lot["documentation"],
+            json.dumps(
+                {
+                    "format": "nojae-chat-session",
+                    "messages": [{"role": "user", "text": "a secret question"}],
+                }
+            ),
+        )
+        answer = appdb.planning_documentation_conversation_flags(str(folder))
+        assert "nojae-chat-session" not in json.dumps(answer)
+        assert "a secret question" not in json.dumps(answer)
+
+    def test_a_folder_nobody_planned_in_holds_no_flags_and_creates_no_row(
+        self, folder: Path
+    ):
+        assert appdb.planning_documentation_conversation_flags(str(folder)) == {}
+        assert appdb._read("SELECT count(*) FROM workspaces") == [(0,)]
+
+    def test_one_folders_flags_carry_no_other_folders_specification(
+        self, folder: Path, tmp_path: Path
+    ):
+        other = tmp_path / "other"
+        other.mkdir()
+        mine = appdb.planning_add_documentation(folder, "Mine")
+        theirs = appdb.planning_add_documentation(other, "Theirs")
+        appdb.planning_save_conversation_history(
+            str(other), theirs["id"], json.dumps({"messages": []})
+        )
+        assert appdb.planning_documentation_conversation_flags(str(folder)) == {
+            mine["id"]: False
+        }
+        assert appdb.planning_documentation_conversation_flags(str(other)) == {
+            theirs["id"]: True
+        }
+
+    def test_the_thread_read_answers_the_text_as_it_was_written(self, folder: Path, lot):
+        envelope = json.dumps(
+            {
+                "format": "nojae-chat-session",
+                "messages": [{"role": "user", "text": "hi"}],
+            }
+        )
+        appdb.planning_save_conversation_history(
+            str(folder), lot["documentation"], envelope
+        )
+        assert appdb.planning_documentation_conversation(
+            str(folder), lot["documentation"]
+        ) == envelope
+
+    def test_a_never_locked_documentation_holds_no_thread(self, folder: Path, lot):
+        assert appdb.planning_documentation_conversation(
+            str(folder), lot["documentation"]
+        ) == ""
+
+    def test_a_thread_of_another_workspace_is_not_reachable(
+        self, folder: Path, tmp_path: Path
+    ):
+        other = tmp_path / "other"
+        other.mkdir()
+        foreign = appdb.planning_add_documentation(other, "Theirs")
+        with pytest.raises(appdb.AppStoreError) as caught:
+            appdb.planning_documentation_conversation(str(folder), foreign["id"])
+        assert caught.value.refusal is not None
+        assert caught.value.refusal.key == "planning.documentation_unknown"

@@ -15,9 +15,12 @@ import { create } from 'zustand'
 /** The workspace root's own row id: the tree's top row, and no store row behind it. */
 export const PLANNER_ROOT = ''
 
-/** What the node read is asked for: one of the two kinds, and the row's store id. */
+/** What the node read is asked for: one of the three kinds, and the row's store id.
+ *
+ * `conversation` stays distinct from `documentation`: a specification and its
+ * drafting thread are two rows keyed by one id. */
 export interface PlannerSelection {
-  kind: 'documentation' | 'task'
+  kind: 'documentation' | 'task' | 'conversation'
   id: number
 }
 

@@ -206,10 +206,17 @@ interface PlannerRowItemProps {
 }
 
 function PlannerRowItem({ row, childrenOf, title, tooltip }: PlannerRowItemProps) {
+  const { t } = useTranslation()
   const open = usePlannerStore((state) => !!state.expanded[row.id])
   const children = childrenOf.get(row.id) ?? []
-  // Only the workspace row is named by something the payload does not carry.
-  const label = row.kind === 'workspace' ? (title ?? '') : row.title
+  // Two rows are named by the pane rather than by the payload: the workspace by its
+  // folder, and a drafting thread by the catalogue's word for it.
+  const label =
+    row.kind === 'workspace'
+      ? (title ?? '')
+      : row.kind === 'conversation'
+        ? t('planner.kinds.conversation')
+        : row.title
 
   return (
     <TreeItem

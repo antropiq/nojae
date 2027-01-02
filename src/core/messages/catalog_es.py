@@ -169,6 +169,10 @@ CATALOG: dict[str, str] = {
     "planning.history_too_large": (
         "el hilo capturado ocupa {size} bytes, por encima del límite de {cap} bytes"
     ),
+    "planning.history_unreadable": (
+        "el hilo de redacción de {title} no se puede leer, así que no hay nada"
+        " que leer de él"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "el id debe ser una cadena no vacía",
     "agents.label_problem": "la etiqueta no puede estar vacía",

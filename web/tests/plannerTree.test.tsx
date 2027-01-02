@@ -29,6 +29,7 @@ const TREE: PlannerTreePayload = {
       updatedAt: '2027-01-01T09:00:00+00:00',
       contentSize: 40,
       taskCount: 2,
+      hasConversation: false,
       bigPicture: { id: 11, title: 'The map', state: 'ready' },
       tasks: [
         { id: 12, position: 1, title: 'The reads', state: 'done', contentSize: 8 },
@@ -42,6 +43,7 @@ const TREE: PlannerTreePayload = {
       updatedAt: '2026-01-01T09:00:00+00:00',
       contentSize: 12,
       taskCount: 0,
+      hasConversation: false,
       bigPicture: null,
       tasks: [],
     },
@@ -67,8 +69,16 @@ function clickRow(label: string): void {
   })
 }
 
-async function mountShell(): Promise<void> {
-  stubTree()
+/** The same tree, with a drafting thread captured for the first specification. */
+const WITH_THREAD: PlannerTreePayload = {
+  ...TREE,
+  specifications: TREE.specifications.map((specification) =>
+    specification.id === 3 ? { ...specification, hasConversation: true } : specification,
+  ),
+}
+
+async function mountShell(body: PlannerTreePayload = TREE): Promise<void> {
+  stubTree(body)
   await act(async () => {
     render(
       <Providers>
@@ -123,6 +133,31 @@ describe('the rows the read answered', () => {
 
     expect(screen.getByTestId('planner-row-marker-spec:4')).toHaveTextContent('Archived')
     expect(screen.getByTestId('planner-row-marker-spec:3')).toHaveTextContent('Taskified')
+  })
+})
+
+describe('the drafting conversation row', () => {
+  it('is drawn with the catalogue’s own name, above the lot’s map', async () => {
+    await mountShell(WITH_THREAD)
+
+    clickRow('Checkout')
+    expect(row('conversation:3')).toHaveTextContent('Drafting conversation')
+    expect(row('task:11')).toHaveTextContent('The map')
+  })
+
+  it('tints its own row rather than its specification’s', async () => {
+    await mountShell(WITH_THREAD)
+
+    // Choosing the specification tints that row, and leaves the thread beside it.
+    clickRow('Checkout')
+    expect(usePlannerStore.getState().selected).toEqual({ kind: 'documentation', id: 3 })
+    expect(row('spec:3')).toHaveAttribute('aria-selected', 'true')
+    expect(row('conversation:3')).toHaveAttribute('aria-selected', 'false')
+
+    clickRow('Drafting conversation')
+    expect(usePlannerStore.getState().selected).toEqual({ kind: 'conversation', id: 3 })
+    expect(row('conversation:3')).toHaveAttribute('aria-selected', 'true')
+    expect(row('spec:3')).toHaveAttribute('aria-selected', 'false')
   })
 })
 

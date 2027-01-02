@@ -6,9 +6,9 @@
 // for a specification, `task:<id>` for the map and for a task alike — so a row and
 // the body it opens cannot drift apart.
 //
-// The shape: under a specification come its map and then its tasks; a lot with no
-// map puts its tasks directly under the specification; a specification with no tasks
-// is a leaf.
+// The shape: under a specification come its drafting thread when one was captured,
+// then its map and its tasks; a lot with no map puts its tasks directly under the
+// specification; a specification with nothing below it is a leaf.
 //
 // **Nothing is sorted here.** The read already answered the specifications newest
 // first by last update and the tasks in run order, and the position is the only
@@ -19,7 +19,7 @@ import type { PlannerTreePayload, PlannerTreeSpecification } from '../../shared/
 import { PLANNER_ROOT, type PlannerSelection } from '../../store/planner'
 
 /** What a row is, which is how the preview head names it. */
-export type PlannerRowKind = 'workspace' | 'documentation' | 'bigPicture' | 'task'
+export type PlannerRowKind = 'workspace' | 'documentation' | 'conversation' | 'bigPicture' | 'task'
 
 export interface PlannerRow {
   /** The tree item's id, and the node read's own key. */
@@ -135,11 +135,13 @@ export function plannerTreeRows(payload: PlannerTreePayload | undefined): Planne
   ]
 }
 
-/** One specification and what sits under it, in that order. */
+/** One specification and what sits under it, in that order: its drafting thread, then
+ * its map and its tasks. A specification with no thread shows no thread row. */
 function specificationRows(specification: PlannerTreeSpecification): PlannerRow[] {
   const own = `spec:${specification.id}`
   const picture = specification.bigPicture
   const tasks = specification.tasks
+  const muted = specification.status === ARCHIVED
 
   const rows: PlannerRow[] = [
     {
@@ -151,10 +153,27 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
       title: specification.title,
       marker: specification.status,
       position: null,
-      muted: specification.status === ARCHIVED,
-      branch: picture !== null || tasks.length > 0,
+      muted,
+      branch: specification.hasConversation || picture !== null || tasks.length > 0,
     },
   ]
+
+  // The thread is first among the children. Its node is keyed by the same store id as
+  // the specification's row and told apart by its kind; the pane spells its name.
+  if (specification.hasConversation) {
+    rows.push({
+      id: `conversation:${specification.id}`,
+      depth: 2,
+      parent: own,
+      kind: 'conversation',
+      node: { kind: 'conversation', id: specification.id },
+      title: '',
+      marker: null,
+      position: null,
+      muted,
+      branch: false,
+    })
+  }
 
   // The map is the parent of the lot's tasks when there is one; without one the
   // tasks sit directly under the specification.

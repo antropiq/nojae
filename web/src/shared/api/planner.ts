@@ -23,7 +23,8 @@ import {
   type PlannerTreePayload,
 } from './schema/planner'
 
-/** `GET /api/planner/tree` — every specification of this folder, bodies left out. */
+/** `GET /api/planner/tree` — every specification of this folder, bodies left out:
+ * identities, plus the fact of whether one holds a drafting thread. */
 export function plannerTreeQuery(root: string): QueryDeclaration<PlannerTreePayload> {
   return {
     queryKey: queryKeys.plannerTree(root),
@@ -32,8 +33,9 @@ export function plannerTreeQuery(root: string): QueryDeclaration<PlannerTreePayl
   }
 }
 
-/** `GET /api/planner/node` — one node's body: a specification, or a task with its
- * remarks and the specification that owns it. */
+/** `GET /api/planner/node` — one node's body: a specification, a task with its
+ * remarks and the specification that owns it, or a specification's drafting
+ * thread as ordered turns. */
 export function plannerNodeQuery(
   root: string,
   kind: PlannerNodeKind,

@@ -155,6 +155,10 @@ CATALOG: dict[str, str] = {
     "planning.history_too_large": (
         "the captured thread is {size} bytes, over the {cap}-byte cap"
     ),
+    "planning.history_unreadable": (
+        "the drafting thread of {title} cannot be read, so there is nothing"
+        " to read from it"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "id must be a non-empty string",
     "agents.label_problem": "label must not be empty",

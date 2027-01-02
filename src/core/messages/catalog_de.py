@@ -178,6 +178,10 @@ CATALOG: dict[str, str] = {
         "der aufgezeichnete Verlauf ist {size} Bytes, über der Obergrenze von "
         "{cap} Bytes"
     ),
+    "planning.history_unreadable": (
+        "der Redaktionsverlauf von {title} kann nicht gelesen werden, deshalb"
+        " ist daraus nichts zu lesen"
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "die ID muss eine nicht leere Zeichenkette sein",
     "agents.label_problem": "das Label darf nicht leer sein",

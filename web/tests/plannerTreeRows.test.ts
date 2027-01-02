@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { markerLabelKey, plannerTreeRows } from '../src/features/planner/planner-tree-rows'
+import {
+  markerLabelKey,
+  plannerCounts,
+  plannerTreeRows,
+} from '../src/features/planner/planner-tree-rows'
 import type { PlannerTreePayload, PlannerTreeSpecification } from '../src/shared/api/schema/planner'
 
 // The tree's shape, checked on the pure function that builds it: what sits under
@@ -24,6 +28,7 @@ function specification(overrides: Partial<PlannerTreeSpecification>): PlannerTre
     updatedAt: STAMP,
     contentSize: 12,
     taskCount: 0,
+    hasConversation: false,
     bigPicture: null,
     tasks: [],
     ...overrides,
@@ -109,6 +114,89 @@ describe('the shape of the planning tree', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.id).toBe('')
     expect(rows[0]?.branch).toBe(false)
+  })
+})
+
+describe('the drafting conversation row', () => {
+  it('sits first under its specification, above the map and the tasks', () => {
+    const rows = plannerTreeRows(
+      payload([
+        specification({
+          id: 20,
+          title: 'Drafted',
+          status: 'taskified',
+          taskCount: 2,
+          hasConversation: true,
+          bigPicture: { id: 51, title: 'The map', state: 'ready' },
+          tasks: [task(52, 1), task(53, 2)],
+        }),
+      ]),
+    )
+
+    expect(rows.map((row) => [row.id, row.depth, row.parent])).toEqual([
+      ['', 0, null],
+      ['spec:20', 1, ''],
+      ['conversation:20', 2, 'spec:20'],
+      ['task:51', 2, 'spec:20'],
+      ['task:52', 3, 'task:51'],
+      ['task:53', 3, 'task:51'],
+    ])
+  })
+
+  it('is a leaf, carries neither a marker nor a position, and is keyed by its own kind', () => {
+    const rows = plannerTreeRows(
+      payload([specification({ id: 21, title: 'Drafted', hasConversation: true })]),
+    )
+    const own = rows[1]
+    const thread = rows[2]
+
+    // One store id, two rows: the kind is what tells the tree's tinting apart.
+    expect(own?.node).toEqual({ kind: 'documentation', id: 21 })
+    expect(thread?.node).toEqual({ kind: 'conversation', id: 21 })
+    expect(thread?.kind).toBe('conversation')
+    expect(thread?.title).toBe('')
+    expect(thread?.marker).toBeNull()
+    expect(thread?.position).toBeNull()
+    expect(thread?.branch).toBe(false)
+    // A thread and no lot still leaves its specification a branch.
+    expect(own?.branch).toBe(true)
+  })
+
+  it('is absent when nothing was captured, and alone under a lot-less specification', () => {
+    const without = plannerTreeRows(payload([specification({ id: 22, title: 'No thread' })]))
+    expect(without.map((row) => row.id)).toEqual(['', 'spec:22'])
+
+    const alone = plannerTreeRows(
+      payload([
+        specification({ id: 23, title: 'Only a thread', hasConversation: true }),
+        specification({ id: 24, title: 'And no thread' }),
+      ]),
+    )
+    expect(alone.map((row) => [row.id, row.depth, row.parent])).toEqual([
+      ['', 0, null],
+      ['spec:23', 1, ''],
+      ['conversation:23', 2, 'spec:23'],
+      ['spec:24', 1, ''],
+    ])
+  })
+
+  it('is muted with an archived specification and not with a live one', () => {
+    const rows = plannerTreeRows(
+      payload([
+        specification({ id: 25, title: 'Live', hasConversation: true }),
+        specification({ id: 26, title: 'Gone', status: 'archived', hasConversation: true }),
+      ]),
+    )
+
+    expect(rows[2]?.muted).toBe(false)
+    expect(rows[4]?.muted).toBe(true)
+  })
+
+  it('leaves the census untouched — a thread is not a work item', () => {
+    const withThread = specification({ id: 27, title: 'Drafted', hasConversation: true })
+    const without = specification({ id: 27, title: 'Drafted' })
+
+    expect(plannerCounts(payload([withThread]))).toEqual(plannerCounts(payload([without])))
   })
 })
 

@@ -36,6 +36,7 @@ function specification(overrides: Partial<PlannerTreeSpecification>): PlannerTre
     updatedAt: STAMP,
     contentSize: 12,
     taskCount: 0,
+    hasConversation: false,
     bigPicture: null,
     tasks: [],
     ...overrides,

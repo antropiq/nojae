@@ -20,7 +20,8 @@
       "workspace": "Arbeitsbereich",
       "specification": "Spezifikation",
       "bigPicture": "Überblick",
-      "task": "Aufgabe"
+      "task": "Aufgabe",
+      "conversation": "Entwurfsgespräch"
     },
     "markers": {
       "draft": "Entwurf",
@@ -37,6 +38,11 @@
       "created": "Erstellt",
       "updated": "Zuletzt aktualisiert",
       "position": "Position",
+      "roleUser": "Nutzer",
+      "roleAssistant": "Assistent",
+      "agent": "Agent",
+      "droppedTurns": "Die ältesten {{count}} Turns wurden verworfen, um in die Grenze des Speichers zu passen — was folgt, ist der neueste Teil dieses Gesprächs.",
+      "noTurns": "Dieses Entwurfsgespräch enthält keinen verwertbaren Turn.",
       "remarks": "Bemerkungen",
       "noRemarks": "Keine Bemerkung verzeichnet.",
       "loading": "Dieser Knoten wird gelesen…",

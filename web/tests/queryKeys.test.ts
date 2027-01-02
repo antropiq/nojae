@@ -23,6 +23,7 @@ const workspaceScoped: readonly (readonly unknown[])[] = [
   queryKeys.batchDocumentations(ROOT),
   queryKeys.plannerTree(ROOT),
   queryKeys.plannerNode(ROOT, 'task', 13),
+  queryKeys.plannerNode(ROOT, 'conversation', 7),
   queryKeys.mcp(ROOT),
   queryKeys.lsp(ROOT),
   queryKeys.lspLog(ROOT, 'pyright'),
@@ -95,6 +96,17 @@ describe('query keys', () => {
     expect(queryKeys.plannerNode('/one', 'task', 7)).not.toEqual(
       queryKeys.plannerNode('/one', 'documentation', 7),
     )
+    // The thread is a body of its own beside the specification it was captured from,
+    // so the two rows of one id are two caches, and so is a task of the same number.
+    expect(queryKeys.plannerNode('/one', 'conversation', 7)).not.toEqual(
+      queryKeys.plannerNode('/two', 'conversation', 7),
+    )
+    expect(queryKeys.plannerNode('/one', 'conversation', 7)).not.toEqual(
+      queryKeys.plannerNode('/one', 'documentation', 7),
+    )
+    expect(queryKeys.plannerNode('/one', 'conversation', 7)).not.toEqual(
+      queryKeys.plannerNode('/one', 'task', 7),
+    )
   })
 
   it('keys a stat read by the set of paths, not by their order', () => {
@@ -125,8 +137,12 @@ describe('query keys', () => {
     ])
 
     // Both planner reads answer under the `planner` prefix, so moving a folder
-    // drops exactly those two and no other cache entry.
-    for (const key of [queryKeys.plannerTree(ROOT), queryKeys.plannerNode(ROOT, 'task', 13)]) {
+    // drops exactly those and no other cache entry — the thread among them.
+    for (const key of [
+      queryKeys.plannerTree(ROOT),
+      queryKeys.plannerNode(ROOT, 'task', 13),
+      queryKeys.plannerNode(ROOT, 'conversation', 7),
+    ]) {
       expect(['planner'].every((part, i) => key[i] === part)).toBe(true)
     }
     for (const key of workspaceScoped) {

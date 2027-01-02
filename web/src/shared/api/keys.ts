@@ -171,10 +171,11 @@ export const queryKeys = {
   /**
    * `GET /api/planner/node` — one node's body.
    *
-   * The kind is part of the key beside the id: a documentation and a task with
-   * the same number are two different answers, and neither is another folder's.
+   * The kind is part of the key beside the id: a documentation, a task and a
+   * thread of the same number are three different bodies, and none of them is
+   * another folder's.
    */
-  plannerNode: (root: WorkspaceKey, kind: 'documentation' | 'task', id: number) =>
+  plannerNode: (root: WorkspaceKey, kind: 'documentation' | 'task' | 'conversation', id: number) =>
     ['planner', 'node', root, kind, id] as const,
 
   /**

@@ -158,6 +158,8 @@ from .planning import (
     planning_append_remark,
     planning_delete_tasks,
     planning_documentation,
+    planning_documentation_conversation,
+    planning_documentation_conversation_flags,
     planning_documentations,
     planning_ensure_workspace,
     planning_reset_stale_tasks,

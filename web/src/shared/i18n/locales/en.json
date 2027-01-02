@@ -20,7 +20,8 @@
       "workspace": "Workspace",
       "specification": "Specification",
       "bigPicture": "Big picture",
-      "task": "Task"
+      "task": "Task",
+      "conversation": "Drafting conversation"
     },
     "markers": {
       "draft": "Draft",
@@ -37,6 +38,11 @@
       "created": "Created",
       "updated": "Last updated",
       "position": "Position",
+      "roleUser": "User",
+      "roleAssistant": "Assistant",
+      "agent": "Agent",
+      "droppedTurns": "The oldest {{count}} turns were dropped to fit the store’s cap — what follows is the most recent part of this thread.",
+      "noTurns": "This drafting conversation holds no usable turn.",
       "remarks": "Remarks",
       "noRemarks": "No remark recorded.",
       "loading": "Reading this node…",

@@ -20,7 +20,8 @@
       "workspace": "Espace de travail",
       "specification": "Spécification",
       "bigPicture": "Vue d'ensemble",
-      "task": "Tâche"
+      "task": "Tâche",
+      "conversation": "Conversation de rédaction"
     },
     "markers": {
       "draft": "Brouillon",
@@ -37,6 +38,11 @@
       "created": "Créé",
       "updated": "Mis à jour",
       "position": "Position",
+      "roleUser": "Utilisateur",
+      "roleAssistant": "Assistant",
+      "agent": "Agent",
+      "droppedTurns": "Les {{count}} tours les plus anciens ont été écartés pour tenir dans la limite du magasin — ce qui suit est la partie la plus récente de cette conversation.",
+      "noTurns": "Cette conversation de rédaction ne contient aucun tour exploitable.",
       "remarks": "Remarques",
       "noRemarks": "Aucune remarque enregistrée.",
       "loading": "Lecture de ce nœud…",

@@ -14,10 +14,11 @@ reachable only through the workspace the caller named, which is what keeps one
 project's lot out of another's reach. A read never creates the workspace row —
 "no such workspace" and "nothing written yet" are one state.
 
-Two things no answer here ever holds: a task body in a listing (only the big
+Two things no listing answer here ever holds: a task body (only the big
 picture's travels, because every task turn is given it as context) and
-``conversation_history``, whose one writer is :func:`planning_save_conversation_history`
-and whose readers are none.
+``conversation_history``, which the app writes through
+:func:`planning_save_conversation_history` and which only the two reads below
+of the same module answer.
 """
 
 import os
@@ -409,6 +410,41 @@ def planning_documentation(
             },
         )
     return found[0]
+
+
+def planning_documentation_conversation_flags(folder: Folder) -> dict[int, bool]:
+    """Which specifications of ``folder`` hold a drafting thread: ``{id: bool}``.
+
+    One statement for the whole workspace, and a **fact** per documentation id —
+    never the thread's text, never a turn, never a size. Every documentation of
+    the folder is keyed, so a caller never has to tell "no thread" from "no row";
+    a folder nobody has planned in answers ``{}`` and creates no row, the way a
+    listing answers an empty list.
+    """
+    found = appdb._read(
+        appdb._select(
+            "documentations", ("id", "(conversation_history <> '')"), "workspace_id = ?"
+        ),
+        (_scoped_id(_scope(folder)),),
+    )
+    return {int(row[0]): bool(row[1]) for row in found}
+
+
+def planning_documentation_conversation(folder: Folder, documentation_id: Any) -> str:
+    """One documentation's drafting thread, whole, as the stored JSON text.
+
+    The row is resolved first, so an id of another workspace, an id no row holds
+    and a folder nobody planned in all answer the refusal
+    :func:`planning_documentation` would. The text is handed over unparsed:
+    ``''`` says nothing was captured, and what the text means belongs to the
+    caller.
+    """
+    documentation = planning_documentation(folder, documentation_id)
+    found = appdb._read(
+        appdb._select("documentations", ("conversation_history",), "id = ?"),
+        (documentation["id"],),
+    )
+    return found[0][0]
 
 
 # -- the lot, read --------------------------------------------------------------

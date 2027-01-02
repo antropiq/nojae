@@ -20,7 +20,8 @@
       "workspace": "Espacio de trabajo",
       "specification": "Especificación",
       "bigPicture": "Panorama general",
-      "task": "Tarea"
+      "task": "Tarea",
+      "conversation": "Conversación de redacción"
     },
     "markers": {
       "draft": "Borrador",
@@ -37,6 +38,11 @@
       "created": "Creado",
       "updated": "Última actualización",
       "position": "Posición",
+      "roleUser": "Usuario",
+      "roleAssistant": "Asistente",
+      "agent": "Agente",
+      "droppedTurns": "Los {{count}} turnos más antiguos se descartaron para caber en el límite del almacén — lo que sigue es la parte más reciente de esta conversación.",
+      "noTurns": "Esta conversación de redacción no contiene ningún turno utilizable.",
       "remarks": "Observaciones",
       "noRemarks": "Ninguna observación registrada.",
       "loading": "Leyendo este nodo…",

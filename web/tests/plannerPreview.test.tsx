@@ -85,8 +85,26 @@ const TASK_WITHOUT_REMARKS: PlannerNodePayload = {
   remarks: '',
 }
 
+/** A drafting thread: the document's stamps, the agent that wrote it, and its turns. */
+const CONVERSATION: PlannerNodePayload = {
+  kind: 'conversation',
+  id: 3,
+  documentationId: 3,
+  documentationTitle: 'Checkout',
+  documentationStatus: 'taskified',
+  createdAt: CREATED,
+  updatedAt: UPDATED,
+  agentMode: 'planner',
+  droppedTurns: 0,
+  turns: [
+    { role: 'user', text: 'Draft the plan.' },
+    { role: 'assistant', text: 'Here it is.' },
+  ],
+}
+
 const DOCUMENTATION = { kind: 'documentation', id: 3 } as const
 const A_TASK = { kind: 'task', id: 12 } as const
+const A_THREAD = { kind: 'conversation', id: 3 } as const
 
 /** The shell's own read of the tree, so the preview's chosen row sits in it. */
 const TREE_PAYLOAD: PlannerTreePayload = {
@@ -99,6 +117,7 @@ const TREE_PAYLOAD: PlannerTreePayload = {
       updatedAt: UPDATED,
       contentSize: 12,
       taskCount: 1,
+      hasConversation: false,
       bigPicture: null,
       tasks: [{ id: 12, position: 1, title: 'The reads', state: 'done', contentSize: 12 }],
     },
@@ -295,6 +314,148 @@ describe('the body', () => {
     expect(body().innerHTML).not.toContain(token)
     expect(body().textContent).toContain('before')
     expect(body().textContent).toContain('after')
+  })
+})
+
+describe('a drafting thread', () => {
+  it('names the thread, its specification, its stamps and the agent that wrote it', async () => {
+    stubReads(CONVERSATION)
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(field('planner-preview-kind')).toHaveTextContent('Drafting conversation')
+    expect(field('planner-preview-title')).toHaveTextContent('Drafting conversation')
+    expect(field('planner-preview-specification')).toHaveTextContent('Checkout')
+    expect(field('planner-preview-agent')).toHaveTextContent('planner')
+    expect(field('planner-preview-created')).not.toHaveTextContent('')
+    expect(field('planner-preview-updated')).not.toHaveTextContent('')
+    // A thread has no standing of its own, so the marker slot keeps its line and
+    // carries no word.
+    expect(field('planner-preview-marker').textContent).toBe('')
+    expect(screen.getByRole('region', { name: 'Drafting conversation' })).toBeInTheDocument()
+  })
+
+  it('keeps the agent field, empty, when the envelope named no agent', async () => {
+    stubReads({ ...CONVERSATION, agentMode: null })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(field('planner-preview-agent')).toBeInTheDocument()
+    expect(field('planner-preview-agent').textContent).toBe('')
+  })
+
+  it('paints every turn in its own order, under a heading naming its role', async () => {
+    stubReads(CONVERSATION)
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect([...body().querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
+      'User',
+      'Assistant',
+    ])
+    const painted = body().textContent ?? ''
+    expect(painted.indexOf('Draft the plan.')).toBeLessThan(painted.indexOf('Here it is.'))
+  })
+
+  it('holds none of the specification’s own body', async () => {
+    stubReads(CONVERSATION)
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(body().textContent).not.toContain('The plan')
+    expect(body().textContent).not.toContain('Read only')
+  })
+
+  it('renders Markdown inside a turn the way a specification is rendered', async () => {
+    stubReads({
+      ...CONVERSATION,
+      turns: [
+        {
+          role: 'assistant',
+          text: ['| key | note |', '| --- | --- |', '| `code` | tail |'].join('\n'),
+        },
+        { role: 'user', text: '```ts\nconst a = 1\n```' },
+      ],
+    })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    const table = body().querySelector('table')
+    expect(table).not.toBeNull()
+    expect(table?.parentElement?.classList.contains(TABLE_WRAP)).toBe(true)
+    expect(table?.querySelector('code')?.textContent).toBe('code')
+    expect(body().querySelector('code.hljs')).not.toBeNull()
+  })
+
+  it('hands a mermaid fence inside a turn to the hydration', async () => {
+    stubReads({
+      ...CONVERSATION,
+      turns: [{ role: 'assistant', text: '```mermaid\ngraph TD\n  A-->B\n```' }],
+    })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(body().querySelector('.mermaid-block[data-src]')).not.toBeNull()
+    expect(hydrateMermaid).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not let a control token written into a turn survive into the markup', async () => {
+    const token = controlToken('im_start')
+    stubReads({ ...CONVERSATION, turns: [{ role: 'assistant', text: `before ${token} after` }] })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(body().innerHTML).not.toContain(token)
+    expect(body().textContent).toContain('before')
+    expect(body().textContent).toContain('after')
+  })
+
+  it('reads an image placeholder as that line, with no pixel behind it', async () => {
+    stubReads({ ...CONVERSATION, turns: [{ role: 'user', text: '[image: sketch.png]' }] })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(body().textContent).toContain('[image: sketch.png]')
+    expect(body().querySelector('img')).toBeNull()
+  })
+
+  it('states how many turns were dropped, and that what follows is the newest', async () => {
+    stubReads({ ...CONVERSATION, droppedTurns: 3 })
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(field('planner-preview-dropped')).toHaveTextContent('3')
+    expect(field('planner-preview-dropped')).toHaveTextContent('most recent')
+  })
+
+  it('says nothing about drops when the whole thread was kept', async () => {
+    stubReads(CONVERSATION)
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(screen.queryByTestId('planner-preview-dropped')).not.toBeInTheDocument()
+  })
+
+  it('paints its own sentence for a thread that holds no turn', async () => {
+    stubReads({ ...CONVERSATION, turns: [] })
+    await mount(A_THREAD)
+
+    const nothing = await waitFor(() => screen.getByTestId('planner-preview-no-turns'))
+    // The head still names what was read; the panel is not refused and not blank.
+    expect(field('planner-preview-head')).toBeInTheDocument()
+    expect(screen.queryByTestId('planner-preview-refused')).not.toBeInTheDocument()
+    // Neither the store's refusal nor the workspace's "nothing to read yet" answers
+    // here: a thread that holds no turn is its own answer.
+    expect(nothing).not.toHaveTextContent('does not hold that node')
+    expect(nothing).not.toHaveTextContent('Nothing to read yet')
+  })
+
+  it('has no remarks section — that belongs to a task', async () => {
+    stubReads(CONVERSATION)
+    await mount(A_THREAD)
+    await bodyArrives()
+
+    expect(screen.queryByTestId('planner-preview-remarks')).not.toBeInTheDocument()
   })
 })
 
