@@ -23,6 +23,35 @@
       "task": "Task",
       "conversation": "Drafting conversation"
     },
+    "toolbar": {
+      "ariaLabel": "Specification actions",
+      "archiveAria": "Archive the specification",
+      "archiveTitle": "Archive this specification",
+      "archiveNoTarget": "No specification selected to archive",
+      "archiveWrongStatus": "Only a Done specification can be archived — this one is {{status}}",
+      "spyAria": "Watch the running lot",
+      "spyTitle": "Watch the running lot’s output",
+      "spyNoTarget": "No specification selected to watch",
+      "spyWrongStatus": "Only an In progress specification has a running lot — this one is {{status}}",
+      "spyNoLot": "No background job detected on this workspace",
+      "spyOtherSpec": "The background lot is running on {{title}}"
+    },
+    "archiveDialog": {
+      "title": "Archive this specification",
+      "question": "Archive “{{title}}”?",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "spyDialog": {
+      "title": "Running lot",
+      "specification": "Specification",
+      "lot": "Lot",
+      "workspace": "Workspace",
+      "outputAria": "The lot’s raw output",
+      "dropped": "The oldest {{count}} frames were dropped — what follows is the most recent part of the trace.",
+      "noTrace": "No background lot’s trace to show.",
+      "close": "Close"
+    },
     "markers": {
       "draft": "Draft",
       "ready": "Ready",

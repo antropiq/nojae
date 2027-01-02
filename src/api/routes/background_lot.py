@@ -1,10 +1,10 @@
-"""The background lot's HTTP surface: launch, progress, stop.
+"""The background lot's HTTP surface: launch, progress, trace, stop.
 
 The launch answers the moment the run is handed to a worker; the progress read
-is the status dialog's poll; the stop ends the lot through its run and frees
-the workspace's slot. Every gate is evaluated server-side, in order, and a
-refusal holds nothing — the workspace's background slot is taken only after
-the last gate passed.
+is the status dialog's poll; the trace read is the spy window's poll; the stop
+ends the lot through its run and frees the workspace's slot. Every gate is
+evaluated server-side, in order, and a refusal holds nothing — the workspace's
+background slot is taken only after the last gate passed.
 """
 
 import asyncio
@@ -27,6 +27,7 @@ from src.api.routes.state import (
 )
 from src.core import agent_modes
 from src.core import batch as batch_core
+from src.core.background_trace import TRACES
 from src.core.mcphub import load_externals
 from src.core.messages import render
 
@@ -172,12 +173,21 @@ async def post_batch_background_launch(
         lot=pins.documentation_title,
         agent=pins.agent_label,
         task_total=pins.task_total,
+        documentation_id=pins.documentation_id,
     ):
         # Only reachable against a run of this process, which the slot gate
         # above already refused — the refusal keeps the answer honest, and the
         # document goes back where the failed launch found it.
         run.abandon()
         raise HTTPException(status_code=409, detail=background_busy_detail(request))
+    # The trace opens with the run: it is kept at the ending, so an open spy
+    # window still sees the last frames, and replaced by the next lot.
+    TRACES.open(
+        pins.workspace,
+        documentation_id=pins.documentation_id,
+        lot=pins.documentation_title,
+        task_total=pins.task_total,
+    )
     _LIVE_RUNS[pins.workspace] = run
 
     def settle() -> None:
@@ -208,6 +218,45 @@ def get_batch_background_progress(request: Request) -> dict[str, Any]:
     if progress is None:
         return {"running": False}
     return {"running": True, **progress.as_dict()}
+
+
+@router.get("/batch/background/trace")
+def get_batch_background_trace(request: Request) -> dict[str, Any]:
+    """The requested workspace's background lot's trace, or nothing.
+
+    The spy window's poll: the frames the trace holds, oldest first, plus how
+    the lot stands — asked of the progress registry on every read, never copied
+    into the trace. A workspace with no trace, or one whose standing the
+    registry cannot name, answers ``{"present": False}``.
+    """
+    resolved = require_workspace(request)
+    trace = TRACES.read(resolved.root)
+    if trace is None:
+        return {"present": False}
+    if PROGRESS.is_running(resolved.root):
+        status = "running"
+        current = PROGRESS.read(resolved.root)
+        position = current.currentTaskPosition if current is not None else None
+    else:
+        ending = PROGRESS.final_status(resolved.root)
+        if ending is None:
+            return {"present": False}
+        status = ending.value
+        position = None
+    return {
+        "present": True,
+        "workspace": trace.workspace,
+        "documentation": trace.documentationId,
+        "lot": trace.lot,
+        "taskTotal": trace.taskTotal,
+        "currentTaskPosition": position,
+        "status": status,
+        "frames": [
+            {"task": frame.task, "kind": frame.kind, "text": frame.text}
+            for frame in trace.frames
+        ],
+        "dropped": trace.dropped,
+    }
 
 
 @router.post("/batch/background/stop")

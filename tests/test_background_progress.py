@@ -23,12 +23,14 @@ def _root(workspace: Any) -> str:
     return workspace_seam.canonical(str(workspace))
 
 
-def _arm(registry: bg._Registry, workspace: Any, total: int = 8) -> bool:
+def _arm(registry: bg._Registry, workspace: Any, total: int = 8,
+         documentation: int = 12) -> bool:
     return registry.arm(
         _root(workspace),
         lot="Checkout",
         agent="planner",
         task_total=total,
+        documentation_id=documentation,
     )
 
 
@@ -40,12 +42,14 @@ class TestArming:
 
         assert entry is not None
         assert entry.lot == "Checkout"
+        assert entry.documentationId == 12
         assert entry.agent == "planner"
         assert entry.taskTotal == 8
         assert entry.currentTask is None
         assert entry.currentTaskPosition is None
         assert entry.status is bg.LotStatus.RUNNING
         assert entry.as_dict()["status"] == "running"
+        assert entry.as_dict()["documentationId"] == 12
 
     def test_a_workspace_with_no_lot_answers_nothing(self, registry, tmp_path: Path):
         assert registry.read(_root(tmp_path)) is None
@@ -58,6 +62,7 @@ class TestArming:
 
         assert registry.arm(
             _root(tmp_path), lot="Other", agent="coder", task_total=3,
+            documentation_id=13,
         ) is False
         # The first entry is untouched.
         assert registry.read(_root(tmp_path)).lot == "Checkout"
@@ -93,6 +98,7 @@ class TestTheRunMoves:
         assert entry.currentTaskPosition == 2
         assert entry.currentTask == "second task"
         assert entry.status is bg.LotStatus.RUNNING
+        assert entry.documentationId == 12
 
     def test_advance_on_a_workspace_holding_no_entry_does_nothing(
         self, registry, tmp_path: Path
@@ -158,6 +164,20 @@ class TestEndings:
         # A new background lot may arm on the workspace again.
         assert _arm(registry, root) is True
         assert registry.final_status(root) is None
+
+    def test_a_new_lot_on_the_workspace_names_its_own_specification(
+        self, registry, tmp_path: Path
+    ):
+        """The ended run's entry never outlives the run it belongs to."""
+        root = _root(tmp_path)
+        _arm(registry, root, documentation=12)
+        registry.end(root, bg.LotStatus.FINISHED)
+
+        assert _arm(registry, root, documentation=13) is True
+
+        entry = registry.read(root)
+        assert entry is not None
+        assert entry.documentationId == 13
 
 
 class TestThePoolVeto:

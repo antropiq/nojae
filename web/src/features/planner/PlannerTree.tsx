@@ -63,8 +63,6 @@ const MARKER_SLOT = {
 }
 const TREE_SX = { m: 0, p: 0 }
 const ROW_LABEL = { display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }
-/** An `archived` specification is drawn like any other row, only muted. */
-const ROW_LABEL_MUTED = { ...ROW_LABEL, color: 'text.secondary' }
 const ROW_TITLE = { flex: '1 1 auto', minWidth: 0 }
 
 export function PlannerTree() {
@@ -253,7 +251,7 @@ function RowContent({ row, label }: { row: PlannerRow; label: string }) {
   const marker = markerKey === null ? (row.marker ?? '') : t(markerKey)
 
   return (
-    <Box sx={row.muted ? ROW_LABEL_MUTED : ROW_LABEL}>
+    <Box sx={ROW_LABEL}>
       <Box component="span" data-testid={`planner-row-position-${row.id}`} sx={POSITION_SLOT}>
         {row.position ?? ''}
       </Box>

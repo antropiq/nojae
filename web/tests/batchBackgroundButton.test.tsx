@@ -30,6 +30,7 @@ const background = () => useBackgroundStore.getState()
 function lotPayload(overrides: Record<string, unknown> = {}) {
   return {
     running: true,
+    documentationId: 7,
     lot: 'Checkout',
     agent: 'Ed',
     taskTotal: 8,

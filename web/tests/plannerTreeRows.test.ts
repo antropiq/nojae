@@ -115,6 +115,14 @@ describe('the shape of the planning tree', () => {
     expect(rows[0]?.id).toBe('')
     expect(rows[0]?.branch).toBe(false)
   })
+
+  it('answers the workspace alone when every specification is archived', () => {
+    const rows = plannerTreeRows(
+      payload([specification({ id: 12, title: 'Gone', status: 'archived' })]),
+    )
+    expect(rows.map((row) => row.id)).toEqual([''])
+    expect(rows[0]?.branch).toBe(false)
+  })
 })
 
 describe('the drafting conversation row', () => {
@@ -180,16 +188,23 @@ describe('the drafting conversation row', () => {
     ])
   })
 
-  it('is muted with an archived specification and not with a live one', () => {
+  it('is absent with an archived specification, whose whole branch is not displayed', () => {
     const rows = plannerTreeRows(
       payload([
         specification({ id: 25, title: 'Live', hasConversation: true }),
-        specification({ id: 26, title: 'Gone', status: 'archived', hasConversation: true }),
+        specification({
+          id: 26,
+          title: 'Gone',
+          status: 'archived',
+          hasConversation: true,
+          bigPicture: { id: 61, title: 'The map', state: 'ready' },
+          tasks: [task(62, 1)],
+        }),
       ]),
     )
 
-    expect(rows[2]?.muted).toBe(false)
-    expect(rows[4]?.muted).toBe(true)
+    // The archived specification and everything below it are not drawn at all.
+    expect(rows.map((row) => row.id)).toEqual(['', 'spec:25', 'conversation:25'])
   })
 
   it('leaves the census untouched — a thread is not a work item', () => {
@@ -227,7 +242,7 @@ describe('the order the read answered', () => {
 })
 
 describe('what a row says it is', () => {
-  it('marks a row with the store’s own word, and an archived one is told apart by it', () => {
+  it('marks a row with the store’s own word, and an archived one is not displayed', () => {
     const rows = plannerTreeRows(
       payload([
         specification({ id: 10, title: 'Live', status: 'taskified' }),
@@ -236,9 +251,7 @@ describe('what a row says it is', () => {
     )
 
     expect(rows[1]?.marker).toBe('taskified')
-    expect(rows[2]?.marker).toBe('archived')
-    expect(rows[2]?.muted).toBe(true)
-    expect(rows[1]?.muted).toBe(false)
+    expect(rows.map((row) => row.id)).toEqual(['', 'spec:10'])
   })
 
   it('spells a marker’s word through the catalogue, and leaves an unknown one alone', () => {

@@ -118,6 +118,13 @@ export const plannerNodePayload = z.discriminatedUnion('kind', [
   plannerConversationNode,
 ])
 
+/** `POST /api/planner/archive`'s answer: the specification that was moved, and
+ * the status the planner connector put it in. */
+export const plannerArchiveAnswer = z.object({
+  documentation: z.number(),
+  status: z.string(),
+})
+
 export type PlannerTreeTask = z.infer<typeof plannerTreeTask>
 export type PlannerTreeBigPicture = z.infer<typeof plannerTreeBigPicture>
 export type PlannerTreeSpecification = z.infer<typeof plannerTreeSpecification>
@@ -128,3 +135,4 @@ export type PlannerTaskNode = z.infer<typeof plannerTaskNode>
 export type PlannerConversationTurn = z.infer<typeof plannerConversationTurn>
 export type PlannerConversationNode = z.infer<typeof plannerConversationNode>
 export type PlannerNodePayload = z.infer<typeof plannerNodePayload>
+export type PlannerArchiveAnswer = z.infer<typeof plannerArchiveAnswer>

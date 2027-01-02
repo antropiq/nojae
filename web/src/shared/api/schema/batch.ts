@@ -114,6 +114,8 @@ export const batchBackgroundLotStatus = z.enum([
 export const batchBackgroundProgressPayload = z.discriminatedUnion('running', [
   z.object({
     running: z.literal(true),
+    /** The specification the lot runs on. */
+    documentationId: z.number(),
     /** The documentation's title — what the run is about. */
     lot: z.string(),
     agent: z.string(),
@@ -136,6 +138,40 @@ export const batchBackgroundStopAnswer = z.object({
   stopped: z.boolean(),
 })
 
+/** One frame of a running lot's trace: the task that emitted it, its kind, and
+ * the frame as the server's own JSON text, untouched. `task` is null when no
+ * task was running. */
+export const batchBackgroundTraceFrame = z.object({
+  task: z.number().nullable(),
+  kind: z.string(),
+  text: z.string(),
+})
+
+/** `GET /api/batch/background/trace`: the frames this workspace's trace holds,
+ * oldest first, or `present: false` when it holds none. The cap is the server's;
+ * the count of frames it dropped is reported, never applied here. */
+export const batchBackgroundTracePayload = z.discriminatedUnion('present', [
+  z.object({
+    present: z.literal(true),
+    /** The canonical workspace the trace belongs to. */
+    workspace: z.string(),
+    /** The specification the traced lot runs on. */
+    documentation: z.number(),
+    /** The lot's title. */
+    lot: z.string(),
+    taskTotal: z.number(),
+    /** The task's `position` for the counter, null once the lot is not running. */
+    currentTaskPosition: z.number().nullable(),
+    status: batchBackgroundLotStatus,
+    frames: z.array(batchBackgroundTraceFrame),
+    /** How many of the oldest frames the cap dropped. */
+    dropped: z.number(),
+  }),
+  z.object({
+    present: z.literal(false),
+  }),
+])
+
 export type BatchLotTask = z.infer<typeof batchLotTask>
 export type BatchBigPicture = z.infer<typeof batchBigPicture>
 export type BatchLot = z.infer<typeof batchLot>
@@ -148,3 +184,5 @@ export type BatchBackgroundLaunchAnswer = z.infer<typeof batchBackgroundLaunchAn
 export type BatchBackgroundLotStatus = z.infer<typeof batchBackgroundLotStatus>
 export type BatchBackgroundProgressPayload = z.infer<typeof batchBackgroundProgressPayload>
 export type BatchBackgroundStopAnswer = z.infer<typeof batchBackgroundStopAnswer>
+export type BatchBackgroundTraceFrame = z.infer<typeof batchBackgroundTraceFrame>
+export type BatchBackgroundTracePayload = z.infer<typeof batchBackgroundTracePayload>

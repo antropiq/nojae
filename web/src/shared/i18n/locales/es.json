@@ -23,6 +23,35 @@
       "task": "Tarea",
       "conversation": "Conversación de redacción"
     },
+    "toolbar": {
+      "ariaLabel": "Acciones sobre la especificación",
+      "archiveAria": "Archivar la especificación",
+      "archiveTitle": "Archivar esta especificación",
+      "archiveNoTarget": "No hay ninguna especificación seleccionada para archivar",
+      "archiveWrongStatus": "Solo una especificación Hecha se puede archivar — esta está {{status}}",
+      "spyAria": "Observar el lote en curso",
+      "spyTitle": "Observar la salida del lote en curso",
+      "spyNoTarget": "No hay ninguna especificación seleccionada para observar",
+      "spyWrongStatus": "Solo una especificación En curso tiene un lote en marcha — esta está {{status}}",
+      "spyNoLot": "No se ha detectado ningún trabajo en segundo plano en este espacio de trabajo",
+      "spyOtherSpec": "El lote en segundo plano se está ejecutando en {{title}}"
+    },
+    "archiveDialog": {
+      "title": "Archivar esta especificación",
+      "question": "¿Archivar “{{title}}”?",
+      "yes": "Sí",
+      "no": "No"
+    },
+    "spyDialog": {
+      "title": "Lote en curso",
+      "specification": "Especificación",
+      "lot": "Lote",
+      "workspace": "Espacio de trabajo",
+      "outputAria": "La salida sin procesar del lote",
+      "dropped": "Se descartaron los {{count}} frames más antiguos — lo que sigue es la parte más reciente de la traza.",
+      "noTrace": "No hay ninguna traza de un lote en segundo plano para mostrar.",
+      "close": "Cerrar"
+    },
     "markers": {
       "draft": "Borrador",
       "ready": "Listo",

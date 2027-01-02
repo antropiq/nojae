@@ -376,6 +376,7 @@ class TestTheProgressContract:
         assert payload == {
             "running": True,
             "lot": "Checkout",
+            "documentationId": lot["documentation"],
             "agent": payload["agent"],
             "taskTotal": 2,
             "currentTask": payload["currentTask"],
@@ -497,6 +498,7 @@ class TestSignIndependence:
         routes_state._claim_lot(str(lot_root), routes_state.LotMode.BACKGROUND)
         routes_state.PROGRESS.arm(
             str(lot_root), lot="Checkout", agent="code", task_total=2,
+            documentation_id=lot["documentation"],
         )
         pins = runner.build_pins(
             str(lot_root), LOT_AGENT, None, None, None, lot["documentation"], None,

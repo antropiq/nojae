@@ -22,6 +22,7 @@ from src.core import appdb
 from src.core import batch as batch_core
 from src.core import workspace as workspace_seam
 from src.core.background_progress import LotStatus
+from src.core.background_trace import TRACES
 from src.core.messages import render
 from tests.conftest import WorkspaceClient, neutralise_store, scoped
 
@@ -451,6 +452,57 @@ class TestTheLoop:
         assert seen == ["on_going"]
 
 
+class TestTheTrace:
+    """The run's frames land on the workspace's trace, in emission order."""
+
+    def test_every_emitted_frame_lands_tagged_with_its_task_and_survives_the_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_client
+    ):
+        lot = make_lot(tmp_path, ["First", "Second"])
+        double = TurnDouble(["done", "done"])
+
+        def emit_frames(emit):
+            emit({"event": "token", "text": "a"})
+            emit({"event": "tool_call", "name": "read"})
+            emit(None)  # not a frame: ignored
+            emit({"event": "done", "took": 0.0})
+
+        def fake(messages, model, server_url, emit, sampling=None, **kwargs):
+            double.turns.append({"messages": messages, **kwargs})
+            emit_frames(emit)
+            if double.on_turn is not None:
+                double.on_turn(double.turns[-1])
+
+        monkeypatch.setattr(runner, "stream_chat", fake)
+        double.on_turn = mark_done_turn(lot["tasks"])
+        TRACES.open(
+            workspace_seam.canonical(str(tmp_path)),
+            documentation_id=lot["documentation"],
+            lot=lot["title"],
+            task_total=2,
+        )
+        run = build_run(tmp_path, lot["documentation"])
+        routes_state._IN_FLIGHT.claim_lot(
+            run._pins.workspace, routes_state.LotMode.BACKGROUND
+        )
+
+        status = run.run()
+
+        assert status is LotStatus.FINISHED
+        trace = TRACES.read(run._pins.workspace)
+        assert trace is not None
+        assert trace.documentationId == lot["documentation"]
+        # Every frame the turns emitted, in order, tagged with its task's
+        # position; the terminal frame is there too, and the trace outlives
+        # the run.
+        assert [(frame.task, frame.kind) for frame in trace.frames] == [
+            (1, "token"), (1, "tool_call"), (1, "done"),
+            (2, "token"), (2, "tool_call"), (2, "done"),
+        ]
+        assert trace.dropped == 0
+        assert trace.frames[0].text == '{"event": "token", "text": "a"}'
+
+
 class TestTheStop:
     """A Stop ends the current turn, frees the slot at once, and is idempotent."""
 
@@ -589,7 +641,8 @@ class TestTheSlotAndTheProgress:
         root = run._pins.workspace
         routes_state._IN_FLIGHT.claim_lot(root, routes_state.LotMode.BACKGROUND)
         routes_state.PROGRESS.arm(
-            root, lot="Checkout", agent=LOT_AGENT, task_total=1
+            root, lot="Checkout", agent=LOT_AGENT, task_total=1,
+            documentation_id=lot["documentation"],
         )
 
         import concurrent.futures

@@ -18,6 +18,7 @@ import { usePlannerStore } from '../../store/planner'
 import { useSessionStore } from '../../store/session'
 import { useWorkspaceStore } from '../../store/workspace'
 import { PlannerPreview } from './PlannerPreview'
+import { PlannerToolbar } from './PlannerToolbar'
 import { PlannerTree } from './PlannerTree'
 
 /** The floors of the two zones: neither may be crushed to nothing. */
@@ -93,15 +94,23 @@ export function PlannerView() {
           ref={treeRef}
           data-testid="planner-tree-pane"
           sx={{
+            display: 'flex',
+            flexDirection: 'column',
             minHeight: 0,
             minWidth: 0,
-            overflow: 'auto',
             ...(tree.sizedPaneStyle ?? { flex: '0 0 20%' }),
           }}
         >
-          {/* The tree reads the folder itself and keeps its expansion and its chosen
-              row in the planner store, so the pane owns nothing. */}
-          <PlannerTree />
+          {/* The band above the rows never scrolls away with them. */}
+          <PlannerToolbar />
+          <Box
+            data-testid="planner-tree-rows"
+            sx={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}
+          >
+            {/* The tree reads the folder itself and keeps its expansion and its chosen
+                row in the planner store, so the pane owns nothing. */}
+            <PlannerTree />
+          </Box>
         </Box>
 
         <Box

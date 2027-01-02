@@ -23,6 +23,7 @@ from src.api.routes.background_lot import REQUIRED_MCP_CONNECTORS
 from src.api.server import create_app
 from src.core import agent_modes_defaults as modes_defaults
 from src.core import appdb
+from src.core import background_trace as trace_core
 from src.core import workspace as workspace_seam
 from src.core.mcphub import set_externals_enabled
 from src.core.messages import render
@@ -119,7 +120,7 @@ class TurnDouble:
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def fake(messages, model, server_url, emit, sampling=None, **kwargs):
-            self.turns.append({"messages": messages, **kwargs})
+            self.turns.append({"messages": messages, "emit": emit, **kwargs})
             self.started.set()
             cancel = kwargs["cancel_event"]
             while not self.release.wait(timeout=0.05):
@@ -152,7 +153,8 @@ def bg_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """The app over the case's workspace, configured, connectors on, stubbed turns.
 
     The ``TurnDouble`` rides on the client as ``double``: a case that wants to
-    hold a turn or move a file mid-turn scripts it there.
+    hold a turn or move a file mid-turn scripts it there. A turn still held when
+    the case ends is let out here, so the client is never torn down on a live run.
     """
     neutralise_store(monkeypatch, lot_root,
                      serverUrl="http://test-server:8080/v1",
@@ -169,7 +171,10 @@ def bg_client(lot_root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
             *WorkspaceClient.SESSION_ROUTES,
             "/api/batch/background/launch",
         )
-        yield wrapper
+        try:
+            yield wrapper
+        finally:
+            double.release.set()
 
 
 def launch(client: Any, **fields: Any):
@@ -193,6 +198,12 @@ def stop(client: Any, about: Any = None):
     """One ``POST /api/batch/background/stop``, about ``about`` when named."""
     params = workspace_params(about) if about is not None else None
     return client.post("/api/batch/background/stop", params=params)
+
+
+def trace(client: Any, about: Any = None):
+    """One ``GET /api/batch/background/trace``, about ``about`` when named."""
+    params = workspace_params(about) if about is not None else None
+    return client.get("/api/batch/background/trace", params=params)
 
 
 def wait_until(predicate, timeout: float = 5.0) -> bool:
@@ -629,6 +640,7 @@ class TestProgress:
         assert wait_until(lambda: progress(bg_client).json().get("running"))
         payload = progress(bg_client).json()
         assert payload["lot"] == "Checkout"
+        assert payload["documentationId"] == lot["documentation"]
         assert payload["agent"]
         assert payload["taskTotal"] == 1
         assert payload["currentTask"] == "First"
@@ -646,6 +658,145 @@ class TestProgress:
         other.mkdir()
 
         assert progress(bg_client, about=other).json() == {"running": False}
+
+
+class TestTheTraceRead:
+    """The spy window's read: the workspace's trace, plus how the lot stands."""
+
+    def test_a_workspace_with_no_lot_answers_no_trace(
+        self, bg_client: Any, tmp_path: Path
+    ):
+        other = tmp_path / "project-b"
+        other.mkdir()
+
+        assert trace(bg_client, about=other).json() == {"present": False}
+
+    def test_a_lot_on_another_workspace_does_not_leak_into_this_one(
+        self, bg_client: Any, lot_root: Path, tmp_path: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        other = tmp_path / "project-b"
+        other.mkdir()
+        bg_client.double.release.clear()
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        assert wait_until(lambda: trace(bg_client).json().get("present"))
+
+        assert trace(bg_client, about=other).json() == {"present": False}
+        bg_client.double.release.set()
+        wait_for_the_run_to_end(lot_root)
+
+    def test_a_running_lot_answers_its_identity_and_its_current_task(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First", "Second"])
+        bg_client.double.release.clear()
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        assert wait_until(lambda: trace(bg_client).json().get("present"))
+
+        payload = trace(bg_client).json()
+        assert payload["present"] is True
+        assert payload["workspace"] == str(lot_root.resolve())
+        assert payload["documentation"] == lot["documentation"]
+        assert payload["lot"] == "Checkout"
+        assert payload["taskTotal"] == 2
+        assert payload["currentTaskPosition"] == 1
+        assert payload["status"] == "running"
+        bg_client.double.release.set()
+        wait_for_the_run_to_end(lot_root)
+
+    def test_the_frames_are_the_emitted_ones_in_order_and_unaltered(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        token = {"event": "token", "text": "héllo"}
+        mark_done = mark_done_turn(lot["tasks"])
+
+        def on_turn(turn_record: dict[str, Any]) -> None:
+            turn_record["emit"](token)
+            mark_done(turn_record)
+
+        bg_client.double.on_turn = on_turn
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        assert wait_until(
+            lambda: any(
+                frame["kind"] == "done"
+                for frame in trace(bg_client).json().get("frames", [])
+            )
+        )
+        wait_for_the_run_to_end(lot_root)
+
+        # One task, one turn: the task is marked done, so the run stops there.
+        frames = trace(bg_client).json()["frames"]
+        assert [frame["kind"] for frame in frames] == ["token", "done"]
+        assert all(frame["task"] == 1 for frame in frames)
+        assert json.loads(frames[0]["text"]) == token
+        assert json.loads(frames[1]["text"]) == {
+            "event": "done",
+            "took": 0.0,
+            "ttft": 0.0,
+            "tokens": 0,
+            "tokensEstimated": False,
+        }
+
+    def test_an_ended_lot_keeps_its_last_frames_and_names_its_ending(
+        self, bg_client: Any, lot_root: Path
+    ):
+        lot = make_lot(lot_root, ["First"])
+        bg_client.double.on_turn = mark_done_turn(lot["tasks"])
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+
+        assert wait_until(
+            lambda: routes_state._lot_mode_of(str(lot_root)) is None
+            and trace(bg_client).json().get("present")
+        )
+        wait_for_the_run_to_end(lot_root)
+
+        payload = trace(bg_client).json()
+        assert payload["present"] is True
+        assert payload["status"] == "finished"
+        assert payload["currentTaskPosition"] is None
+        assert payload["frames"], "the last frames left with the run"
+        assert json.loads(payload["frames"][-1]["text"])["event"] == "done"
+
+    def test_a_trace_with_no_standing_answers_no_trace(
+        self, bg_client: Any, lot_root: Path
+    ):
+        """A trace the progress registry cannot place is never a guess."""
+        trace_core.TRACES.open(
+            str(lot_root), documentation_id=1, lot="Ghost", task_total=1
+        )
+
+        assert trace(bg_client).json() == {"present": False}
+
+    def test_the_bound_is_the_server_s_and_the_read_answers_its_slice(
+        self, bg_client: Any, lot_root: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A run whose trace outgrew the cap answers the recent slice, and says
+        how many frames went."""
+        monkeypatch.setattr(trace_core, "MAX_TRACE_BYTES", 200)
+        lot = make_lot(lot_root, ["First"])
+        big = {"event": "token", "text": "x" * 150}
+
+        def on_turn(turn_record: dict[str, Any]) -> None:
+            turn_record["emit"](big)
+
+        bg_client.double.on_turn = on_turn
+        assert launch(bg_client, documentation=lot["documentation"]).status_code == 200
+        # The cap bites only once frames go in, so the slice is read at the
+        # ending, when the trace keeps what the bound left of it.
+        assert wait_until(lambda: routes_state._lot_mode_of(str(lot_root)) is None)
+        wait_for_the_run_to_end(lot_root)
+
+        payload = trace(bg_client).json()
+        held = trace_core.TRACES.read(str(lot_root))
+        assert held is not None
+        assert payload["present"] is True
+        assert payload["dropped"] == held.dropped
+        assert payload["dropped"] > 0
+        assert payload["frames"] == [
+            {"task": frame.task, "kind": frame.kind, "text": frame.text}
+            for frame in held.frames
+        ]
 
 
 class TestStop:

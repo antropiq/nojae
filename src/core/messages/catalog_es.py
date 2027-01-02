@@ -173,6 +173,18 @@ CATALOG: dict[str, str] = {
         "el hilo de redacción de {title} no se puede leer, así que no hay nada"
         " que leer de él"
     ),
+    # --- the Planner's archive write --------------------------------------------
+    "planner.archive_missing": (
+        "documentation: el archivado necesita el id de la especificación"
+    ),
+    "planner.archive_connector_off": (
+        "El conector planner está desactivado en este espacio de trabajo, así que"
+        " no se archivó nada. Actívalo en Ajustes para archivar una especificación."
+    ),
+    "planner.archive_connector_unreachable": (
+        "El conector planner no responde en este espacio de trabajo, así que no se"
+        " archivó nada."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "el id debe ser una cadena no vacía",
     "agents.label_problem": "la etiqueta no puede estar vacía",

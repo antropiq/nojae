@@ -23,6 +23,35 @@
       "task": "Aufgabe",
       "conversation": "Entwurfsgespräch"
     },
+    "toolbar": {
+      "ariaLabel": "Aktionen für die Spezifikation",
+      "archiveAria": "Die Spezifikation archivieren",
+      "archiveTitle": "Diese Spezifikation archivieren",
+      "archiveNoTarget": "Keine Spezifikation zum Archivieren ausgewählt",
+      "archiveWrongStatus": "Nur eine fertige Spezifikation kann archiviert werden — diese ist {{status}}",
+      "spyAria": "Das laufende Lot beobachten",
+      "spyTitle": "Die Ausgabe des laufenden Lots beobachten",
+      "spyNoTarget": "Keine Spezifikation zum Beobachten ausgewählt",
+      "spyWrongStatus": "Nur eine Spezifikation in Bearbeitung hat ein laufendes Lot — diese ist {{status}}",
+      "spyNoLot": "Auf diesem Arbeitsbereich wurde kein Hintergrundlauf erkannt",
+      "spyOtherSpec": "Das Hintergrundlot läuft auf {{title}}"
+    },
+    "archiveDialog": {
+      "title": "Diese Spezifikation archivieren",
+      "question": "„{{title}}“ archivieren?”",
+      "yes": "Ja",
+      "no": "Nein"
+    },
+    "spyDialog": {
+      "title": "Laufendes Lot",
+      "specification": "Spezifikation",
+      "lot": "Lot",
+      "workspace": "Arbeitsbereich",
+      "outputAria": "Die rohe Ausgabe des Lots",
+      "dropped": "Die ältesten {{count}} Frames wurden verworfen — was folgt, ist der neueste Teil der Aufzeichnung.",
+      "noTrace": "Keine Aufzeichnung eines Hintergrundlots vorhanden.",
+      "close": "Schließen"
+    },
     "markers": {
       "draft": "Entwurf",
       "ready": "Bereit",

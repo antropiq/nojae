@@ -181,6 +181,20 @@ CATALOG: dict[str, str] = {
         "le fil de rédaction de {title} ne peut pas être lu ; il n'y a rien à"
         " en lire"
     ),
+    # --- the Planner's archive write --------------------------------------------
+    "planner.archive_missing": (
+        "documentation : l'archivage a besoin de l'identifiant de la "
+        "spécification"
+    ),
+    "planner.archive_connector_off": (
+        "Le connecteur planner est désactivé pour cet espace de travail, donc rien"
+        " n'a été archivé. Activez-le dans Paramètres pour archiver une "
+        "spécification."
+    ),
+    "planner.archive_connector_unreachable": (
+        "Le connecteur planner ne répond pas dans cet espace de travail, donc rien"
+        " n'a été archivé."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "l'identifiant doit être une chaîne non vide",
     "agents.label_problem": "le label ne peut pas être vide",

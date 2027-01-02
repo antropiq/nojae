@@ -1,8 +1,9 @@
 """The per-workspace progress state of the one background lot it may run.
 
 Keyed by the **workspace** -- the entry is the lot that workspace runs, not a
-field of it. Reading is one answer: the requested workspace's running
-background lot's progress, or ``None`` ("nothing running here").
+field of it, and it names the specification that lot runs on. Reading is one
+answer: the requested workspace's running background lot's progress, or
+``None`` ("nothing running here").
 
 Core-only: pure state behind one lock, no HTTP types. Workers and the event
 loop both reach it, so every verb is a plain dict access under the lock and no
@@ -31,6 +32,7 @@ class Progress:
     """The snapshot one read answers with, for one workspace's background lot."""
 
     lot: str
+    documentationId: int
     agent: str
     taskTotal: int
     currentTask: str | None
@@ -42,6 +44,7 @@ class Progress:
         """The plain-dict form the status surface reads."""
         return {
             "lot": self.lot,
+            "documentationId": self.documentationId,
             "agent": self.agent,
             "taskTotal": self.taskTotal,
             "currentTask": self.currentTask,
@@ -66,6 +69,7 @@ class _Registry:
         lot: str,
         agent: str,
         task_total: int,
+        documentation_id: int,
     ) -> bool:
         """Register the workspace's entry; ``False`` when one is still running.
 
@@ -80,6 +84,7 @@ class _Registry:
             self._final.pop(root, None)
             self._entries[root] = Progress(
                 lot=lot,
+                documentationId=documentation_id,
                 agent=agent,
                 taskTotal=task_total,
                 currentTask=None,
@@ -97,6 +102,7 @@ class _Registry:
             if entry is not None:
                 self._entries[root] = Progress(
                     lot=entry.lot,
+                    documentationId=entry.documentationId,
                     agent=entry.agent,
                     taskTotal=entry.taskTotal,
                     currentTask=name,

@@ -756,7 +756,7 @@ class TestTheBatchModulesSurface:
             assert "require_workspace" in called, path
 
     def test_no_other_batch_route_remains(self):
-        """The batch surface, as a set: two reads, four run writes, three background.
+        """The batch surface, as a set: two reads, four run writes, four background.
 
         Read as the registrations the API tree holds, so a compat shim, a redirect
         or a resurrected prefix listing fails here rather than answering 404 in
@@ -775,6 +775,7 @@ class TestTheBatchModulesSurface:
             ("post", "/batch/lot/close"),
             ("post", "/batch/lot/release"),
             ("get", "/batch/background/progress"),
+            ("get", "/batch/background/trace"),
             ("post", "/batch/background/launch"),
             ("post", "/batch/background/stop"),
         }

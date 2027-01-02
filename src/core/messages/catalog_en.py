@@ -159,6 +159,16 @@ CATALOG: dict[str, str] = {
         "the drafting thread of {title} cannot be read, so there is nothing"
         " to read from it"
     ),
+    # --- the Planner's archive write --------------------------------------------
+    "planner.archive_missing": "documentation: the archive needs the specification's id",
+    "planner.archive_connector_off": (
+        "The planner connector is switched off for this workspace, so nothing was"
+        " archived. Switch it on in Settings to archive a specification."
+    ),
+    "planner.archive_connector_unreachable": (
+        "The planner connector is not answering in this workspace, so nothing was"
+        " archived."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "id must be a non-empty string",
     "agents.label_problem": "label must not be empty",

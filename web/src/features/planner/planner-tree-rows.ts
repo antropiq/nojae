@@ -8,7 +8,8 @@
 //
 // The shape: under a specification come its drafting thread when one was captured,
 // then its map and its tasks; a lot with no map puts its tasks directly under the
-// specification; a specification with nothing below it is a leaf.
+// specification; a specification with nothing below it is a leaf. An `archived`
+// specification is not displayed at all — neither it nor what sits under it.
 //
 // **Nothing is sorted here.** The read already answered the specifications newest
 // first by last update and the tasks in run order, and the position is the only
@@ -37,13 +38,11 @@ export interface PlannerRow {
   marker: string | null
   /** Its place in the run order, which a task row is prefixed with; null off a task. */
   position: number | null
-  /** An `archived` specification is drawn muted, and differs in nothing else. */
-  muted: boolean
   /** Whether rows sit below it, so a branch is never drawn as a leaf. */
   branch: boolean
 }
 
-/** The one status a specification is displayed differently for. */
+/** The one status the tree does not display. */
 const ARCHIVED = 'archived'
 
 /** The store's six specification statuses, in the order the census lists them. */
@@ -115,7 +114,10 @@ export function markerLabelKey(marker: string): string | null {
 /** Every row of the tree, in the read's own order. The workspace root is always the
  * first row, even for a folder nobody has planned in. */
 export function plannerTreeRows(payload: PlannerTreePayload | undefined): PlannerRow[] {
-  const specifications = payload?.specifications ?? []
+  // An archived specification is not displayed, so neither it nor its rows are built.
+  const specifications = (payload?.specifications ?? []).filter(
+    (specification) => specification.status !== ARCHIVED,
+  )
   return [
     {
       id: PLANNER_ROOT,
@@ -128,7 +130,6 @@ export function plannerTreeRows(payload: PlannerTreePayload | undefined): Planne
       title: '',
       marker: null,
       position: null,
-      muted: false,
       branch: specifications.length > 0,
     },
     ...specifications.flatMap(specificationRows),
@@ -141,7 +142,6 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
   const own = `spec:${specification.id}`
   const picture = specification.bigPicture
   const tasks = specification.tasks
-  const muted = specification.status === ARCHIVED
 
   const rows: PlannerRow[] = [
     {
@@ -153,7 +153,6 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
       title: specification.title,
       marker: specification.status,
       position: null,
-      muted,
       branch: specification.hasConversation || picture !== null || tasks.length > 0,
     },
   ]
@@ -170,7 +169,6 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
       title: '',
       marker: null,
       position: null,
-      muted,
       branch: false,
     })
   }
@@ -188,7 +186,6 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
       title: picture.title,
       marker: picture.state,
       position: null,
-      muted: false,
       branch: tasks.length > 0,
     })
   }
@@ -203,7 +200,6 @@ function specificationRows(specification: PlannerTreeSpecification): PlannerRow[
       title: task.title,
       marker: task.state,
       position: task.position,
-      muted: false,
       branch: false,
     })
   }

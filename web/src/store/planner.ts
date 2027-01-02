@@ -9,6 +9,9 @@
 // behind it, so it is a flag beside the selection rather than a pseudo-kind of it.
 // The two setters keep them mutually exclusive, so the preview never has to guess
 // which of the two is answering.
+//
+// The two toolbar prompts sit beside the selection and never move it: opening a
+// prompt asks a question about a specification, it does not choose a row.
 
 import { create } from 'zustand'
 
@@ -24,6 +27,12 @@ export interface PlannerSelection {
   id: number
 }
 
+/** The specification a toolbar prompt was raised on: who it asks about. */
+export interface PlannerPrompt {
+  documentation: number
+  title: string
+}
+
 export interface PlannerState {
   /** Opened branches, keyed by row id. The root starts open. */
   expanded: Record<string, true>
@@ -31,18 +40,29 @@ export interface PlannerState {
   selected: PlannerSelection | null
   /** The workspace root is the chosen row. Never true beside a `selected` node. */
   rootSelected: boolean
+  /** The archive confirmation is open, and the specification it asks about. */
+  archivePrompt: PlannerPrompt | null
+  /** The spy window is open, and the specification it was opened on. */
+  spyPrompt: PlannerPrompt | null
 
   /** The library hands over the whole opened set; the root stays open, so the
    * workspace never disappears from under its own rows. */
   setExpandedRows: (rowIds: readonly string[]) => void
   select: (selection: PlannerSelection) => void
   selectRoot: () => void
+  /** Opening a prompt is not a selection: the tree stays exactly as it was. */
+  openArchivePrompt: (prompt: PlannerPrompt) => void
+  closeArchivePrompt: () => void
+  openSpyPrompt: (prompt: PlannerPrompt) => void
+  closeSpyPrompt: () => void
 }
 
 export const usePlannerStore = create<PlannerState>()((set) => ({
   expanded: { [PLANNER_ROOT]: true },
   selected: null,
   rootSelected: false,
+  archivePrompt: null,
+  spyPrompt: null,
 
   setExpandedRows: (rowIds) =>
     set({
@@ -54,4 +74,9 @@ export const usePlannerStore = create<PlannerState>()((set) => ({
 
   select: (selection) => set({ selected: selection, rootSelected: false }),
   selectRoot: () => set({ selected: null, rootSelected: true }),
+
+  openArchivePrompt: (prompt) => set({ archivePrompt: prompt }),
+  closeArchivePrompt: () => set({ archivePrompt: null }),
+  openSpyPrompt: (prompt) => set({ spyPrompt: prompt }),
+  closeSpyPrompt: () => set({ spyPrompt: null }),
 }))

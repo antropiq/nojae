@@ -165,6 +165,9 @@ export const queryKeys = {
   /** `GET /api/batch/documentations` — the `taskified` lots this workspace holds. */
   batchDocumentations: (root: WorkspaceKey) => ['batch', 'documentations', root] as const,
 
+  /** `GET /api/batch/background/trace` — this workspace's running lot's frames. */
+  backgroundTrace: (root: WorkspaceKey) => ['batch', 'background', 'trace', root] as const,
+
   /** `GET /api/planner/tree` — every specification of this folder, no body. */
   plannerTree: (root: WorkspaceKey) => ['planner', 'tree', root] as const,
 

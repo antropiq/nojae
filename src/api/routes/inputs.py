@@ -896,6 +896,23 @@ class BatchLotRunIn(BaseModel):
     documentation: int = 0
 
 
+# -- the Planner's archive write -----------------------------------------------
+
+
+class PlannerArchiveIn(BaseModel):
+    """The one specification the Planner's archive verb is about.
+
+    The id rides in the body rather than in the query field because the call
+    writes: it names the row the move is for. No status travels here — the
+    archived state is this verb's own, and an unknown key is ignored rather than
+    read as one.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    documentation: int = 0
+
+
 # -- the background lot launch's body -----------------------------------------
 
 

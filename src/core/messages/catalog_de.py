@@ -182,6 +182,19 @@ CATALOG: dict[str, str] = {
         "der Redaktionsverlauf von {title} kann nicht gelesen werden, deshalb"
         " ist daraus nichts zu lesen"
     ),
+    # --- the Planner's archive write --------------------------------------------
+    "planner.archive_missing": (
+        "documentation: das Archivieren braucht die ID der Spezifikation"
+    ),
+    "planner.archive_connector_off": (
+        "Der Planner-Connector ist für diesen Arbeitsbereich ausgeschaltet, also"
+        " wurde nichts archiviert. Schalten Sie ihn in den Einstellungen ein, um"
+        " eine Spezifikation zu archivieren."
+    ),
+    "planner.archive_connector_unreachable": (
+        "Der Planner-Connector antwortet nicht in diesem Arbeitsbereich, also"
+        " wurde nichts archiviert."
+    ),
     # --- the agents form: the core's rule, in the field's own words --------------
     "agents.id_problem": "die ID muss eine nicht leere Zeichenkette sein",
     "agents.label_problem": "das Label darf nicht leer sein",

@@ -102,14 +102,14 @@ afterEach(() => {
 })
 
 describe('the rows the read answered', () => {
-  it('draws the workspace, its specifications, and only the branches left open', async () => {
+  it('draws the workspace, its displayed specifications, and only the branches left open', async () => {
     await mountShell()
 
-    // The root is the tab's folder by its own name, and both specifications are
-    // there whatever their status.
+    // The root is the tab's folder by its own name, and the live specification is
+    // there; the archived one is not displayed at all.
     expect(row('root')).toHaveTextContent('planner')
     expect(row('spec:3')).toHaveTextContent('Checkout')
-    expect(row('spec:4')).toHaveTextContent('Old idea')
+    expect(screen.queryByTestId('planner-row-spec:4')).not.toBeInTheDocument()
 
     // What sits below a closed branch is not drawn: the shape is the store's open
     // branches, not the payload's.
@@ -128,10 +128,10 @@ describe('the rows the read answered', () => {
     expect(screen.getByTestId('planner-row-position-task:13')).toHaveTextContent('2')
   })
 
-  it('tells an archived specification apart by its marker', async () => {
+  it('does not draw an archived specification, while a live one keeps its marker', async () => {
     await mountShell()
 
-    expect(screen.getByTestId('planner-row-marker-spec:4')).toHaveTextContent('Archived')
+    expect(screen.queryByTestId('planner-row-spec:4')).not.toBeInTheDocument()
     expect(screen.getByTestId('planner-row-marker-spec:3')).toHaveTextContent('Taskified')
   })
 })

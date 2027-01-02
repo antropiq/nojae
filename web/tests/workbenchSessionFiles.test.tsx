@@ -89,6 +89,7 @@ let answer = payload()
 function backgroundLot(workspace: string) {
   return {
     running: true as const,
+    documentationId: 7,
     lot: 'Checkout',
     agent: 'Ed',
     taskTotal: 8,

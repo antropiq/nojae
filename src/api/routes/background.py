@@ -25,6 +25,7 @@ The decision table (retry / next / abort / fail / finish) is the frontend's
 must agree.
 """
 
+import json
 import logging
 import threading
 import time
@@ -53,6 +54,7 @@ from src.core import batch as batch_core
 from src.core import skills as skills_core
 from src.core import workspace as workspace_seam
 from src.core.background_progress import REGISTRY, LotStatus
+from src.core.background_trace import TRACES, TraceFrame
 from src.core.chat import stream_chat
 from src.core.llm import TRUNCATION_EVENT_FLAG
 from src.core.llmkit import CONTEXT_OVERFLOW_EVENT_FLAG
@@ -385,6 +387,8 @@ class BackgroundLotRun:
         # The current turn's cancel handle, so a Stop reaches a streaming turn.
         self._cancel: threading.Event | None = None
         self._lock = threading.Lock()
+        # The position of the task whose turn is streaming, for the trace.
+        self._task_position: int | None = None
 
     # -- stop --------------------------------------------------------------------
 
@@ -520,6 +524,7 @@ class BackgroundLotRun:
         """
         attempt = 0
         reason = UNMARKED
+        self._task_position = task.position
         while True:
             if self._stop.is_set():
                 return self._finish(LotStatus.STOPPED)
@@ -614,6 +619,20 @@ class BackgroundLotRun:
         _clear_chat_handle(self._pins.workspace, cancel, session)
         self._renew()
 
+    def _capture_frame(self, frame: dict[str, Any]) -> None:
+        """Append one frame to the workspace's trace; never breaks the turn."""
+        try:
+            TRACES.append(
+                self._pins.workspace,
+                TraceFrame(
+                    task=self._task_position,
+                    kind=str(frame.get("event") or "frame"),
+                    text=json.dumps(frame, ensure_ascii=False),
+                ),
+            )
+        except Exception:  # noqa: BLE001 — a capture never breaks a turn
+            _log.warning("a background trace frame could not be captured")
+
     def _turn_outcome(self, cancel: threading.Event, instruction: str) -> str:
         """Run ``stream_chat`` in this thread and reduce its frames to one outcome.
 
@@ -630,6 +649,7 @@ class BackgroundLotRun:
                 return
             with lock:
                 events.append(event)
+            self._capture_frame(event)
 
         self._run_turn_stream(cancel, instruction, emit)
         terminal = _terminal_of(events)

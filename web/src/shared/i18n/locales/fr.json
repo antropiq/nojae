@@ -23,6 +23,35 @@
       "task": "Tâche",
       "conversation": "Conversation de rédaction"
     },
+    "toolbar": {
+      "ariaLabel": "Actions sur la spécification",
+      "archiveAria": "Archiver la spécification",
+      "archiveTitle": "Archiver cette spécification",
+      "archiveNoTarget": "Aucune spécification sélectionnée à archiver",
+      "archiveWrongStatus": "Seule une spécification Terminée peut être archivée — celle-ci est {{status}}",
+      "spyAria": "Observer le lot en cours",
+      "spyTitle": "Observer la sortie du lot en cours",
+      "spyNoTarget": "Aucune spécification sélectionnée à observer",
+      "spyWrongStatus": "Seule une spécification En cours a un lot en cours — celle-ci est {{status}}",
+      "spyNoLot": "Aucune tâche d'arrière-plan détectée sur cet espace de travail",
+      "spyOtherSpec": "Le lot d'arrière-plan s'exécute sur {{title}}"
+    },
+    "archiveDialog": {
+      "title": "Archiver cette spécification",
+      "question": "Archiver « {{title}} » ?",
+      "yes": "Oui",
+      "no": "Non"
+    },
+    "spyDialog": {
+      "title": "Lot en cours",
+      "specification": "Spécification",
+      "lot": "Lot",
+      "workspace": "Espace de travail",
+      "outputAria": "La sortie brute du lot",
+      "dropped": "Les {{count}} trames les plus anciennes ont été ignorées — ce qui suit est la part la plus récente de la trace.",
+      "noTrace": "Aucune trace de lot d'arrière-plan à afficher.",
+      "close": "Fermer"
+    },
     "markers": {
       "draft": "Brouillon",
       "ready": "Prêt",

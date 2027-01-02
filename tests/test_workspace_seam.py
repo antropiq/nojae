@@ -1265,6 +1265,7 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/api/batch/documentations"): {},
     ("GET", "/api/planner/tree"): {},
     ("GET", "/api/planner/node"): {"params": {"kind": "task", "id": 1}},
+    ("POST", "/api/planner/archive"): {"json": {"documentation": 1}},
     ("GET", "/api/sent-messages"): {},
     ("POST", "/api/batch/lot/claim"): {},
     ("POST", "/api/batch/lot/open"): {"json": {"documentation": 1}},
@@ -1274,6 +1275,7 @@ SCOPED_HTTP_REQUESTS: dict[tuple[str, str], dict[str, Any]] = {
         "json": {"documentation": 1, "mcpEnabled": [], "lspEnabled": []}
     },
     ("GET", "/api/batch/background/progress"): {},
+    ("GET", "/api/batch/background/trace"): {},
     ("POST", "/api/batch/background/stop"): {},
     # The connector wizard's workspace-scoped half: the scan about this folder and
     # the two model steps, which answer about *this* folder's facts whatever the

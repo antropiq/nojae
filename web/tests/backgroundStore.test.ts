@@ -31,6 +31,7 @@ const LAUNCH_SENTENCE = 'A batch is already running in background on this worksp
 
 function progressPayload(
   overrides: Partial<{
+    documentationId: number
     lot: string
     taskTotal: number
     currentTask: string | null
@@ -40,6 +41,7 @@ function progressPayload(
 ) {
   return {
     running: true,
+    documentationId: 7,
     lot: 'Checkout',
     agent: 'Test agent',
     taskTotal: 8,
@@ -132,10 +134,20 @@ describe('the progress schema', () => {
     expect(batchBackgroundProgressPayload.parse({ running: false })).toEqual({ running: false })
   })
 
+  it('parses a running answer that names the specification it runs on', () => {
+    expect(
+      batchBackgroundProgressPayload.parse(progressPayload({ documentationId: 42 })),
+    ).toMatchObject({ documentationId: 42 })
+  })
+
   it('fails a malformed running answer', () => {
     const malformed = progressPayload()
     delete (malformed as { taskTotal?: unknown }).taskTotal
     expect(batchBackgroundProgressPayload.safeParse(malformed).success).toBe(false)
+    // The specification the lot runs on is part of the answer, not an option.
+    const unnamed = progressPayload()
+    delete (unnamed as { documentationId?: unknown }).documentationId
+    expect(batchBackgroundProgressPayload.safeParse(unnamed).success).toBe(false)
   })
 
   it('parses the launch and stop answers', () => {
